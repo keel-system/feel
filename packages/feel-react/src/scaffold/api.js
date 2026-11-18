@@ -77,10 +77,12 @@ function typesFile(model, service, ops) {
     }
     return [...out, ''];
   });
+  // Operaciones sin parámetros ni cuerpo (un GET sin más) no declaran tipos: ni import muerto ni archivo sin módulo.
+  const typed = lines.some((line) => line.startsWith('export '));
   return generated(
     apiFile(service, 'types.gen.ts'),
     ops.length
-      ? `${HEADER(model.name)}import type { operations } from './schema.gen';\n\n${lines.join('\n')}`.replace(/\n+$/, '\n')
+      ? `${HEADER(model.name)}${typed ? "import type { operations } from './schema.gen';\n\n" : ''}${lines.join('\n')}${typed ? '' : 'export {};\n'}`.replace(/\n+$/, '\n')
       : `${HEADER(model.name)}// The design uses no operation of "${service}".\nexport {};\n`
   );
 }
