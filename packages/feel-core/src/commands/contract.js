@@ -5,7 +5,7 @@ import { APP_FILE, requireWorkspace } from '../lib/assets.js';
 import YAML from 'yaml';
 import { loadApp, resolveAppDir } from '../lib/app.js';
 import { CONTRACT_FILES, contractDir, loadContract } from '../lib/contracts.js';
-import { deriveProvisional, isProvisional, provisionalDocument } from '../lib/provisional.js';
+import { PROVISIONAL_COPY, compareWithReal, deriveProvisional, isProvisional, provisionalDocument } from '../lib/provisional.js';
 import { assertName } from '../lib/scaffold.js';
 import { readDocument, writeDocument } from '../lib/yaml.js';
 
@@ -44,6 +44,10 @@ export function addContract(service, { from, app } = {}) {
 
   const source = findSource(from, service);
   const dir = contractDir(root, service);
+  // Sustituir un provisional por el real: se guarda una copia para remapear (/feel-consume) y se compara.
+  const previous = loadContract(root, service);
+  const replacing = !previous.error && isProvisional(previous.doc) ? previous : null;
+  if (replacing) fs.copyFileSync(replacing.file, path.join(dir, PROVISIONAL_COPY));
   fs.mkdirSync(dir, { recursive: true });
   for (const f of CONTRACT_FILES) fs.rmSync(path.join(dir, f), { force: true }); // un solo openapi por servicio
   const target = path.join(dir, `openapi${path.extname(source)}`);
@@ -73,6 +77,19 @@ export function addContract(service, { from, app } = {}) {
   console.log(pc.green(`✔ Contrato ${service}: ${contract.operations.size} operación(es) con operationId.`));
   if (!appDir) console.log(pc.dim(`  Añádelo a contracts de la app que lo consuma (o usa --app <app>).`));
   console.log(pc.dim(`  Las páginas lo referencian como ${service}.<operationId>.`));
+
+  if (replacing) {
+    const comparison = compareWithReal(replacing.operations, contract.operations);
+    const mark = { same: pc.green('='), moved: pc.yellow('~'), missing: pc.red('✗') };
+    console.log(pc.yellow(`\n! Sustituye a un contrato PROVISIONAL (copia en contracts/${service}/${PROVISIONAL_COPY}):`));
+    for (const { id, route, status, match } of comparison) {
+      const what = { same: 'igual', moved: `ahora es ${service}.${match}`, missing: 'el real no tiene nada parecido' }[status];
+      console.log(`  ${mark[status]} ${service}.${id} ${pc.dim(route)} → ${what}`);
+    }
+    if (comparison.some((c) => c.status !== 'same')) {
+      console.log(pc.dim(`  Las páginas que usan lo cambiado darán REF-OPERATION: remapéalas con /feel-consume ${service}.`));
+    }
+  }
 }
 
 /**

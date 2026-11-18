@@ -99,6 +99,39 @@ test('contract fake: añade demandas nuevas a un provisional y se niega ante un 
   assert.match(feel(ws, 'contract', 'list').out, /reviews v0\.0\.0-provisional \(provisional\)/);
 });
 
+test('contract add sobre un provisional: guarda la copia, compara con el real y el spec queda con REF-OPERATION', () => {
+  const ws = withNeeds();
+  assert.equal(feel(ws, 'contract', 'fake', 'reviews').status, 0);
+  const real = path.join(ws, 'real-reviews.yaml');
+  const row = { type: 'object', properties: { id: { type: 'string' }, author: { type: 'string' } } };
+  fs.writeFileSync(
+    real,
+    YAML.stringify({
+      openapi: '3.1.0',
+      info: { title: 'reviews', version: '1.0.0' },
+      paths: {
+        '/review': {
+          get: { operationId: 'listReview', responses: { 200: { description: 'ok', content: { 'application/json': { schema: { type: 'object', properties: { items: { type: 'array', items: row } } } } } } } },
+          post: { operationId: 'publishReview', responses: { 201: { description: 'ok' } } }
+        },
+        '/reviews/{reviewId}': { delete: { operationId: 'removeReview', responses: { 204: { description: 'ok' } } } }
+      }
+    })
+  );
+  const result = feel(ws, 'contract', 'add', 'reviews', '--from', real);
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /Sustituye a un contrato PROVISIONAL/);
+  assert.match(result.out, /= reviews\.listReview GET \/review → igual/);
+  assert.match(result.out, /~ reviews\.createReview POST \/review → ahora es reviews\.publishReview/);
+  assert.match(result.out, /✗ reviews\.deleteReview DELETE \/review\/\{id\} → el real no tiene nada parecido/);
+  assert.ok(fs.existsSync(path.join(ws, 'contracts', 'reviews', 'provisional.openapi.yaml')), 'la copia para remapear');
+  assert.equal(contractOf(ws, 'reviews').info['x-feel-provisional'], undefined);
+
+  const report = validateApp(loadApp(appDir(ws)), { root: ws });
+  assert.equal(report.errors.filter((e) => e.id === 'REF-OPERATION').length, 2, 'createReview y deleteReview ya no existen');
+  assert.ok(!ids(report.warnings).includes('CHK-CONTRACT-PROVISIONAL'));
+});
+
 test('needs y describe muestran el contrato provisional como propuesta para el backend', () => {
   const ws = withNeeds();
   assert.equal(feel(ws, 'contract', 'fake', 'reviews').status, 0);
