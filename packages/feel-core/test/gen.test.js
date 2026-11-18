@@ -382,6 +382,33 @@ test('aceptación: casos de cada página derivados del spec', () => {
   assert.equal(index.screens.find((s) => s.unit === 'layout app/main').module, null, 'los layouts de la app son del shell');
 });
 
+test('evolución de contratos: provisional → real, operaciones cambiadas y páginas afectadas', () => {
+  const snap = (provisional, operations) => ({ app: 'a', navigation: 'n', modules: {}, layouts: {}, pages: {}, contracts: { reviews: { provisional, operations } } });
+  const before = snap(true, {
+    listReview: { hash: 'h1', usedBy: ['catalog/product-list'] },
+    createReview: { hash: 'h2', usedBy: ['catalog/product-list'] }
+  });
+  const after = snap(false, {
+    listReview: { hash: 'h1b', usedBy: ['catalog/product-list'] },
+    publishReview: { hash: 'h3', usedBy: ['catalog/product-list', 'admin/moderation'] }
+  });
+  const diff = diffDesign(before, after);
+  assert.equal(diff.empty, false);
+  assert.deepEqual(diff.contracts, [
+    {
+      service: 'reviews',
+      status: { from: 'provisional', to: 'real' },
+      operations: {
+        added: [{ id: 'publishReview', pages: ['admin/moderation', 'catalog/product-list'] }],
+        removed: [{ id: 'createReview', pages: ['catalog/product-list'] }],
+        changed: [{ id: 'listReview', pages: ['catalog/product-list'] }]
+      }
+    }
+  ]);
+  assert.deepEqual(diffDesign(after, after).contracts, []);
+  assert.equal(diffDesign({ ...after, contracts: undefined }, after).contracts.length, 0, 'una foto anterior sin contratos no compara');
+});
+
 test('gen/ es neutral: no nombra frameworks ni librerías de interfaz', () => {
   const dir = path.join(here, '..', 'src', 'gen');
   const banned = /\b(react|angular|vue|svelte|tailwind|zustand|tanstack|jsx|tsx)\b/i;

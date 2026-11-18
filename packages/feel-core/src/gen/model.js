@@ -9,6 +9,7 @@
 import path from 'node:path';
 import { effectiveLayout, fullRoute, loadApp, sectionActions, walkSections } from '../lib/app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
+import { isProvisional } from '../lib/provisional.js';
 import { successResponse } from './samples.js';
 
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
@@ -300,6 +301,8 @@ export function buildAppModel({ root, appDir }) {
     },
     services,
     contracts,
+    // Servicios cuyo contrato es provisional (feel contract fake): el front se genera, pero contra una propuesta.
+    provisionalServices: services.filter((s) => isProvisional(contracts.get(s)?.doc)),
     operations,
     layouts,
     modules,

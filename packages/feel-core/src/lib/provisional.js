@@ -5,10 +5,12 @@
 // (`x-feel-need`): es también la propuesta exacta para el equipo de backend. `/feel-consume` lo sustituye
 // por el contrato real.
 
-import { pathParams } from '../gen/model.js';
 import { sectionActions } from './app.js';
 
 export const PROVISIONAL_FLAG = 'x-feel-provisional';
+
+/** Parámetros de una ruta del DSL (/products/:id → [id]); sin importar gen/, que ya importa este módulo. */
+const routeParams = (route) => [...String(route).matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]);
 
 /** ¿Es provisional este documento OpenAPI? */
 export const isProvisional = (doc) => Boolean(doc?.info?.[PROVISIONAL_FLAG]);
@@ -98,7 +100,7 @@ export function deriveProvisional(model, service, { includeUnassigned = false } 
   for (const module of model.modules) {
     for (const page of module.pages) {
       if (!page.data) continue;
-      const routeId = pathParams(page.data.route ?? '/').includes('id');
+      const routeId = routeParams(page.data.route ?? '/').includes('id');
       for (const { section, path: at } of sectionsWithPath(page.data)) {
         const where = `${module.name}/${page.name} · ${section.id}`;
 

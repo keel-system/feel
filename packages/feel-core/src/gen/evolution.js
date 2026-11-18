@@ -49,6 +49,21 @@ export function designSnapshot(model) {
       model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, title: m.title })])
     ),
     layouts: Object.fromEntries(model.layouts.map((l) => [`${l.scope}/${l.name}`, hashOf({ title: l.title, regions: l.regions })])),
+    // Por servicio: si es provisional y la huella de cada operación que el diseño usa (método, ruta, cuerpo,
+    // respuesta de ejemplo), con las páginas que la usan. Cambiar el contrato sin tocar el spec también cuenta.
+    contracts: Object.fromEntries(
+      model.services.map((service) => [
+        service,
+        {
+          provisional: (model.provisionalServices ?? []).includes(service),
+          operations: Object.fromEntries(
+            [...model.operations.values()]
+              .filter((op) => op.service === service)
+              .map((op) => [op.operationId, { hash: hashOf({ method: op.method, path: op.path, body: op.body, kinds: op.kinds, success: op.success }), usedBy: [...op.usedBy].sort() }])
+          )
+        }
+      ])
+    ),
     pages: Object.fromEntries(
       model.pages.map((p) => [
         p.id,
@@ -93,6 +108,29 @@ function diffPage(before, after) {
 }
 
 /**
+ * Cambios de contrato por servicio: si pasó de provisional a real (o al revés) y qué operaciones usadas se
+ * añadieron, quitaron o cambiaron, con las páginas afectadas. Una foto sin `contracts` (anterior) no compara.
+ */
+function diffContracts(before, after) {
+  if (!before || !after) return [];
+  const out = [];
+  for (const service of Object.keys(after).sort()) {
+    const b = before[service] ?? { provisional: false, operations: {} };
+    const a = after[service];
+    const ops = diffKeys(b.operations, a.operations, (x, y) => x.hash === y.hash);
+    const pagesOf = (ids, side) => [...new Set(ids.flatMap((id) => side.operations[id].usedBy))].sort();
+    const operations = {
+      added: ops.added.map((id) => ({ id, pages: pagesOf([id], a) })),
+      removed: ops.removed.map((id) => ({ id, pages: pagesOf([id], b) })),
+      changed: ops.changed.map((id) => ({ id, pages: pagesOf([id], a) }))
+    };
+    const status = b.provisional === a.provisional ? null : { from: b.provisional ? 'provisional' : 'real', to: a.provisional ? 'provisional' : 'real' };
+    if (status || operations.added.length + operations.removed.length + operations.changed.length) out.push({ service, status, operations });
+  }
+  return out;
+}
+
+/**
  * Qué cambió entre dos fotos de `designSnapshot`. Sin foto anterior (un manifiesto de antes de
  * que existiera) devuelve `{ known: false }`: no se puede decir qué cambió.
  */
@@ -109,9 +147,11 @@ export function diffDesign(previous, next) {
   const app = previous.app !== next.app;
   const navigation = previous.navigation !== next.navigation;
   const count = (d) => d.added.length + d.removed.length + d.changed.length;
+  const contracts = diffContracts(previous.contracts, next.contracts);
   return {
     known: true,
-    empty: !app && !navigation && count(modules) + count(layouts) + count(pages) === 0,
+    empty: !app && !navigation && count(modules) + count(layouts) + count(pages) + contracts.length === 0,
+    contracts,
     app,
     navigation,
     modules,
