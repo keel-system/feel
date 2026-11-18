@@ -64,7 +64,7 @@ sección con datos ──► ¿lo ofrece un contrato importado? ── sí ─�
                                                         │
                                        feel needs ──► specs/<app>/API-NEEDS.md ──► backend (/keel-design)
                                                         │
-                                       contrato nuevo ──► /feel-consume ──► operation
+                                       contrato nuevo ──► /feel-sync-contract ──► operation
 ```
 
 Así el frontend no se bloquea esperando al backend ni inventa su API: la **pide por escrito**. Con keel el

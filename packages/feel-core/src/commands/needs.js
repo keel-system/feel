@@ -31,7 +31,7 @@ function renderProvisional(provisionals) {
     '',
     'El front ya se desarrolla contra estos contratos, derivados de las demandas con `feel contract fake`: son',
     '**lo que la interfaz espera**. Implementadlos (o decid en qué difiere el real); cuando el contrato del backend',
-    'llegue, `/feel-consume` lo sustituye y remapea cada operación.',
+    'llegue, `/feel-sync-contract` lo sustituye y remapea cada operación.',
     ''
   ];
   for (const { service, file, operations } of provisionals) {
@@ -51,7 +51,7 @@ function renderMarkdown(model, groups, provisionals) {
     '',
     'Datos que la interfaz necesita y que **ningún contrato de `contracts/` ofrece todavía**. Cada fila es una',
     'sección o una acción del diseño que declara `needs` en lugar de `operation`. Cuando el backend publique el',
-    'contrato (`feel contract add`), `/feel-consume` sustituye cada demanda por su operación.',
+    'contrato (`feel contract add`), `/feel-sync-contract` sustituye cada demanda por su operación.',
     '',
     'Si el backend es keel, este documento es la entrada de `/keel-design` para los casos de uso que faltan.',
     ''

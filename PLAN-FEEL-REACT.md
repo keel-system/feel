@@ -229,7 +229,7 @@ Cuando el endpoint no existe pero el front no puede esperar, `/feel-design` ofre
 confirmación → DELETE, acción → POST) y los campos que la sección envía y muestra, y cambia cada `needs` por su
 `operation`. La app pasa `--ready` con el aviso `CHK-CONTRACT-PROVISIONAL`, el front se genera contra mocks y el
 contrato viaja al backend como propuesta en `API-NEEDS.md`. Cuando llega el real, `feel contract add` lo compara
-operación a operación (igual / movida / sin equivalente) y guarda la copia del provisional; `/feel-consume`
+operación a operación (igual / movida / sin equivalente) y guarda la copia del provisional; `/feel-sync-contract`
 remapea con el diseñador; `feel-react build --refresh` anota en `EVOLUTION.md` los contratos que cambiaron y las
 páginas a revisar, aunque el spec no cambie.
 
@@ -262,7 +262,7 @@ páginas a revisar, aunque el spec no cambie.
 | I8 — aceptación derivada del spec | hecho | `feel-core/src/gen/{acceptance,mock-server}.js`, `feel-react/src/scaffold/accept.js`; `react-check` ejecuta `npm run accept` (33 casos en la fixture) en lugar del humo; fase de verificación y arbitraje en la skill |
 | I9 — verificación visual contra Figma | hecho | `screensPlan` en `feel-core/src/gen/acceptance.js` → `accept/design-screens.gen.ts` + `design-screens.gen.json` (unidad → frame → captura), `npm run design:screens` (proyecto Playwright `screens`, ancho `FEEL_SCREEN_WIDTH`); agente `feel-react-design-reviewer` con rúbrica; fase 7 de la skill (2 ciclos visuales); `react-check` comprueba que salen las capturas |
 | I10 — orquestación por módulo | hecho | `workUnits` en `feel-react/src/scaffold/agent.js` (shell + módulos en orden de navegación, tandas de 6 páginas); skill secuencial: constructor → review → puertas del módulo → verify, por unidad; `compose` sin `commonRequests` (`commonChanges`); `design-screens.gen.json` con `module` |
-| I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-consume` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
+| I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-sync-contract` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
 
 ## Decisiones tomadas durante la implementación
 

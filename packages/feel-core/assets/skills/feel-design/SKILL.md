@@ -89,7 +89,7 @@ Cuando encuentres una de ellas:
      pantalla use. Si después aparecen más demandas del mismo servicio, vuelve a ejecutarlo: añade las nuevas.
      La app pasa `--ready` con el aviso `CHK-CONTRACT-PROVISIONAL`, el front se genera contra mocks, y `feel
      needs` deja el contrato en `API-NEEDS.md` como propuesta para el backend. Cuando llegue el real,
-     `/feel-consume` lo sustituye y remapea.
+     `/feel-sync-contract` lo sustituye y remapea.
 3. Tras importar un contrato, `feel validate --wip`: los `CHK-FORM-FIELD` dicen si los campos casan con el cuerpo.
 
 ## Proceso
@@ -187,4 +187,4 @@ Cuando el diseñador revise y apruebe una página, pon `status: ready`.
    página, su jerarquía (módulo › página, layout, secciones, CTA) dibujada sobre el frame. Una capa gris sin
    sección o un aviso de capas de otro layout es algo del diseño que el spec no recoge: corrígelo antes de cerrar.
 4. Resume qué páginas quedaron, qué operaciones usan, qué demandas siguen abiertas y qué quedó como `custom`. El
-   siguiente paso es `feel-react build specs/<app>` (o, si hay demandas, `/feel-consume` cuando lleguen los contratos).
+   siguiente paso es `feel-react build specs/<app>` (o, si hay demandas, `/feel-sync-contract` cuando lleguen los contratos).

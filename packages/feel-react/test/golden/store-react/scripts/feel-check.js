@@ -242,7 +242,7 @@ if (exists('feel-generated.json')) {
   const { snapshot } = JSON.parse(read('feel-generated.json'));
   const provisional = Object.entries(snapshot?.contracts ?? {}).filter(([, c]) => c.provisional).map(([service]) => service);
   if (provisional.length) {
-    console.warn(`! provisional contract${provisional.length > 1 ? 's' : ''}: ${provisional.join(', ')} — the app runs against a proposal (feel contract fake), not the backend. Replace it with /feel-consume in the design workspace.`);
+    console.warn(`! provisional contract${provisional.length > 1 ? 's' : ''}: ${provisional.join(', ')} — the app runs against a proposal (feel contract fake), not the backend. Replace it with /feel-sync-contract in the design workspace.`);
   }
 }
 

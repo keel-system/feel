@@ -112,7 +112,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     contracts.set(service, contract);
     if (contract.error) ref('REF-CONTRACT', model.manifest.file, `contracts.${service}: ${rel(contract.file)} ${contract.error}`);
     else if (isProvisional(contract.doc)) {
-      add('warnings', 'CHK-CONTRACT-PROVISIONAL', contract.file, `contracts.${service} es provisional (feel contract fake): sustitúyelo por el del backend con /feel-consume`);
+      add('warnings', 'CHK-CONTRACT-PROVISIONAL', contract.file, `contracts.${service} es provisional (feel contract fake): sustitúyelo por el del backend con /feel-sync-contract`);
     }
   }
 

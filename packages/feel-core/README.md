@@ -32,7 +32,7 @@ feel init
 | Skill | Para qué |
 |---|---|
 | `/feel-design` | Del diseño de Figma (o capturas) al DSL: inventario, esqueleto, cada página, contratos bajo demanda (o `needs`) y cierre con `--ready`. |
-| `/feel-consume` | Traer o actualizar el contrato de un backend, convertir sus `needs` en operaciones y revisar qué páginas afecta. |
+| `/feel-sync-contract <servicio> <origen>` | Sincronizar el diseño (y el front generado) con el contrato de un servicio: nuevo, real en lugar de provisional o versión nueva. Compara, remapea con el diseñador, cierra `needs`, valida y ejecuta el refresh del front. |
 
 ## API para generadores
 

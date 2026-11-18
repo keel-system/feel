@@ -30,7 +30,7 @@ feel contract add identity --from ./descargas/identity.yaml  # o un archivo Open
 No hace falta tener todos los contratos para empezar: `/feel-design` los pide cuando una pantalla los necesita.
 Si el endpoint todavía no existe, la sección declara su demanda con `needs` y `feel needs` las reúne en
 `specs/<app>/API-NEEDS.md`, que es lo que se entrega al equipo de backend. Cuando el contrato llega,
-`feel contract add` + `/feel-consume` convierten cada demanda en su `operation`.
+`feel contract add` + `/feel-sync-contract` convierten cada demanda en su `operation`.
 
 ## Qué NO va aquí
 

@@ -5,7 +5,7 @@ React Hook Form + Zod and `@feel-system/ui` on Tailwind CSS 4.
 
 > **Provisional contract: `reviews`.** Derived from the design with `feel contract fake`: the
 > API layer, the mocks and the acceptance follow a proposal, not the backend. When the real contract arrives,
-> `/feel-consume` replaces it in the design workspace and `feel-react build --refresh` lists what to update.
+> `/feel-sync-contract` replaces it in the design workspace and `feel-react build --refresh` lists what to update.
 
 ```bash
 npm install

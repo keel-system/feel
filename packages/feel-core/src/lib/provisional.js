@@ -2,7 +2,7 @@
 // un openapi.yaml de las demandas (`needs`) de ese servicio para que el front se pueda generar y probar
 // contra mocks. Se deriva, no se inventa: una operación por demanda, con los campos que la pantalla envía y
 // muestra. Queda marcado (`info.x-feel-provisional`) y cada operación recuerda de qué demanda sale
-// (`x-feel-need`): es también la propuesta exacta para el equipo de backend. `/feel-consume` lo sustituye
+// (`x-feel-need`): es también la propuesta exacta para el equipo de backend. `/feel-sync-contract` lo sustituye
 // por el contrato real.
 
 import { sectionActions } from './app.js';
@@ -194,7 +194,7 @@ export function provisionalDocument(service, operations, existing = null) {
     info: {
       title: `${service} (provisional)`,
       version: '0.0.0-provisional',
-      description: 'Contrato PROVISIONAL derivado por `feel contract fake` de las demandas del diseño. No es el contrato del backend: es la propuesta de lo que el front necesita. Se sustituye por el real con `/feel-consume`.',
+      description: 'Contrato PROVISIONAL derivado por `feel contract fake` de las demandas del diseño. No es el contrato del backend: es la propuesta de lo que el front necesita. Se sustituye por el real con `/feel-sync-contract`.',
       [PROVISIONAL_FLAG]: true
     },
     paths: {}
