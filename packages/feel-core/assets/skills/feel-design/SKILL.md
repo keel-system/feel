@@ -23,7 +23,8 @@ de la app. Si el diseñador habla de «listado de pedidos», propón `order-list
 
 **Ninguna operación inventada.** Una `operation` solo puede citar un contrato de `contracts/`. Si el dato no lo
 ofrece ningún contrato, se pide el contrato o se declara la demanda (`needs`); nunca se escribe un `openapi.yaml`
-a mano ni se adivina un `operationId`.
+a mano ni se adivina un `operationId`. La única excepción es el **contrato provisional** que deriva `feel contract
+fake` de las demandas: va marcado como tal y lo sustituye el real (ver *Contrato bajo demanda*).
 
 ## Qué URL de Figma pasar
 
@@ -79,6 +80,16 @@ Cuando encuentres una de ellas:
      ```
      La página se sigue diseñando con normalidad (campos, columnas, `on.success`…); solo la app no pasará
      `--ready` hasta que el contrato llegue (`OBL-DATA-NEED`).
+   - **«Contrato provisional (fake)»**: el endpoint no existe, pero el front no puede esperar. Declara la
+     demanda como en la opción anterior y, cuando la página tenga sus campos y columnas, ejecuta
+     `feel contract fake <servicio>`. Deriva de las demandas de ese servicio un `contracts/<servicio>/openapi.yaml`
+     **marcado como provisional** (una operación por demanda, con lo que la sección envía y muestra) y cambia
+     cada `needs` por su `operation`. Enséñale al diseñador las operaciones que salieron (método, ruta, campos) y
+     corrige con él los tipos o ejemplos que no encajen editando ese archivo; no añadas operaciones que ninguna
+     pantalla use. Si después aparecen más demandas del mismo servicio, vuelve a ejecutarlo: añade las nuevas.
+     La app pasa `--ready` con el aviso `CHK-CONTRACT-PROVISIONAL`, el front se genera contra mocks, y `feel
+     needs` deja el contrato en `API-NEEDS.md` como propuesta para el backend. Cuando llegue el real,
+     `/feel-consume` lo sustituye y remapea.
 3. Tras importar un contrato, `feel validate --wip`: los `CHK-FORM-FIELD` dicen si los campos casan con el cuerpo.
 
 ## Proceso
