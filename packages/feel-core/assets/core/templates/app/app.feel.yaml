@@ -1,0 +1,26 @@
+# Manifiesto de la app. Referencia: docs/dsl-reference.md
+feel: "0.1"
+
+app:
+  name: __APP__
+  title: __TITLE__
+  description: ""
+  version: 0.1.0
+
+# URL del ARCHIVO de Figma de la app (sin node-id). Cada página guarda la de su propio frame.
+# design:
+#   figma: https://www.figma.com/design/<archivo>/<nombre>
+
+# Servicios de backend que consume. Cada uno vive en contracts/<servicio>/openapi.yaml
+# (feel contract add <servicio> --from <ruta>).
+contracts: []
+
+theme:
+  default: feel-light
+  dark: feel-dark
+
+routing:
+  layout: main
+  # home: <módulo>/<página>        página de '/'
+  # login: <módulo>/<página>       destino de quien entra sin sesión a una página authenticated
+  # notFound: <módulo>/<página>

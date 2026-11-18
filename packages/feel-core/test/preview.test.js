@@ -1,0 +1,301 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { loadApp } from '../src/lib/app.js';
+import { renderPreview } from '../src/lib/preview.js';
+import { validateApp } from '../src/lib/validate-app.js';
+import { CLI, appDir, editYaml, feel, pageFile, workspace, writeYamlFile } from './helpers.js';
+
+const render = (ws) => {
+  const model = loadApp(appDir(ws));
+  return renderPreview(model, { root: ws, report: validateApp(model, { root: ws }) });
+};
+
+test('feel preview escribe specs/<app>/.preview/index.html con el mapa y una vista por página', () => {
+  const ws = workspace();
+  writeYamlFile(pageFile(ws, 'catalog', 'product-edit'), {
+    page: 'product-edit',
+    route: '/:id/edit',
+    sections: [{ id: 'main', type: 'content', content: 'Por diseñar' }]
+  });
+  const { status, out } = feel(ws, 'preview');
+  assert.equal(status, 0, out);
+
+  const dir = path.join(appDir(ws), '.preview');
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  assert.match(html, /data-route="#\/"/);
+  assert.match(html, /data-route="#\/catalog\/product-list"/);
+  assert.match(html, /data-route="#\/catalog\/product-edit"/);
+  assert.equal(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'), '*\n');
+});
+
+test('la página dice en qué módulo está, cómo se llama, qué layout la envuelve y a dónde llevan sus CTA', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.title = 'Productos';
+    p.sections = [
+      {
+        id: 'products',
+        type: 'table',
+        operation: 'catalog.listProducts',
+        rowActions: [{ label: 'Editar', kind: 'navigate', to: 'catalog/product-edit' }]
+      }
+    ];
+  });
+  const html = render(ws);
+  assert.match(html, /<em>MÓDULO<\/em> Catalog/);
+  assert.match(html, /<em>PÁGINA<\/em> Productos/);
+  assert.match(html, /<em>layout<\/em> main <small>← app<\/small>/);
+  // Maqueta: el layout main de la app (header, sidebar) envuelve a la página, que contiene la sección.
+  assert.match(html, /fp-l-layout fp-m-header" data-node="L:header">\s*<span>LAYOUT main · header<\/span>/);
+  assert.match(html, /fp-l-page" data-node="P"><span>PÁGINA Productos<\/span>/);
+  assert.match(html, /data-node="S:products">\s*<span>SECCIÓN table · products<\/span>/);
+  // El CTA lleva a su página, en el lienzo y en el árbol.
+  assert.match(html, /<a class="fp-cta" href="#\/catalog\/product-edit" data-node="A:products:0"[^>]*>Editar <b>→ catalog\/product-edit<\/b><\/a>/);
+  assert.match(html, /<a class="fp-t fp-t-cta" href="#\/catalog\/product-edit"/);
+  // Y el árbol va de la app a la sección.
+  assert.match(html, /<em>APP<\/em>[\s\S]*<em>LAYOUT<\/em>[\s\S]*<em>MÓDULO<\/em>[\s\S]*<em>PÁGINA<\/em>[\s\S]*<em>SECCIÓN<\/em>/);
+});
+
+test('una sección con needs va en ámbar y su demanda queda a la vista', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [{ id: 'reviews', type: 'list', needs: { service: 'reviews', description: 'Reseñas del producto' } }];
+  });
+  const html = render(ws);
+  assert.match(html, /fp-l-section fp-l-need" data-node="S:reviews"/);
+  assert.match(html, /needs: Reseñas del producto/);
+  assert.match(html, /OBL-DATA-NEED/);
+});
+
+test('modales, pestañas y tipos sin pintor propio salen en la maqueta y el texto se escapa', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [
+      { id: 'open', type: 'hero', title: 'Hola <b>', actions: [{ label: 'Crear', kind: 'open', to: 'create' }] },
+      { id: 'tabs', type: 'tabs', tabs: [{ id: 'a', label: 'A', sections: [{ id: 'board', type: 'custom', description: 'Kanban' }] }] },
+      { id: 'weird', type: 'unknown-type' }
+    ];
+    p.modals = [{ id: 'create', title: 'Nuevo', sections: [{ id: 'f', type: 'form' }] }];
+  });
+  const html = render(ws);
+  assert.match(html, /data-node="A:open:0" data-also="M:create"/, 'abrir un modal enlaza con el modal');
+  assert.match(html, /fp-l-modal" data-node="M:create"><span>MODAL create · Nuevo<\/span>/);
+  assert.match(html, /pestaña A[\s\S]*SECCIÓN custom · board/);
+  assert.match(html, /Kanban/);
+  assert.match(html, /SECCIÓN unknown-type · weird/);
+  assert.match(html, /Hola &lt;b&gt;/);
+});
+
+test('sin --figma, la captura de reference.image se copia a refs/ y se muestra bajo la maqueta', () => {
+  const ws = workspace();
+  const png = path.join(path.dirname(pageFile(ws, 'catalog', 'product-list')), 'product-list.png');
+  fs.writeFileSync(png, 'png');
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.image = './product-list.png';
+  });
+  const { status, out } = feel(ws, 'preview');
+  assert.equal(status, 0, out);
+  const dir = path.join(appDir(ws), '.preview');
+  assert.ok(fs.existsSync(path.join(dir, 'refs', 'modules', 'catalog', 'pages', 'product-list.png')));
+  assert.match(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), /<img src="refs\/modules\/catalog\/pages\/product-list\.png"/);
+});
+
+// ── --figma, contra un servidor local que hace de API de Figma ────────────────
+
+const B = (x, y, width, height) => ({ absoluteBoundingBox: { x, y, width, height } });
+const FRAME = B(100, 100, 1000, 800);
+const go = (destinationId) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId, navigation: 'NAVIGATE', transition: null }] }];
+
+/**
+ * El frame de product-list como lo haría un diseñador desordenado: todo dentro de un "Body", el header con
+ * otro nombre que en el frame del layout (pero del mismo componente) y enlaces de prototipo.
+ */
+function figmaNodes() {
+  const button = { id: '1:5', name: 'Btn', type: 'FRAME', ...B(1000, 720, 80, 30), interactions: go('3:1'), children: [{ id: '1:8', name: 'label', type: 'TEXT', characters: 'Editar', ...B(1010, 725, 60, 20) }] };
+  const help = { id: '1:7', name: 'Ayuda', type: 'TEXT', characters: 'Ayuda', ...B(900, 110, 60, 20) };
+  const table = { id: '1:4', name: 'Tabla productos', type: 'GROUP', ...B(120, 300, 960, 400) };
+  const body = {
+    id: '1:10',
+    name: 'Body',
+    type: 'FRAME',
+    ...FRAME,
+    children: [
+      { id: '1:3', name: 'Layout/header', type: 'INSTANCE', componentId: 'C:1', ...B(100, 100, 1000, 80), children: [help] },
+      table,
+      { id: '1:6', name: 'Promo', type: 'GROUP', ...B(120, 720, 400, 100), interactions: go('9:9') },
+      button,
+      { id: '1:9', name: 'Oculta', type: 'GROUP', visible: false, ...FRAME }
+    ]
+  };
+  return {
+    '1:2': { document: { id: '1:2', name: 'Productos', type: 'FRAME', ...FRAME, children: [body] } },
+    '1:4': { document: table },
+    '1:7': { document: help },
+    '3:1': { document: { id: '3:1', name: 'Editar producto', type: 'FRAME', ...B(2000, 1000, 1000, 800), children: [] } },
+    // El frame del layout main: solo se mide. Su cabecera se llama distinto, pero sale del mismo componente.
+    '2:1': { document: { id: '2:1', name: 'Layout main', type: 'FRAME', ...B(2000, 0, 1000, 800), children: [{ id: '2:2', name: 'Cabecera', type: 'INSTANCE', componentId: 'C:1', ...B(2000, 0, 1000, 80) }] } }
+  };
+}
+
+function fakeFigma() {
+  const hits = { nodes: 0, images: 0, png: 0 };
+  const state = { down: false };
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const json = (body) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (state.down) return res.writeHead(429).end('{}');
+    if (req.headers['x-figma-token'] !== 'secreto' && !url.pathname.startsWith('/img/')) return res.writeHead(403).end('{}');
+    if (url.pathname === '/v1/files/AbC/nodes') {
+      hits.nodes++;
+      const all = figmaNodes();
+      const ids = url.searchParams.get('ids').split(',');
+      return json({ lastModified: '2026-11-01T00:00:00Z', nodes: Object.fromEntries(ids.map((id) => [id, all[id] ?? null])) });
+    }
+    if (url.pathname === '/v1/images/AbC') {
+      hits.images++;
+      const base = `http://127.0.0.1:${server.address().port}/img`;
+      return json({ err: null, images: Object.fromEntries(url.searchParams.get('ids').split(',').map((id) => [id, `${base}/${id}.png`])) });
+    }
+    if (url.pathname.startsWith('/img/')) {
+      hits.png++;
+      return res.writeHead(200, { 'content-type': 'image/png' }).end('PNG');
+    }
+    res.writeHead(404).end('{}');
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, hits, state, api: `http://127.0.0.1:${server.address().port}` })));
+}
+
+/** `feel …` sin bloquear el proceso: el servidor falso tiene que poder responder. */
+function feelAsync(cwd, env, ...args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, NO_COLOR: '1', ...env } });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    child.on('close', (status) => resolve({ status, out }));
+  });
+}
+
+test('--figma separa sobre el frame el layout, la página, sus secciones y sus CTA, con caché', async () => {
+  const ws = workspace();
+  const url = (node) => `https://www.figma.com/design/AbC/Tienda?node-id=${node}`;
+  editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
+    l.reference = { figma: url('2-1') };
+  });
+  writeYamlFile(pageFile(ws, 'catalog', 'product-edit'), {
+    page: 'product-edit',
+    route: '/edit',
+    reference: { figma: url('3-1') },
+    sections: [{ id: 'main', type: 'content', content: 'Editar' }]
+  });
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.figma = url('1-2');
+    p.sections = [
+      {
+        id: 'products',
+        type: 'table',
+        operation: 'catalog.listProducts',
+        reference: { figma: url('1-4') },
+        rowActions: [{ label: 'Editar', kind: 'navigate', to: 'catalog/product-edit' }]
+      },
+      {
+        id: 'intro',
+        type: 'content',
+        content: 'Hola',
+        actions: [
+          { label: 'Ayuda', kind: 'link', to: 'https://x.dev/ayuda', reference: { figma: url('1-7') } },
+          { label: 'Volver', kind: 'navigate', to: 'catalog/product-list' }
+        ]
+      }
+    ];
+  });
+  const { server, hits, state, api } = await fakeFigma();
+  try {
+    const env = { FIGMA_TOKEN: 'secreto', FIGMA_API_URL: api };
+    const first = await feelAsync(ws, env, 'preview', '--figma');
+    assert.equal(first.status, 0, first.out);
+    assert.match(first.out, /2 frame\(s\) de Figma/);
+
+    const dir = path.join(appDir(ws), '.preview');
+    assert.equal(fs.readFileSync(path.join(dir, 'figma', 'AbC_1-2.png'), 'utf8'), 'PNG');
+    const all = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const html = all.slice(all.indexOf('data-route="#/catalog/product-list"'));
+    assert.match(html, /<img src="figma\/AbC_1-2\.png"/);
+    // Envoltorio: los bloques se buscan dentro de «Body».
+    assert.match(html, /frame «Productos» <small>\(dentro de «Body»\)<\/small>/);
+    // Layout por componente: «Layout/header» y «Cabecera» son instancias de C:1.
+    assert.match(html, /fp-l-layout" style="left:0\.00%;top:0\.00%;width:100\.00%;height:10\.00%" data-node="L:header"[^>]*>\s*<span>LAYOUT main · header<\/span>/);
+    // La página es la unión del resto: tabla, Promo y el botón.
+    assert.match(html, /fp-l-page" style="left:2\.00%;top:25\.00%;width:96\.00%;height:65\.00%" data-node="P"><span>PÁGINA Product list<\/span>/);
+    assert.match(html, /fp-l-section" style="left:2\.00%;top:25\.00%;width:96\.00%;height:50\.00%" data-node="S:products"/);
+    // CTA por reference.figma de la acción.
+    assert.match(html, /<a class="fp-l fp-l-cta" href="https:\/\/x\.dev\/ayuda" data-node="A:intro:0" style="left:80\.00%;top:1\.25%;width:6\.00%;height:2\.50%"/);
+    // CTA por el prototipo: el botón lleva al frame de product-edit, y el spec tiene esa navegación.
+    assert.match(html, /<a class="fp-l fp-l-cta" href="#\/catalog\/product-edit" data-node="A:products:0" style="left:90\.00%;top:77\.50%;width:8\.00%;height:3\.75%"/);
+    // Lo que solo está en un lado se señala.
+    assert.match(html, /fp-l-proto" style="[^"]*" title="Solo en el prototipo de Figma: «Promo» → frame 9-9"/);
+    assert.match(html, /El prototipo de Figma enlaza y el spec no lo declara: <b>Promo → frame 9-9<\/b>/);
+    assert.match(html, /El spec navega y el prototipo no lo enlaza: <b>Volver → catalog\/product-list<\/b>/);
+    assert.doesNotMatch(html, /Oculta/);
+    assert.match(html, /Secciones sin nodo en el frame: <b>intro<\/b>/);
+
+    const second = await feelAsync(ws, env, 'preview', '--figma');
+    assert.equal(second.status, 0, second.out);
+    assert.deepEqual(hits, { nodes: 2, images: 1, png: 2 }, 'con el mismo lastModified no se vuelve a renderizar');
+
+    // Con Figma caído (o el límite de uso agotado), vale la última lectura guardada.
+    state.down = true;
+    const third = await feelAsync(ws, env, 'preview', '--figma');
+    assert.equal(third.status, 0, third.out);
+    assert.match(third.out, /429[\s\S]*Uso la última lectura guardada/);
+    assert.match(third.out, /2 frame\(s\) de Figma/);
+    assert.equal(fs.readFileSync(path.join(dir, 'index.html'), 'utf8').match(/fp-l-cta/g).length, all.match(/fp-l-cta/g).length);
+  } finally {
+    server.close();
+  }
+});
+
+test('--figma sin FIGMA_TOKEN explica cómo conseguirlo', async () => {
+  const ws = workspace();
+  const { status, out } = await feelAsync(ws, { FIGMA_TOKEN: '' }, 'preview', '--figma');
+  assert.equal(status, 1);
+  assert.match(out, /FIGMA_TOKEN/);
+});
+
+// ── Varias apps en el workspace ────────────────────────────────────────────────
+
+test('con varias apps, preview pide cuál (o --all) y cada app tiene su preview y su selector', () => {
+  const ws = workspace();
+  assert.equal(feel(ws, 'new', 'landing', '--title', 'Landing').status, 0);
+  const specs = path.join(ws, 'specs');
+
+  const none = feel(ws, 'preview');
+  assert.equal(none.status, 1);
+  assert.match(none.out, /Hay varias apps: landing \(Landing\), shop \(Shop\)\. Indica cuál: feel preview <app>, o todas con feel preview --all/);
+
+  assert.equal(feel(ws, 'preview', 'landing').status, 0);
+  assert.ok(fs.existsSync(path.join(specs, 'landing', '.preview', 'index.html')));
+  assert.ok(!fs.existsSync(path.join(specs, 'shop', '.preview')), 'solo la app pedida');
+  assert.doesNotMatch(fs.readFileSync(path.join(specs, 'landing', '.preview', 'index.html'), 'utf8'), /aria-label="App"/, 'sin otras apps con preview, no hay selector');
+
+  const all = feel(ws, 'preview', '--all');
+  assert.equal(all.status, 0, all.out);
+  const index = fs.readFileSync(path.join(specs, '.preview', 'index.html'), 'utf8');
+  assert.match(index, /href="\.\.\/landing\/\.preview\/index\.html"/);
+  assert.match(index, /href="\.\.\/shop\/\.preview\/index\.html"/);
+  assert.match(index, /<em class="fp-kind">APP<\/em> Landing/);
+  assert.equal(fs.readFileSync(path.join(specs, '.preview', '.gitignore'), 'utf8'), '*\n');
+
+  const shop = fs.readFileSync(path.join(specs, 'shop', '.preview', 'index.html'), 'utf8');
+  assert.match(shop, /<option value="\.\.\/\.\.\/\.preview\/index\.html">Todas las apps<\/option>/);
+  assert.match(shop, /<option value="\.\.\/\.\.\/shop\/\.preview\/index\.html" selected>shop<\/option>/);
+  assert.match(shop, /<option value="\.\.\/\.\.\/landing\/\.preview\/index\.html">landing<\/option>/);
+
+  assert.match(feel(ws, 'preview', 'shop', '--all').out, /no le pases una app/);
+  // Los comandos que eligen la app con --app lo siguen diciendo así.
+  assert.match(feel(ws, 'add', 'module', 'blog').out, /Indica cuál: --app <app>/);
+});

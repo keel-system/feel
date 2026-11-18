@@ -1,0 +1,16 @@
+node_modules
+dist
+.DS_Store
+*.tgz
+
+# artefactos generados por el build de @feel-system/ui
+/packages/feel-ui/base
+/packages/feel-ui/colors
+/packages/feel-ui/components
+/packages/feel-ui/utilities
+/packages/feel-ui/theme
+/packages/feel-ui/imports.js
+/packages/feel-ui/feel.css
+/packages/feel-ui/chunks.css
+/packages/feel-ui/themes.css
+/packages/feel-ui/logs

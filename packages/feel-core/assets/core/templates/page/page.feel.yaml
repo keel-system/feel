@@ -1,0 +1,13 @@
+# Página. Describe qué hay y qué hace; nada de framework. Referencia: docs/dsl-reference.md
+page: __PAGE__
+title: __TITLE__
+description: ""
+status: draft
+route: __ROUTE__
+# reference:
+#   figma: https://www.figma.com/design/<archivo>?node-id=<nodo>
+#   image: ./<captura>.png
+sections:
+  - id: main
+    type: content
+    content: "Por diseñar"

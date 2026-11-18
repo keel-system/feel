@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Alert · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Alert</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Colores</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <div role="alert" class="alert w-full"><span>Alert por defecto.</span></div>
+              <div role="alert" class="alert alert-info w-full"><span>Mensaje de tipo info.</span></div>
+              <div role="alert" class="alert alert-success w-full"><span>Mensaje de tipo success.</span></div>
+              <div role="alert" class="alert alert-warning w-full"><span>Mensaje de tipo warning.</span></div>
+              <div role="alert" class="alert alert-error w-full"><span>Mensaje de tipo error.</span></div>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Estilos</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <div role="alert" class="alert alert-info alert-soft w-full"><span>soft</span></div>
+              <div role="alert" class="alert alert-info alert-outline w-full"><span>outline</span></div>
+              <div role="alert" class="alert alert-info alert-dash w-full"><span>dash</span></div>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+import { Command } from 'commander';
+import pc from 'picocolors';
+import { packageVersion } from './lib/assets.js';
+import { init } from './commands/init.js';
+import { createApp } from './commands/new.js';
+import { addLayout, addModule, addPage } from './commands/add.js';
+import { addContract, listContracts } from './commands/contract.js';
+import { addDesignFile } from './commands/design.js';
+import { validate } from './commands/validate.js';
+import { describe } from './commands/describe.js';
+import { list } from './commands/list.js';
+import { needs } from './commands/needs.js';
+import { preview } from './commands/preview.js';
+
+/** Los errores esperados (nombre inválido, app inexistente…) se dicen en una línea, sin traza. */
+const run = (fn) => async (...args) => {
+  try {
+    await fn(...args);
+  } catch (error) {
+    console.error(pc.red(`✖ ${error.message}`));
+    process.exitCode = 1;
+  }
+};
+
+const program = new Command();
+
+program
+  .name('feel')
+  .description('Diseña aplicaciones web como artefactos agnósticos de framework y genera implementaciones con agentes.')
+  .version(packageVersion());
+
+program
+  .command('init')
+  .description('Siembra un workspace feel en el directorio actual (skills, schema, plantillas, docs)')
+  .option('-f, --force', 'sobrescribe archivos existentes', false)
+  .option('--check', 'no escribe: falla si el payload del workspace quedó atrás respecto a esta CLI', false)
+  .action(run((options) => init(options)));
+
+program
+  .command('new')
+  .description('Crea specs/<app>/ desde plantillas: manifiesto y layout principal')
+  .argument('<app>', 'nombre de la app en inglés y kebab-case (ej. backoffice)')
+  .option('--title <título>', 'nombre visible')
+  .option('--figma <url>', 'URL del ARCHIVO de Figma de la app (design.figma)')
+  .action(run((app, options) => createApp(app, options)));
+
+const add = program.command('add').description('Añade un módulo, una página o un layout a una app');
+
+add
+  .command('module')
+  .description('Crea modules/<módulo>/module.feel.yaml')
+  .argument('<módulo>', 'nombre del módulo (ej. catalog)')
+  .option('--app <app>', 'app destino (por defecto, la única de specs/)')
+  .option('--base-path <ruta>', 'prefijo de las rutas del módulo (por defecto /<módulo>)')
+  .option('--title <título>', 'nombre visible')
+  .action(run((name, options) => addModule(name, options)));
+
+add
+  .command('page')
+  .description('Crea modules/<módulo>/pages/<página>.page.feel.yaml')
+  .argument('<módulo/página>', 'p. ej. catalog/product-list')
+  .option('--app <app>', 'app destino (por defecto, la única de specs/)')
+  .option('--route <ruta>', 'ruta relativa al módulo (por defecto /<página>)')
+  .option('--title <título>', 'título visible')
+  .option('--figma <url>', 'URL del frame de Figma de la página')
+  .option('--image <archivo>', 'captura de referencia: se copia junto a la página')
+  .action(run((ref, options) => addPage(ref, options)));
+
+add
+  .command('layout')
+  .description('Crea un layout de la app (layouts/) o de un módulo (--module)')
+  .argument('<layout>', 'nombre del layout (ej. auth)')
+  .option('--app <app>', 'app destino (por defecto, la única de specs/)')
+  .option('--module <módulo>', 'crea el layout dentro de un módulo')
+  .option('--title <título>', 'nombre visible')
+  .option('--figma <url>', 'URL del frame de Figma del layout')
+  .option('--image <archivo>', 'captura de referencia: se copia junto al layout')
+  .action(run((name, options) => addLayout(name, options)));
+
+const contract = program.command('contract').description('Contratos de los servicios de backend que consumen las apps (contracts/)');
+
+contract
+  .command('add')
+  .description('Copia el openapi.yaml (y su INTEGRATION.md) de un servicio a contracts/<servicio>/')
+  .argument('<servicio>', 'nombre del servicio (ej. catalog)')
+  .option('--from <origen>', 'archivo openapi, carpeta que lo contiene o workspace keel (docs/<servicio>/openapi.yaml)')
+  .option('--app <app>', 'app en cuyo manifiesto se registra (por defecto, la única de specs/)')
+  .action(run((service, options) => addContract(service, options)));
+
+contract
+  .command('list', { isDefault: true })
+  .description('Lista los contratos y sus operaciones referenciables')
+  .action(run(() => listContracts()));
+
+program
+  .command('validate')
+  .description('Valida una app: schema por archivo + referencias cruzadas + obligaciones de cierre')
+  .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
+  .option('--wip', 'diseño en progreso: las referencias rotas son avisos, no errores', false)
+  .option('--ready', 'diseño listo para generar: lo pendiente pasa a ser error', false)
+  .action(run((app, options) => validate(app, options)));
+
+program
+  .command('needs')
+  .description('Lista las demandas de datos (needs) sin contrato y las escribe en specs/<app>/API-NEEDS.md para el backend')
+  .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
+  .action(run((app) => needs(app)));
+
+program
+  .command('describe')
+  .description('Resume una app: módulos, páginas, rutas, estado y referencias de diseño')
+  .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
+  .option('--frames', 'en su lugar, los frames de Figma que ya cita el spec, por archivo: lo que una entrega nueva no repite', false)
+  .action(run((app, options) => describe(app, options)));
+
+const design = program.command('design').description('Archivos de Figma de una app, cuando el diseño llega por entregas');
+
+design
+  .command('add')
+  .description('Registra un archivo de Figma en la app (design.figma si no hay ninguno, si no design.files)')
+  .argument('<url>', 'URL del ARCHIVO de Figma (sin node-id)')
+  .option('--app <app>', 'app destino (por defecto, la única de specs/)')
+  .option('--scope <qué cubre>', 'qué trae esta entrega: un módulo, un flujo, un sprint')
+  .option('--notes <texto>', 'notas para la siguiente sesión')
+  .action(run((url, options) => addDesignFile(url, options)));
+
+program
+  .command('preview')
+  .description('Pinta la app como HTML estático: mapa y, por página, su jerarquía (módulo, página, layout, secciones, CTA) sobre Figma o una maqueta')
+  .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
+  .option('--out <dir>', 'carpeta de salida (por defecto, specs/<app>/.preview)')
+  .option('--open', 'abre el preview en el navegador', false)
+  .option('--figma', 'dibuja la jerarquía sobre el frame de Figma de cada página (FIGMA_TOKEN en el entorno o en .env)', false)
+  .option('--all', 'todas las apps de specs/, con un índice del proyecto en specs/.preview/index.html', false)
+  .action(run((app, options) => preview(app, options)));
+
+program
+  .command('list')
+  .description('Lista los generadores conocidos y su paquete npm')
+  .action(run(() => list()));
+
+await program.parseAsync();

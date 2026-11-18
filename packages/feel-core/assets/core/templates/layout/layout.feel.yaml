@@ -1,0 +1,10 @@
+# Layout. Exactamente una región outlet: ahí se pinta la página.
+layout: __LAYOUT__
+title: __TITLE__
+status: draft
+# reference:
+#   figma: https://www.figma.com/design/<archivo>?node-id=<nodo>
+#   image: ./<captura>.png
+regions:
+  - id: content
+    type: outlet

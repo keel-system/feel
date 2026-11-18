@@ -1,0 +1,52 @@
+# @feel-system/feel-core
+
+CLI `feel`: siembra workspaces de diseño de aplicaciones web, crea y valida sus especificaciones y define el
+DSL (schemas, plantillas, docs y skills del agente). Es el gemelo frontend de `@keel-system/keel-core`.
+
+```bash
+npm i -g @feel-system/feel-core
+mkdir mi-producto-web && cd mi-producto-web
+feel init
+```
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `feel init [--force] [--check]` | Siembra el workspace: `AGENTS.md`/`CLAUDE.md`, skills (`.claude/`, `.opencode/`), `schema/`, `templates/`, `docs/`. Con `--check`, falla si el payload quedó atrás respecto a la CLI. |
+| `feel new <app> [--figma <url>]` | Crea `specs/<app>/` con su manifiesto (y `design.figma`, la URL del archivo) y el layout principal. |
+| `feel add module <módulo>` | `modules/<módulo>/module.feel.yaml` (`--base-path`, `--title`, `--app`). |
+| `feel add page <módulo>/<página>` | `modules/<módulo>/pages/<página>.page.feel.yaml` (`--route`, `--figma`, `--image`, `--title`, `--app`). |
+| `feel add layout <layout>` | Layout de la app o de un módulo (`--module`, `--figma`, `--image`). |
+| `feel contract add <servicio> --from <origen>` | Copia el `openapi.yaml` (y `INTEGRATION.md`) de un archivo, una carpeta o un workspace keel a `contracts/<servicio>/` y lo registra en la app. |
+| `feel contract list` | Contratos y operaciones referenciables (`<servicio>.<operationId>`). |
+| `feel needs [app]` | Demandas de datos (`needs`) que ningún contrato cubre aún, agrupadas por servicio en `specs/<app>/API-NEEDS.md`. |
+| `feel validate [app] [--wip \| --ready]` | Schema + referencias cruzadas + obligaciones de cierre, con ids estables (`docs/dsl-reference.md`). |
+| `feel describe [app] [--frames]` | Módulos, páginas, rutas, estado, referencias de diseño y operaciones. Con `--frames`, los frames de Figma que el spec ya cita, por archivo. |
+| `feel design add <url> [--scope …]` | Registra un archivo de Figma de la app (`design.figma` el primero, `design.files` los demás), cuando el diseño llega por entregas. |
+| `feel preview [app] [--all] [--figma] [--open] [--out <dir>]` | La app como HTML estático en `specs/<app>/.preview/`: mapa con el avance y, por página, la jerarquía del diseño (módulo › página, layout, secciones y call to action) dibujada por capas sobre una maqueta del spec. Con `--figma` (y `FIGMA_TOKEN` en el entorno o en `.env`) las capas van sobre el frame real de cada página. Con `--all`, todas las apps y un índice del proyecto en `specs/.preview/`. |
+| `feel list` | Generadores conocidos. |
+
+## Skills
+
+| Skill | Para qué |
+|---|---|
+| `/feel-design` | Del diseño de Figma (o capturas) al DSL: inventario, esqueleto, cada página, contratos bajo demanda (o `needs`) y cierre con `--ready`. |
+| `/feel-consume` | Traer o actualizar el contrato de un backend, convertir sus `needs` en operaciones y revisar qué páginas afecta. |
+
+## API para generadores
+
+```js
+import { loadApp, validateApp, loadContract, fullRoute, walkSections } from '@feel-system/feel-core';
+```
+
+## Estructura
+
+```
+src/cli.js          entry (commander)
+src/commands/       init, new, add, contract, needs, validate, describe, list
+src/lib/            modelo de la app, contratos OpenAPI, validación, proyección de skills por harness
+assets/core/        lo que siembra `feel init` (schema, templates, docs, AGENTS.md…)
+assets/skills/      fuente neutral de las skills, proyectada a cada harness
+test/               node --test
+```

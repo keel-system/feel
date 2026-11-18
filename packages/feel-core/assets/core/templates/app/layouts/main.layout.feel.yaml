@@ -1,0 +1,16 @@
+# Layout principal de la app. Exactamente una región outlet: ahí se pinta cada página.
+layout: main
+title: Layout principal
+status: draft
+# reference:
+#   figma: https://www.figma.com/design/<archivo>?node-id=<nodo>
+regions:
+  - id: header
+    type: header
+    component: navbar
+  - id: navigation
+    type: sidebar
+    component: menu
+    source: navigation
+  - id: content
+    type: outlet

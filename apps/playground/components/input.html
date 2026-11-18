@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Input · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Input</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Básico</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <input class="input w-64" placeholder="Escribe aquí" />
+              <input class="input w-64" disabled placeholder="disabled" />
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Fieldset y label</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <fieldset class="fieldset w-72">
+                <legend class="fieldset-legend">Email</legend>
+                <label class="input"><span class="label">@</span><input type="email" placeholder="tu@correo.com" /></label>
+                <p class="label">Nunca compartiremos tu email</p>
+              </fieldset>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Colores</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <input class="input input-neutral w-56" placeholder="neutral" />
+              <input class="input input-primary w-56" placeholder="primary" />
+              <input class="input input-secondary w-56" placeholder="secondary" />
+              <input class="input input-accent w-56" placeholder="accent" />
+              <input class="input input-info w-56" placeholder="info" />
+              <input class="input input-success w-56" placeholder="success" />
+              <input class="input input-warning w-56" placeholder="warning" />
+              <input class="input input-error w-56" placeholder="error" />
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Tamaños</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <input class="input input-xs w-40" placeholder="xs" />
+              <input class="input input-sm w-40" placeholder="sm" />
+              <input class="input input-md w-40" placeholder="md" />
+              <input class="input input-lg w-40" placeholder="lg" />
+              <input class="input input-xl w-40" placeholder="xl" />
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Textarea y file</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <textarea class="textarea w-72" placeholder="Comentario"></textarea>
+              <input type="file" class="file-input" />
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

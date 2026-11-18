@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Design system: componentes + temas de marca */
+@plugin "@feel-system/ui" {
+  themes: feel-light --default, feel-dark --prefersdark, light, dark;
+}

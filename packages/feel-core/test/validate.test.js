@@ -1,0 +1,175 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { loadApp } from '../src/lib/app.js';
+import { validateApp } from '../src/lib/validate-app.js';
+import { appDir, editYaml, pageFile, workspace, writeYamlFile } from './helpers.js';
+
+const ids = (items) => items.map((i) => i.id);
+const run = (ws, options = {}) => validateApp(loadApp(appDir(ws)), { root: ws, ...options });
+
+/** Página de formulario de alta de producto, completa salvo lo que cada test rompa. */
+function productForm(overrides = {}) {
+  return {
+    page: 'product-new',
+    title: 'Nuevo producto',
+    status: 'ready',
+    route: '/new',
+    reference: { figma: 'https://www.figma.com/design/x?node-id=3-4' },
+    sections: [
+      {
+        id: 'product-form',
+        type: 'form',
+        operation: 'catalog.createProduct',
+        fields: [
+          { name: 'name', label: 'Nombre', widget: 'input', required: true },
+          { name: 'price', label: 'Precio', widget: 'input', type: 'number' }
+        ],
+        actions: [{ label: 'Guardar', kind: 'submit', style: 'btn-primary' }],
+        on: { success: { navigate: 'catalog/product-list', toast: 'Guardado' }, error: { alert: 'No se pudo guardar' } }
+      }
+    ],
+    ...overrides
+  };
+}
+
+const newPage = (ws, data) => writeYamlFile(pageFile(ws, 'catalog', data.page), data);
+
+/** Lleva el workspace base a un estado listo para generar. */
+function makeReady(ws) {
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+    app.routing = { layout: 'main', home: 'catalog/product-list', login: 'catalog/product-list' };
+  });
+  editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
+    l.status = 'ready';
+  });
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.status = 'ready';
+    p.sections = [
+      {
+        id: 'products',
+        type: 'table',
+        operation: 'catalog.listProducts',
+        columns: [{ field: 'name' }, { field: 'price', format: 'currency' }],
+        empty: 'Aún no hay productos',
+        rowActions: [
+          {
+            label: 'Borrar',
+            kind: 'operation',
+            operation: 'catalog.deleteProduct',
+            params: { id: 'item.id' },
+            confirm: '¿Borrar el producto?',
+            on: { success: { reload: true } }
+          }
+        ]
+      }
+    ];
+  });
+}
+
+test('un diseño completo pasa --ready', () => {
+  const ws = workspace();
+  makeReady(ws);
+  newPage(ws, productForm());
+  const report = run(ws, { ready: true });
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.warnings, []);
+});
+
+test('sin cerrar, los pendientes no fallan validate pero sí --ready', () => {
+  const ws = workspace();
+  const relaxed = run(ws);
+  assert.equal(relaxed.errors.length, 0);
+  assert.ok(ids(relaxed.pending).includes('OBL-HOME'));
+  assert.ok(ids(relaxed.pending).includes('OBL-AUTH-LOGIN'));
+  assert.ok(ids(run(ws, { ready: true }).errors).includes('RDY-STATUS'));
+});
+
+test('SCHEMA: tipo de sección desconocido y form sin fields', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [{ id: 'x', type: 'carousel' }, { id: 'y', type: 'form' }];
+  });
+  const report = run(ws);
+  assert.ok(report.errors.some((e) => e.id === 'SCHEMA' && /type/.test(e.message)));
+  assert.ok(report.errors.some((e) => e.id === 'SCHEMA' && /fields/.test(e.message)));
+});
+
+test('REF-OPERATION y REF-CONTRACT; con --wip son avisos', () => {
+  const ws = workspace();
+  newPage(
+    ws,
+    productForm({
+      sections: [{ ...productForm().sections[0], operation: 'catalog.createProdcut' }, { id: 'o', type: 'list', operation: 'orders.listOrders' }]
+    })
+  );
+  assert.deepEqual(ids(run(ws).errors).sort(), ['REF-CONTRACT', 'REF-OPERATION']);
+  const wip = run(ws, { wip: true });
+  assert.equal(wip.errors.length, 0);
+  assert.equal(wip.warnings.length, 2);
+});
+
+test('CHK-FORM-FIELD: campo que no está en el cuerpo y obligatorio que falta', () => {
+  const ws = workspace();
+  newPage(ws, productForm({ sections: [{ ...productForm().sections[0], fields: [{ name: 'title' }] }] }));
+  const messages = run(ws).warnings.filter((w) => w.id === 'CHK-FORM-FIELD').map((w) => w.message);
+  assert.ok(messages.some((m) => /fields\.title/.test(m)));
+  assert.ok(messages.some((m) => /«name»/.test(m)));
+  assert.ok(messages.some((m) => /«price»/.test(m)));
+});
+
+test('REF-PAGE, REF-MODAL y REF-LAYOUT', () => {
+  const ws = workspace();
+  newPage(
+    ws,
+    productForm({
+      layout: 'wizard',
+      sections: [
+        {
+          ...productForm().sections[0],
+          actions: [
+            { label: 'Volver', kind: 'navigate', to: 'catalog/missing' },
+            { label: 'Ayuda', kind: 'open', to: 'help' }
+          ]
+        }
+      ]
+    })
+  );
+  const found = ids(run(ws).errors);
+  for (const id of ['REF-PAGE', 'REF-MODAL', 'REF-LAYOUT']) assert.ok(found.includes(id), `falta ${id}`);
+});
+
+test('CHK-ROUTE-DUP, CHK-NAME y CHK-OUTLET', () => {
+  const ws = workspace();
+  newPage(ws, productForm({ route: '/' })); // misma ruta que product-list
+  writeYamlFile(pageFile(ws, 'catalog', 'other'), { ...productForm(), route: '/other' }); // page: product-new en other
+  editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
+    l.regions = l.regions.filter((r) => r.type !== 'outlet');
+  });
+  const found = ids(run(ws).errors);
+  for (const id of ['CHK-ROUTE-DUP', 'CHK-NAME', 'CHK-OUTLET']) assert.ok(found.includes(id), `falta ${id}`);
+});
+
+test('obligaciones de cierre: borrar sin confirmar, form sin outcome, colección sin vacío', () => {
+  const ws = workspace();
+  makeReady(ws);
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    delete p.sections[0].empty;
+    delete p.sections[0].rowActions[0].confirm;
+  });
+  newPage(ws, productForm({ sections: [{ ...productForm().sections[0], on: { success: { reload: true } } }] }));
+  const found = ids(run(ws, { ready: true }).errors);
+  for (const id of ['OBL-DELETE-CONFIRM', 'OBL-FORM-OUTCOME', 'OBL-COLLECTION-EMPTY']) assert.ok(found.includes(id), `falta ${id}`);
+});
+
+test('CHK-FIGMA-NODE también en el reference.figma de una acción', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [
+      { id: 'hero', type: 'hero', actions: [{ label: 'Ver', kind: 'navigate', to: 'catalog/product-list', reference: { figma: 'https://www.figma.com/design/AbC/Tienda' } }] }
+    ];
+  });
+  const report = validateApp(loadApp(appDir(ws)), { root: ws });
+  assert.ok(report.errors.every((e) => e.id !== 'SCHEMA'), JSON.stringify(report.errors));
+  assert.ok(report.warnings.some((w) => w.id === 'CHK-FIGMA-NODE' && /actions\.Ver\.reference\.figma/.test(w.message)));
+});

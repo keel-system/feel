@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Navbar · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Navbar</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Básico</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="navbar w-full rounded-box bg-base-200 shadow-sm">
+                <div class="flex-1"><a class="btn btn-ghost text-xl">feel</a></div>
+                <div class="flex items-center gap-2">
+                  <input class="input input-sm w-40" placeholder="Buscar" />
+                  <div class="avatar avatar-placeholder"><div class="w-8 rounded-full bg-neutral text-neutral-content"><span class="text-xs">FS</span></div></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

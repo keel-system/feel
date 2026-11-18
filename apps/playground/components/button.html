@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Button · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Button</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Colores</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn">default</button>
+              <button class="btn btn-neutral">neutral</button>
+              <button class="btn btn-primary">primary</button>
+              <button class="btn btn-secondary">secondary</button>
+              <button class="btn btn-accent">accent</button>
+              <button class="btn btn-info">info</button>
+              <button class="btn btn-success">success</button>
+              <button class="btn btn-warning">warning</button>
+              <button class="btn btn-error">error</button>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Estilos</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn btn-primary btn-outline">outline</button>
+              <button class="btn btn-primary btn-soft">soft</button>
+              <button class="btn btn-primary btn-dash">dash</button>
+              <button class="btn btn-primary btn-ghost">ghost</button>
+              <button class="btn btn-primary btn-link">link</button>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Tamaños</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn btn-xs">xs</button>
+              <button class="btn btn-sm">sm</button>
+              <button class="btn btn-md">md</button>
+              <button class="btn btn-lg">lg</button>
+              <button class="btn btn-xl">xl</button>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Estados y formas</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn" disabled>disabled</button>
+              <button class="btn btn-primary"><span class="loading loading-spinner"></span>loading</button>
+              <button class="btn btn-square" aria-label="Añadir">+</button>
+              <button class="btn btn-circle" aria-label="Cerrar">×</button>
+              <button class="btn btn-wide">wide</button>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Responsive (variantes de Tailwind)</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn btn-accent btn-sm md:btn-md lg:btn-lg">sm → md → lg</button>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

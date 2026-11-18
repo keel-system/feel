@@ -1,0 +1,301 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Definiciones comunes del DSL feel",
+  "definitions": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "Identificador en inglés y kebab-case (product-list, auth). De él derivan carpetas, rutas y nombres de componentes."
+    },
+    "fieldName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "description": "Nombre de propiedad tal como viaja en la API (camelCase). Admite rutas con punto: address.city."
+    },
+    "route": {
+      "type": "string",
+      "pattern": "^/",
+      "description": "Ruta. Admite parámetros con ':' (/products/:id)."
+    },
+    "pageRef": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$",
+      "description": "Referencia a una página: <módulo>/<página>."
+    },
+    "operationRef": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z_][A-Za-z0-9_]*$",
+      "description": "Operación de un contrato: <servicio>.<operationId>, resuelta contra contracts/<servicio>/openapi.yaml."
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "review",
+        "ready"
+      ],
+      "description": "draft: en redacción · review: pendiente de revisión del diseñador · ready: lista para generar."
+    },
+    "access": {
+      "enum": [
+        "public",
+        "authenticated"
+      ],
+      "description": "public: cualquiera · authenticated: requiere sesión."
+    },
+    "reference": {
+      "type": "object",
+      "description": "Referencias de diseño: de dónde sale lo que se describe.",
+      "additionalProperties": false,
+      "properties": {
+        "figma": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/figmaUrl"
+            }
+          ],
+          "description": "URL del NODO (frame) de esta pieza, con node-id: en Figma, clic derecho sobre el frame → Copy link to selection."
+        },
+        "image": {
+          "type": "string",
+          "description": "Imagen de referencia, relativa al archivo YAML."
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "params": {
+      "type": "object",
+      "description": "Parámetros: nombre → valor. Un valor puede ser un literal o una expresión route.<param>, query.<param>, item.<campo> (fila actual) o form.<campo>.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "description": "Qué ve el usuario tras una operación.",
+      "additionalProperties": false,
+      "properties": {
+        "navigate": {
+          "$ref": "#/definitions/pageRef"
+        },
+        "params": {
+          "$ref": "#/definitions/params"
+        },
+        "toast": {
+          "type": "string",
+          "description": "Mensaje breve no bloqueante."
+        },
+        "alert": {
+          "type": "string",
+          "description": "Mensaje en línea dentro de la sección."
+        },
+        "reload": {
+          "type": "boolean",
+          "description": "Vuelve a cargar los datos de la página."
+        },
+        "close": {
+          "type": "boolean",
+          "description": "Cierra el modal que contiene la sección."
+        }
+      }
+    },
+    "on": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "success": {
+          "$ref": "#/definitions/outcome"
+        },
+        "error": {
+          "$ref": "#/definitions/outcome"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": [
+        "label",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/name"
+        },
+        "label": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "submit",
+            "navigate",
+            "operation",
+            "open",
+            "link",
+            "custom"
+          ],
+          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente."
+        },
+        "style": {
+          "type": "string",
+          "description": "Clases de @feel-system/ui (btn-primary, btn-ghost btn-sm…)."
+        },
+        "icon": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string",
+          "description": "navigate: <módulo>/<página> · link: URL · open: id de un modal de la página."
+        },
+        "operation": {
+          "$ref": "#/definitions/operationRef"
+        },
+        "params": {
+          "$ref": "#/definitions/params"
+        },
+        "confirm": {
+          "type": "string",
+          "description": "Pregunta de confirmación antes de ejecutar."
+        },
+        "on": {
+          "$ref": "#/definitions/on"
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Roles que ven la acción."
+        },
+        "description": {
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/definitions/reference",
+          "description": "Nodo de Figma del botón o enlace (Copy link to selection): feel preview pinta ahí el call to action."
+        },
+        "needs": {
+          "$ref": "#/definitions/needs"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "navigate"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "to"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "link"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "to"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "open"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "to"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "operation"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "operation"
+                ]
+              },
+              {
+                "required": [
+                  "needs"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "not": {
+        "required": [
+          "operation",
+          "needs"
+        ]
+      }
+    },
+    "figmaUrl": {
+      "type": "string",
+      "pattern": "^https://(www.)?figma.com/(design|file)/[A-Za-z0-9]+",
+      "description": "URL de Figma de diseño (figma.com/design/…). Prototipos (proto/) y FigJam (board/) no valen."
+    },
+    "needs": {
+      "type": "object",
+      "required": [
+        "description"
+      ],
+      "additionalProperties": false,
+      "description": "Demanda de datos: lo que necesita la sección cuando aún no hay operación en ningún contrato. Bloquea --ready (OBL-DATA-NEED) y se entrega al backend con `feel needs`.",
+      "properties": {
+        "service": {
+          "$ref": "#/definitions/name",
+          "description": "Servicio al que se le pide, si se sabe (puede no existir aún)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Qué hace falta, en lenguaje de negocio."
+        },
+        "input": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/fieldName"
+          },
+          "description": "Datos que envía la interfaz."
+        },
+        "output": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/fieldName"
+          },
+          "description": "Datos que necesita recibir."
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

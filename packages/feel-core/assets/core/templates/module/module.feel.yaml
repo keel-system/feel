@@ -1,0 +1,10 @@
+# Módulo funcional. Sus páginas viven en pages/ y sus layouts propios en layouts/.
+module: __MODULE__
+title: __TITLE__
+description: ""
+basePath: __BASE_PATH__
+# layout: main                    por defecto, el de la app (routing.layout)
+access: authenticated
+navigation:
+  label: __TITLE__
+  order: 10

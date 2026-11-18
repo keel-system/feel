@@ -1,0 +1,61 @@
+{
+  "name": "@feel-system/ui",
+  "version": "0.1.0",
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "description": "feel-system UI: librería de componentes CSS (fork-snapshot de daisyUI 5.8.1)",
+  "license": "MIT",
+  "main": "./index.js",
+  "module": "./index.js",
+  "browser": "./feel.css",
+  "exports": {
+    ".": "./index.js",
+    "./theme": {
+      "default": "./theme/index.js"
+    },
+    "./theme/object": {
+      "types": "./theme/object.d.ts",
+      "default": "./theme/object.js"
+    },
+    "./functions/themeOrder": {
+      "types": "./functions/themeOrder.d.ts",
+      "default": "./functions/themeOrder.js"
+    },
+    "./functions/variables": {
+      "types": "./functions/variables.d.ts",
+      "default": "./functions/variables.js"
+    },
+    "./feel.css": "./feel.css",
+    "./themes.css": "./themes.css",
+    "./*": "./*"
+  },
+  "files": [
+    "base",
+    "colors",
+    "components",
+    "!components/*/class.json",
+    "functions/addPrefix.js",
+    "functions/nestCssLayers.js",
+    "functions/plugin.js",
+    "functions/pluginOptionsHandler.js",
+    "functions/removeScrollLockSetters.js",
+    "functions/themeOrder.js",
+    "functions/themeOrder.d.ts",
+    "functions/variables.js",
+    "functions/variables.d.ts",
+    "theme",
+    "utilities",
+    "imports.js",
+    "index.js",
+    "chunks.css",
+    "feel.css",
+    "themes.css"
+  ],
+  "scripts": {
+    "build": "node build.js",
+    "build:dev": "node build.js --dev"
+  },
+  "peerDependencies": {
+    "tailwindcss": "^4.3.3"
+  }
+}

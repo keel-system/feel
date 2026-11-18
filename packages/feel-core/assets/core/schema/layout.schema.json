@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "*.layout.feel.yaml",
+  "description": "Layout: la estructura que envuelve páginas. Tiene exactamente una región outlet, donde se pinta la página.",
+  "type": "object",
+  "required": ["layout", "regions"],
+  "additionalProperties": false,
+  "properties": {
+    "layout": { "$ref": "./common.schema.json#/definitions/name", "description": "Debe coincidir con el nombre del archivo." },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "status": { "$ref": "./common.schema.json#/definitions/status" },
+    "reference": { "$ref": "./common.schema.json#/definitions/reference" },
+    "regions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "./common.schema.json#/definitions/name" },
+          "type": {
+            "enum": ["header", "sidebar", "footer", "outlet", "breadcrumbs", "custom"],
+            "description": "outlet: donde se renderiza la página."
+          },
+          "component": { "type": "string", "description": "Componente de @feel-system/ui sugerido (navbar, menu, drawer, footer…)." },
+          "description": { "type": "string" },
+          "reference": { "$ref": "./common.schema.json#/definitions/reference" },
+          "source": {
+            "enum": ["navigation"],
+            "description": "navigation: se llena con la navegación declarada por los módulos."
+          },
+          "actions": { "type": "array", "items": { "$ref": "./common.schema.json#/definitions/action" } }
+        }
+      }
+    }
+  }
+}

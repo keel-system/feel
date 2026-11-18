@@ -1,0 +1,332 @@
+// Validación de una app en tres niveles, como en keel:
+//
+//   1. Schema      — cada archivo contra su JSON Schema (SCHEMA).
+//   2. Referencias — lo que un archivo cita existe: layouts, páginas, modales, contratos,
+//                    operaciones, imágenes, rutas únicas (REF-*, CHK-*).
+//   3. Cierre      — lo que el diseño no puede dejar sin decidir antes de generar
+//                    (RDY-*, OBL-*). Solo es error con --ready; si no, son pendientes.
+//
+// Cada hallazgo lleva un id estable que se busca en docs/dsl-reference.md.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import Ajv from 'ajv';
+import { schemaDir } from './assets.js';
+import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
+import { loadContract, requestBodyShape } from './contracts.js';
+import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
+
+let validators;
+
+function getValidators() {
+  if (validators) return validators;
+  const ajv = new Ajv({ allErrors: true, strict: false });
+  const base = 'https://feel-system.dev/schema/';
+  for (const file of fs.readdirSync(schemaDir).filter((f) => f.endsWith('.schema.json'))) {
+    const schema = JSON.parse(fs.readFileSync(path.join(schemaDir, file), 'utf8'));
+    ajv.addSchema({ ...schema, $id: base + file });
+  }
+  validators = Object.fromEntries(
+    ['app', 'module', 'layout', 'page'].map((kind) => [kind, ajv.getSchema(`${base}${kind}.schema.json`)])
+  );
+  return validators;
+}
+
+function formatAjvError(error) {
+  const where = error.instancePath ? error.instancePath.slice(1).replace(/\//g, '.') : '(raíz)';
+  const extra =
+    error.keyword === 'additionalProperties'
+      ? ` (${error.params.additionalProperty})`
+      : error.keyword === 'enum'
+        ? `: ${error.params.allowedValues.join(', ')}`
+        : '';
+  return `${where}: ${error.message}${extra}`;
+}
+
+// Navegación declarada en la página: (where, action|outcome) → destinos a comprobar.
+function* navigationTargets(page) {
+  const fromOn = function* (on, where) {
+    for (const key of ['success', 'error']) {
+      if (on?.[key]?.navigate) yield { to: on[key].navigate, where: `${where}.on.${key}.navigate` };
+    }
+  };
+  const results = [];
+  walkSections(page, (section, where) => {
+    for (const { action, list } of sectionActions(section)) {
+      const at = `${where}.${list}.${action.id ?? action.label}`;
+      if (action.kind === 'navigate') results.push({ to: action.to, where: `${at}.to` });
+      results.push(...fromOn(action.on, at));
+    }
+    results.push(...fromOn(section.on, where));
+  });
+  yield* results;
+}
+
+const needMessage = (where, needs) =>
+  `${where}: espera un contrato${needs.service ? ` de «${needs.service}»` : ''} — ${needs.description} (feel needs)`;
+
+export function validateApp(model, { root, wip = false, ready = false } = {}) {
+  const report = { errors: [], warnings: [], pending: [] };
+  const rel = (file) => path.relative(root, file).split(path.sep).join('/');
+  const add = (bucket, id, file, message) => report[bucket].push({ id, file: rel(file), message });
+  // Una referencia rota es error, salvo en un diseño en progreso (--wip).
+  const ref = (id, file, message) => add(wip ? 'warnings' : 'errors', id, file, message);
+
+  // ── 1. Schema ────────────────────────────────────────────────────────────────
+  const v = getValidators();
+  const valid = new Set();
+  for (const doc of model.docs) {
+    if (doc.error) {
+      add('errors', 'SCHEMA', doc.file, doc.error);
+      continue;
+    }
+    if (!v[doc.kind](doc.data)) {
+      const messages = new Set(v[doc.kind].errors.filter((e) => e.keyword !== 'if').map(formatAjvError));
+      for (const message of messages) add('errors', 'SCHEMA', doc.file, message);
+      continue;
+    }
+    valid.add(doc);
+  }
+  if (!valid.has(model.manifest)) return report; // sin manifiesto válido no hay contexto para lo demás
+
+  const app = model.manifest.data;
+  const appFigma = parseFigmaUrl(app.design?.figma);
+  // Archivos de Figma de la app: el principal y los de las entregas (design.files).
+  const appFiles = new Set([appFigma.fileKey, ...(app.design?.files ?? []).map((f) => parseFigmaUrl(f.figma).fileKey)].filter(Boolean));
+
+  // ── 2. Identidad: cada nombre coincide con su carpeta o archivo ─────────────
+  const named = { app: 'app.name', module: 'module', layout: 'layout', page: 'page' };
+  for (const doc of valid) {
+    const declared = doc.kind === 'app' ? doc.data.app.name : doc.data[named[doc.kind]];
+    if (declared !== doc.name) {
+      add('errors', 'CHK-NAME', doc.file, `${named[doc.kind]} es «${declared}» pero el archivo o carpeta dice «${doc.name}»`);
+    }
+  }
+
+  // ── 3. Contratos y operaciones ──────────────────────────────────────────────
+  const declaredServices = new Set(app.contracts ?? []);
+  const contracts = new Map();
+  for (const service of declaredServices) {
+    const contract = loadContract(root, service);
+    contracts.set(service, contract);
+    if (contract.error) ref('REF-CONTRACT', model.manifest.file, `contracts.${service}: ${rel(contract.file)} ${contract.error}`);
+  }
+
+  const resolveOperation = (opRef, file, where) => {
+    const [service, operationId] = opRef.split('.');
+    if (!declaredServices.has(service)) {
+      ref('REF-CONTRACT', file, `${where}: el servicio «${service}» no está en contracts de ${rel(model.manifest.file)}`);
+      return null;
+    }
+    const contract = contracts.get(service);
+    if (contract.error) return null;
+    const operation = contract.operations.get(operationId);
+    if (!operation) {
+      ref('REF-OPERATION', file, `${where}: ${rel(contract.file)} no tiene la operación «${operationId}»`);
+      return null;
+    }
+    return { ...operation, doc: contract.doc };
+  };
+
+  // ── 4. Páginas, rutas, layouts y navegación ─────────────────────────────────
+  const modules = model.modules.filter((m) => valid.has(m));
+  const pages = new Map(); // "<módulo>/<página>" → { doc, module }
+  for (const module of modules) {
+    for (const page of module.pages.filter((p) => valid.has(p))) pages.set(`${module.name}/${page.name}`, { doc: page, module });
+  }
+
+  const layoutsOf = (moduleName) => {
+    const module = modules.find((m) => m.name === moduleName);
+    return [...(module?.layouts ?? []), ...model.layouts].filter((l) => valid.has(l));
+  };
+
+  for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
+    const outlets = layout.data.regions.filter((r) => r.type === 'outlet').length;
+    if (outlets !== 1) add('errors', 'CHK-OUTLET', layout.file, `debe tener exactamente una región outlet y tiene ${outlets}`);
+    checkReference(layout.data.reference, layout.file, '');
+    for (const region of layout.data.regions) {
+      checkReference(region.reference, layout.file, `regions.${region.id}.`);
+      for (const action of region.actions ?? []) {
+        if (action.kind === 'navigate' && !pages.has(action.to)) {
+          ref('REF-PAGE', layout.file, `regions.${region.id}: la página «${action.to}» no existe`);
+        }
+        if (action.operation) resolveOperation(action.operation, layout.file, `regions.${region.id}`);
+      }
+    }
+  }
+
+  // La referencia de una pieza: la imagen existe y la URL de Figma apunta a un nodo de un archivo de la app.
+  function checkReference(reference, file, where) {
+    if (reference?.image && !fs.existsSync(path.resolve(path.dirname(file), reference.image))) {
+      ref('REF-IMAGE', file, `${where}reference.image: no existe ${reference.image}`);
+    }
+    if (!reference?.figma) return;
+    const figma = parseFigmaUrl(reference.figma);
+    if (!figma.nodeId) {
+      add('warnings', 'CHK-FIGMA-NODE', file, `${where}reference.figma es la URL del archivo, no la de un frame (${COPY_LINK_HINT})`);
+    }
+    if (appFiles.size && figma.fileKey && !appFiles.has(figma.fileKey)) {
+      add('warnings', 'CHK-FIGMA-FILE', file, `${where}reference.figma apunta a un archivo que no es de la app (design.figma ni design.files: feel design add)`);
+    }
+  }
+
+  for (const excluded of app.design?.excluded ?? []) checkReference({ figma: excluded.figma }, model.manifest.file, 'design.excluded: ');
+
+  // Un frame es UNA página o UN layout: dos que lo comparten son la misma pantalla diseñada dos veces.
+  const framesOf = new Map(); // "<tipo> <fileKey/nodeId>" → archivo que lo usa primero
+  const claim = (kind, url, file) => {
+    const ref = parseFigmaUrl(url);
+    if (!ref.nodeId) return;
+    const key = `${kind} ${ref.fileKey}/${ref.nodeId}`;
+    if (framesOf.has(key)) add('warnings', 'CHK-FIGMA-DUP', file, `reference.figma es el mismo frame que el de ${rel(framesOf.get(key))}`);
+    else framesOf.set(key, file);
+  };
+  for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) claim('layout', layout.data.reference?.figma, layout.file);
+  for (const { doc: page } of pages.values()) claim('page', page.data.reference?.figma, page.file);
+
+  const routes = new Map();
+  const usedLayouts = new Set();
+  for (const [key, { doc: page, module }] of pages) {
+    const data = page.data;
+    const file = page.file;
+
+    // Ruta única en toda la app.
+    const route = fullRoute(module.data.basePath, data.route);
+    if (routes.has(route)) add('errors', 'CHK-ROUTE-DUP', file, `la ruta ${route} ya la usa ${routes.get(route)}`);
+    else routes.set(route, key);
+
+    // Parámetros de ruta declarados.
+    const declaredParams = new Set((data.params ?? []).map((p) => p.name));
+    for (const [, param] of route.matchAll(/:([A-Za-z_]\w*)/g)) {
+      if (!declaredParams.has(param)) add('warnings', 'CHK-ROUTE-PARAM', file, `la ruta usa :${param} y no está en params`);
+    }
+
+    // Layout efectivo: el del módulo tapa al de la app con el mismo nombre.
+    const { name: layoutName } = effectiveLayout(data, module.data, app);
+    if (layoutName && layoutName !== 'none') {
+      const layout = layoutsOf(module.name).find((l) => l.name === layoutName);
+      if (layout) usedLayouts.add(layout);
+      else ref('REF-LAYOUT', file, `el layout «${layoutName}» no existe en el módulo ni en la app`);
+    }
+
+    checkReference(data.reference, file, '');
+    for (const modal of data.modals ?? []) checkReference(modal.reference, file, `modals.${modal.id}.`);
+
+    // Ids de sección únicos y modales existentes.
+    const modalIds = new Set((data.modals ?? []).map((m) => m.id));
+    const sectionIds = new Set();
+    walkSections(data, (section, where) => {
+      if (sectionIds.has(section.id)) add('errors', 'CHK-SECTION-ID', file, `${where}: id de sección repetido`);
+      sectionIds.add(section.id);
+      checkReference(section.reference, file, `${where}.`);
+      for (const { action, list } of sectionActions(section)) {
+        checkReference(action.reference, file, `${where}.${list}.${action.id ?? action.label}.`);
+      }
+      if (section.needs) add('pending', 'OBL-DATA-NEED', file, needMessage(where, section.needs));
+
+      let resolved = null;
+      if (section.operation) resolved = resolveOperation(section.operation, file, `${where}.operation`);
+      for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) {
+        if (field.options?.operation) resolveOperation(field.options.operation, file, `${where}.fields.${field.name}.options`);
+      }
+
+      // Los campos de un formulario frente al cuerpo de la operación que lo envía.
+      if (section.type === 'form' && resolved) {
+        const shape = requestBodyShape(resolved.doc, resolved.operation);
+        if (shape) {
+          const names = new Set(section.fields.map((f) => f.name.split('.')[0]));
+          for (const name of names) {
+            const field = section.fields.find((f) => f.name.split('.')[0] === name);
+            if (!shape.properties.has(name) && !field.validation?.match) {
+              add('warnings', 'CHK-FORM-FIELD', file, `${where}.fields.${name}: no está en el cuerpo de ${section.operation}`);
+            }
+          }
+          for (const name of shape.required) {
+            if (!names.has(name)) add('warnings', 'CHK-FORM-FIELD', file, `${where}: falta el campo obligatorio «${name}» de ${section.operation}`);
+          }
+        }
+      }
+
+      for (const { action, list } of sectionActions(section)) {
+        const at = `${where}.${list}.${action.id ?? action.label}`;
+        if (action.operation) {
+          const op = resolveOperation(action.operation, file, at);
+          if (op?.method === 'DELETE' && !action.confirm) {
+            add('pending', 'OBL-DELETE-CONFIRM', file, `${at}: borra (${action.operation}) sin pedir confirmación`);
+          }
+          if (!action.on?.success) add('pending', 'OBL-ACTION-OUTCOME', file, `${at}: falta on.success`);
+        }
+        if (action.needs) add('pending', 'OBL-DATA-NEED', file, needMessage(at, action.needs));
+        if (action.kind === 'open' && !modalIds.has(action.to)) {
+          ref('REF-MODAL', file, `${at}: el modal «${action.to}» no existe en modals`);
+        }
+      }
+
+      // Obligaciones de cierre por tipo de sección.
+      if (section.type === 'form') {
+        const submits = (section.actions ?? []).some((a) => a.kind === 'submit');
+        const sends = section.operation || section.needs;
+        if (!sends && !submits) add('pending', 'OBL-FORM-OPERATION', file, `${where}: el formulario no declara qué operación envía`);
+        if (sends && (!section.on?.success || !section.on?.error)) {
+          add('pending', 'OBL-FORM-OUTCOME', file, `${where}: declara on.success y on.error (qué ve el usuario)`);
+        }
+      }
+      if (['table', 'list', 'cards'].includes(section.type) && (section.operation || section.needs) && !section.empty) {
+        add('pending', 'OBL-COLLECTION-EMPTY', file, `${where}: falta el texto del estado vacío (empty)`);
+      }
+    });
+
+    for (const target of navigationTargets(data)) {
+      if (!pages.has(target.to)) ref('REF-PAGE', file, `${target.where}: la página «${target.to}» no existe`);
+    }
+
+    // Cierre de la página.
+    if (data.status !== 'ready') add('pending', 'RDY-STATUS', file, `status es «${data.status ?? 'draft'}», no ready`);
+    if (!data.reference?.figma && !data.reference?.image) {
+      add('pending', 'RDY-REFERENCE', file, 'sin referencia de diseño (reference.figma o reference.image)');
+    }
+  }
+
+  // ── 5. Módulos y enrutado global ────────────────────────────────────────────
+  for (const module of modules) {
+    const target = module.data.navigation?.page;
+    if (target && !pages.has(`${module.name}/${target}`)) {
+      ref('REF-PAGE', module.file, `navigation.page: «${target}» no es una página del módulo`);
+    }
+    if (module.data.layout && !layoutsOf(module.name).some((l) => l.name === module.data.layout)) {
+      ref('REF-LAYOUT', module.file, `el layout «${module.data.layout}» no existe en el módulo ni en la app`);
+    }
+  }
+
+  const routing = app.routing ?? {};
+  for (const key of ['home', 'login', 'notFound']) {
+    if (routing[key] && !pages.has(routing[key])) ref('REF-PAGE', model.manifest.file, `routing.${key}: la página «${routing[key]}» no existe`);
+  }
+  if (routing.layout && !model.layouts.some((l) => l.name === routing.layout)) {
+    ref('REF-LAYOUT', model.manifest.file, `routing.layout: «${routing.layout}» no existe en layouts/`);
+  }
+  if (!routing.home) add('pending', 'OBL-HOME', model.manifest.file, 'routing.home: qué página se ve en /');
+
+  const needsLogin = [...pages.values()].some(
+    ({ doc, module }) => (doc.data.access ?? module.data.access) === 'authenticated'
+  );
+  if (needsLogin && !routing.login) {
+    add('pending', 'OBL-AUTH-LOGIN', model.manifest.file, 'hay páginas authenticated: declara routing.login');
+  }
+  if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
+
+  for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
+    if (layout.data.status !== 'ready') add('pending', 'RDY-STATUS', layout.file, `status es «${layout.data.status ?? 'draft'}», no ready`);
+    // Sin páginas todavía, un layout sin uso es lo normal: no se avisa.
+    if (pages.size > 0 && !usedLayouts.has(layout)) {
+      add('warnings', 'CHK-LAYOUT-UNUSED', layout.file, 'ninguna página usa este layout (ni por página, ni por módulo, ni por routing.layout)');
+    }
+  }
+
+  // Con --ready, lo pendiente bloquea.
+  if (ready) {
+    report.errors.push(...report.pending);
+    report.pending = [];
+  }
+  return report;
+}

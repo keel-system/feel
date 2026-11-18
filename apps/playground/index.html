@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Foundations · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Foundations</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Colores semánticos</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-base-100"></div><div class="p-2 text-xs">base-100</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-base-200"></div><div class="p-2 text-xs">base-200</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-base-300"></div><div class="p-2 text-xs">base-300</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-neutral"></div><div class="p-2 text-xs">neutral</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-primary"></div><div class="p-2 text-xs">primary</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-secondary"></div><div class="p-2 text-xs">secondary</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-accent"></div><div class="p-2 text-xs">accent</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-info"></div><div class="p-2 text-xs">info</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-success"></div><div class="p-2 text-xs">success</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-warning"></div><div class="p-2 text-xs">warning</div></div>
+              <div class="flex w-28 flex-col overflow-hidden rounded-box border border-base-300"><div class="h-16 bg-error"></div><div class="p-2 text-xs">error</div></div>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Radios</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="size-20 rounded-selector bg-primary/20 p-2 text-xs">selector</div>
+              <div class="size-20 rounded-field bg-primary/20 p-2 text-xs">field</div>
+              <div class="size-20 rounded-box bg-primary/20 p-2 text-xs">box</div>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Tamaños de campo</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn btn-xs">xs</button>
+              <button class="btn btn-sm">sm</button>
+              <button class="btn btn-md">md</button>
+              <button class="btn btn-lg">lg</button>
+              <button class="btn btn-xl">xl</button>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Cómo cambiar el diseño</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <p class="text-sm">Edita <kbd class="kbd kbd-sm">packages/feel-ui/src/themes/feel-light.css</kbd> / <kbd class="kbd kbd-sm">feel-dark.css</kbd>, ejecuta <kbd class="kbd kbd-sm">npm run build</kbd> y recarga.</p>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

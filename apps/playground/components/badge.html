@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Badge · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Badge</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Colores</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="badge">default</span>
+              <span class="badge badge-neutral">neutral</span>
+              <span class="badge badge-primary">primary</span>
+              <span class="badge badge-secondary">secondary</span>
+              <span class="badge badge-accent">accent</span>
+              <span class="badge badge-info">info</span>
+              <span class="badge badge-success">success</span>
+              <span class="badge badge-warning">warning</span>
+              <span class="badge badge-error">error</span>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Estilos</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="badge badge-primary badge-outline">outline</span>
+              <span class="badge badge-primary badge-soft">soft</span>
+              <span class="badge badge-primary badge-dash">dash</span>
+              <span class="badge badge-primary badge-ghost">ghost</span>
+            </div>
+          </section>
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Tamaños</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="badge badge-xs">xs</span>
+              <span class="badge badge-sm">sm</span>
+              <span class="badge badge-md">md</span>
+              <span class="badge badge-lg">lg</span>
+              <span class="badge badge-xl">xl</span>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

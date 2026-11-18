@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Card · feel-system</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="drawer lg:drawer-open">
+      <input id="nav" type="checkbox" class="drawer-toggle" />
+      <div class="drawer-content">
+        <header class="navbar border-b border-base-300 px-4">
+          <label for="nav" class="btn btn-ghost btn-square lg:hidden">☰</label>
+          <h1 class="flex-1 text-lg font-semibold">Card</h1>
+          <select id="theme-switcher" class="select select-sm w-40" aria-label="Tema"></select>
+        </header>
+        <main class="mx-auto flex max-w-5xl flex-col gap-10 p-6">
+          <section class="flex flex-col gap-3">
+            <h2 class="text-sm font-semibold uppercase opacity-60">Variantes</h2>
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="card card-border w-72 bg-base-100 shadow-sm">
+                <div class="card-body">
+                  <h3 class="card-title">Card con borde</h3>
+                  <p>Contenido de la tarjeta usando tokens del tema.</p>
+                  <div class="card-actions justify-end"><button class="btn btn-primary">Acción</button></div>
+                </div>
+              </div>
+              <div class="card w-72 bg-primary text-primary-content">
+                <div class="card-body">
+                  <h3 class="card-title">Card primary</h3>
+                  <p>Fondo con color semántico.</p>
+                  <div class="card-actions justify-end"><button class="btn">Ok</button></div>
+                </div>
+              </div>
+              <div class="card card-dash w-72">
+                <div class="card-body">
+                  <h3 class="card-title">Card dash</h3>
+                  <p>Borde discontinuo.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+      <div class="drawer-side z-10">
+        <label for="nav" class="drawer-overlay" aria-label="Cerrar menú"></label>
+        <aside id="sidebar" class="min-h-full w-64 bg-base-200"></aside>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es" data-theme="feel-light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>feel-system · HTML sin Tailwind</title>
+    <!-- CSS plano completo: no requiere Tailwind ni build en la app -->
+    <link rel="stylesheet" href="../../packages/feel-ui/feel.css" />
+    <link rel="stylesheet" href="../../packages/feel-ui/themes.css" />
+    <style>
+      body { margin: 0; padding: 2rem; font-family: system-ui, sans-serif; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1.5rem; }
+    </style>
+  </head>
+  <body class="bg-base-100 text-base-content">
+    <div class="row">
+      <h1>feel-system sin Tailwind</h1>
+      <select class="select select-sm" aria-label="Tema"
+        onchange="document.documentElement.dataset.theme = this.value">
+        <option>feel-light</option>
+        <option>feel-dark</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn">default</button>
+      <button class="btn btn-primary">primary</button>
+      <button class="btn btn-secondary btn-outline">secondary</button>
+      <button class="btn btn-accent btn-soft">accent</button>
+      <span class="badge badge-success">badge</span>
+      <input type="checkbox" class="toggle toggle-primary" checked aria-label="toggle" />
+    </div>
+    <div class="row">
+      <input class="input" placeholder="Input" />
+      <div role="alert" class="alert alert-info"><span>Funciona con un simple &lt;link&gt;.</span></div>
+    </div>
+    <div class="card card-border" style="max-width: 20rem">
+      <div class="card-body">
+        <h2 class="card-title">Card</h2>
+        <p>Mismos componentes y tokens que el playground.</p>
+        <div class="card-actions"><button class="btn btn-primary">Acción</button></div>
+      </div>
+    </div>
+  </body>
+</html>

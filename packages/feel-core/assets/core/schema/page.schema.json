@@ -1,0 +1,510 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "*.page.feel.yaml",
+  "description": "Página: una ruta de la aplicación, compuesta por secciones. Describe qué hay y qué hace, no cómo se programa.",
+  "type": "object",
+  "required": [
+    "page",
+    "route",
+    "sections"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "page": {
+      "$ref": "./common.schema.json#/definitions/name",
+      "description": "Debe coincidir con el nombre del archivo."
+    },
+    "title": {
+      "type": "string",
+      "description": "Título visible (y del documento)."
+    },
+    "description": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "./common.schema.json#/definitions/status"
+    },
+    "route": {
+      "$ref": "./common.schema.json#/definitions/route",
+      "description": "Relativa al basePath del módulo. '/' es la raíz del módulo."
+    },
+    "layout": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9-]*|none)$",
+      "description": "Layout de la página; 'none' para pintarla sin layout. Por defecto, el del módulo o el de la app."
+    },
+    "access": {
+      "$ref": "./common.schema.json#/definitions/access"
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reference": {
+      "$ref": "./common.schema.json#/definitions/reference"
+    },
+    "params": {
+      "type": "array",
+      "description": "Parámetros de ruta (:id) y de query que usa la página.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "$ref": "./common.schema.json#/definitions/fieldName"
+          },
+          "in": {
+            "enum": [
+              "route",
+              "query"
+            ],
+            "description": "Por defecto, route."
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/definitions/section"
+      }
+    },
+    "modals": {
+      "type": "array",
+      "description": "Modales de la página, abiertos con acciones kind: open.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "sections"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "./common.schema.json#/definitions/name"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "./common.schema.json#/definitions/reference"
+          },
+          "sections": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/definitions/section"
+            }
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "Lo que el generador no puede deducir y el agente debe saber."
+    }
+  },
+  "definitions": {
+    "section": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "./common.schema.json#/definitions/name"
+        },
+        "type": {
+          "enum": [
+            "form",
+            "table",
+            "list",
+            "cards",
+            "detail",
+            "stats",
+            "chart",
+            "hero",
+            "content",
+            "tabs",
+            "custom"
+          ],
+          "description": "form: captura y envía · table/list/cards: colección · detail: un registro · stats/chart: métricas · hero/content: contenido estático · tabs: agrupa secciones · custom: lo escribe el agente."
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "./common.schema.json#/definitions/reference"
+        },
+        "component": {
+          "type": "string",
+          "description": "Componente de @feel-system/ui sugerido (card, table, stat…)."
+        },
+        "operation": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "form: la operación que envía · resto: la operación que carga los datos. Si aún no existe en ningún contrato, usa needs."
+        },
+        "needs": {
+          "$ref": "./common.schema.json#/definitions/needs"
+        },
+        "params": {
+          "$ref": "./common.schema.json#/definitions/params"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/field"
+          },
+          "description": "form: campos a capturar · detail: campos a mostrar."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/column"
+          }
+        },
+        "item": {
+          "type": "object",
+          "description": "list/cards: qué campo de cada elemento ocupa cada hueco.",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "subtitle": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "image": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "badge": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "meta": {
+              "type": "array",
+              "items": {
+                "$ref": "./common.schema.json#/definitions/fieldName"
+              }
+            }
+          }
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/field"
+          },
+          "description": "table/list/cards: filtros que se envían como params."
+        },
+        "pagination": {
+          "enum": [
+            "none",
+            "pages",
+            "infinite"
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "./common.schema.json#/definitions/action"
+          },
+          "description": "Acciones de la sección (barra de herramientas, botones del formulario)."
+        },
+        "rowActions": {
+          "type": "array",
+          "items": {
+            "$ref": "./common.schema.json#/definitions/action"
+          },
+          "description": "table/list/cards: acciones por elemento (params con item.<campo>)."
+        },
+        "on": {
+          "$ref": "./common.schema.json#/definitions/on",
+          "description": "form: qué pasa al enviar."
+        },
+        "empty": {
+          "type": "string",
+          "description": "Texto del estado vacío de una colección."
+        },
+        "loading": {
+          "enum": [
+            "spinner",
+            "skeleton"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "description": "hero/content: texto o markdown."
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label",
+              "sections"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "./common.schema.json#/definitions/name"
+              },
+              "label": {
+                "type": "string"
+              },
+              "sections": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/section"
+                }
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "form"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "fields"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "columns"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tabs"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "tabs"
+            ]
+          }
+        }
+      ],
+      "not": {
+        "required": [
+          "operation",
+          "needs"
+        ]
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "./common.schema.json#/definitions/fieldName"
+        },
+        "label": {
+          "type": "string"
+        },
+        "widget": {
+          "enum": [
+            "input",
+            "textarea",
+            "select",
+            "checkbox",
+            "radio",
+            "toggle",
+            "file",
+            "range",
+            "rating",
+            "hidden",
+            "text"
+          ],
+          "description": "Control de @feel-system/ui. text: solo lectura (detail)."
+        },
+        "type": {
+          "enum": [
+            "text",
+            "email",
+            "password",
+            "number",
+            "tel",
+            "url",
+            "search",
+            "date",
+            "datetime",
+            "time",
+            "color"
+          ],
+          "description": "input: tipo HTML."
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "help": {
+          "type": "string"
+        },
+        "default": {},
+        "options": {
+          "description": "select/radio: lista fija u opciones que vienen de una operación.",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "value",
+                  "label"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "value": {},
+                  "label": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "operation",
+                "value",
+                "label"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "operation": {
+                  "$ref": "./common.schema.json#/definitions/operationRef"
+                },
+                "params": {
+                  "$ref": "./common.schema.json#/definitions/params"
+                },
+                "value": {
+                  "$ref": "./common.schema.json#/definitions/fieldName"
+                },
+                "label": {
+                  "$ref": "./common.schema.json#/definitions/fieldName"
+                }
+              }
+            }
+          ]
+        },
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "minLength": {
+              "type": "integer"
+            },
+            "maxLength": {
+              "type": "integer"
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "match": {
+              "$ref": "./common.schema.json#/definitions/fieldName",
+              "description": "Debe coincidir con otro campo (confirmar contraseña)."
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": [
+        "field"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "$ref": "./common.schema.json#/definitions/fieldName"
+        },
+        "label": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "#/definitions/format"
+        },
+        "sortable": {
+          "type": "boolean"
+        },
+        "align": {
+          "enum": [
+            "start",
+            "center",
+            "end"
+          ]
+        }
+      }
+    },
+    "format": {
+      "enum": [
+        "text",
+        "number",
+        "currency",
+        "percent",
+        "date",
+        "datetime",
+        "badge",
+        "boolean",
+        "image",
+        "link",
+        "email"
+      ]
+    }
+  }
+}

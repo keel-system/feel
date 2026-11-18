@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "app.feel.yaml",
+  "description": "Manifiesto de una aplicación feel: identidad, contratos que consume, tema y enrutado global.",
+  "type": "object",
+  "required": [
+    "feel",
+    "app"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "feel": {
+      "enum": [
+        "0.1"
+      ],
+      "description": "Versión del DSL feel."
+    },
+    "app": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "./common.schema.json#/definitions/name",
+          "description": "Debe coincidir con la carpeta specs/<app>."
+        },
+        "title": {
+          "type": "string",
+          "description": "Nombre visible."
+        },
+        "description": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+"
+        }
+      }
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Origen del diseño de la app.",
+      "properties": {
+        "figma": {
+          "$ref": "./common.schema.json#/definitions/figmaUrl",
+          "description": "URL del ARCHIVO de Figma de la app (sin node-id)."
+        },
+        "files": {
+          "type": "array",
+          "description": "Otros archivos de Figma de la app, cuando el diseño llega por entregas (feel design add). design.figma sigue siendo el principal.",
+          "items": {
+            "type": "object",
+            "required": [
+              "figma"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "figma": {
+                "$ref": "./common.schema.json#/definitions/figmaUrl",
+                "description": "URL del ARCHIVO de Figma (sin node-id)."
+              },
+              "scope": {
+                "type": "string",
+                "description": "Qué cubre: un módulo, un flujo, un sprint."
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "excluded": {
+          "type": "array",
+          "description": "Frames revisados que NO forman parte de la app (exploraciones, versiones viejas): el agente no vuelve a preguntar por ellos.",
+          "items": {
+            "type": "object",
+            "required": [
+              "figma",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "figma": {
+                "$ref": "./common.schema.json#/definitions/figmaUrl",
+                "description": "URL del frame descartado."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Por qué no es parte de la app."
+              }
+            }
+          }
+        }
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "description": "Servicios de backend que consume: cada uno vive en contracts/<servicio>/openapi.yaml.",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "./common.schema.json#/definitions/name"
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "type": "string",
+          "description": "Tema de @feel-system/ui por defecto (feel-light)."
+        },
+        "dark": {
+          "type": "string",
+          "description": "Tema cuando el sistema prefiere modo oscuro (feel-dark)."
+        }
+      }
+    },
+    "routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "layout": {
+          "$ref": "./common.schema.json#/definitions/name",
+          "description": "Layout por defecto (specs/<app>/layouts/)."
+        },
+        "home": {
+          "$ref": "./common.schema.json#/definitions/pageRef",
+          "description": "Página de '/'."
+        },
+        "login": {
+          "$ref": "./common.schema.json#/definitions/pageRef",
+          "description": "A dónde va quien entra sin sesión a una página authenticated."
+        },
+        "notFound": {
+          "$ref": "./common.schema.json#/definitions/pageRef"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,204 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import pc from 'picocolors';
+import { requireWorkspace } from '../lib/assets.js';
+import { listApps, loadApp, resolveAppDir, sectionActions, walkSections } from '../lib/app.js';
+import { fetchFigma } from '../lib/figma-api.js';
+import { parseFigmaUrl } from '../lib/figma.js';
+import { appSummary, layoutOf, renderPreview, renderProjectIndex } from '../lib/preview.js';
+import { validateApp } from '../lib/validate-app.js';
+
+export const PREVIEW_DIR = '.preview';
+const STYLESHEETS = ['feel.css', 'themes.css'];
+
+/**
+ * Las hojas compiladas de @feel-system/ui: primero las del workspace (su node_modules), después
+ * las que vea esta CLI. null si el paquete no está instalado o no se ha compilado.
+ */
+function findUiStylesheets(root) {
+  for (const from of [path.join(root, 'package.json'), import.meta.url]) {
+    try {
+      const require = createRequire(from);
+      const files = STYLESHEETS.map((name) => require.resolve(`@feel-system/ui/${name}`));
+      if (files.every((f) => fs.existsSync(f))) return files;
+    } catch {
+      // siguiente candidato
+    }
+  }
+  return null;
+}
+
+/**
+ * Qué pedir a Figma, por archivo: el frame de cada página (se renderiza), el del layout de cada página
+ * (sus capas dicen qué es layout en el frame de la página) y los nodos de regiones, secciones y acciones
+ * (solo se miden, para dibujarlos sobre el frame).
+ */
+export function figmaRequests(model) {
+  const byFile = new Map();
+  const add = (list, url) => {
+    const ref = parseFigmaUrl(url);
+    if (!ref.nodeId) return;
+    const entry = byFile.get(ref.fileKey) ?? byFile.set(ref.fileKey, { fileKey: ref.fileKey, frames: new Set(), measure: new Set(), nodes: new Set() }).get(ref.fileKey);
+    entry[list].add(ref.nodeId);
+  };
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      if (!parseFigmaUrl(page.data?.reference?.figma).nodeId) continue;
+      add('frames', page.data.reference.figma);
+      const layout = layoutOf(model, module, page);
+      add('measure', layout?.data?.reference?.figma);
+      for (const region of layout?.data?.regions ?? []) add('nodes', region.reference?.figma);
+      walkSections(page.data, (section) => {
+        add('nodes', section.reference?.figma);
+        for (const { action } of sectionActions(section)) add('nodes', action.reference?.figma);
+      });
+    }
+  }
+  return [...byFile.values()].map((r) => ({ fileKey: r.fileKey, frames: [...r.frames], measure: [...r.measure], nodes: [...r.nodes] }));
+}
+
+function openInBrowser(file) {
+  const [cmd, args] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '""', file]]
+      : [process.platform === 'darwin' ? 'open' : 'xdg-open', [file]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: process.platform === 'win32' }).unref();
+}
+
+/** El token de Figma: del entorno o, si no lo trae, del .env del workspace (ignorado por git). */
+function figmaToken(root) {
+  const envFile = path.join(root, '.env');
+  if (!process.env.FIGMA_TOKEN && fs.existsSync(envFile)) process.loadEnvFile(envFile);
+  const token = process.env.FIGMA_TOKEN;
+  if (!token) {
+    throw new Error(
+      '--figma necesita un token de Figma: FIGMA_TOKEN en el entorno o en el .env del workspace (Figma → Settings → Security → Personal access tokens, con lectura de archivos).'
+    );
+  }
+  return token;
+}
+
+const previewIndex = (root, name) => path.join(root, 'specs', name, PREVIEW_DIR, 'index.html');
+const projectIndex = (root) => path.join(root, 'specs', PREVIEW_DIR, 'index.html');
+
+/** Miniatura de una app para el índice: el render de Figma de su home (o de otra página), si se leyó. */
+function thumbOf(model, outDir) {
+  const home = model.manifest.data?.routing?.home;
+  const pages = model.modules.flatMap((m) => m.pages.map((p) => ({ ref: `${m.name}/${p.name}`, page: p })));
+  pages.sort((a, b) => (b.ref === home) - (a.ref === home));
+  for (const { page } of pages) {
+    const { fileKey, nodeId } = parseFigmaUrl(page.data?.reference?.figma);
+    const file = fileKey && nodeId ? `figma/${fileKey}_${nodeId}.png` : null;
+    if (file && fs.existsSync(path.join(outDir, file))) return `../${model.name}/${PREVIEW_DIR}/${file}`;
+  }
+  return null;
+}
+
+/**
+ * Pinta UNA app como sitio estático en specs/<app>/.preview/ (o `out`): el mapa de la app y, por página, su
+ * jerarquía sobre el frame de Figma o una maqueta. `apps` son las demás apps del workspace con preview, para
+ * el selector de la barra superior. Devuelve el resumen de la app para el índice del proyecto.
+ */
+async function buildPreview(root, appDir, { out, token = null, apps = null } = {}) {
+  const model = loadApp(appDir);
+  if (!model.manifest.data) throw new Error(`${model.manifest.file}: ${model.manifest.error}`);
+  const report = validateApp(model, { root });
+
+  const outDir = out ? path.resolve(root, out) : path.join(model.dir, PREVIEW_DIR);
+  // Solo se borra lo que el preview escribe: --out puede apuntar a una carpeta con otras cosas.
+  fs.rmSync(path.join(outDir, 'refs'), { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+  // Es un artefacto derivado: dentro de specs/ no se versiona.
+  if (!out) fs.writeFileSync(path.join(outDir, '.gitignore'), '*\n');
+
+  const stylesheets = findUiStylesheets(root);
+  if (stylesheets) {
+    for (const file of stylesheets) fs.copyFileSync(file, path.join(outDir, path.basename(file)));
+  } else {
+    console.log(pc.yellow('! No encuentro @feel-system/ui compilado (npm i @feel-system/ui): el preview sale sin sus estilos.'));
+  }
+
+  // Con token, los frames se leen de la API de Figma y se guardan (con caché) en figma/.
+  let figma = null;
+  if (token) {
+    const requests = figmaRequests(model);
+    if (requests.length === 0) {
+      console.log(pc.yellow(`! ${model.name}: ninguna página tiene reference.figma con node-id, no hay frames que leer de Figma.`));
+    } else {
+      figma = await fetchFigma(requests, { token, cacheDir: path.join(outDir, 'figma'), api: process.env.FIGMA_API_URL || undefined });
+      for (const warning of figma.warnings) console.log(pc.yellow(`! ${warning}`));
+    }
+  }
+
+  // Las capturas de referencia se copian a refs/, con la misma ruta que tienen bajo la app.
+  let images = 0;
+  const imageUrl = (yamlFile, image) => {
+    if (!image) return null;
+    const source = path.resolve(path.dirname(yamlFile), image);
+    if (!fs.existsSync(source)) return null;
+    const relative = path.relative(model.dir, source).split(path.sep).join('/');
+    const published = relative.startsWith('..') ? `refs/${path.basename(source)}` : `refs/${relative}`;
+    const dest = path.join(outDir, ...published.split('/'));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(source, dest);
+    images++;
+    return published;
+  };
+
+  const html = renderPreview(model, { report, root, stylesheets: stylesheets ? STYLESHEETS : [], imageUrl, figma, apps });
+  const index = path.join(outDir, 'index.html');
+  fs.writeFileSync(index, html);
+
+  const pages = model.modules.reduce((n, m) => n + m.pages.length, 0);
+  const relative = path.relative(root, index).split(path.sep).join('/');
+  const frames = figma ? `, ${[...figma.frames.values()].filter((f) => f.image).length} frame(s) de Figma` : '';
+  console.log(`  ${pc.green('+')} ${relative} ${pc.dim(`(${pages} página(s), ${images} captura(s)${frames})`)}`);
+  if (report.errors.length) console.log(pc.yellow(`! ${model.name} tiene ${report.errors.length} error(es) de validación: se marcan en cada página.`));
+  return { index, relative, summary: appSummary(model, { report, thumb: out ? null : thumbOf(model, outDir) }) };
+}
+
+/**
+ * `feel preview [app]`: pinta una app. Con `--all`, todas las del workspace y un índice del proyecto en
+ * specs/.preview/index.html; cada preview lleva un selector para saltar a las demás.
+ */
+export async function preview(target, { out, open = false, figma: withFigma = false, all = false } = {}) {
+  const root = requireWorkspace();
+  const names = listApps(root);
+
+  if (!all) {
+    const appDir = resolveAppDir(root, target, { how: 'feel preview <app>, o todas con feel preview --all' });
+    const token = withFigma ? figmaToken(root) : null;
+    const name = path.basename(appDir);
+    // El selector solo lista las apps que ya tienen preview: así no hay enlaces rotos.
+    const others = names.filter((n) => n !== name && fs.existsSync(previewIndex(root, n)));
+    const apps = !out && others.length ? { current: name, others, project: fs.existsSync(projectIndex(root)) } : null;
+    const { index, relative } = await buildPreview(root, appDir, { out, token, apps });
+    console.log(pc.green(`✔ Preview de ${name} listo: abre ${relative} en el navegador.`));
+    if (open) openInBrowser(index);
+    return;
+  }
+
+  if (target) throw new Error('--all pinta todas las apps: no le pases una app.');
+  if (out) throw new Error('--all escribe cada preview en specs/<app>/.preview: no admite --out.');
+  if (names.length === 0) throw new Error('No hay ninguna app en specs/. Crea una con `feel new <app>`.');
+  const token = withFigma ? figmaToken(root) : null;
+  const summaries = [];
+  for (const name of names) {
+    const apps = names.length > 1 ? { current: name, others: names.filter((n) => n !== name), project: true } : { current: name, others: [], project: true };
+    const { summary } = await buildPreview(root, path.join(root, 'specs', name), { token, apps });
+    summaries.push(summary);
+  }
+
+  const index = projectIndex(root);
+  fs.mkdirSync(path.dirname(index), { recursive: true });
+  fs.writeFileSync(path.join(path.dirname(index), '.gitignore'), '*\n');
+  // Las hojas de @feel-system/ui ya están junto a cada app: el índice usa las de la primera.
+  const stylesheets = STYLESHEETS.filter((s) => fs.existsSync(path.join(root, 'specs', names[0], PREVIEW_DIR, s))).map((s) => `../${names[0]}/${PREVIEW_DIR}/${s}`);
+  fs.writeFileSync(index, renderProjectIndex(summaries, { stylesheets }));
+  const relative = path.relative(root, index).split(path.sep).join('/');
+  console.log(`  ${pc.green('+')} ${relative} ${pc.dim(`(${names.length} app(s))`)}`);
+  console.log(pc.green(`✔ Preview de ${names.length} app(s) listo: abre ${relative} en el navegador.`));
+  if (open) openInBrowser(index);
+}

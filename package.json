@@ -1,0 +1,29 @@
+{
+  "name": "feel-system",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build -w @feel-system/ui",
+    "build:dev": "npm run build:dev -w @feel-system/ui",
+    "dev": "npm run build && npm run dev -w playground",
+    "build:playground": "npm run build && npm run build -w playground"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "culori": "4.0.2",
+    "lightningcss": "1.33.0",
+    "postcss": "8.5.24",
+    "postcss-js": "5.1.0",
+    "postcss-selector-parser": "7.1.4",
+    "tailwindcss": "4.3.3",
+    "vite": "^7.1.0"
+  }
+}

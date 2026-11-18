@@ -1,0 +1,281 @@
+# Referencia del DSL feel 0.1
+
+Un archivo por pieza. Los JSON Schema completos están en `schema/`; con la extensión YAML de VS Code
+(`.vscode/settings.json` ya los asocia) hay autocompletado y validación al escribir.
+
+## URLs de Figma
+
+| URL | Cómo se obtiene | Dónde va |
+|---|---|---|
+| **Del archivo** `https://www.figma.com/design/<archivo>/<nombre>` | La barra del navegador con el archivo abierto | `design.figma` de la app |
+| **De un frame** `https://www.figma.com/design/<archivo>/<nombre>?node-id=12-34` | Seleccionar el frame → clic derecho → **Copy link to selection** | `reference.figma` de páginas, layouts, regiones, modales y secciones |
+
+Se admiten `figma.com/design/…` y el formato antiguo `figma.com/file/…`, con rama (`/branch/<rama>`) o sin ella.
+Los prototipos (`figma.com/proto/…`) y FigJam (`figma.com/board/…`) no son referencias de diseño (`SCHEMA`).
+
+## `app.feel.yaml`
+
+```yaml
+feel: "0.1"
+app:
+  name: backoffice            # = carpeta specs/backoffice
+  title: Backoffice
+  version: 0.1.0
+design:
+  figma: "https://www.figma.com/design/AbC123/Backoffice"   # URL del ARCHIVO, sin node-id
+  files:                       # otros archivos, si el diseño llega por entregas (feel design add)
+    - { figma: "https://www.figma.com/design/XyZ789/Checkout", scope: "módulo checkout" }
+  excluded:                    # frames revisados que NO son parte de la app: no se vuelven a preguntar
+    - { figma: "https://www.figma.com/design/AbC123/Backoffice?node-id=90-1", reason: "Login v1, sustituido" }
+contracts: [catalog, identity] # contracts/<servicio>/openapi.yaml
+theme:
+  default: feel-light          # temas de @feel-system/ui
+  dark: feel-dark
+routing:
+  layout: main                 # layout por defecto (layouts/main.layout.feel.yaml)
+  home: dashboard/overview     # página de '/'
+  login: auth/login            # obligatorio si hay páginas authenticated
+  notFound: errors/not-found
+```
+
+### Diseño por entregas
+
+El diseño puede llegar por partes y en varios archivos de Figma. `design.figma` es el archivo principal y
+`design.files` los de las demás entregas: `feel design add <url> [--scope …]` los registra (el primero que se
+registra pasa a ser el principal). Una página o una sección puede citar un nodo de cualquiera de ellos; de otro
+archivo, `CHK-FIGMA-FILE`.
+
+`feel describe <app> --frames` lista, por archivo, los frames que el spec ya cita (páginas, layouts, regiones,
+modales, secciones, acciones) y los descartados: lo que una entrega nueva no tiene que volver a inventariar.
+
+## `modules/<módulo>/module.feel.yaml`
+
+```yaml
+module: catalog
+title: Catálogo
+basePath: /catalog             # prefijo de las rutas de sus páginas
+layout: main                   # opcional: el del módulo o el de la app
+access: authenticated          # public | authenticated
+roles: [admin, editor]
+navigation: { label: Catálogo, icon: box, order: 20, page: product-list }
+```
+
+## `*.layout.feel.yaml`
+
+```yaml
+layout: main
+status: ready
+reference: { figma: "https://www.figma.com/design/…?node-id=1-2" }
+regions:
+  - { id: header, type: header, component: navbar }
+  - { id: navigation, type: sidebar, component: menu, source: navigation }
+  - { id: content, type: outlet }   # exactamente una
+```
+
+Tipos de región: `header`, `sidebar`, `footer`, `outlet`, `breadcrumbs`, `custom`.
+
+**Qué layout usa una página**: el suyo (`layout` de la página, o `none`), si no el de su módulo (`layout` de
+`module.feel.yaml`), si no el de la app (`routing.layout`). El nombre se busca primero entre los layouts del
+módulo (`modules/<m>/layouts/`) y después entre los de la app (`layouts/`). `feel describe` muestra el layout
+efectivo de cada página, de dónde sale y qué cubre cada layout.
+
+## `modules/<módulo>/pages/<página>.page.feel.yaml`
+
+```yaml
+page: product-edit
+title: Editar producto
+status: ready                  # draft | review | ready
+route: /:id/edit               # relativa al módulo → /catalog/:id/edit
+params: [{ name: id }]
+reference:
+  figma: "https://www.figma.com/design/…?node-id=12-345"
+  image: ./product-edit.png    # relativa al archivo
+sections:
+  - id: product-form
+    type: form
+    operation: catalog.updateProduct      # <servicio>.<operationId>
+    params: { productId: route.id }
+    fields:
+      - { name: name, label: Nombre, widget: input, required: true }
+      - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }
+      - name: categoryId
+        label: Categoría
+        widget: select
+        options: { operation: catalog.listCategories, value: id, label: name }
+    actions:
+      - { label: Guardar, kind: submit, style: btn-primary }
+      - { label: Cancelar, kind: navigate, to: catalog/product-list, style: btn-ghost }
+    on:
+      success: { toast: Producto guardado, navigate: catalog/product-list }
+      error: { alert: No se pudo guardar el producto }
+```
+
+### Secciones
+
+| `type` | Para qué | Claves propias |
+|---|---|---|
+| `form` | Capturar y enviar | `fields` (obligatorio), `operation` (la que envía), `on` |
+| `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `pagination`, `rowActions`, `empty` |
+| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta), `filters`, `pagination`, `rowActions`, `empty` |
+| `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
+| `stats` · `chart` | Métricas | `operation`, `fields` |
+| `hero` · `content` | Contenido estático | `content` |
+| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]` |
+| `custom` | Lo que el generador no sabe deducir | `description`, `notes` |
+
+Todas admiten `title`, `description`, `reference` (el nodo de Figma de la sección), `component` (componente de
+`@feel-system/ui` sugerido), `actions` y `notes`.
+
+### `needs`: datos que aún no ofrece ningún contrato
+
+Una sección (o una acción `kind: operation`) que necesita datos para los que **todavía no hay endpoint** declara
+su demanda en lugar de `operation` (las dos a la vez son `SCHEMA`):
+
+```yaml
+- id: review-form
+  type: form
+  needs:
+    service: reviews                       # a quién se le pide, si se sabe (puede no existir aún)
+    description: Publicar una reseña de un producto
+    input: [productId, rating, comment]    # lo que envía la interfaz
+    output: [id, createdAt]                # lo que necesita recibir
+  fields:
+    - { name: rating, widget: rating, required: true }
+    - { name: comment, widget: textarea }
+  on:
+    success: { toast: Gracias por tu reseña }
+    error: { alert: No se pudo publicar }
+```
+
+El resto de la sección se diseña igual. Cada `needs` es un pendiente `OBL-DATA-NEED`: la app es válida, pero
+no pasa `--ready` hasta que llega el contrato. `feel needs` agrupa las demandas por servicio en
+`specs/<app>/API-NEEDS.md` para el equipo de backend (si es keel, la entrada de `/keel-design`), y `/feel-consume`
+las sustituye por su `operation` cuando el contrato se importa. El acceso (lectura o escritura) se deduce del
+tipo: `form` y las acciones escriben; el resto lee.
+
+### Acciones
+
+| `kind` | Requiere | Hace |
+|---|---|---|
+| `submit` | — | Envía el formulario de la sección |
+| `navigate` | `to: <módulo>/<página>` | Va a otra página (`params` para los de ruta) |
+| `operation` | `operation` o `needs` | Llama a una operación (`params`, `confirm`, `on`) |
+| `open` | `to: <id de modal>` | Abre un modal de `modals` de la página |
+| `link` | `to: <url>` | Abre una URL externa |
+| `custom` | — | Lógica que escribe el agente (descríbela en `description`) |
+
+Cualquier acción admite `reference.figma`: el nodo de su botón o enlace en el frame, para que `feel preview --figma`
+pinte el call to action sobre él.
+
+Expresiones en `params`: `route.<param>`, `query.<param>`, `item.<campo>` (la fila de una colección),
+`form.<campo>`, o un literal.
+
+## Preview
+
+`feel preview [app]` pinta los specs como un sitio estático (`specs/<app>/.preview/index.html`, sin servidor:
+se abre con doble clic o con `--open`). No es un wireframe: enseña **la jerarquía con la que se modela el
+diseño**, como si se navegara por la app.
+
+- **Mapa** (`#/`): módulos y páginas con su ruta, layout, estado, `needs` abiertas, errores y a qué páginas
+  navegan; el porcentaje de páginas `ready`.
+- **Página** (`#/<módulo>/<página>`), en tres columnas:
+  - **Navegación**: los módulos y sus páginas, con la actual resaltada.
+  - **Contexto y lienzo**: arriba, `App › MÓDULO … › PÁGINA …` con la ruta, el layout efectivo y de dónde sale.
+    Debajo, la página dibujada por capas (se encienden y apagan en la barra superior):
+
+    | Capa | Color | Qué es |
+    |---|---|---|
+    | Layout | morado | Las regiones del layout que envuelve a la página (`LAYOUT main · header`). |
+    | Página | verde | Lo que pinta la página dentro del outlet (`PÁGINA <título>`). |
+    | Secciones | azul (ámbar con `needs`) | Cada sección del spec (`SECCIÓN <tipo> · <id>`). |
+    | CTA | rojo | Las acciones que llevan a otro sitio (`label → <módulo>/<página>`); al pulsarlas, el preview navega. |
+    | Sin sección | gris discontinuo | Capas del frame de Figma que ninguna sección recoge. |
+
+  - **Jerarquía**: el árbol App → Layout (regiones) → Módulo → Página → Secciones (y pestañas, modales) → CTA,
+    las notas del diseño y los hallazgos de `feel validate`. Pulsar un nodo resalta su bloque en el lienzo.
+
+Sin Figma, el lienzo es una **maqueta de bloques** generada del spec: las regiones del layout en su orden
+(las `sidebar` a los lados del outlet), la página con sus secciones y los CTA como chips. Si la página tiene
+`reference.image`, la captura va plegada debajo.
+
+### Varias apps (`--all`)
+
+Un workspace puede tener varias apps, por ejemplo `landing` y `app`. Cada una tiene su preview en
+`specs/<app>/.preview/`; `feel preview <app>` pinta solo esa. Sin argumento, y con más de una app, el comando pide
+cuál.
+
+`feel preview --all` pinta todas y deja un **índice del proyecto** en `specs/.preview/index.html`: una tarjeta por
+app con su avance y la miniatura de su home. Cada preview lleva en la barra superior un selector **APP** para saltar
+a las demás y al índice. Una app pintada sola solo lista las apps que ya tienen preview, para no dejar enlaces rotos.
+
+La navegación **entre** apps no se modela en el DSL: un CTA de la landing que lleva a la app es una acción
+`kind: link` con su URL.
+
+### Sobre el frame de Figma (`--figma`)
+
+`feel preview --figma` lee de la API de Figma el frame de cada página (su `reference.figma`) y dibuja las capas
+encima. El token (`FIGMA_TOKEN`, un *personal access token* con lectura de archivos) se toma del entorno o del
+`.env` del workspace, que no se versiona. Los renders se guardan en `.preview/figma/` y solo se vuelven a pedir
+cuando el archivo cambia.
+
+- **Capas**: las hijas directas del frame. Si el frame envuelve todo en un único contenedor que lo ocupa casi
+  entero ("Body", "Wrapper"…), se baja a sus hijas; el contexto lo dice ("dentro de «Body»").
+- **Layout**: una capa es del layout si también está en el frame del layout (`reference.figma` del
+  `*.layout.feel.yaml`). Si el layout no tiene frame propio, o es el de una de sus páginas, cuentan las capas que
+  se repiten en los frames de las páginas que lo usan. Dos capas son la misma si salen del **mismo componente**
+  (instancias de un header aunque se renombren) o, si no son componentes, si se llaman igual. La región se reconoce
+  por el nodo de su `reference.figma` o porque su id o su tipo aparecen en el nombre de la capa. Si el frame trae
+  capas de **otro** layout, el preview avisa: suele faltar declararlas.
+- **Secciones**: tienen bloque si su `reference.figma` es el enlace de **su** nodo, dentro del frame
+  (clic derecho → **Copy link to selection**).
+- **CTA**: salen de dos sitios.
+  - El `reference.figma` de la acción (las acciones lo admiten solo para esto).
+  - El **prototipo de Figma**: cada interacción que navega a otro frame, lo abre encima o abre una URL. Si el
+    frame destino es el de una página (o un modal) y el spec tiene esa navegación, el hotspot es el de la acción
+    del spec. Si no, sale discontinuo como "solo en Figma".
+  - Si la pantalla está prototipada, el preview avisa de lo que no casa: enlaces del prototipo que el spec no
+    declara, y navegaciones del spec que el prototipo no dibuja.
+- **Página**: el recuadro que une todas las capas que no son de layout.
+
+Si Figma no responde (sin red, token sin acceso o límite de uso agotado), se usa la última lectura guardada en
+`.preview/figma/`.
+
+Es un derivado: se regenera y no se edita.
+
+## Ids de validación
+
+`feel validate` agrupa los hallazgos por archivo, cada uno con un id estable:
+
+| Id | Nivel | Qué significa |
+|---|---|---|
+| `SCHEMA` | error | El archivo no cumple su JSON Schema (o no es YAML válido). |
+| `CHK-NAME` | error | `app.name`, `module`, `layout` o `page` no coincide con su carpeta o archivo. |
+| `CHK-OUTLET` | error | Un layout no tiene exactamente una región `outlet`. |
+| `CHK-ROUTE-DUP` | error | Dos páginas resuelven a la misma ruta. |
+| `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
+| `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
+| `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación, o falta uno obligatorio. |
+| `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
+| `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
+| `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
+| `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
+| `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |
+| `REF-OPERATION` | error* | El `operationId` no existe en el contrato. |
+| `REF-PAGE` | error* | Una navegación apunta a una página que no existe. |
+| `REF-LAYOUT` | error* | El layout no existe en el módulo ni en la app. |
+| `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
+| `REF-IMAGE` | error* | `reference.image` no existe. |
+| `RDY-STATUS` | pendiente | Página o layout sin `status: ready`. |
+| `RDY-REFERENCE` | pendiente | Página sin `reference.figma` ni `reference.image`. |
+| `RDY-PAGES` | pendiente | La app no tiene páginas. |
+| `OBL-HOME` | pendiente | Falta `routing.home`. |
+| `OBL-AUTH-LOGIN` | pendiente | Hay páginas `authenticated` y falta `routing.login`. |
+| `OBL-DATA-NEED` | pendiente | Una sección o acción declara `needs`: espera un contrato (`feel needs`). |
+| `OBL-FORM-OPERATION` | pendiente | Un formulario no dice qué envía (ni `operation` ni `needs`). |
+| `OBL-FORM-OUTCOME` | pendiente | Un formulario no declara `on.success` y `on.error`. |
+| `OBL-COLLECTION-EMPTY` | pendiente | Una colección con datos no declara su estado vacío (`empty`). |
+| `OBL-ACTION-OUTCOME` | pendiente | Una acción `operation` no declara `on.success`. |
+| `OBL-DELETE-CONFIRM` | pendiente | Una acción que llama a un `DELETE` no pide confirmación. |
+
+\* Con `--wip` son avisos. Los **pendientes** no fallan `feel validate`, pero con `--ready` son errores: son
+decisiones sin tomar.

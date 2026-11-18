@@ -1,0 +1,131 @@
+import pc from 'picocolors';
+import { requireWorkspace } from '../lib/assets.js';
+import { effectiveLayout, fullRoute, loadApp, resolveAppDir, walkSections } from '../lib/app.js';
+import { coveredFrames, designFiles } from '../lib/coverage.js';
+
+const STATUS = { ready: pc.green('ready'), review: pc.yellow('review'), draft: pc.dim('draft') };
+const SOURCE = { page: 'página', module: 'módulo', app: 'app' };
+
+/** Operaciones y demandas que usa una página, para mostrarlas bajo ella. */
+function pageOperations(page) {
+  const ops = new Set();
+  const need = (n) => ops.add(pc.yellow(`needs:${n.service ?? '?'}`));
+  walkSections(page, (section) => {
+    if (section.operation) ops.add(section.operation);
+    if (section.needs) need(section.needs);
+    for (const a of [...(section.actions ?? []), ...(section.rowActions ?? [])]) {
+      if (a.operation) ops.add(a.operation);
+      if (a.needs) need(a.needs);
+    }
+  });
+  return [...ops];
+}
+
+const KIND = { page: 'página', layout: 'layout', region: 'región', modal: 'modal', section: 'sección', action: 'acción', excluded: 'descartado' };
+
+/**
+ * Los frames de Figma que ya cita el spec, por archivo: lo que la siguiente entrega no tiene que volver a
+ * inventariar. Los archivos de la app (design.figma y design.files) van primero, aunque aún no citen nada.
+ */
+function describeFrames(model, app) {
+  const covered = coveredFrames(model);
+  const files = designFiles(app);
+  const known = new Set(files.map((f) => f.fileKey));
+  console.log(`${pc.bold(app.app?.title ?? model.name)} ${pc.dim('· frames de Figma que cita el spec')}`);
+  const print = (fileKey, label) => {
+    const items = covered.get(fileKey) ?? [];
+    console.log(`\n${pc.bold(fileKey)} ${label}`);
+    if (!items.length) console.log(pc.dim('  (ningún frame todavía)'));
+    for (const item of items) {
+      const line = `  ${KIND[item.kind].padEnd(11)} ${item.nodeId.padEnd(12)} ${item.ref}`;
+      console.log(item.kind === 'excluded' ? pc.dim(line) : line);
+    }
+  };
+  for (const file of files) print(file.fileKey, pc.dim(`${file.scope ?? ''} · ${file.figma}`));
+  for (const fileKey of covered.keys()) if (!known.has(fileKey)) print(fileKey, pc.yellow('no es de la app: regístralo con feel design add'));
+  console.log(pc.dim('\nUn frame que no esté aquí está por inventariar.'));
+}
+
+/**
+ * Resume una app como árbol: módulos, páginas con su ruta, estado, referencia de diseño, layout
+ * efectivo (y de dónde sale) y operaciones; al final, qué cubre cada layout. Con `frames`, en su lugar,
+ * los frames de Figma que ya cita el spec.
+ */
+export function describe(target, { frames = false } = {}) {
+  const root = requireWorkspace();
+  const model = loadApp(resolveAppDir(root, target, { how: 'feel describe <app>' }));
+  const app = model.manifest.data;
+  if (!app) throw new Error(`${model.manifest.file}: ${model.manifest.error}`);
+  if (frames) return describeFrames(model, app);
+
+  console.log(`${pc.bold(app.app?.title ?? model.name)} ${pc.dim(`(${model.name}, DSL feel ${app.feel})`)}`);
+  if (app.design?.figma) {
+    const excluded = app.design.excluded?.length ? pc.dim(` · ${app.design.excluded.length} frame(s) descartado(s)`) : '';
+    console.log(`  figma: ${app.design.figma}${excluded}`);
+  }
+  if (app.contracts?.length) console.log(`  contratos: ${app.contracts.join(', ')}`);
+  const routing = app.routing ?? {};
+  const dash = pc.dim('—');
+  console.log(`  home: ${routing.home ?? dash} · login: ${routing.login ?? dash} · notFound: ${routing.notFound ?? dash}`);
+
+  // Cobertura: layout → { scope, uses: Map<módulo, nº páginas> }. Los del módulo tapan a los de la app.
+  const coverage = new Map();
+  const keyOf = (scope, name) => `${scope}:${name}`;
+  for (const l of model.layouts) coverage.set(keyOf('app', l.name), { name: l.name, scope: 'app', uses: new Map() });
+  for (const m of model.modules) {
+    for (const l of m.layouts) coverage.set(keyOf(m.name, l.name), { name: l.name, scope: m.name, uses: new Map() });
+  }
+  const unlaid = [];
+
+  console.log(`\n${pc.bold('app')} ${pc.dim(`layout por defecto: ${routing.layout ?? '—'}`)}`);
+  model.modules.forEach((module, mi) => {
+    const lastModule = mi === model.modules.length - 1;
+    const data = module.data ?? {};
+    const branch = lastModule ? '└─' : '├─';
+    const stem = lastModule ? '   ' : '│  ';
+    const own = module.layouts.length ? pc.dim(` · layouts propios: ${module.layouts.map((l) => l.name).join(', ')}`) : '';
+    console.log(`${branch} ${pc.bold(module.name)} ${pc.dim(`${data.basePath ?? ''}${data.access ? ` · ${data.access}` : ''}`)}${own}`);
+
+    module.pages.forEach((page, pi) => {
+      const lastPage = pi === module.pages.length - 1;
+      const leaf = `${stem}${lastPage ? '└─' : '├─'}`;
+      const under = `${stem}${lastPage ? '   ' : '│  '}   `;
+      const p = page.data;
+      if (!p) {
+        console.log(`${leaf} ${pc.red('✖')} ${page.name} ${pc.red(page.error)}`);
+        return;
+      }
+
+      const layout = effectiveLayout(p, data, app);
+      let layoutText = pc.yellow('sin layout');
+      if (layout.name === 'none') {
+        layoutText = pc.dim('sin layout (none)');
+        unlaid.push(`${module.name}/${page.name}`);
+      } else if (layout.name) {
+        const target = coverage.get(keyOf(module.name, layout.name)) ?? coverage.get(keyOf('app', layout.name));
+        if (target) {
+          target.uses.set(module.name, (target.uses.get(module.name) ?? 0) + 1);
+          layoutText = `${layout.name} ${pc.dim(`← ${SOURCE[layout.source]}`)}`;
+        } else {
+          layoutText = pc.red(`${layout.name} (no existe)`);
+        }
+      }
+
+      const ref = p.reference?.figma ? 'figma' : p.reference?.image ? 'imagen' : pc.yellow('sin referencia');
+      const route = fullRoute(data.basePath, p.route);
+      console.log(`${leaf} ${page.name.padEnd(22)} ${route.padEnd(26)} ${STATUS[p.status ?? 'draft']} · ${ref} · ${layoutText}`);
+      const modals = (p.modals ?? []).map((m) => m.id);
+      if (modals.length) console.log(pc.dim(`${under}modales: ${modals.join(', ')}`));
+      const ops = pageOperations(p);
+      if (ops.length) console.log(pc.dim(`${under}${ops.join(', ')}`));
+    });
+  });
+
+  console.log(`\n${pc.bold('Cobertura de layouts')}`);
+  for (const { name, scope, uses } of coverage.values()) {
+    const where = scope === 'app' ? 'app' : `módulo ${scope}`;
+    const used = [...uses].map(([m, n]) => `${m} (${n})`).join(', ');
+    console.log(`  ${name.padEnd(14)} ${pc.dim(where.padEnd(18))} ${used || pc.yellow('sin uso')}`);
+  }
+  if (unlaid.length) console.log(`  ${'none'.padEnd(14)} ${pc.dim(''.padEnd(18))} ${unlaid.join(', ')}`);
+}

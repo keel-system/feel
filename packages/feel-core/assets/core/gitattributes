@@ -1,0 +1,11 @@
+# Un workspace feel es texto (YAML, Markdown, JSON): LF en todas las plataformas para que
+# `feel init --check` y las comparaciones byte a byte den lo mismo en Windows y en CI.
+* text=auto eol=lf
+
+# Capturas de referencia de las páginas y layouts.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.pdf binary

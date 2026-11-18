@@ -1,0 +1,9 @@
+# Apps generadas: cada una es un repo git propio con su ciclo de vida.
+# El diseño (specs/) es la fuente de verdad; el código se regenera desde él.
+apps/*
+!apps/.gitkeep
+node_modules/
+.DS_Store
+
+# Secretos locales (FIGMA_TOKEN para feel preview --figma)
+.env
