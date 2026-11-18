@@ -5,7 +5,7 @@ import { packageVersion } from './lib/assets.js';
 import { init } from './commands/init.js';
 import { createApp } from './commands/new.js';
 import { addLayout, addModule, addPage } from './commands/add.js';
-import { addContract, listContracts } from './commands/contract.js';
+import { addContract, fakeContract, listContracts } from './commands/contract.js';
 import { addDesignFile } from './commands/design.js';
 import { validate } from './commands/validate.js';
 import { describe } from './commands/describe.js';
@@ -87,6 +87,14 @@ contract
   .option('--from <origen>', 'archivo openapi, carpeta que lo contiene o workspace keel (docs/<servicio>/openapi.yaml)')
   .option('--app <app>', 'app en cuyo manifiesto se registra (por defecto, la única de specs/)')
   .action(run((service, options) => addContract(service, options)));
+
+contract
+  .command('fake')
+  .description('Deriva un contrato PROVISIONAL de las demandas (needs) de un servicio para generar el front sin esperar al backend')
+  .argument('<servicio>', 'servicio de las demandas (needs.service)')
+  .option('--app <app>', 'app cuyas demandas se derivan (por defecto, la única de specs/)')
+  .option('--unassigned', 'incluye también las demandas sin servicio', false)
+  .action(run((service, options) => fakeContract(service, options)));
 
 contract
   .command('list', { isDefault: true })

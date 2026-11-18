@@ -14,6 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
 import { loadContract, requestBodyShape } from './contracts.js';
+import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
 
 let validators;
@@ -110,6 +111,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     const contract = loadContract(root, service);
     contracts.set(service, contract);
     if (contract.error) ref('REF-CONTRACT', model.manifest.file, `contracts.${service}: ${rel(contract.file)} ${contract.error}`);
+    else if (isProvisional(contract.doc)) {
+      add('warnings', 'CHK-CONTRACT-PROVISIONAL', contract.file, `contracts.${service} es provisional (feel contract fake): sustitúyelo por el del backend con /feel-consume`);
+    }
   }
 
   const resolveOperation = (opRef, file, where) => {

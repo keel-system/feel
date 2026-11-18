@@ -153,6 +153,13 @@ no pasa `--ready` hasta que llega el contrato. `feel needs` agrupa las demandas 
 las sustituye por su `operation` cuando el contrato se importa. El acceso (lectura o escritura) se deduce del
 tipo: `form` y las acciones escriben; el resto lee.
 
+**Contrato provisional.** Si el front no puede esperar al backend, `feel contract fake <servicio>` deriva de las
+demandas de ese servicio un `contracts/<servicio>/openapi.yaml` **provisional** (`info.x-feel-provisional: true`):
+una operación por demanda, con los campos que la sección envía y muestra, y en cada una `x-feel-need` con la
+demanda de la que sale. Cada `needs` pasa a su `operation`, la app pasa `--ready` (con el aviso
+`CHK-CONTRACT-PROVISIONAL`) y el front se genera contra mocks. Ese contrato es también la propuesta para el
+backend. Cuando llega el real, `/feel-consume` lo sustituye y remapea las operaciones.
+
 ### Acciones
 
 | `kind` | Requiere | Hace |
@@ -258,6 +265,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
+| `CHK-CONTRACT-PROVISIONAL` | aviso | El contrato del servicio es provisional (`feel contract fake`): falta sustituirlo por el del backend (`/feel-consume`). |
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |
 | `REF-OPERATION` | error* | El `operationId` no existe en el contrato. |

@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import { APP_FILE, requireWorkspace } from '../lib/assets.js';
-import { resolveAppDir } from '../lib/app.js';
+import YAML from 'yaml';
+import { loadApp, resolveAppDir } from '../lib/app.js';
 import { CONTRACT_FILES, contractDir, loadContract } from '../lib/contracts.js';
+import { deriveProvisional, isProvisional, provisionalDocument } from '../lib/provisional.js';
 import { assertName } from '../lib/scaffold.js';
 import { readDocument, writeDocument } from '../lib/yaml.js';
 
@@ -73,6 +75,56 @@ export function addContract(service, { from, app } = {}) {
   console.log(pc.dim(`  Las páginas lo referencian como ${service}.<operationId>.`));
 }
 
+/**
+ * `feel contract fake <servicio>`: deriva un contrato PROVISIONAL de las demandas (`needs`) de ese servicio,
+ * lo escribe marcado en contracts/<servicio>/openapi.yaml y sustituye cada `needs` del spec por su
+ * `operation`. Si ya había un provisional, añade las demandas nuevas; si hay un contrato real, se niega.
+ */
+export function fakeContract(service, { app, unassigned = false } = {}) {
+  const root = requireWorkspace();
+  assertName(service, 'El nombre del servicio');
+  const appDir = resolveAppDir(root, app, { how: '--app <app>' });
+  const existing = loadContract(root, service);
+  if (!existing.error && !isProvisional(existing.doc)) {
+    throw new Error(`contracts/${service} ya tiene el contrato real del backend: usa sus operaciones (feel contract list), no uno provisional.`);
+  }
+
+  const { operations, rewrites } = deriveProvisional(loadApp(appDir), service, { includeUnassigned: unassigned });
+  if (operations.length === 0) {
+    throw new Error(`Ninguna demanda (needs) de «${service}» que derivar${unassigned ? '' : ' (las que no tienen servicio se incluyen con --unassigned)'}.`);
+  }
+
+  const doc = provisionalDocument(service, operations, existing.error ? null : existing.doc);
+  const dir = contractDir(root, service);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of CONTRACT_FILES) fs.rmSync(path.join(dir, f), { force: true });
+  const target = path.join(dir, 'openapi.yaml');
+  fs.writeFileSync(target, YAML.stringify(doc, { lineWidth: 0 }));
+  console.log(`  ${pc.green('+')} ${path.relative(root, target).split(path.sep).join('/')} ${pc.yellow('(provisional)')}`);
+  const registered = registerInApp(root, appDir, service);
+  if (registered) console.log(`  ${pc.green('~')} ${registered} ${pc.dim(`(contracts: + ${service})`)}`);
+
+  // El spec deja de esperar: cada needs pasa a la operación derivada (los params que ya hubiera mandan).
+  const byFile = Map.groupBy(rewrites, (r) => r.file);
+  for (const [file, items] of byFile) {
+    const page = readDocument(file);
+    for (const { path: at, ref, params } of items) {
+      page.deleteIn([...at, 'needs']);
+      page.setIn([...at, 'operation'], ref);
+      if (params) page.setIn([...at, 'params'], page.createNode({ ...params, ...(page.getIn([...at, 'params'])?.toJSON?.() ?? {}) }));
+    }
+    writeDocument(file, page);
+    console.log(`  ${pc.green('~')} ${path.relative(root, file).split(path.sep).join('/')}`);
+  }
+  for (const { where, ref } of rewrites) {
+    const op = operations.find((o) => `${service}.${o.operationId}` === ref);
+    console.log(`    ${pc.dim(where)} → ${pc.cyan(ref)} ${pc.dim(`${op.method} ${op.path}`)}`);
+  }
+  console.log(pc.yellow(`! Contrato PROVISIONAL de ${service}: ${operations.length} operación(es) derivadas de las demandas.`));
+  console.log(pc.dim('  Revisa tipos y ejemplos con el diseñador; entrégalo al backend como propuesta (feel needs).'));
+  console.log(pc.dim(`  Cuando llegue el real: /feel-consume ${service} <origen>.`));
+}
+
 export function listContracts() {
   const root = requireWorkspace();
   const base = path.join(root, 'contracts');
@@ -90,7 +142,7 @@ export function listContracts() {
       continue;
     }
     const version = contract.doc.info?.version ? pc.dim(` v${contract.doc.info.version}`) : '';
-    console.log(`${pc.bold(service)}${version}`);
+    console.log(`${pc.bold(service)}${version}${isProvisional(contract.doc) ? ` ${pc.yellow('(provisional)')}` : ''}`);
     for (const [id, op] of contract.operations) console.log(`  ${pc.cyan(`${service}.${id}`)} ${pc.dim(`${op.method} ${op.path}`)}`);
   }
 }
