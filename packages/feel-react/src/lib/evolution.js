@@ -38,6 +38,18 @@ function pageChanges(change) {
   return [`- ${code(change.id)} → ${code(pageFile(page))}`, ...lines];
 }
 
+/** Un servicio cuyo contrato cambió: la capa src/api ya se regeneró; las vistas de esas páginas, no. */
+function contractChanges({ service, status, operations }) {
+  const pages = (list) => list.map((p) => code(p)).join(', ');
+  const lines = [];
+  if (status?.to === 'real') lines.push(`  - The provisional contract was replaced by the backend's: the API layer and the mocks were regenerated from it.`);
+  if (status?.to === 'provisional') lines.push('  - The contract is now provisional (`feel contract fake`): the app runs against a proposal, not the backend.');
+  for (const op of operations.changed) lines.push(`  - ${code(`${service}.${op.id}`)} changed (fields, types or response): check ${pages(op.pages)} against the regenerated types.`);
+  for (const op of operations.added) lines.push(`  - ${code(`${service}.${op.id}`)} is now used by ${pages(op.pages)}.`);
+  for (const op of operations.removed) lines.push(`  - ${code(`${service}.${op.id}`)} is no longer used (it was used by ${pages(op.pages)}).`);
+  return [`- ${code(service)}`, ...lines];
+}
+
 /**
  * Entrada de EVOLUTION.md para un refresh, o null si no hay nada que el agente deba revisar.
  * `diff` es el de `diffDesign`; `plan`, el de `planMaterialize`.
@@ -70,6 +82,7 @@ export function evolutionEntry({ diff, plan, version, date = new Date() }) {
       ...diff.modules.changed.map((m) => `- Module ${code(m)} changed (base path, access or title).`),
       ...diff.modules.removed.map((m) => `- Module ${code(m)} was removed: delete what is left in ${code(`src/modules/${m}/`)}.`)
     ]);
+    add('Contracts', (diff.contracts ?? []).flatMap(contractChanges));
     add('App', [
       ...(diff.app ? ['- App manifest changed (title, theme, routing or contracts): check `src/app/theme/theme.css` and the shell.'] : []),
       ...(diff.navigation ? ['- Navigation changed: `src/common/navigation.gen.ts` was regenerated; check layouts that render it.'] : [])

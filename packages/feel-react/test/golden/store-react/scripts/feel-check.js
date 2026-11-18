@@ -237,6 +237,15 @@ if (exists('feel-generated.json')) {
 // ── evolution ───────────────────────────────────────────────────────────────────────────────
 if (exists('EVOLUTION.md')) fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
 
+// ── provisional contracts (a warning, never a failure) ──────────────────────────────────────
+if (exists('feel-generated.json')) {
+  const { snapshot } = JSON.parse(read('feel-generated.json'));
+  const provisional = Object.entries(snapshot?.contracts ?? {}).filter(([, c]) => c.provisional).map(([service]) => service);
+  if (provisional.length) {
+    console.warn(`! provisional contract${provisional.length > 1 ? 's' : ''}: ${provisional.join(', ')} — the app runs against a proposal (feel contract fake), not the backend. Replace it with /feel-consume in the design workspace.`);
+  }
+}
+
 if (errors.length === 0) {
   console.log(`feel:check ✔ ${sources.length} files${writeCatalog ? ' (catalog.json in sync)' : ''}`);
 } else {

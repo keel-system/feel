@@ -57,3 +57,14 @@ export function literal(value, indent = '') {
   const [open, close] = Array.isArray(value) ? ['[', ']'] : ['{', '}'];
   return lines.length ? `${open}\n${lines.join('\n')}\n${indent}${close}` : `${open}${close}`;
 }
+
+/** Aviso de contratos provisionales (feel contract fake) para el README y el contexto del agente; '' si no hay. */
+export function provisionalNote(model) {
+  if (!model.provisionalServices?.length) return '';
+  const list = model.provisionalServices.map((s) => `\`${s}\``).join(', ');
+  return `
+> **Provisional contract${model.provisionalServices.length > 1 ? 's' : ''}: ${list}.** Derived from the design with \`feel contract fake\`: the
+> API layer, the mocks and the acceptance follow a proposal, not the backend. When the real contract arrives,
+> \`/feel-consume\` replaces it in the design workspace and \`feel-react build --refresh\` lists what to update.
+`;
+}
