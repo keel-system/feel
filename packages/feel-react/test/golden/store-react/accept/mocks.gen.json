@@ -19,6 +19,32 @@
     },
     {
       "method": "GET",
+      "path": "/latest-reviews",
+      "success": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "1",
+              "author": "Author 1",
+              "comment": "Comment 1"
+            },
+            {
+              "id": "2",
+              "author": "Author 2",
+              "comment": "Comment 2"
+            },
+            {
+              "id": "3",
+              "author": "Author 3",
+              "comment": "Comment 3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
       "path": "/products",
       "success": {
         "status": 200,

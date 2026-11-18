@@ -2,6 +2,7 @@
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router';
 import { z } from 'zod';
 import { getCatalogStatsQuery, getProductQuery, getSalesByMonthQuery, listProductReviewsQuery, listProductsQuery, searchProductsQuery } from '../api/catalog/queries.gen';
+import { listLatestReviewsQuery } from '../api/reviews/queries.gen';
 import { ErrorView, NotFoundView, PendingView } from '../common/components/route-fallbacks';
 import { useSessionStore } from '../common/stores/session.store';
 import { MainLayout } from '../common/layouts/main-layout';
@@ -91,6 +92,7 @@ const storefrontHomeRoute = createRoute({
     await Promise.all([
       context.queryClient.prefetchQuery(getCatalogStatsQuery()),
       context.queryClient.prefetchQuery(searchProductsQuery({ query: { page: search.featuredPage ?? 1 } })),
+      context.queryClient.prefetchQuery(listLatestReviewsQuery()),
     ]);
   },
   component: lazyRouteComponent(() => import('../modules/storefront/pages/home/home-page'), 'HomePage'),

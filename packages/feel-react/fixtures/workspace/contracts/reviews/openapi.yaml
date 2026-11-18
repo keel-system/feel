@@ -1,0 +1,35 @@
+openapi: 3.1.0
+info:
+  title: reviews (provisional)
+  version: 0.0.0-provisional
+  description: "Contrato PROVISIONAL derivado por `feel contract fake` de las demandas del diseño. No es el contrato del backend: es la propuesta de lo que el front necesita. Se sustituye por el real con `/feel-consume`."
+  x-feel-provisional: true
+paths:
+  /latest-reviews:
+    get:
+      operationId: listLatestReviews
+      summary: Últimas opiniones de clientes
+      x-feel-need:
+        where: storefront/home · latest-reviews
+        description: Últimas opiniones de clientes
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        author:
+                          type: string
+                        comment:
+                          type: string
+                required:
+                  - items

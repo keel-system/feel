@@ -4,9 +4,10 @@ import { buttonVariants } from '../../../../common/components/button/button.vari
 import { CardsSection } from '../../../../common/sections/cards-section';
 import { ContentSection } from '../../../../common/sections/content-section';
 import { HeroSection } from '../../../../common/sections/hero-section';
+import { ListSection } from '../../../../common/sections/list-section';
 import { StatsSection } from '../../../../common/sections/stats-section';
 import { messages } from '../../messages.gen';
-import { useAboutSection, useFeaturedSection, useHighlightsSection, useWelcomeSection } from './use-home.gen';
+import { useAboutSection, useFeaturedSection, useHighlightsSection, useLatestReviewsSection, useWelcomeSection } from './use-home.gen';
 
 /**
  * Page storefront/home — /
@@ -25,6 +26,9 @@ export function HomePage() {
       </AsyncBoundary>
       <AsyncBoundary>
         <FeaturedSection />
+      </AsyncBoundary>
+      <AsyncBoundary>
+        <LatestReviewsSection />
       </AsyncBoundary>
       <AboutSection />
     </section>
@@ -75,6 +79,19 @@ function FeaturedSection() {
           </Link>
         </>
       )}
+    />
+  );
+}
+
+function LatestReviewsSection() {
+  const section = useLatestReviewsSection();
+  return (
+    <ListSection
+      title={section.text.title}
+      item={section.item}
+      rows={section.rows}
+      rowKey={section.rowKey}
+      empty={section.empty}
     />
   );
 }

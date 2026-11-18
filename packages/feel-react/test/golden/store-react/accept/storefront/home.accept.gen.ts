@@ -21,6 +21,8 @@ test.describe("storefront/home", () => {
     await expect(page.getByText("Ventas", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Destacados", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Opiniones recientes", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Author 1", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Sobre nosotros", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Una tienda de prueba para el generador.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
@@ -41,6 +43,20 @@ test.describe("storefront/home", () => {
 
   test("«featured» con error del servidor lo avisa", async ({ page }) => {
     await mocks.scenario({"operation":"GET /products/search","status":500});
+    await page.goto("/");
+    await ready(page);
+    await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("«latest-reviews» vacía muestra su estado vacío", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /latest-reviews","empty":true});
+    await page.goto("/");
+    await ready(page);
+    await expect(page.getByText("Aún no hay opiniones", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("«latest-reviews» con error del servidor lo avisa", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /latest-reviews","status":500});
     await page.goto("/");
     await ready(page);
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();

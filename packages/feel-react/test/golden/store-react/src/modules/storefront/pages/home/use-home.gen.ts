@@ -2,6 +2,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { getCatalogStatsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
+import { listLatestReviewsQuery } from '../../../../api/reviews/queries.gen';
 import type { DisplayField } from '../../../../common/sections/section-types';
 import { messages } from '../../messages.gen';
 
@@ -68,6 +69,22 @@ export function useFeaturedSection() {
         link: (row: (typeof rows)[number]) => ({ to: '/catalog/$id' as const, params: { id: String(row.id) } }),
       },
     },
+  };
+}
+
+/** Section "latest-reviews" (list ← reviews.listLatestReviews). */
+export function useLatestReviewsSection() {
+  const { data } = useSuspenseQuery(listLatestReviewsQuery());
+  const rows = data.items;
+  return {
+    text: texts.latestReviews,
+    item: {
+      title: 'author',
+      subtitle: 'comment',
+    },
+    rows,
+    rowKey: (row: (typeof rows)[number]) => String(row.id),
+    empty: texts.latestReviews.empty,
   };
 }
 

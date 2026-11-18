@@ -21,11 +21,17 @@ sections:
     type: cards
     title: Destacados
     operation: catalog.searchProducts
-    item: { title: name, subtitle: description, badge: categoryId, meta: [price] }
+    item: { title: name, subtitle: description, badge: categoryId, meta: [ price ] }
     pagination: pages
     empty: No hay productos destacados
     rowActions:
       - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }
+  - id: latest-reviews
+    type: list
+    title: Opiniones recientes
+    item: { title: author, subtitle: comment }
+    empty: Aún no hay opiniones
+    operation: reviews.listLatestReviews
   - id: about
     type: content
     title: Sobre nosotros

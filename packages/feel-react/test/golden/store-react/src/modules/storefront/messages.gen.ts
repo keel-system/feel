@@ -37,6 +37,10 @@ export const messages = {
             },
           },
         },
+        latestReviews: {
+          title: 'Opiniones recientes',
+          empty: 'Aún no hay opiniones',
+        },
         about: {
           title: 'Sobre nosotros',
           content: 'Una tienda de prueba para el generador.',
