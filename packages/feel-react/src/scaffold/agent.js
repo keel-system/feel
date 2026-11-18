@@ -233,6 +233,7 @@ export function agentFiles(model) {
   for (const name of CONVENTIONS) files.push(generated(`${DOCS_DIR}/conventions/${name}`, docContent(`conventions/${name}`)));
   for (const harness of HARNESSES) files.push(...harnessArtifacts(model, harness));
   const check = fs.readFileSync(path.join(assetsDir, 'project', 'feel-check.js'), 'utf8');
-  files.push(generated('scripts/feel-check.js', check.replace(/^(#!.*\n)/, `$1${HEADER(model.name)}`)));
+  // \r?: con un checkout CRLF (autocrlf en Windows) la cabecera @generated no debe perderse.
+  files.push(generated('scripts/feel-check.js', check.replace(/^(#!.*\r?\n)/, `$1${HEADER(model.name)}`)));
   return files;
 }
