@@ -208,20 +208,5 @@ export function provisionalDocument(service, operations, existing = null) {
   return doc;
 }
 
-/** Copia del provisional que se guarda al sustituirlo por el real: `/feel-consume` la usa para remapear. */
+/** Copia del provisional que se guarda al sustituirlo por el real: `/feel-sync-contract` la usa para remapear. */
 export const PROVISIONAL_COPY = 'provisional.openapi.yaml';
-
-/**
- * Qué fue de cada operación del provisional en el contrato real: `same` (mismo operationId), `moved`
- * (mismo método y ruta con otro operationId) o `missing` (el real no tiene nada parecido). Las páginas que
- * las usan quedan con REF-OPERATION hasta remapearlas.
- */
-export function compareWithReal(provisional, real) {
-  const byRoute = new Map([...real].map(([id, op]) => [`${op.method} ${op.path}`, id]));
-  return [...provisional].map(([id, op]) => {
-    const route = `${op.method} ${op.path}`;
-    if (real.has(id)) return { id, route, status: 'same', match: id };
-    if (byRoute.has(route)) return { id, route, status: 'moved', match: byRoute.get(route) };
-    return { id, route, status: 'missing', match: null };
-  });
-}

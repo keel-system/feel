@@ -121,15 +121,50 @@ test('contract add sobre un provisional: guarda la copia, compara con el real y 
   const result = feel(ws, 'contract', 'add', 'reviews', '--from', real);
   assert.equal(result.status, 0, result.out);
   assert.match(result.out, /Sustituye a un contrato PROVISIONAL/);
-  assert.match(result.out, /= reviews\.listReview GET \/review → igual/);
-  assert.match(result.out, /~ reviews\.createReview POST \/review → ahora es reviews\.publishReview/);
-  assert.match(result.out, /✗ reviews\.deleteReview DELETE \/review\/\{id\} → el real no tiene nada parecido/);
+  assert.match(result.out, /≈ reviews\.listReview GET \/review → mismo operationId; cambian parámetros, cuerpo o respuesta · usada en catalog\/product-list/);
+  assert.match(result.out, /~ reviews\.createReview POST \/review → ahora es reviews\.publishReview · usada en catalog\/product-list/);
+  assert.match(result.out, /✗ reviews\.deleteReview DELETE \/review\/\{id\} → el nuevo no tiene nada parecido/);
+  assert.match(result.out, /\+ reviews\.removeReview DELETE \/reviews\/\{reviewId\} → nueva/);
+  assert.match(result.out, /Afecta a 1 página\(s\) de 1 módulo\(s\): catalog \(catalog\/product-list\)/);
+  assert.match(result.out, /remapéalas con \/feel-sync-contract reviews/);
   assert.ok(fs.existsSync(path.join(ws, 'contracts', 'reviews', 'provisional.openapi.yaml')), 'la copia para remapear');
   assert.equal(contractOf(ws, 'reviews').info['x-feel-provisional'], undefined);
 
   const report = validateApp(loadApp(appDir(ws)), { root: ws });
   assert.equal(report.errors.filter((e) => e.id === 'REF-OPERATION').length, 2, 'createReview y deleteReview ya no existen');
   assert.ok(!ids(report.warnings).includes('CHK-CONTRACT-PROVISIONAL'));
+});
+
+test('contract add con una versión nueva de un contrato real: compara y dice qué páginas afecta', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [
+      {
+        id: 'products',
+        type: 'table',
+        operation: 'catalog.listProducts',
+        columns: [{ field: 'name' }],
+        empty: 'Nada',
+        rowActions: [{ label: 'Borrar', kind: 'operation', operation: 'catalog.deleteProduct', params: { id: 'item.id' }, confirm: '¿Borrar?' }]
+      }
+    ];
+  });
+  const current = YAML.parse(fs.readFileSync(path.join(ws, 'contracts', 'catalog', 'openapi.yaml'), 'utf8'));
+  current.info.version = '2.0.0';
+  delete current.paths['/products/{id}'].delete;
+  current.paths['/products/{id}'].post = { operationId: 'archiveProduct', responses: { 204: { description: 'archived' } } };
+  const next = path.join(ws, 'catalog-v2.yaml');
+  fs.writeFileSync(next, YAML.stringify(current));
+
+  const result = feel(ws, 'contract', 'add', 'catalog', '--from', next);
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /Actualiza el contrato de catalog \(.+ → 2\.0\.0\)/);
+  assert.match(result.out, /= catalog\.listProducts GET \/products → igual · usada en catalog\/product-list/);
+  assert.match(result.out, /✗ catalog\.deleteProduct DELETE \/products\/\{id\} → el nuevo no tiene nada parecido · usada en catalog\/product-list/);
+  assert.match(result.out, /= catalog\.createProduct POST \/products → igual · sin uso en el diseño/);
+  assert.match(result.out, /\+ catalog\.archiveProduct POST \/products\/\{id\} → nueva/);
+  assert.match(result.out, /Afecta a 1 página\(s\) de 1 módulo\(s\): catalog/);
+  assert.ok(!fs.existsSync(path.join(ws, 'contracts', 'catalog', 'provisional.openapi.yaml')), 'la copia solo se guarda de un provisional');
 });
 
 test('needs y describe muestran el contrato provisional como propuesta para el backend', () => {

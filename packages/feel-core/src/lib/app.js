@@ -141,3 +141,28 @@ export function sectionActions(section) {
     ...(section.rowActions ?? []).map((a) => ({ action: a, list: 'rowActions' }))
   ];
 }
+
+/**
+ * Qué páginas usa cada operación (`<servicio>.<operationId>` → ['<módulo>/<página>', …]): secciones,
+ * acciones y opciones de campos y filtros. Sirve para decir a quién afecta un cambio de contrato.
+ */
+export function operationUsage(model) {
+  const usage = new Map();
+  const use = (ref, page) => {
+    if (!ref) return;
+    if (!usage.has(ref)) usage.set(ref, new Set());
+    usage.get(ref).add(page);
+  };
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      if (!page.data) continue;
+      const id = `${module.name}/${page.name}`;
+      walkSections(page.data, (section) => {
+        use(section.operation, id);
+        for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) use(field.options?.operation, id);
+        for (const { action } of sectionActions(section)) use(action.operation, id);
+      });
+    }
+  }
+  return new Map([...usage].map(([ref, pages]) => [ref, [...pages].sort()]));
+}

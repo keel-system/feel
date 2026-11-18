@@ -3,9 +3,9 @@ import path from 'node:path';
 import pc from 'picocolors';
 import { APP_FILE, requireWorkspace } from '../lib/assets.js';
 import YAML from 'yaml';
-import { loadApp, resolveAppDir } from '../lib/app.js';
-import { CONTRACT_FILES, contractDir, loadContract } from '../lib/contracts.js';
-import { PROVISIONAL_COPY, compareWithReal, deriveProvisional, isProvisional, provisionalDocument } from '../lib/provisional.js';
+import { loadApp, operationUsage, resolveAppDir } from '../lib/app.js';
+import { CONTRACT_FILES, compareContracts, contractDir, loadContract } from '../lib/contracts.js';
+import { PROVISIONAL_COPY, deriveProvisional, isProvisional, provisionalDocument } from '../lib/provisional.js';
 import { assertName } from '../lib/scaffold.js';
 import { readDocument, writeDocument } from '../lib/yaml.js';
 
@@ -44,10 +44,12 @@ export function addContract(service, { from, app } = {}) {
 
   const source = findSource(from, service);
   const dir = contractDir(root, service);
-  // Sustituir un provisional por el real: se guarda una copia para remapear (/feel-consume) y se compara.
+  // Sustituir un contrato (una versión nueva, o el real en lugar de un provisional): se compara con el anterior.
+  // De un provisional se guarda además una copia, con sus x-feel-need, para remapear (/feel-sync-contract).
   const previous = loadContract(root, service);
-  const replacing = !previous.error && isProvisional(previous.doc) ? previous : null;
-  if (replacing) fs.copyFileSync(replacing.file, path.join(dir, PROVISIONAL_COPY));
+  const replacing = previous.error ? null : previous;
+  const wasProvisional = Boolean(replacing && isProvisional(replacing.doc));
+  if (wasProvisional) fs.copyFileSync(replacing.file, path.join(dir, PROVISIONAL_COPY));
   fs.mkdirSync(dir, { recursive: true });
   for (const f of CONTRACT_FILES) fs.rmSync(path.join(dir, f), { force: true }); // un solo openapi por servicio
   const target = path.join(dir, `openapi${path.extname(source)}`);
@@ -78,17 +80,38 @@ export function addContract(service, { from, app } = {}) {
   if (!appDir) console.log(pc.dim(`  Añádelo a contracts de la app que lo consuma (o usa --app <app>).`));
   console.log(pc.dim(`  Las páginas lo referencian como ${service}.<operationId>.`));
 
-  if (replacing) {
-    const comparison = compareWithReal(replacing.operations, contract.operations);
-    const mark = { same: pc.green('='), moved: pc.yellow('~'), missing: pc.red('✗') };
-    console.log(pc.yellow(`\n! Sustituye a un contrato PROVISIONAL (copia en contracts/${service}/${PROVISIONAL_COPY}):`));
-    for (const { id, route, status, match } of comparison) {
-      const what = { same: 'igual', moved: `ahora es ${service}.${match}`, missing: 'el real no tiene nada parecido' }[status];
-      console.log(`  ${mark[status]} ${service}.${id} ${pc.dim(route)} → ${what}`);
-    }
-    if (comparison.some((c) => c.status !== 'same')) {
-      console.log(pc.dim(`  Las páginas que usan lo cambiado darán REF-OPERATION: remapéalas con /feel-consume ${service}.`));
-    }
+  if (replacing) reportReplacement({ service, previous: replacing, next: contract, wasProvisional, appDir });
+}
+
+/** Qué cambió al sustituir el contrato de un servicio, operación a operación, y qué páginas lo notan. */
+function reportReplacement({ service, previous, next, wasProvisional, appDir }) {
+  const { operations, added } = compareContracts(previous.operations, next.operations);
+  const usage = appDir ? operationUsage(loadApp(appDir)) : new Map();
+  const pagesOf = (id) => usage.get(`${service}.${id}`) ?? [];
+  const where = (id) => (pagesOf(id).length ? pc.dim(` · usada en ${pagesOf(id).join(', ')}`) : pc.dim(' · sin uso en el diseño'));
+  const mark = { same: pc.green('='), changed: pc.yellow('≈'), moved: pc.yellow('~'), missing: pc.red('✗') };
+  const what = (o) =>
+    ({ same: 'igual', changed: 'mismo operationId; cambian parámetros, cuerpo o respuesta', moved: `ahora es ${service}.${o.match}`, missing: 'el nuevo no tiene nada parecido' })[o.status];
+
+  const version = (c) => c.doc.info?.version ?? '?';
+  console.log(
+    pc.yellow(
+      wasProvisional
+        ? `\n! Sustituye a un contrato PROVISIONAL (copia en contracts/${service}/${PROVISIONAL_COPY}):`
+        : `\n! Actualiza el contrato de ${service} (${version(previous)} → ${version(next)}):`
+    )
+  );
+  for (const o of operations) console.log(`  ${mark[o.status]} ${service}.${o.id} ${pc.dim(o.route)} → ${what(o)}${where(o.id)}`);
+  for (const o of added) console.log(`  ${pc.green('+')} ${service}.${o.id} ${pc.dim(o.route)} → nueva`);
+
+  const touched = operations.filter((o) => o.status !== 'same' && pagesOf(o.id).length);
+  const pages = [...new Set(touched.flatMap((o) => pagesOf(o.id)))].sort();
+  if (pages.length) {
+    const modules = [...new Set(pages.map((p) => p.split('/')[0]))];
+    console.log(pc.yellow(`  Afecta a ${pages.length} página(s) de ${modules.length} módulo(s): ${modules.join(', ')} (${pages.join(', ')}).`));
+  }
+  if (operations.some((o) => ['moved', 'missing'].includes(o.status) && pagesOf(o.id).length)) {
+    console.log(pc.dim(`  Las páginas que usan lo movido o desaparecido darán REF-OPERATION: remapéalas con /feel-sync-contract ${service}.`));
   }
 }
 
@@ -139,7 +162,7 @@ export function fakeContract(service, { app, unassigned = false } = {}) {
   }
   console.log(pc.yellow(`! Contrato PROVISIONAL de ${service}: ${operations.length} operación(es) derivadas de las demandas.`));
   console.log(pc.dim('  Revisa tipos y ejemplos con el diseñador; entrégalo al backend como propuesta (feel needs).'));
-  console.log(pc.dim(`  Cuando llegue el real: /feel-consume ${service} <origen>.`));
+  console.log(pc.dim(`  Cuando llegue el real: /feel-sync-contract ${service} <origen>.`));
 }
 
 export function listContracts() {

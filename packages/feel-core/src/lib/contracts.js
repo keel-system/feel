@@ -86,3 +86,38 @@ export function requestBodyShape(doc, operation) {
   const media = body?.content?.[requestBodyMedia(doc, operation)];
   return media?.schema ? schemaShape(doc, media.schema) : null;
 }
+
+/** Una operación sin lo que no cambia su forma (textos y la traza de la demanda), con las claves ordenadas. */
+function shapeOf(operation) {
+  const strip = (value) => {
+    if (Array.isArray(value)) return value.map(strip);
+    if (!value || typeof value !== 'object') return value;
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      if (['summary', 'description', 'x-feel-need', 'example', 'examples'].includes(key)) continue;
+      out[key] = strip(value[key]);
+    }
+    return out;
+  };
+  return JSON.stringify(strip(operation));
+}
+
+/**
+ * Qué fue de cada operación de un contrato al sustituirlo por otro (una versión nueva, o el real en lugar de
+ * un provisional): `same` (mismo operationId y forma), `changed` (mismo operationId, cambian parámetros,
+ * cuerpo o respuesta), `moved` (mismo método y ruta con otro operationId) o `missing` (nada parecido).
+ * `added` son las operaciones nuevas. Las páginas que usan una `moved` o `missing` quedan con REF-OPERATION.
+ */
+export function compareContracts(before, after) {
+  const byRoute = new Map([...after].map(([id, op]) => [`${op.method} ${op.path}`, id]));
+  const operations = [...before].map(([id, op]) => {
+    const route = `${op.method} ${op.path}`;
+    const next = after.get(id);
+    if (next) return { id, route, status: shapeOf(op.operation) === shapeOf(next.operation) && `${next.method} ${next.path}` === route ? 'same' : 'changed', match: id };
+    if (byRoute.has(route)) return { id, route, status: 'moved', match: byRoute.get(route) };
+    return { id, route, status: 'missing', match: null };
+  });
+  const matched = new Set(operations.map((o) => o.match).filter(Boolean));
+  const added = [...after].filter(([id]) => !matched.has(id)).map(([id, op]) => ({ id, route: `${op.method} ${op.path}` }));
+  return { operations, added };
+}

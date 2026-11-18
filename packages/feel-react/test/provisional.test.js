@@ -47,7 +47,7 @@ test('al sustituirlo por el real, el refresh anota el cambio de contrato en EVOL
   fs.writeFileSync(real, YAML.stringify(doc));
   const add = feel(ws, 'contract', 'add', 'reviews', '--from', real);
   assert.equal(add.status, 0, add.out);
-  assert.match(add.out, /= reviews\.listReview GET \/review → igual/);
+  assert.match(add.out, /≈ reviews\.listReview GET \/review → mismo operationId; cambian parámetros, cuerpo o respuesta · usada en catalog\/product-list/);
 
   const refresh = feelReact(ws, 'build', 'shop', '--refresh', '--defaults');
   assert.equal(refresh.status, 0, refresh.out);
