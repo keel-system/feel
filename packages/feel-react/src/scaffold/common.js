@@ -1,0 +1,1422 @@
+// src/common: los componentes base de la app sobre @feel-system/ui. Cada componente expone sus
+// variantes con class-variance-authority y clases LITERALES de feel-ui (Tailwind solo incluye las
+// clases que ve escritas). Un caso nuevo es una variante nueva, no un componente nuevo.
+//
+// COMPONENTS es la única fuente de las variantes: de aquí salen los `*.variants.ts` y el catálogo
+// (`catalog.json`) que el agente consulta antes de crear nada. Las vistas y las variantes son del
+// agente (sembradas), y también el catálogo, que `npm run feel:catalog` sincroniza con las variantes
+// reales; la infraestructura (stores, formato, AsyncBoundary), del generador.
+
+import { pascalCase } from '@feel-system/feel-core/gen';
+import { HEADER, generated, literal, seed } from './render.js';
+
+const SIZES = (prefix) => ({ xs: `${prefix}-xs`, sm: `${prefix}-sm`, md: `${prefix}-md`, lg: `${prefix}-lg`, xl: `${prefix}-xl` });
+const TONES = (prefix, tones = ['neutral', 'primary', 'secondary', 'accent', 'info', 'success', 'warning', 'error']) =>
+  Object.fromEntries(tones.map((t) => [t, `${prefix}-${t}`]));
+/** Estado de un control: `invalid` lo pinta como error (lo pone FormField con el error del campo). */
+const INVALID = (prefix) => ({ true: `${prefix}-error`, false: '' });
+
+/**
+ * Componentes base. `variants` son ejes de cva (valor → clases literales); `aliases`, los nombres
+ * de @feel-system/ui con los que el diseño los sugiere (`component:` de una sección o región).
+ */
+export const COMPONENTS = [
+  {
+    name: 'button',
+    base: 'btn',
+    description: 'Every clickable action: submit, navigate (with Link and buttonVariants), operation, open.',
+    aliases: ['btn'],
+    variants: {
+      variant: { default: '', ...TONES('btn'), ghost: 'btn-ghost', link: 'btn-link' },
+      appearance: { solid: '', outline: 'btn-outline', soft: 'btn-soft', dash: 'btn-dash' },
+      size: SIZES('btn'),
+      shape: { default: '', square: 'btn-square', circle: 'btn-circle', wide: 'btn-wide', block: 'btn-block' }
+    },
+    defaults: { variant: 'default', appearance: 'solid', size: 'md', shape: 'default' }
+  },
+  {
+    name: 'badge',
+    base: 'badge',
+    description: 'Short status or category label (format: badge).',
+    aliases: [],
+    variants: {
+      tone: { ...TONES('badge'), ghost: 'badge-ghost' },
+      appearance: { solid: '', outline: 'badge-outline', soft: 'badge-soft', dash: 'badge-dash' },
+      size: SIZES('badge')
+    },
+    defaults: { tone: 'neutral', appearance: 'soft', size: 'md' }
+  },
+  {
+    name: 'alert',
+    base: 'alert',
+    description: 'Inline message: form errors (on.error.alert), warnings, information.',
+    aliases: [],
+    variants: {
+      tone: { default: '', info: 'alert-info', success: 'alert-success', warning: 'alert-warning', error: 'alert-error' },
+      appearance: { solid: '', soft: 'alert-soft', outline: 'alert-outline', dash: 'alert-dash' }
+    },
+    defaults: { tone: 'default', appearance: 'soft' }
+  },
+  {
+    name: 'card',
+    base: 'card bg-base-100',
+    description: 'Surface that groups content: a card of a collection, a panel of a page.',
+    aliases: [],
+    variants: {
+      appearance: { plain: 'shadow-sm', border: 'card-border', dash: 'card-dash' },
+      size: SIZES('card'),
+      layout: { stacked: '', side: 'card-side' }
+    },
+    defaults: { appearance: 'plain', size: 'md', layout: 'stacked' }
+  },
+  {
+    name: 'loading',
+    base: 'loading',
+    description: 'Busy indicator (section loading: spinner).',
+    aliases: ['spinner'],
+    variants: {
+      kind: { spinner: 'loading-spinner', dots: 'loading-dots', ring: 'loading-ring', bars: 'loading-bars' },
+      size: SIZES('loading')
+    },
+    defaults: { kind: 'spinner', size: 'md' }
+  },
+  {
+    name: 'empty-state',
+    base: 'flex flex-col items-center gap-3 rounded-box border border-dashed border-base-300 p-8 text-center',
+    description: 'Empty collection (empty: of table, list and cards).',
+    aliases: ['empty'],
+    variants: { size: { sm: 'p-4 text-sm', md: '' } },
+    defaults: { size: 'md' }
+  },
+  {
+    name: 'modal',
+    base: 'modal',
+    description: 'Dialog over the page (modals: of a page, kind: open).',
+    aliases: ['dialog'],
+    variants: {
+      position: { middle: 'modal-middle', top: 'modal-top', bottom: 'modal-bottom', responsive: 'modal-bottom sm:modal-middle' }
+    },
+    defaults: { position: 'responsive' }
+  },
+  {
+    name: 'form-controls',
+    base: '',
+    description: 'Input, Textarea, Select, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).',
+    aliases: ['input', 'textarea', 'select', 'checkbox', 'toggle', 'radio', 'range', 'rating', 'file-input', 'fileinput'],
+    controls: {
+      input: { base: 'input w-full', variants: { size: SIZES('input'), invalid: INVALID('input') } },
+      textarea: { base: 'textarea w-full', variants: { size: SIZES('textarea'), invalid: INVALID('textarea') } },
+      select: { base: 'select w-full', variants: { size: SIZES('select'), invalid: INVALID('select') } },
+      checkbox: { base: 'checkbox', variants: { size: SIZES('checkbox'), invalid: INVALID('checkbox') } },
+      toggle: { base: 'toggle', variants: { size: SIZES('toggle'), invalid: INVALID('toggle') } },
+      radio: { base: 'radio', variants: { size: SIZES('radio'), invalid: INVALID('radio') } },
+      range: { base: 'range w-full', variants: { size: SIZES('range'), invalid: INVALID('range') } },
+      rating: { base: 'rating', variants: { size: SIZES('rating') } },
+      fileInput: { base: 'file-input w-full', variants: { size: SIZES('file-input'), invalid: INVALID('file-input') } }
+    },
+    defaults: { size: 'md', invalid: false }
+  },
+  {
+    name: 'form-field',
+    base: 'fieldset',
+    description: 'Label, help and validation error around one control.',
+    aliases: ['fieldset', 'field'],
+    variants: { layout: { stacked: '', inline: 'flex flex-row items-center gap-3' } },
+    defaults: { layout: 'stacked' }
+  },
+  {
+    name: 'data-table',
+    base: 'table',
+    description: 'Collection in columns (section table) with sortable headers and row actions.',
+    aliases: ['table'],
+    variants: { size: SIZES('table'), zebra: { true: 'table-zebra', false: '' } },
+    defaults: { size: 'md', zebra: false }
+  },
+  {
+    name: 'pagination',
+    base: 'join-item btn',
+    description: 'Previous / next page of a collection (pagination: pages). Its variants style the buttons.',
+    aliases: ['join'],
+    variants: { size: { xs: 'btn-xs', sm: 'btn-sm', md: 'btn-md' } },
+    defaults: { size: 'sm' }
+  },
+  {
+    name: 'item-list',
+    base: 'list rounded-box bg-base-100',
+    description: 'Collection in rows (section list): title, subtitle, image, badge and meta of each item.',
+    aliases: ['list'],
+    variants: { appearance: { plain: 'shadow-sm', border: 'border border-base-300' } },
+    defaults: { appearance: 'plain' }
+  },
+  {
+    name: 'card-grid',
+    base: 'grid gap-4',
+    description: 'Collection in cards (section cards).',
+    aliases: ['cards', 'grid'],
+    variants: { columns: { two: 'sm:grid-cols-2', three: 'sm:grid-cols-2 lg:grid-cols-3', four: 'sm:grid-cols-2 lg:grid-cols-4' } },
+    defaults: { columns: 'three' }
+  },
+  {
+    name: 'detail-view',
+    base: 'grid gap-x-6 gap-y-4',
+    description: 'One record as label / value pairs (section detail).',
+    aliases: ['detail', 'description-list'],
+    variants: { columns: { one: '', two: 'sm:grid-cols-2', three: 'sm:grid-cols-2 lg:grid-cols-3' } },
+    defaults: { columns: 'two' }
+  },
+  {
+    name: 'stat-grid',
+    base: 'stats bg-base-100 shadow-sm',
+    description: 'Metrics (section stats).',
+    aliases: ['stat', 'stats'],
+    variants: { direction: { horizontal: 'stats-horizontal', vertical: 'stats-vertical', responsive: 'stats-vertical lg:stats-horizontal' } },
+    defaults: { direction: 'responsive' }
+  },
+  {
+    name: 'tabs',
+    base: 'tabs',
+    description: 'Tabs that switch panels (section tabs).',
+    aliases: ['tab'],
+    variants: { appearance: { border: 'tabs-border', box: 'tabs-box', lift: 'tabs-lift' }, size: SIZES('tabs') },
+    defaults: { appearance: 'border', size: 'md' }
+  },
+  {
+    name: 'bar-chart',
+    base: 'w-full',
+    description: 'Bars of label / value pairs in plain SVG (section chart). Replace it with a chart library if the design needs more.',
+    aliases: ['chart'],
+    variants: { tone: { primary: 'fill-primary', secondary: 'fill-secondary', accent: 'fill-accent', neutral: 'fill-neutral' } },
+    defaults: { tone: 'primary' }
+  }
+];
+
+const componentDir = (name) => `src/common/components/${name}`;
+const variantsVar = (name) => `${pascalCase(name).charAt(0).toLowerCase()}${pascalCase(name).slice(1)}Variants`;
+
+/** cva(...) de un componente o control, con sus ejes y valores por defecto. */
+function cvaCall(base, variants, defaults) {
+  const used = Object.fromEntries(Object.entries(defaults).filter(([axis]) => axis in variants));
+  return `cva(${literal(base)}, {
+  variants: ${literal(variants, '  ')},
+  defaultVariants: ${literal(used, '  ')},
+})`;
+}
+
+function variantsFile(component) {
+  const file = `${componentDir(component.name)}/${component.name}.variants.ts`;
+  const doc = `/**
+ * Variants of ${component.name}: ${component.description}
+ * A new case is a new variant (a new key below), never a new component. Classes are literal
+ * @feel-system/ui classes: never build them (\`btn-\${tone}\`), Tailwind would not see them.
+ */`;
+  if (component.controls) {
+    const blocks = Object.entries(component.controls).map(
+      ([control, { base, variants }]) => `export const ${control}Variants = ${cvaCall(base, variants, component.defaults)};`
+    );
+    return seed(file, `import { cva } from 'class-variance-authority';\n\n${doc}\n${blocks.join('\n\n')}\n`);
+  }
+  return seed(
+    file,
+    `import { cva, type VariantProps } from 'class-variance-authority';
+
+${doc}
+export const ${variantsVar(component.name)} = ${cvaCall(component.base, component.variants, component.defaults)};
+
+export type ${pascalCase(component.name)}Variants = VariantProps<typeof ${variantsVar(component.name)}>;
+`
+  );
+}
+
+/** catalog.json: lo que hay en common antes de crear nada (componentes, variantes, secciones). */
+export function catalog() {
+  return {
+    $comment:
+      'Look here before creating a component: a new case is a new variant of an existing one. After editing a *.variants.ts or adding a common component, run npm run feel:catalog (npm run feel:check fails while this file and the variants disagree).',
+    components: COMPONENTS.map((c) => ({
+      name: c.name,
+      import: `src/common/components/${c.name}/${c.name}`,
+      description: c.description,
+      aliases: c.aliases,
+      variants: c.controls
+        ? Object.fromEntries(Object.entries(c.controls).map(([k, v]) => [k, Object.fromEntries(Object.entries(v.variants).map(([axis, values]) => [axis, Object.keys(values)]))]))
+        : Object.fromEntries(Object.entries(c.variants).map(([axis, values]) => [axis, Object.keys(values)])),
+      defaults: c.defaults
+    })),
+    section: { import: 'src/common/sections/section', description: 'Frame of every section: title, description, toolbar.' },
+    sections: SECTION_TYPES.map((type) => ({ type, import: `src/common/sections/${type}-section` })),
+    custom: 'Section type custom has no renderer: write it in src/modules/<module>/components/ from its description and notes.'
+  };
+}
+
+export const SECTION_TYPES = ['form', 'table', 'list', 'cards', 'detail', 'stats', 'chart', 'hero', 'content', 'tabs'];
+
+/**
+ * `style` de una acción del DSL (`btn-primary btn-sm`) → props de Button. Lo que no es una
+ * variante conocida queda en `unknown` (el agente decide: variante nueva o nada).
+ */
+export function styleToVariants(style) {
+  const button = COMPONENTS.find((c) => c.name === 'button');
+  const props = {};
+  const unknown = [];
+  for (const cls of String(style ?? '').split(/\s+/).filter(Boolean)) {
+    if (cls === 'btn') continue;
+    const hit = Object.entries(button.variants).find(([, values]) => Object.values(values).includes(cls));
+    if (!hit) {
+      unknown.push(cls);
+      continue;
+    }
+    const [axis, values] = hit;
+    props[axis] = Object.keys(values).find((k) => values[k] === cls);
+  }
+  return { props, unknown };
+}
+
+/** `component` sugerido por el diseño (navbar, stat, table…) → componente de common, o null. */
+export function resolveComponent(suggested) {
+  if (!suggested) return null;
+  const name = String(suggested).toLowerCase();
+  return COMPONENTS.find((c) => c.name === name || c.aliases.includes(name))?.name ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vistas de los componentes (sembradas: del agente).
+// ---------------------------------------------------------------------------------------------
+
+const VIEWS = {
+  button: `import type { ButtonHTMLAttributes } from 'react';
+import { cn } from '../../lib/cn';
+import { buttonVariants, type ButtonVariants } from './button.variants';
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, ButtonVariants {
+  /** Shows a spinner and disables the button (a mutation in flight). */
+  loading?: boolean;
+}
+
+/** Use buttonVariants on a router Link for navigation styled as a button. */
+export function Button({ variant, appearance, size, shape, loading = false, className, children, disabled, type = 'button', ...props }: ButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cn(buttonVariants({ variant, appearance, size, shape }), className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {loading ? <span className="loading loading-spinner loading-sm" aria-hidden="true" /> : null}
+      {children}
+    </button>
+  );
+}
+`,
+  badge: `import type { HTMLAttributes } from 'react';
+import { cn } from '../../lib/cn';
+import { badgeVariants, type BadgeVariants } from './badge.variants';
+
+export interface BadgeProps extends HTMLAttributes<HTMLSpanElement>, BadgeVariants {}
+
+export function Badge({ tone, appearance, size, className, ...props }: BadgeProps) {
+  return <span className={cn(badgeVariants({ tone, appearance, size }), className)} {...props} />;
+}
+`,
+  alert: `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { alertVariants, type AlertVariants } from './alert.variants';
+
+export interface AlertProps extends AlertVariants {
+  title?: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}
+
+/** Errors and warnings interrupt (role="alert"); the rest is announced politely. */
+export function Alert({ tone, appearance, title, children, actions, className }: AlertProps) {
+  const urgent = tone === 'error' || tone === 'warning';
+  return (
+    <div role={urgent ? 'alert' : 'status'} className={cn(alertVariants({ tone, appearance }), className)}>
+      <div>
+        {title ? <p className="font-semibold">{title}</p> : null}
+        {children ? <div>{children}</div> : null}
+      </div>
+      {actions ? <div className="flex gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+`,
+  card: `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { cardVariants, type CardVariants } from './card.variants';
+
+export interface CardProps extends CardVariants {
+  title?: ReactNode;
+  /** Image on top (or at the side with layout="side"). */
+  image?: { src: string; alt: string } | null;
+  actions?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}
+
+export function Card({ appearance, size, layout, title, image, actions, children, className }: CardProps) {
+  return (
+    <article className={cn(cardVariants({ appearance, size, layout }), className)}>
+      {image ? (
+        <figure>
+          <img src={image.src} alt={image.alt} loading="lazy" />
+        </figure>
+      ) : null}
+      <div className="card-body">
+        {title ? <h3 className="card-title">{title}</h3> : null}
+        {children}
+        {actions ? <div className="card-actions justify-end">{actions}</div> : null}
+      </div>
+    </article>
+  );
+}
+`,
+  loading: `import { cn } from '../../lib/cn';
+import { messages } from '../../messages';
+import { loadingVariants, type LoadingVariants } from './loading.variants';
+
+export interface LoadingProps extends LoadingVariants {
+  className?: string;
+}
+
+export function Loading({ kind, size, className }: LoadingProps) {
+  return (
+    <div className={cn('flex justify-center p-6', className)} role="status" aria-live="polite">
+      <span className={loadingVariants({ kind, size })} aria-hidden="true" />
+      <span className="sr-only">{messages.loading}</span>
+    </div>
+  );
+}
+
+/** Placeholder lines while a section loads (loading: skeleton). */
+export function Skeleton({ lines = 3, className }: { lines?: number; className?: string }) {
+  return (
+    <div className={cn('flex flex-col gap-3', className)} role="status" aria-live="polite">
+      {Array.from({ length: lines }, (_, index) => (
+        <div key={index} className="skeleton h-4 w-full" />
+      ))}
+      <span className="sr-only">{messages.loading}</span>
+    </div>
+  );
+}
+`,
+  'empty-state': `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { emptyStateVariants, type EmptyStateVariants } from './empty-state.variants';
+
+export interface EmptyStateProps extends EmptyStateVariants {
+  message: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}
+
+export function EmptyState({ size, message, action, className }: EmptyStateProps) {
+  return (
+    <div className={cn(emptyStateVariants({ size }), className)}>
+      <p className="text-base-content/70">{message}</p>
+      {action}
+    </div>
+  );
+}
+`,
+  modal: `import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { messages } from '../../messages';
+import { modalVariants, type ModalVariants } from './modal.variants';
+
+export interface ModalProps extends ModalVariants {
+  open: boolean;
+  onClose: () => void;
+  title?: ReactNode;
+  children?: ReactNode;
+  actions?: ReactNode;
+}
+
+/** Native <dialog>: focus trap, Escape and the backdrop close it. */
+export function Modal({ open, onClose, title, children, actions, position }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return (
+    <dialog ref={ref} className={cn(modalVariants({ position }))} aria-labelledby={title ? titleId : undefined} onClose={onClose}>
+      <div className="modal-box">
+        {title ? (
+          <h2 id={titleId} className="text-lg font-semibold">
+            {title}
+          </h2>
+        ) : null}
+        <div className="py-4">{children}</div>
+        {actions ? <div className="modal-action">{actions}</div> : null}
+      </div>
+      <form method="dialog" className="modal-backdrop">
+        <button type="submit">{messages.close}</button>
+      </form>
+    </dialog>
+  );
+}
+`,
+  'form-controls': `import type { ComponentProps } from 'react';
+import { cn } from '../../lib/cn';
+import type { Option } from '../../sections/section-types';
+import {
+  checkboxVariants,
+  fileInputVariants,
+  inputVariants,
+  radioVariants,
+  rangeVariants,
+  ratingVariants,
+  selectVariants,
+  textareaVariants,
+  toggleVariants,
+} from './form-controls.variants';
+
+type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+interface ControlState {
+  size?: Size;
+  /** Paints the control as invalid; also sets aria-invalid. */
+  invalid?: boolean;
+}
+// ComponentProps (not *HTMLAttributes) so the ref of React Hook Form's register() reaches the element.
+type InputProps = Omit<ComponentProps<'input'>, 'size'> & ControlState;
+
+export function Input({ size, invalid, className, ...props }: InputProps) {
+  return <input className={cn(inputVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
+}
+
+export function Textarea({ size, invalid, className, ...props }: ComponentProps<'textarea'> & ControlState) {
+  return <textarea className={cn(textareaVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
+}
+
+export function Select({
+  size,
+  invalid,
+  className,
+  options,
+  placeholder,
+  ...props
+}: Omit<ComponentProps<'select'>, 'size'> & ControlState & { options: readonly Option[]; placeholder?: string }) {
+  return (
+    <select className={cn(selectVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props}>
+      {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Checkbox({ size, invalid, className, ...props }: InputProps) {
+  return <input type="checkbox" className={cn(checkboxVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
+}
+
+export function Toggle({ size, invalid, className, ...props }: InputProps) {
+  return <input type="checkbox" className={cn(toggleVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
+}
+
+export function Range({ size, invalid, className, ...props }: InputProps) {
+  return <input type="range" className={cn(rangeVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
+}
+
+export function FileInput({ size, invalid, className, ...props }: InputProps) {
+  return <input type="file" className={cn(fileInputVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
+}
+
+/** Radios of one field; \`props\` (register(name) of React Hook Form) go to every radio. */
+export function RadioGroup({ size, invalid, options, ...props }: InputProps & { options: readonly Option[] }) {
+  return (
+    <div className="flex flex-wrap gap-4">
+      {options.map((option) => (
+        <label key={option.value} className="flex items-center gap-2">
+          <input type="radio" value={option.value} className={radioVariants({ size, invalid })} {...props} />
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** 1..stars as radios. */
+export function Rating({ size, stars = 5, label, ...props }: InputProps & { stars?: number; label: string }) {
+  return (
+    <div className={ratingVariants({ size })} role="radiogroup" aria-label={label}>
+      {Array.from({ length: stars }, (_, index) => (
+        <input key={index} type="radio" value={index + 1} className="mask mask-star-2 bg-warning" aria-label={\`\${index + 1}\`} {...props} />
+      ))}
+    </div>
+  );
+}
+`,
+  'form-field': `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { formFieldVariants, type FormFieldVariants } from './form-field.variants';
+
+export interface FormFieldProps extends FormFieldVariants {
+  /** id of the control the label points to. */
+  id: string;
+  label?: ReactNode;
+  help?: ReactNode;
+  error?: string | undefined;
+  required?: boolean;
+  /** Several controls for one value (radios, rating): fieldset + legend instead of label. */
+  group?: boolean;
+  children: ReactNode;
+  className?: string;
+}
+
+export function FormField({ id, label, help, error, required = false, group = false, layout, children, className }: FormFieldProps) {
+  const mark = required ? <span aria-hidden="true"> *</span> : null;
+  const hint = error ? (
+    <p id={\`\${id}-error\`} className="label text-error">
+      {error}
+    </p>
+  ) : help ? (
+    <p id={\`\${id}-help\`} className="label">
+      {help}
+    </p>
+  ) : null;
+  if (group) {
+    return (
+      <fieldset className={cn(formFieldVariants({ layout }), className)}>
+        {label ? <legend className="fieldset-legend">{label}{mark}</legend> : null}
+        {children}
+        {hint}
+      </fieldset>
+    );
+  }
+  return (
+    <div className={cn(formFieldVariants({ layout }), className)}>
+      {label ? (
+        <label htmlFor={id} className="fieldset-legend">
+          {label}
+          {mark}
+        </label>
+      ) : null}
+      {children}
+      {hint}
+    </div>
+  );
+}
+`,
+  'data-table': `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { fieldValue } from '../../lib/record';
+import { messages } from '../../messages';
+import type { ColumnConfig, SortState } from '../../sections/section-types';
+import { EmptyState } from '../empty-state/empty-state';
+import { FormattedValue } from '../formatted-value/formatted-value';
+import { dataTableVariants, type DataTableVariants } from './data-table.variants';
+
+export interface DataTableProps<Row extends object> extends DataTableVariants {
+  columns: readonly ColumnConfig[];
+  rows: readonly Row[];
+  rowKey: (row: Row) => string;
+  /** Buttons of each row (rowActions). */
+  rowActions?: (row: Row) => ReactNode;
+  sort?: SortState | null;
+  onSortChange?: (sort: SortState) => void;
+  empty?: ReactNode;
+  caption?: ReactNode;
+}
+
+const ALIGN = { start: 'text-start', center: 'text-center', end: 'text-end' } as const;
+
+export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
+  if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
+  const toggle = (field: string) =>
+    onSortChange?.({ field, direction: sort?.field === field && sort.direction === 'asc' ? 'desc' : 'asc' });
+  return (
+    <div className="overflow-x-auto">
+      <table className={cn(dataTableVariants({ size, zebra }))}>
+        {caption ? <caption className="sr-only">{caption}</caption> : null}
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th
+                key={column.field}
+                scope="col"
+                className={ALIGN[column.align ?? 'start']}
+                aria-sort={sort?.field === column.field ? (sort.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+              >
+                {column.sortable && onSortChange ? (
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => toggle(column.field)}>
+                    {column.label}
+                  </button>
+                ) : (
+                  column.label
+                )}
+              </th>
+            ))}
+            {rowActions ? (
+              <th scope="col">
+                <span className="sr-only">{messages.actions}</span>
+              </th>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {columns.map((column) => (
+                <td key={column.field} className={ALIGN[column.align ?? 'start']}>
+                  <FormattedValue value={fieldValue(row, column.field)} format={column.format} />
+                </td>
+              ))}
+              {rowActions ? (
+                <td>
+                  <div className="flex justify-end gap-2">{rowActions(row)}</div>
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+`,
+  pagination: `import { cn } from '../../lib/cn';
+import { messages } from '../../messages';
+import { paginationVariants, type PaginationVariants } from './pagination.variants';
+
+export interface PaginationProps extends PaginationVariants {
+  /** Current page, from 1. */
+  page: number;
+  /** Known total, when the operation returns it; otherwise hasNext decides. */
+  pageCount?: number | null;
+  hasNext?: boolean;
+  onPageChange: (page: number) => void;
+}
+
+export function Pagination({ page, pageCount = null, hasNext, onPageChange, size }: PaginationProps) {
+  const next = hasNext ?? (pageCount !== null && page < pageCount);
+  const item = paginationVariants({ size });
+  return (
+    <nav className="join" aria-label={messages.pagination}>
+      <button type="button" className={item} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
+        {messages.previous}
+      </button>
+      <span className={cn(item, 'btn-disabled')} aria-current="page">
+        {pageCount ? \`\${page} / \${pageCount}\` : page}
+      </span>
+      <button type="button" className={item} disabled={!next} onClick={() => onPageChange(page + 1)}>
+        {messages.next}
+      </button>
+    </nav>
+  );
+}
+`,
+  'item-list': `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { fieldValue, textOf } from '../../lib/record';
+import { messages } from '../../messages';
+import type { ItemSlots } from '../../sections/section-types';
+import { Badge } from '../badge/badge';
+import { EmptyState } from '../empty-state/empty-state';
+import { itemListVariants, type ItemListVariants } from './item-list.variants';
+
+export interface ItemListProps<Row extends object> extends ItemListVariants {
+  item: ItemSlots;
+  rows: readonly Row[];
+  rowKey: (row: Row) => string;
+  rowActions?: (row: Row) => ReactNode;
+  empty?: ReactNode;
+}
+
+export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, empty, appearance }: ItemListProps<Row>) {
+  if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
+  return (
+    <ul className={cn(itemListVariants({ appearance }))}>
+      {rows.map((row) => {
+        const image = item.image ? textOf(fieldValue(row, item.image)) : '';
+        const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        return (
+          <li key={rowKey(row)} className="list-row items-center">
+            {image ? <img className="size-10 rounded-box object-cover" src={image} alt="" /> : null}
+            <div className="list-col-grow">
+              <p className="font-medium">{title}</p>
+              {item.subtitle ? <p className="text-sm text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
+              {item.meta?.length ? (
+                <p className="text-xs text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
+              ) : null}
+            </div>
+            {item.badge ? <Badge>{textOf(fieldValue(row, item.badge))}</Badge> : null}
+            {rowActions ? <div className="flex gap-2">{rowActions(row)}</div> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+`,
+  'card-grid': `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { fieldValue, textOf } from '../../lib/record';
+import { messages } from '../../messages';
+import type { ItemSlots } from '../../sections/section-types';
+import { Badge } from '../badge/badge';
+import { Card } from '../card/card';
+import { EmptyState } from '../empty-state/empty-state';
+import { cardGridVariants, type CardGridVariants } from './card-grid.variants';
+
+export interface CardGridProps<Row extends object> extends CardGridVariants {
+  item: ItemSlots;
+  rows: readonly Row[];
+  rowKey: (row: Row) => string;
+  rowActions?: (row: Row) => ReactNode;
+  empty?: ReactNode;
+}
+
+export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, empty, columns }: CardGridProps<Row>) {
+  if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
+  return (
+    <div className={cn(cardGridVariants({ columns }))}>
+      {rows.map((row) => {
+        const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        const image = item.image ? textOf(fieldValue(row, item.image)) : '';
+        return (
+          <Card key={rowKey(row)} title={title} image={image ? { src: image, alt: title } : null} actions={rowActions?.(row)}>
+            {item.subtitle ? <p className="text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
+            {item.meta?.length ? (
+              <p className="text-sm text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
+            ) : null}
+            {item.badge ? <Badge className="self-start">{textOf(fieldValue(row, item.badge))}</Badge> : null}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+`,
+  'detail-view': `import { cn } from '../../lib/cn';
+import { fieldValue } from '../../lib/record';
+import type { DisplayField } from '../../sections/section-types';
+import { FormattedValue } from '../formatted-value/formatted-value';
+import { detailViewVariants, type DetailViewVariants } from './detail-view.variants';
+
+export interface DetailViewProps extends DetailViewVariants {
+  fields: readonly DisplayField[];
+  record: object;
+}
+
+export function DetailView({ fields, record, columns }: DetailViewProps) {
+  return (
+    <dl className={cn(detailViewVariants({ columns }))}>
+      {fields.map((field) => (
+        <div key={field.name}>
+          <dt className="text-sm text-base-content/70">{field.label}</dt>
+          <dd className="font-medium">
+            <FormattedValue value={fieldValue(record, field.name)} format={field.format} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+`,
+  'stat-grid': `import { cn } from '../../lib/cn';
+import { formatValue } from '../../lib/format';
+import { fieldValue } from '../../lib/record';
+import type { DisplayField } from '../../sections/section-types';
+import { statGridVariants, type StatGridVariants } from './stat-grid.variants';
+
+export interface StatGridProps extends StatGridVariants {
+  fields: readonly DisplayField[];
+  record: object;
+}
+
+export function StatGrid({ fields, record, direction }: StatGridProps) {
+  return (
+    <div className={cn(statGridVariants({ direction }))}>
+      {fields.map((field) => (
+        <div key={field.name} className="stat">
+          <div className="stat-title">{field.label}</div>
+          <div className="stat-value">{formatValue(fieldValue(record, field.name), field.format)}</div>
+          {field.help ? <div className="stat-desc">{field.help}</div> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+`,
+  tabs: `import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { tabsVariants, type TabsVariants } from './tabs.variants';
+
+export interface TabItem {
+  id: string;
+  label: ReactNode;
+  content: ReactNode;
+}
+
+export interface TabsProps extends TabsVariants {
+  tabs: readonly TabItem[];
+  /** Controlled by the page (a search param, so the tab is shareable). */
+  active: string;
+  onChange: (id: string) => void;
+  label?: string;
+}
+
+export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsProps) {
+  const base = useId();
+  const current = tabs.find((tab) => tab.id === active) ?? tabs[0];
+  const move = (event: KeyboardEvent, index: number) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    const next = tabs[(index + step + tabs.length) % tabs.length];
+    if (step && next) onChange(next.id);
+  };
+  return (
+    <div>
+      <div role="tablist" aria-label={label} className={cn(tabsVariants({ appearance, size }))}>
+        {tabs.map((tab, index) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={\`\${base}-\${tab.id}\`}
+            aria-selected={tab.id === current?.id}
+            aria-controls={\`\${base}-\${tab.id}-panel\`}
+            tabIndex={tab.id === current?.id ? 0 : -1}
+            className={cn('tab', tab.id === current?.id && 'tab-active')}
+            onClick={() => onChange(tab.id)}
+            onKeyDown={(event) => move(event, index)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {current ? (
+        <div role="tabpanel" id={\`\${base}-\${current.id}-panel\`} aria-labelledby={\`\${base}-\${current.id}\`} className="pt-4">
+          {current.content}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+`,
+  'bar-chart': `import { formatValue } from '../../lib/format';
+import type { Format } from '../../sections/section-types';
+import { barChartVariants, type BarChartVariants } from './bar-chart.variants';
+
+export interface ChartPoint {
+  label: string;
+  value: number;
+}
+
+export interface BarChartProps extends BarChartVariants {
+  points: readonly ChartPoint[];
+  label: string;
+  format?: Format;
+}
+
+/**
+ * Horizontal bars in SVG: colors come from the theme (fill-primary…), never from here. The height is fixed
+ * (row px per bar) and only the width stretches: a height that followed the width would grow with the screen.
+ */
+export function BarChart({ points, label, format, tone }: BarChartProps) {
+  const max = Math.max(1, ...points.map((point) => point.value));
+  const row = 28;
+  return (
+    <figure className="w-full">
+      <svg role="img" aria-label={label} viewBox={\`0 0 100 \${points.length * row}\`} preserveAspectRatio="none" height={points.length * row} className={barChartVariants({ tone })}>
+        {points.map((point, index) => (
+          <rect key={point.label} x="0" y={index * row + 4} width={(point.value / max) * 100} height={row - 8} rx="2" />
+        ))}
+      </svg>
+      <figcaption className="sr-only">
+        <ul>
+          {points.map((point) => (
+            <li key={point.label}>
+              {point.label}: {formatValue(point.value, format)}
+            </li>
+          ))}
+        </ul>
+      </figcaption>
+      <ul className="mt-2 grid gap-1 text-sm" aria-hidden="true">
+        {points.map((point) => (
+          <li key={point.label} className="flex justify-between">
+            <span>{point.label}</span>
+            <span className="font-medium">{formatValue(point.value, format)}</span>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
+}
+`
+};
+
+/** Componentes sin variantes propias o que solo combinan otros. */
+const EXTRA_VIEWS = {
+  'src/common/components/formatted-value/formatted-value.tsx': `import { formatValue } from '../../lib/format';
+import type { Format } from '../../sections/section-types';
+import { Badge } from '../badge/badge';
+
+/** One value rendered by its format (columns, detail fields). */
+export function FormattedValue({ value, format = 'text' }: { value: unknown; format?: Format | undefined }) {
+  if (value === null || value === undefined || value === '') return <span className="text-base-content/50">—</span>;
+  switch (format) {
+    case 'badge':
+      return <Badge>{formatValue(value, format)}</Badge>;
+    case 'image':
+      return <img className="size-10 rounded-box object-cover" src={String(value)} alt="" loading="lazy" />;
+    case 'link':
+      return (
+        <a className="link link-primary" href={String(value)} target="_blank" rel="noreferrer">
+          {String(value)}
+        </a>
+      );
+    case 'email':
+      return (
+        <a className="link" href={\`mailto:\${String(value)}\`}>
+          {String(value)}
+        </a>
+      );
+    default:
+      return <>{formatValue(value, format)}</>;
+  }
+}
+`,
+  'src/common/components/toaster/toaster.tsx': `import { useToastStore } from '../../stores/toast.store';
+import { messages } from '../../messages';
+import { Alert } from '../alert/alert';
+
+/** Mounted once in the providers. Show a toast with useToastStore.getState().show(…). */
+export function Toaster() {
+  const toasts = useToastStore((state) => state.toasts);
+  const dismiss = useToastStore((state) => state.dismiss);
+  if (toasts.length === 0) return null;
+  return (
+    <div className="toast toast-end toast-bottom z-50">
+      {toasts.map((toast) => (
+        <Alert
+          key={toast.id}
+          tone={toast.tone}
+          appearance="solid"
+          actions={
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => dismiss(toast.id)}>
+              {messages.close}
+            </button>
+          }
+        >
+          {toast.message}
+        </Alert>
+      ))}
+    </div>
+  );
+}
+`,
+  'src/common/components/confirm-dialog/confirm-dialog.tsx': `import { useConfirmStore } from '../../stores/confirm.store';
+import { messages } from '../../messages';
+import { Button } from '../button/button';
+import { Modal } from '../modal/modal';
+
+/** Mounted once in the providers. Ask with \`await confirm('Delete?')\` (stores/confirm.store). */
+export function ConfirmDialog() {
+  const request = useConfirmStore((state) => state.request);
+  const answer = useConfirmStore((state) => state.answer);
+  return (
+    <Modal
+      open={request !== null}
+      onClose={() => answer(false)}
+      title={messages.confirmTitle}
+      actions={
+        <>
+          <Button appearance="outline" onClick={() => answer(false)}>
+            {messages.cancel}
+          </Button>
+          <Button variant={request?.tone === 'error' ? 'error' : 'primary'} onClick={() => answer(true)}>
+            {messages.confirm}
+          </Button>
+        </>
+      }
+    >
+      {request?.message}
+    </Modal>
+  );
+}
+`
+};
+
+// ---------------------------------------------------------------------------------------------
+// Infraestructura (generada).
+// ---------------------------------------------------------------------------------------------
+
+function infrastructure(header) {
+  const format = `${header}import type { Format } from '../sections/section-types';
+import { CURRENCY, LOCALE } from './locale';
+
+const number = new Intl.NumberFormat(LOCALE);
+const currency = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: CURRENCY });
+const percent = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 });
+const date = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' });
+const dateTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+
+const asDate = (value: unknown): Date | null => {
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+/**
+ * Text of a value in a format of the design (column.format, field.format). Percentages are
+ * fractions (0.25 → 25 %). An unparseable value is shown as-is.
+ */
+export function formatValue(value: unknown, format: Format = 'text'): string {
+  if (value === null || value === undefined) return '';
+  switch (format) {
+    case 'number':
+      return typeof value === 'number' ? number.format(value) : String(value);
+    case 'currency':
+      return typeof value === 'number' ? currency.format(value) : String(value);
+    case 'percent':
+      return typeof value === 'number' ? percent.format(value) : String(value);
+    case 'date':
+    case 'datetime': {
+      const parsed = asDate(value);
+      if (!parsed) return String(value);
+      return format === 'date' ? date.format(parsed) : dateTime.format(parsed);
+    }
+    case 'boolean':
+      return value ? '✓' : '—';
+    default:
+      return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  }
+}
+`;
+
+  const locale = `/** Locale and currency of every formatted value. Set them to those of the app. */
+export const LOCALE = 'en-US';
+export const CURRENCY = 'USD';
+`;
+
+  const record = `${header}/** Value at a field path of a record: 'name', 'category.name'. */
+export function fieldValue(record: object, path: string): unknown {
+  let current: unknown = record;
+  for (const key of path.split('.')) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+/** Plain text of a value for slots that are not formatted (titles, subtitles). */
+export const textOf = (value: unknown): string =>
+  value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+`;
+
+  const sectionTypes = `${header}/** An option of a select or radio field (fixed, or mapped from an operation). */
+export interface Option {
+  value: string;
+  label: string;
+}
+
+/** Display formats of the design (column.format, field.format). */
+export type Format = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'badge' | 'boolean' | 'image' | 'link' | 'email';
+
+export type Widget = 'input' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'toggle' | 'file' | 'range' | 'rating' | 'hidden' | 'text';
+
+export type InputType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search' | 'date' | 'datetime' | 'time' | 'color';
+
+/** A field of a form section. Validation lives in the page schema (Zod), not here. */
+export interface FieldConfig<Name extends string = string> {
+  name: Name;
+  label: string;
+  widget: Widget;
+  type?: InputType;
+  placeholder?: string;
+  help?: string;
+  required?: boolean;
+  options?: readonly Option[];
+}
+
+/** A field shown by detail and stats sections. */
+export interface DisplayField {
+  name: string;
+  label: string;
+  format?: Format;
+  help?: string;
+}
+
+export interface ColumnConfig {
+  field: string;
+  label: string;
+  format?: Format;
+  sortable?: boolean;
+  align?: 'start' | 'center' | 'end';
+}
+
+/** Which field of each item fills each slot of a list or cards section. */
+export interface ItemSlots {
+  title?: string;
+  subtitle?: string;
+  image?: string;
+  badge?: string;
+  meta?: readonly string[];
+}
+
+export interface SortState {
+  field: string;
+  direction: 'asc' | 'desc';
+}
+`;
+
+  const toastStore = `${header}import { create } from 'zustand';
+
+export type ToastTone = 'info' | 'success' | 'warning' | 'error';
+
+export interface Toast {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
+export interface ToastState {
+  toasts: Toast[];
+  show: (message: string, tone?: ToastTone) => void;
+  dismiss: (id: number) => void;
+}
+
+/** How long a toast stays on screen. */
+export const TOAST_MS = 4_000;
+let nextId = 1;
+
+/** Transient messages (on.success.toast). Call it from outside React: useToastStore.getState().show(…). */
+export const useToastStore = create<ToastState>()((set, get) => ({
+  toasts: [],
+  show: (message, tone = 'success') => {
+    const id = nextId++;
+    set((state) => ({ toasts: [...state.toasts, { id, message, tone }] }));
+    setTimeout(() => get().dismiss(id), TOAST_MS);
+  },
+  dismiss: (id) => set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) })),
+}));
+`;
+
+  const confirmStore = `${header}import { create } from 'zustand';
+
+export interface ConfirmRequest {
+  message: string;
+  tone: 'default' | 'error';
+}
+
+export interface ConfirmState {
+  request: ConfirmRequest | null;
+  resolve: ((accepted: boolean) => void) | null;
+  ask: (message: string, tone?: ConfirmRequest['tone']) => Promise<boolean>;
+  answer: (accepted: boolean) => void;
+}
+
+/** The question before an action (action.confirm), answered in ConfirmDialog. */
+export const useConfirmStore = create<ConfirmState>()((set, get) => ({
+  request: null,
+  resolve: null,
+  ask: (message, tone = 'default') =>
+    new Promise<boolean>((resolve) => {
+      get().resolve?.(false);
+      set({ request: { message, tone }, resolve });
+    }),
+  answer: (accepted) => {
+    get().resolve?.(accepted);
+    set({ request: null, resolve: null });
+  },
+}));
+
+/** \`if (await confirm('Delete the product?', 'error')) …\` */
+export const confirm = (message: string, tone?: ConfirmRequest['tone']): Promise<boolean> => useConfirmStore.getState().ask(message, tone);
+`;
+
+  const asyncBoundary = `${header}import { QueryErrorResetBoundary } from '@tanstack/react-query';
+import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
+import { messages } from '../../messages';
+import { Alert } from '../alert/alert';
+import { Loading, Skeleton } from '../loading/loading';
+
+interface ErrorBoundaryProps {
+  onReset: () => void;
+  children: ReactNode;
+}
+
+class ErrorBoundary extends Component<ErrorBoundaryProps, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(error, info.componentStack);
+  }
+
+  reset = () => {
+    this.props.onReset();
+    this.setState({ error: null });
+  };
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <Alert
+        tone="error"
+        actions={
+          <button type="button" className="btn btn-sm" onClick={this.reset}>
+            {messages.retry}
+          </button>
+        }
+      >
+        {messages.error}
+      </Alert>
+    );
+  }
+}
+
+export interface AsyncBoundaryProps {
+  /** loading: of the section in the design. */
+  loading?: 'spinner' | 'skeleton';
+  children: ReactNode;
+}
+
+/**
+ * Loading and error states of one section that reads with useSuspenseQuery: the rest of the page
+ * keeps working while it loads or fails, and Retry refetches only its queries.
+ */
+export function AsyncBoundary({ loading = 'spinner', children }: AsyncBoundaryProps) {
+  return (
+    <QueryErrorResetBoundary>
+      {({ reset }) => (
+        <ErrorBoundary onReset={reset}>
+          <Suspense fallback={loading === 'skeleton' ? <Skeleton /> : <Loading />}>{children}</Suspense>
+        </ErrorBoundary>
+      )}
+    </QueryErrorResetBoundary>
+  );
+}
+`;
+
+  return [
+    generated('src/common/lib/format.ts', format),
+    seed('src/common/lib/locale.ts', locale),
+    generated('src/common/lib/record.ts', record),
+    generated('src/common/sections/section-types.ts', sectionTypes),
+    generated('src/common/stores/toast.store.ts', toastStore),
+    generated('src/common/stores/confirm.store.ts', confirmStore),
+    generated('src/common/components/async-boundary/async-boundary.tsx', asyncBoundary)
+  ];
+}
+
+function commonTest(header) {
+  return generated(
+    'src/test/common.test.tsx',
+    `${header}import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useForm } from 'react-hook-form';
+import { describe, expect, it } from 'vitest';
+import { Button } from '../common/components/button/button';
+import { buttonVariants } from '../common/components/button/button.variants';
+import { DataTable } from '../common/components/data-table/data-table';
+import { formatValue } from '../common/lib/format';
+import { fieldValue } from '../common/lib/record';
+import { FormSection } from '../common/sections/form-section';
+import { confirm, useConfirmStore } from '../common/stores/confirm.store';
+import { useToastStore } from '../common/stores/toast.store';
+
+interface Contact {
+  name: string;
+  topic: string;
+}
+
+function ContactForm({ onSubmit }: { onSubmit: (values: Contact) => void }) {
+  const form = useForm<Contact>({ defaultValues: { name: '', topic: 'sales' } });
+  return (
+    <FormSection
+      title="Contact"
+      form={form}
+      fields={[
+        { name: 'name', label: 'Name', widget: 'input', required: true },
+        { name: 'topic', label: 'Topic', widget: 'select', options: [{ value: 'sales', label: 'Sales' }, { value: 'support', label: 'Support' }] },
+      ]}
+      onSubmit={onSubmit}
+      actions={<Button type="submit">Send</Button>}
+    />
+  );
+}
+
+describe('common', () => {
+  it('renders a form section whose labels point to registered controls', async () => {
+    const sent: Contact[] = [];
+    render(<ContactForm onSubmit={(values) => sent.push(values)} />);
+    await userEvent.type(screen.getByLabelText(/Name/), 'Ada');
+    await userEvent.selectOptions(screen.getByLabelText('Topic'), 'support');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(sent).toEqual([{ name: 'Ada', topic: 'support' }]);
+  });
+
+  it('builds button classes from literal variants', () => {
+    expect(buttonVariants({ variant: 'primary', size: 'sm' })).toContain('btn-primary');
+    expect(buttonVariants({ variant: 'primary', size: 'sm' })).toContain('btn-sm');
+  });
+
+  it('reads nested fields and formats values', () => {
+    expect(fieldValue({ category: { name: 'Lamps' } }, 'category.name')).toBe('Lamps');
+    expect(formatValue(true, 'boolean')).toBe('✓');
+    expect(formatValue('not a date', 'date')).toBe('not a date');
+  });
+
+  it('shows the empty state of a collection', () => {
+    render(<DataTable columns={[{ field: 'name', label: 'Name' }]} rows={[]} rowKey={() => ''} empty="Nothing yet" />);
+    expect(screen.getByText('Nothing yet').textContent).toBe('Nothing yet');
+  });
+
+  it('sorts by a sortable column', async () => {
+    const changes: unknown[] = [];
+    render(
+      <DataTable
+        columns={[{ field: 'name', label: 'Name', sortable: true }]}
+        rows={[{ id: '1', name: 'Desk' }]}
+        rowKey={(row) => row.id}
+        onSortChange={(sort) => changes.push(sort)}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(changes).toEqual([{ field: 'name', direction: 'asc' }]);
+  });
+
+  it('resolves a confirmation with the answer', async () => {
+    const answer = confirm('Delete?');
+    expect(useConfirmStore.getState().request?.message).toBe('Delete?');
+    useConfirmStore.getState().answer(true);
+    await expect(answer).resolves.toBe(true);
+  });
+
+  it('queues and dismisses toasts', () => {
+    useToastStore.getState().show('Saved');
+    const [toast] = useToastStore.getState().toasts;
+    expect(toast?.message).toBe('Saved');
+    useToastStore.getState().dismiss(toast?.id ?? 0);
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+  });
+});
+`
+  );
+}
+
+export function commonFiles(model, { header = HEADER(model.name) } = {}) {
+  const files = [];
+  for (const component of COMPONENTS) {
+    files.push(variantsFile(component));
+    files.push(seed(`${componentDir(component.name)}/${component.name}.tsx`, VIEWS[component.name]));
+  }
+  for (const [path, content] of Object.entries(EXTRA_VIEWS)) files.push(seed(path, content));
+  files.push(...infrastructure(header));
+  // Del agente: `npm run feel:catalog` lo mantiene al día con los *.variants.ts reales.
+  files.push(seed('src/common/components/catalog.json',`${JSON.stringify(catalog(), null, 2)}\n`));
+  files.push(commonTest(header));
+  return files;
+}

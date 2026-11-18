@@ -14,3 +14,4 @@ export { loadContract, indexOperations, deref, schemaShape, requestBodyShape } f
 export { validateApp } from './lib/validate-app.js';
 export { collectNeeds, groupByService } from './lib/needs.js';
 export { parseFigmaUrl, isDesignUrl } from './lib/figma.js';
+export { HARNESSES, applyTokens, emitHarnessFiles } from './lib/harness.js';

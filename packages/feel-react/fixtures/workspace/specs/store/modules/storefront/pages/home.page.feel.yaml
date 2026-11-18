@@ -1,0 +1,32 @@
+page: home
+title: Bienvenido
+status: ready
+route: /
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=2-1" }
+sections:
+  - id: welcome
+    type: hero
+    content: Todo lo que necesitas para tu escritorio.
+    actions:
+      - { label: Ver catálogo, kind: navigate, to: catalog/product-list, style: btn-primary }
+  - id: highlights
+    type: stats
+    title: En cifras
+    operation: catalog.getCatalogStats
+    fields:
+      - { name: products, label: Productos, widget: text, format: number }
+      - { name: categories, label: Categorías, widget: text, format: number }
+      - { name: revenue, label: Ventas, widget: text, format: currency }
+  - id: featured
+    type: cards
+    title: Destacados
+    operation: catalog.searchProducts
+    item: { title: name, subtitle: description, badge: categoryId, meta: [price] }
+    pagination: pages
+    empty: No hay productos destacados
+    rowActions:
+      - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }
+  - id: about
+    type: content
+    title: Sobre nosotros
+    content: Una tienda de prueba para el generador.

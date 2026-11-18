@@ -1,0 +1,7 @@
+layout: admin-shell
+status: ready
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=1-2" }
+regions:
+  - { id: header, type: header, component: navbar }
+  - { id: breadcrumbs, type: breadcrumbs }
+  - { id: content, type: outlet }

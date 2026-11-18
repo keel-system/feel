@@ -1,0 +1,5 @@
+module: storefront
+title: Tienda
+basePath: /
+access: public
+navigation: { label: Inicio, order: 10, page: home }

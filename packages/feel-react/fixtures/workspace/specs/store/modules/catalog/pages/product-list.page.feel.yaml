@@ -1,0 +1,42 @@
+page: product-list
+title: Productos
+status: ready
+route: /
+params: [{ name: q, in: query }]
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=3-1" }
+sections:
+  - id: products
+    type: table
+    operation: catalog.listProducts
+    columns:
+      - { field: name, label: Nombre }
+      - { field: price, label: Precio, format: currency }
+    filters:
+      - { name: q, label: Buscar, widget: input, type: search }
+    empty: Aún no hay productos
+    actions:
+      - { label: Alta rápida, kind: open, to: quick-create, style: btn-primary }
+    rowActions:
+      - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }
+      - label: Borrar
+        kind: operation
+        operation: catalog.deleteProduct
+        params: { id: item.id }
+        confirm: ¿Borrar el producto?
+        on: { success: { reload: true, toast: Producto borrado } }
+modals:
+  - id: quick-create
+    title: Alta rápida
+    reference: { figma: "https://www.figma.com/design/fixture/store?node-id=3-2" }
+    sections:
+      - id: quick-form
+        type: form
+        operation: catalog.createProduct
+        fields:
+          - { name: name, label: Nombre, widget: input, validation: { maxLength: 80 } }
+          - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }
+        actions:
+          - { label: Crear, kind: submit, style: btn-primary }
+        on:
+          success: { reload: true, toast: Producto creado, close: true }
+          error: { alert: No se pudo crear el producto }

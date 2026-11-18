@@ -1,0 +1,26 @@
+page: product-edit
+title: Editar producto
+status: ready
+route: /products/:id/edit
+params: [{ name: id }]
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=6-1" }
+sections:
+  - id: product-form
+    type: form
+    operation: catalog.updateProduct
+    params: { id: route.id }
+    fields:
+      - { name: name, label: Nombre, widget: input, required: true, validation: { maxLength: 80 } }
+      - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }
+      - name: categoryId
+        label: Categoría
+        widget: select
+        options: { operation: catalog.listCategories, value: id, label: name }
+      - { name: featured, label: Destacado, widget: checkbox }
+      - { name: description, label: Descripción, widget: textarea }
+    actions:
+      - { label: Guardar, kind: submit, style: btn-primary }
+      - { label: Cancelar, kind: navigate, to: admin/dashboard, style: btn-ghost }
+    on:
+      success: { toast: Producto guardado, navigate: admin/dashboard }
+      error: { alert: No se pudo guardar el producto }

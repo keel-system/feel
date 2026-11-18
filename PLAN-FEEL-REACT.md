@@ -1,0 +1,360 @@
+# Plan: `@feel-system/feel-react`, el generador React de feel
+
+## Context
+
+feel-system tiene ya la fase ① (diseño en el DSL, `@feel-system/feel-core`) y la librería de componentes
+`@feel-system/ui` (fork de daisyUI 5.8.1, plugin de Tailwind v4). Falta la fase ② y ③: `feel-react build
+specs/<app>` debe convertir un diseño validado (`feel validate --ready`) en `apps/<app>-react/`, una SPA que
+arranca contra mocks, y una skill `/feel-generate-react` que el agente usa dentro del proyecto para la
+composición visual fiel a Figma. `KNOWN_GENERATORS.react` ya apunta a `@feel-system/feel-react`
+(`packages/feel-core/src/lib/assets.js`) pero el paquete no existe.
+
+Requisitos del usuario: SPA sin framework, última versión estable de React, Zustand (estado síncrono), TanStack
+Query (estado asíncrono), Tailwind CSS + `@feel-system/ui`, design system centralizado en el tema, arquitectura
+escalable por módulos con un módulo `common` para lo compartido, **todo el código en inglés** y **variante antes
+que componente nuevo**. Decisiones tomadas: **TanStack Router**, **React Hook Form + Zod**, **catálogo de
+mensajes por módulo**.
+
+El modelo de trabajo copia el de los generadores de keel (`keel-system/packages/keel-nest`): CLI determinista
+`build`/`check`, scaffolding en `src/scaffold/` (contexto precomputado + template literals), núcleo neutral
+compartido en el core (para que `feel-angular` nazca de las mismas decisiones), manifiesto de lo generado,
+`--refresh`/`--prune`, y el conocimiento del agente sembrado **en el proyecto generado**, nunca en el workspace.
+
+## Mejoras sobre las consideraciones iniciales
+
+1. **React no tiene LTS**: se fija la última estable con versión exacta en un catálogo (`stack-catalog.js`):
+   React 19.3, TanStack Query 5.108, TanStack Router 1.170, Zustand 5.1, Tailwind 4.3, Vite 8, RHF 7.92,
+   Zod 4, MSW 3, Vitest 5. **TypeScript 6.0.x, no 7**: `typescript-eslint` 8.73 solo admite `<6.1`.
+2. **Tres dueños del estado, sin solaparse** (regla de lint/revisión):
+   - servidor → TanStack Query (nunca se copia a Zustand);
+   - URL (filtros, paginación, pestaña, orden) → search params de TanStack Router validados con Zod
+     (compartible y con back/forward);
+   - formulario → React Hook Form;
+   - cliente/UI global (sesión, toasts, confirmaciones, tema, sidebar) → stores Zustand pequeños con
+     selectores atómicos (`useShallow` para objetos), acciones dentro del store, `persist` solo para sesión y tema.
+3. **Variantes con `class-variance-authority` y clases literales de feel-ui** (`btn btn-primary btn-sm`):
+   Tailwind solo incluye las clases que *ve* en el código, así que se prohíben las clases construidas
+   (`` `btn-${x}` ``). Cada componente expone `variant`/`size`/`tone`…; un caso nuevo es una variante nueva.
+4. **"Variante antes que componente" y "promoción a common" se comprueban, no solo se piden**: un script
+   `feel:check` del proyecto falla si un componente de `modules/A` se importa desde `modules/B`, si hay
+   import entre módulos, o si aparecen colores/medidas fuera del tema (`bg-[#…]`, `style={{ color }}`,
+   hex/rgb en TSX). Un catálogo `src/common/components/catalog.json` (generado) lista componentes y variantes
+   para que el agente busque antes de crear.
+5. **Design system en un solo sitio**: `src/app/theme/theme.css` declara el plugin con los temas de
+   `app.feel.yaml` (`theme.default`/`theme.dark`) y un tema de marca de la app (`@plugin
+   "@feel-system/ui/theme" { name: "<app>-light"; --color-primary: …; --radius-box: … }`) que el agente
+   rellena desde las variables de Figma. Los componentes solo usan tokens semánticos (`bg-primary`,
+   `text-base-content`, `rounded-box`), nunca valores crudos.
+6. **Fronteras de módulo con ESLint** (`eslint-plugin-boundaries`): `app → modules → common → api`; un
+   módulo solo se consume por su `index.ts` (rutas), nunca por rutas internas.
+7. **Render-as-you-fetch**: loaders de ruta con `queryClient.ensureQueryData(queryOptions)`, code-splitting
+   por ruta (`lazyRouteComponent`), `Suspense` + `ErrorBoundary` por ruta; React Compiler activado (sin
+   `useMemo`/`useCallback` manuales).
+8. **Contrato → tipos deterministas**: `openapi-typescript` (como librería del generador) emite los tipos; el
+   cliente es `openapi-fetch`; cada operación usada tiene su `queryOptions`/`mutationOptions` y una fábrica de
+   query keys por servicio. MSW 3 sirve mocks derivados de los `examples` del contrato (o de su schema) para
+   que todos los flujos funcionen sin backend.
+8b. **HTTP: `fetch` nativo vía `openapi-fetch`, sin axios.** ~6 kB frente a ~13 kB de axios, tipos
+   derivados del contrato (axios obligaría a duplicarlos), middleware para auth/errores/correlación, y la
+   `signal` de TanStack Query cancela peticiones al desmontar o cambiar de clave. Lo que `fetch` no hace solo
+   lo resuelve `common/lib/http.ts`: convertir `{ error }` y 4xx/5xx en un `ApiError` tipado que se lanza
+   (Query lo necesita para su estado de error), timeout con `AbortSignal.any([querySignal,
+   AbortSignal.timeout(ms)])`, base URL desde `env.ts`, refresh de sesión en 401. Única excepción: el progreso
+   de subida (`widget: file`) usa un helper XHR aislado en `common/lib/upload.ts`, solo si el spec lo pide.
+8c. **Carga perezosa por módulo** (un chunk por módulo, el shell no arrastra páginas):
+   - `app/router.gen.tsx` solo contiene la parte crítica de cada ruta (path, `validateSearch`, `beforeLoad`
+     de guardas, loader); componente, `pendingComponent` y `errorComponent` van en `*.lazy.tsx` cargados con
+     `route.lazy(() => import(...))` de TanStack Router.
+   - Un módulo **nunca importa otro**: se navega por rutas tipadas (`<Link to="/catalog/$id">`), así que no
+     hay arista estática que fusione chunks; lo vigilan `eslint-plugin-boundaries` y `feel:check`.
+   - Lo del módulo (páginas, componentes, `messages.ts`, slice Zustand, layouts propios) solo se importa
+     desde sus `*.lazy.tsx`; los stores de módulo se crean en su chunk, no hay store global combinado.
+   - Shell inicial = providers + router + layouts de app + stores globales + `common` ligero. Componentes
+     pesados de `common` (chart, editor, file upload) se exportan con `React.lazy`.
+   - Precarga: `defaultPreload: 'intent'` (hover/focus de un enlace descarga el chunk y ejecuta el loader) y
+     `defaultPreloadStaleTime: 0` para que la caché la gobierne Query.
+   - Vendors separados en chunks estables (react, tanstack, zod/rhf) para caché a largo plazo.
+9. **Lógica separada de la vista**: por página, un hook generado (`use-<page>.gen.ts`: queries, mutaciones,
+   params, outcomes `on.success/error`, schema Zod) y una vista que es del agente (`<page>-page.tsx`, se
+   siembra una vez y no se pisa). Regla de keel-go: lo que escribe el agente vive solo en archivos sin
+   cabecera `@generated`.
+10. Accesibilidad (`eslint-plugin-jsx-a11y`), entorno tipado (`import.meta.env` con Zod) y tests (Vitest +
+    Testing Library + MSW) desde el primer incremento.
+
+## Arquitectura del proyecto generado (`apps/<app>-react/`)
+
+```
+src/
+  main.tsx                         bootstrap (MSW en dev si VITE_API_MOCKS=true)
+  app/                             composición; único que importa módulos
+    providers.tsx                  QueryClientProvider, RouterProvider, Toaster
+    router.gen.tsx                 árbol de rutas: layouts, guardas (access/roles), home, login, notFound
+    query-client.ts
+    theme/theme.css                ← ÚNICA fuente del design system
+    env.ts
+  common/                          lo compartido por ≥2 módulos
+    components/                    Button, Card, DataTable, FormField, Modal, ConfirmDialog, EmptyState,
+      button/button.tsx            AsyncBoundary, StatGrid, ItemList, CardGrid, DetailView, Tabs, Toaster…
+      button/button.variants.ts    cva con clases feel-ui literales
+      catalog.json                 (generado) componentes + variantes
+    sections/                      un renderer por tipo de sección del DSL (form, table, list, cards,
+                                   detail, stats, chart, hero, content, tabs) que compone components/
+    layouts/<layout>-layout.tsx    layouts de la app (regiones; `source: navigation`)
+    stores/                        session.store.ts, toast.store.ts, confirm.store.ts, ui.store.ts
+    hooks/ lib/ (cn, format, http)  messages.ts
+  api/<service>/                   schema.gen.d.ts, client.gen.ts, keys.gen.ts, queries.gen.ts,
+                                   mutations.gen.ts, mocks.gen.ts
+  modules/<module>/
+    index.ts                       API pública: sus rutas
+    routes.gen.tsx                 rutas del módulo (basePath, params, search schema, loader)
+    pages/<page>/
+      use-<page>.gen.ts            lógica generada (regenerable)
+      <page>-page.tsx              vista (del agente, sembrada una vez)
+    components/                    propios del módulo (secciones custom, variantes locales)
+    layouts/                       layouts propios del módulo
+    stores/                        slice Zustand del módulo, solo si hace falta
+    messages.ts                    textos del spec (labels, títulos, toasts, empty)
+docs/feel/                         architecture.md, conventions/*.md (solo prosa leída por ruta)
+.claude/ .opencode/                skill /feel-generate-react y agentes (proyectados con emitHarnessFiles)
+feel-stack.json  feel-generated.json  eslint.config.js  vite.config.ts  tsconfig.json  package.json
+```
+
+Convenciones: archivos y carpetas en kebab-case, componentes en PascalCase, hooks `use-*`, stores
+`*.store.ts`, generados `*.gen.ts(x)` con cabecera `// @generated by feel-react — do not edit`.
+
+## Implementación por incrementos
+
+### I0 — Núcleo neutral en feel-core (`packages/feel-core/src/gen/`)
+Exportado como `@feel-system/feel-core/gen` (añadir a `exports` de `packages/feel-core/package.json`).
+- `model.js` — `buildAppModel(appDir, root)`: sobre `loadApp`, `fullRoute`, `effectiveLayout`, `walkSections`,
+  `sectionActions` (`src/lib/app.js`) y `loadContract`/`requestBodyShape` (`src/lib/contracts.js`): árbol de
+  rutas, layouts efectivos, guardas, navegación ordenada, operaciones resueltas (método, path, params), campos
+  con reglas de validación como datos, columnas, acciones y outcomes, y **uso de componentes por módulo**
+  (para decidir qué va a `common`).
+- `naming.js` — kebab → Pascal/camel, nombres de archivo e identificadores.
+- `gate.js` — `gateDesign`: `validateApp(..., { ready: true })`; se niega si no está listo salvo `--accept-unready`
+  (estampado en el manifiesto).
+- `materialize.js` — escribir/refrescar/podar con `feel-generated.json` (hash por archivo; los no generados
+  no se tocan), sobre `src/lib/write.js` (`writeFiles`, `diffGenerated`).
+- `stack.js` — leer/escribir/preguntar `feel-stack.json` (guardado en el proyecto, nunca en el spec).
+- Test `gen-neutral.test.js`: nada de `gen/` nombra React/Angular/Tailwind.
+
+### I1 — Paquete y proyecto que arranca
+`packages/feel-react/`: `package.json` (bin `feel-react`, deps `@feel-system/feel-core`, `commander`,
+`picocolors`, `openapi-typescript`), `src/cli.js` (`build`, `check`; flags `--refresh --prune --force
+--defaults --accept-unready`), `src/commands/{build,check}.js`, `src/lib/stack-catalog.js` (versiones exactas
++ SPDX), `src/scaffold/render.js` (mapa único de rutas de archivo) y `src/scaffold/project.js`, `app.js`,
+`theme.js`, `router.js`, `layouts.js`, `modules.js`. Resultado: proyecto con Vite 8 + React 19.3 + TS 6 strict
++ Tailwind 4 + feel-ui, router con layouts, guardas, home/login/404 y una página vacía por spec.
+
+### I2 — Capa de API
+`src/scaffold/api.js`, `mocks.js`: tipos con openapi-typescript, `openapi-fetch` con interceptores (auth desde
+`session.store`, errores normalizados), `keys`/`queries`/`mutations` por operación usada, opciones de `select`
+de campos, handlers MSW desde `examples`.
+
+### I3 — `common`: componentes con variantes y renderers de sección
+`src/scaffold/common.js`, `sections.js`: los componentes base sobre feel-ui con cva, el `AsyncBoundary`
+(loading/error/empty del DSL), Toaster y ConfirmDialog (stores Zustand), y un renderer por tipo de sección.
+`style` de una acción del DSL (`btn-primary btn-ghost`) se traduce a la variante equivalente; `component`
+sugerido elige variante, no componente nuevo. `catalog.json` se genera de aquí.
+
+### I4 — Páginas
+`src/scaffold/pages.js`: `use-<page>.gen.ts` (params de ruta/search con Zod, loader con `ensureQueryData`,
+mutaciones con outcomes: toast, alert, navigate, reload → `invalidateQueries`, close; `confirm` vía
+ConfirmDialog; schema Zod del form desde `fields.validation` + requestBody, `match` con `refine`) y
+`<page>-page.tsx` sembrada con las secciones compuestas; `custom` → stub en `modules/<m>/components/` con la
+`description`/`notes` del spec como TODO para el agente. `messages.ts` por módulo.
+
+### I5 — Evolución
+`--refresh` reescribe solo los `*.gen.*` y lo que el manifiesto marca como generado e intacto; `--prune` borra
+generados huérfanos; `EVOLUTION.md` con lo que cambió en el spec y qué vistas del agente tocar.
+
+### I6 — Payload del agente y puertas de calidad
+`packages/feel-react/assets/`: skill neutral `feel-generate-react` (sintetizada y parametrizada por app, como
+`skillMd()` de keel), agentes `feel-react-builder` (vista fiel a Figma con Figma MCP, tokens → `theme.css`) y
+`feel-react-code-reviewer` (variantes, common, tokens, fronteras), `docs/feel/architecture.md` y
+`conventions/{components,state,styling,data,forms}.md`. Proyección con `emitHarnessFiles`
+(`packages/feel-core/src/lib/harness.js`; tokens `{{feel:…}}`, sin literales `.claude/`). En el proyecto:
+`eslint.config.js` (typescript-eslint, react-hooks 7, jsx-a11y, boundaries) y `scripts/feel-check.js`
+(cross-módulo, promoción a common, colores/valores fuera del tema). La skill no termina hasta que
+`npm run typecheck && npm run lint && npm run feel:check && npm test` están en verde y cada flujo funciona
+contra MSW.
+
+### I7 — Fixture y red de verificación
+Workspace de prueba en `packages/feel-react/fixtures/` (fuera de `test/`) con una app de 2–3 módulos que use
+todos los tipos de sección, reutilizando `packages/feel-core/test/fixtures/catalog.openapi.yaml`.
+
+Además: `README.md` raíz (tabla de paquetes: feel-react → 0.1.0), `packages/feel-core/src/commands/list.js`
+sin cambios (ya lo lista).
+
+### I8 — Aceptación derivada del spec y fase de verificación
+El oráculo de la funcionalidad no lo escribe el agente que compone. `feel-core/src/gen/acceptance.js` deriva de
+cada página sus casos (carga con datos, vacío y error de cada lectura, filtros a la URL, navegación, modales,
+formularios válidos / con error / sin obligatorios, operaciones con confirmación, acceso anónimo) y los emite
+como pruebas de Playwright que solo usan rol, etiqueta, texto del spec y URL: valen para cualquier generador.
+Las expectativas de datos salen del mismo servidor de mocks con estado (`gen/mock-server.js`, Node sin
+dependencias, copiado a `accept/mock-server.mjs`), que atiende igual al navegador y al servidor de la app
+(SSR, islas) y expone `/__feel/reset` y `/__feel/scenario`. Cada generador aporta `accept/adapter.ts`
+(`ready`, `signIn`, `labels`) y la configuración que construye su app contra ese servidor. En feel-react:
+`npm run accept` (Playwright, `vite build` en `dist-accept/` + `vite preview`); la skill añade la fase de
+verificación con arbitraje (vista → relanzar su unidad; generado → bug de feel-react; spec → design gap; 3
+ciclos como máximo). Contrato de accesibilidad de las vistas en `feel-react-builder.md`. I9: verificación
+visual contra Figma con un agente distinto del que compone.
+
+### I9 — Verificación visual contra Figma
+La fidelidad no se mide en píxeles: Figma enseña datos de ejemplo y la app los del mock. La juzga
+`feel-react-design-reviewer`, un agente distinto del que compone. Sus pasos:
+1. Lee el frame (`get_metadata` para el ancho, `get_screenshot`).
+2. Captura la pantalla a ese ancho con `npm run design:screens -- -g "<id>"`, con los mismos datos y la misma sesión
+   que la aceptación.
+3. Compara con una rúbrica fija: estructura, jerarquía, componentes, layout, espaciado, color, tipografía y
+   estados. Ignora datos, antialiasing y diferencias de pocos píxeles.
+
+Los hallazgos `blocking` relanzan la unidad con las dos imágenes. Tras cada arreglo se repite la aceptación.
+Hay como máximo 2 ciclos visuales; lo que siga distinto va al informe. Sin Figma ni imagen, la unidad queda
+`unverifiable`. Las capturas y el índice salen de feel-core: son neutrales, como la aceptación.
+
+### I10 — Orquestación por módulo, en secuencia
+Para bajar el consumo de tokens: un único agente constructor por módulo (y uno para el shell: tema, layouts de
+la app y `common`), en secuencia y en el orden de la navegación, en lugar de uno por página en paralelo.
+`review` y `verify` siguen siendo agentes independientes, uno por unidad: nadie se juzga a sí mismo. En la
+fixture `store` son 10 agentes (antes, unos 17 y la ronda `common`). Al ir en secuencia, el constructor toca
+`src/common` directamente: desaparecen `commonRequests` y sus relanzados. La aceptación completa del final es la
+red de seguridad cuando un módulo cambia `common` bajo otro ya terminado.
+
+## Verificación
+
+- `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
+  gate, materialize/refresh/prune, snapshot (golden) de lo emitido para la fixture, ausencia de clases
+  dinámicas y de colores crudos en lo emitido, test de harness sin `.claude/` literal.
+- `npm run react-check -w @feel-system/feel-react` (con red): genera la fixture en una carpeta temporal,
+  `npm install`, `tsc --noEmit`, `eslint`, `feel:check`, `vitest run`, `vite build`, y una prueba Playwright de
+  humo contra MSW (navegar, ver tabla, enviar formulario, confirmar borrado, toast).
+- Carga perezosa comprobada sobre el `dist/` (manifiesto de Vite): un chunk por módulo, el chunk de entrada no
+  contiene código de `modules/`, ningún chunk de módulo importa otro, y presupuesto de tamaño del shell.
+- Cancelación HTTP: test con MSW de respuesta lenta que verifica que cambiar de página aborta la petición.
+- Manual: `feel-react build specs/<app>` en un workspace real → `cd apps/<app>-react && npm run dev` y
+  revisar en el navegador el cambio de tema claro/oscuro y que solo el tema define colores.
+
+## Estado
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| I0 — núcleo neutral `feel-core/src/gen/` | hecho | `model.js`, `gate.js`, `materialize.js`, `stack.js`, `naming.js`; tests en `packages/feel-core/test/gen.test.js` |
+| I1 — paquete y proyecto que arranca | hecho | `packages/feel-react`: CLI `build`/`check`, scaffold de proyecto, shell, tema, router, layouts y páginas sembradas; `npm run react-check` en verde (typecheck, lint, test, build, carga perezosa) |
+| I2 — capa de API | hecho | `src/scaffold/api.js` (+ `common/lib/http.ts`) y `mocks.js`; muestras neutrales en `feel-core/src/gen/samples.js`; contrato de prueba en `packages/feel-react/fixtures/`; `react-check` comprueba además worker en `dist/` y MSW fuera del shell |
+| I3 — `common`: componentes y secciones | hecho | `src/scaffold/common.js` (`COMPONENTS` → `*.variants.ts` + `catalog.json`; `styleToVariants`, `resolveComponent`), `sections.js` (un renderer por tipo); stores toast/confirm montados en providers; tests en `test/common.test.js` y `src/test/common.test.tsx` del proyecto |
+| I4 — páginas | hecho | `src/scaffold/pages.js`: `use-<page>.gen.ts` (un hook por sección), vista sembrada que compone `common/sections`, `messages.gen.ts` con todos los textos, stubs `custom`, `common/lib/form-schema.ts`; router con `validateSearch` (filtros, página, pestaña) y `loader` con `ensureQueryData`; test de humo `src/test/pages.test.tsx`; fixture con detalle + pestañas + filtros |
+| I5 — evolución | hecho | `feel-core/src/gen/evolution.js` (`designSnapshot` en el manifiesto, `diffDesign`); `materialize.js` refresca semillas intactas, avisa de semillas cambiadas (`reseeded`) y poda huérfanos intactos de cualquier dueño; `feel-react/src/lib/evolution.js` añade entradas a `EVOLUTION.md`; `check` las muestra; tests en `test/evolution.test.js` |
+| I6 — payload del agente y puertas | hecho | `src/scaffold/agent.js` (skill sintetizada con la tabla de unidades, contexto por harness, docs en `docs/feel/`), `assets/agents/feel-react-{compose,review}.md`, `assets/docs/`, `assets/project/feel-check.js` → `npm run feel:check` / `feel:catalog`; `src/test/render-route.tsx` compartido; `react-check` pasa `feel:check`; tests en `test/agent.test.js` |
+| I7 — fixture y red de verificación | hecho | `fixtures/workspace` (`store`, 3 módulos) y `npm run react-check` |
+| I8 — aceptación derivada del spec | hecho | `feel-core/src/gen/{acceptance,mock-server}.js`, `feel-react/src/scaffold/accept.js`; `react-check` ejecuta `npm run accept` (33 casos en la fixture) en lugar del humo; fase de verificación y arbitraje en la skill |
+| I9 — verificación visual contra Figma | hecho | `screensPlan` en `feel-core/src/gen/acceptance.js` → `accept/design-screens.gen.ts` + `design-screens.gen.json` (unidad → frame → captura), `npm run design:screens` (proyecto Playwright `screens`, ancho `FEEL_SCREEN_WIDTH`); agente `feel-react-design-reviewer` con rúbrica; fase 7 de la skill (2 ciclos visuales); `react-check` comprueba que salen las capturas |
+| I10 — orquestación por módulo | hecho | `workUnits` en `feel-react/src/scaffold/agent.js` (shell + módulos en orden de navegación, tandas de 6 páginas); skill secuencial: constructor → review → puertas del módulo → verify, por unidad; `compose` sin `commonRequests` (`commonChanges`); `design-screens.gen.json` con `module` |
+
+## Decisiones tomadas durante la implementación
+
+- **ESLint 9.39, no 10**: `eslint-plugin-jsx-a11y` 6.10 no admite ESLint 10.
+- **TypeScript 6.0.3, no 7**: `typescript-eslint` 8.73 exige `<6.1`.
+- **React Compiler en Vite 8**: `@vitejs/plugin-react` 6 + `@rolldown/plugin-babel` con `reactCompilerPreset()`.
+- **Split por ruta con `lazyRouteComponent`** (opción `component` de `createRoute`) en vez de `createLazyRoute(id)`:
+  mismo corte de chunk sin depender de los ids de ruta bajo layouts sin path. El código de un módulo solo se importa
+  desde esos `import()`; la verificación es "el chunk de entrada no contiene código de `modules/`".
+- **Rutas centralizadas** en `src/app/router.gen.tsx` (no un `routes.gen.tsx` por módulo): TanStack Router necesita
+  el árbol entero para tipar `Link`; las páginas siguen en chunks propios vía `lazyRouteComponent`.
+- **Nombres de los temas** en `src/common/lib/themes.gen.ts` (no en `app/`): `common` no puede importar `app`.
+- `src/main.tsx` no es un elemento de `eslint-plugin-boundaries` (los elementos son carpetas, no archivos).
+- **`env.ts` en `src/common/lib/`**, no en `app/`: `api` y `common` lo necesitan (base URL) y no pueden importar `app`.
+- **Solo se emiten las operaciones que el diseño usa** (queries, mutaciones, claves, mocks); el contrato entero
+  queda en `schema.gen.d.ts`. Tipos de cada operación en `types.gen.ts` (evita el ciclo keys ↔ queries).
+- **`openapi-typescript` 7.13 en el generador con `typescript` 5.9** (su peer exige `^5`); el proyecto usa TS 6.
+- **MSW 3**: imports por entrada (`msw/http`, `msw/utils/delay`), `onUnhandledFrame` en vez de `onUnhandledRequest`,
+  y el plugin `msw/vite` + `virtual:msw` en `main.tsx`: sirve el worker en dev y lo emite en el build (no hay
+  `public/mockServiceWorker.js` ni `msw init`). `msw` es dependencia de runtime: un build con `VITE_API_MOCKS=true`
+  sirve mocks.
+- **`fetch` resuelto en cada llamada** (`createApiClient`): los clientes se crean al cargar el módulo y MSW parchea
+  `fetch` después; el timeout se combina con la señal de Query (`AbortSignal.any`).
+- Pendiente (tras I4): `select` de campos por sección y mocks con estado (crear → aparece en la lista).
+- Vendors en chunks separados: pendiente de medir la API de Rolldown en Vite 8 (hoy la entrada pesa ~128 kB gz).
+- **Variantes y vistas de `common` son del agente (sembradas)**; stores, `format.ts`, `record.ts`, `section-types.ts`,
+  `AsyncBoundary` y `catalog.json`, del generador. `catalog.json` refleja las variantes iniciales: una vez editados, los
+  `*.variants.ts` mandan. Pendiente en I6: que `feel:check` compare catálogo y variantes reales.
+- **`COMPONENTS` (en `common.js`) es la única fuente** de variantes y catálogo; un test comprueba que toda clase de
+  feel-ui usada existe en `packages/feel-ui/src`.
+- Claves de variantes con nombre (`columns: two|three`), no numéricas: cva tiparía `"2"` y el default `2` no casaría.
+- Controles con `ComponentProps<'input'>` (no `InputHTMLAttributes`): el `ref` de `register()` llega al elemento nativo.
+  `Rating` usa `stars`, no `max` (choca con el `max` de `register()`).
+- `FormSection<Values, Output>` recibe `UseFormReturn<Values, unknown, Output>` (entrada ≠ salida con Zod `coerce`) y lee
+  errores con `useFormState` (no `formState` directo: React Compiler).
+- `chart` es un `BarChart` SVG sin dependencias (colores con `fill-primary`…); si el diseño pide más, librería perezosa.
+- `react-hook-form` 7.92.0 entra ya en el catálogo (lo usa `FormSection`).
+- **I4: un hook por sección, no uno por página**: cada sección con datos lee con `useSuspenseQuery` dentro de su
+  `AsyncBoundary`, así una sección que carga o falla no bloquea el resto. Las secciones de un modal reciben
+  `{ close }`; las de pestañas, igual que las de la página.
+- **Loader y hook comparten la expresión de la query**: el generador emite el mismo texto (`listProductsQuery({ query:
+  { q: search.q } })`) en `router.gen.tsx` y en el hook, así la clave de caché coincide. El router importa por ello
+  `api/<servicio>/queries.gen` (y zod) en el shell; los módulos siguen fuera. Si un parámetro no se puede resolver,
+  la página no tiene loader y el hook lleva un `TODO(feel)`.
+- **Hooks de ruta sin importar `app/`**: `getRouteApi('<routeId>')` (id con el layout sin path delante,
+  `/layout-app-main/catalog`) da `useParams`/`useSearch`/`useNavigate` tipados respetando las fronteras.
+- **Search params de la página** = `params` `in: query` + referencias `query.<x>` + filtros (`z.string().optional()`) +
+  `<sección>Page` (`z.number().int().positive().optional().catch(undefined)`) + `<sección>Tab`. Los filtros se
+  aplican al enviar su formulario (no en cada tecla) y reinician la página.
+- **Parámetros implícitos**: si un `params` no lo declara, un path param se toma de la ruta (`:id`) o de la fila
+  (`item.id`), un query param de un search param con el mismo nombre y `page`/`pageNumber` de la paginación. Los
+  valores de texto (ruta, URL) se convierten al tipo del contrato (`valueKind` en el modelo neutral).
+- **Colecciones en la respuesta** (`collectionOf`, neutral): array entero o la propiedad array de un sobre
+  (`items`, `data`, `results`…); `totalPages`/`pageCount` da el total; si no lo hay, "siguiente" queda activo mientras
+  la página traiga filas (TODO). `pagination: infinite` se genera por páginas con TODO.
+- **Formularios**: `zodResolver` infiere entrada/salida (`useForm` sin genéricos); helpers `text()`, `number(rules)`,
+  `choice(enum)`, `optional(schema)` en `common/lib/form-schema.ts` (un input vacío es `undefined`, nunca `''`). Enum
+  del contrato → `choice`; entero → `.int()`; `match` → `refine`. Mensajes por defecto en `common/messages.ts`
+  (`required`, `invalid`, `mismatch`); los de longitud/rango son los de Zod (localizables con `z.config`). `file` queda
+  como `z.any()` con TODO. `@hookform/resolvers` 7.0.4.
+- **Outcomes**: orden reload → toast → alert → close → navigate; un error sin `on.error` muestra el toast genérico.
+  `confirm` de un `DELETE` usa tono `error`. Una acción con `access` devuelve `visible` por roles.
+- **Claves de acción** en inglés aunque el `label` sea de la app: `id`, si no `operationId` (`deleteProduct`),
+  `go<Página>`, `open<Modal>`, `submit`.
+- **Intermitencia vista una vez** (Vitest 5.1 + jest-dom 7.0): en un `react-check` limpio, `toBeInTheDocument` no
+  estaba registrado ("Invalid Chai property") pese a `import '@testing-library/jest-dom/vitest'` en el setup; no se
+  reprodujo en 7 ejecuciones más (también con caché fría). Los tests generados no dependen de matchers de jest-dom;
+  si vuelve, registrar los matchers explícitamente (`expect.extend(matchers)`) o quitar jest-dom.
+- **I5: la foto del diseño vive en `feel-generated.json`** (`snapshot`: hash por módulo, layout, página y sección,
+  con ruta, acceso y layout en claro), no en el spec. El hash de una sección excluye las secciones de sus pestañas:
+  cambiar una pestaña no marca a su contenedor. Un manifiesto sin foto (anterior a I5) solo da cambios por archivo.
+- **Semillas intactas = del generador**: un archivo del agente idéntico a su semilla se actualiza con `--refresh` y
+  `--prune` lo borra si queda huérfano. El manifiesto guarda `seed` (hash de la última semilla propuesta) aparte de
+  `sha256`, así una semilla cambiada bajo el trabajo del agente se avisa una sola vez (`reseeded`).
+- **Huérfanos editados** siguen en el manifiesto mientras existan (antes se olvidaban tras el primer `--prune`).
+- **`EVOLUTION.md` es del agente y acumulativo**: no está en el manifiesto; cada refresh con algo que revisar añade
+  `## Refresh <fecha> — feel-react <versión>` al final; un refresh sin cambios no escribe. Lo borra el agente.
+- **I6: `feel-react-builder` con `tools: all`** (nuevo en `harness.js` de feel-core): el nombre de las herramientas del
+  MCP de Figma depende de cómo se instaló, así que una lista cerrada lo dejaría sin ellas. En Claude Code se omite
+  `tools`; en opencode no se emite el mapa. Sigue siendo hoja (`spawns: false`).
+- **Unidades con columna de archivos**: tema, layout, página o `common`. Las páginas y layouts corren en paralelo y no
+  tocan `src/common`; lo que necesitan de ahí lo piden en `commonRequests` y una unidad `common` lo aplica en serie.
+- **`catalog.json` pasa a ser del agente**: `npm run feel:catalog` lo reescribe desde los `*.variants.ts` reales
+  (parser de literales sin dependencias: `scripts/feel-check.js` corre con `node` a secas, también en los tests);
+  `feel:check` falla si discrepan o si falta un componente de `common`.
+- **`feel:check` solo vigila los generados con cabecera `@generated`**: `package.json` y las configuraciones son del
+  generador pero `npm install <pkg>` los edita; un refresh los reporta como conflicto.
+- **Tests de página del agente en `src/test/pages/<módulo>/<página>.test.tsx`** con `renderAt(path, { user })` de
+  `src/test/render-route.tsx` (generado): un módulo no puede importar `src/test` por las fronteras.
+- **I8: los loaders usan `prefetchQuery`, no `ensureQueryData`**: lo destapó la aceptación. Con `ensureQueryData` una
+  lectura que fallaba tumbaba la ruta entera (las pruebas de error pasaban por la alerta de la ruta, no por la de
+  la sección); ahora el error queda en el `AsyncBoundary` de su sección, como decidió I4.
+- **I8: el servidor de mocks de aceptación es HTTP y no MSW**: así atiende también peticiones hechas en el servidor
+  (SSR, islas de Astro) y la misma prueba vale para cualquier generador. MSW sigue para `npm run dev` y vitest.
+- **I8: localizar un campo por su label sin la marca de obligatorio** (`field()` en `accept/feel.gen.ts`): el `*`
+  va en un `span aria-hidden`, pero `getByLabel` lee el texto del label.
+- **I9: el `BarChart` sembrado tenía la altura atada al ancho** (`viewBox` 100 × filas con `h-auto`): a 1280 px cada barra
+  medía ~250 px. Lo destapó la primera captura de `npm run design:screens`; ahora la altura es fija (`height` del SVG, 28 px
+  por barra) y solo se estira el ancho. La aceptación funcional no podía verlo: el título y los datos estaban.
+- **I10: secuencial por módulo y no en paralelo por página**: lanzar en paralelo no cambia el coste, cambia el tiempo.
+  Lo que cuesta es el número de agentes (cada uno relee docs, catálogo y Figma). Un módulo comparte componentes y
+  sección de Figma; el contexto se acota partiendo los módulos de más de 6 páginas.
+- **Nombres de los agentes por su rol**: `feel-react-builder` (constructor, el único que escribe código),
+  `feel-react-code-reviewer` (revisión de código, contra las convenciones) y `feel-react-design-reviewer` (revisión
+  de diseño, contra Figma); antes `compose`, `review` y `verify`, que se confundían con la aceptación. Las capturas
+  son `npm run design:screens` (`accept/design-screens.gen.*`, proyecto Playwright `design-screens`).
+- Docs y payload del proyecto **en inglés**, como el código; la skill y los agentes se leen dentro del proyecto.

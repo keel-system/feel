@@ -1,0 +1,7 @@
+module: admin
+title: Administración
+basePath: /admin
+layout: admin-shell
+access: authenticated
+roles: [admin]
+navigation: { label: Administración, order: 30, page: dashboard }

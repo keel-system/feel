@@ -8,6 +8,7 @@
   },
   "exports": {
     ".": "./src/index.js",
+    "./gen": "./src/gen/index.js",
     "./package.json": "./package.json"
   },
   "scripts": {

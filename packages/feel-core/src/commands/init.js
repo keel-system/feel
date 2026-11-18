@@ -7,7 +7,19 @@ import { HARNESSES, emitHarnessFiles, harnessLabels } from '../lib/harness.js';
 import { diffGenerated, writeFiles } from '../lib/write.js';
 
 // npm excluye los dotfiles del tarball: viajan sin punto y se renombran al sembrar.
-const RENAMES = { gitignore: '.gitignore', gitattributes: '.gitattributes' };
+const RENAMES = { gitignore: '.gitignore', gitattributes: '.gitattributes', 'env.example': '.env.example' };
+
+/**
+ * `.env` (secretos locales, ignorado por git): se crea desde `.env.example` solo si no existe y nunca se
+ * sobrescribe, ni con --force, porque guarda el FIGMA_TOKEN del diseñador.
+ */
+function seedEnv(target) {
+  const env = path.join(target, '.env');
+  const example = path.join(target, '.env.example');
+  if (fs.existsSync(env) || !fs.existsSync(example)) return false;
+  fs.copyFileSync(example, env);
+  return true;
+}
 
 /**
  * Skills (y subagentes) del flujo de diseño, proyectados a cada harness desde su fuente
@@ -64,8 +76,9 @@ export function init({ force = false, check = false } = {}) {
   const target = process.cwd();
   const tree = copyTree(coreDir, target, { force, renames: RENAMES, preserve: CUSTOMIZABLE_PAYLOAD });
   const projected = writeFiles(harnessFiles(), target, { force, preserve: CUSTOMIZABLE_PAYLOAD });
+  const env = seedEnv(target);
 
-  const copied = [...tree.copied, ...projected.copied];
+  const copied = [...tree.copied, ...projected.copied, ...(env ? ['.env'] : [])];
   const skipped = [...tree.skipped, ...projected.skipped];
   const preserved = [...tree.preserved, ...projected.preserved];
 
@@ -99,6 +112,7 @@ Próximos pasos:
      ${pc.dim('los pedirá cuando una pantalla los necesite')}
   3. ${pc.cyan('feel needs specs/mi-app')}                    lo que falta en el backend → API-NEEDS.md
   4. ${pc.cyan('feel validate specs/mi-app --ready')}
+     ${pc.dim('para ver la jerarquía sobre Figma: pega tu token en FIGMA_TOKEN de .env y usa feel preview --figma')}
   5. ${pc.cyan('feel-react build specs/mi-app')}              genera apps/mi-app-react/ ${pc.dim('(npm i -g @feel-system/feel-react)')}
 
 ${pc.dim(`Las skills quedaron sembradas para ${harnessLabels()} (${HARNESSES.map((h) => h.tokens.commands).join(', ')}).`)}

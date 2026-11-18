@@ -1,0 +1,5 @@
+module: catalog
+title: Catálogo
+basePath: /catalog
+access: public
+navigation: { label: Catálogo, order: 20, page: product-list }

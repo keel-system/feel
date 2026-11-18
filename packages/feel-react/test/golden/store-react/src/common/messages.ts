@@ -1,0 +1,21 @@
+/** Texts shared by every module. Translate them to the language of the app. */
+export const messages = {
+  loading: 'Loading…',
+  error: 'Something went wrong.',
+  retry: 'Retry',
+  notFound: 'Page not found',
+  signOut: 'Sign out',
+  empty: 'Nothing here yet.',
+  actions: 'Actions',
+  close: 'Close',
+  cancel: 'Cancel',
+  confirm: 'Confirm',
+  confirmTitle: 'Are you sure?',
+  pagination: 'Pagination',
+  previous: 'Previous',
+  next: 'Next',
+  search: 'Search',
+  required: 'Required',
+  invalid: 'Invalid value',
+  mismatch: 'The values do not match',
+} as const;

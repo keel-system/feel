@@ -1,0 +1,42 @@
+import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { fieldValue, textOf } from '../../lib/record';
+import { messages } from '../../messages';
+import type { ItemSlots } from '../../sections/section-types';
+import { Badge } from '../badge/badge';
+import { EmptyState } from '../empty-state/empty-state';
+import { itemListVariants, type ItemListVariants } from './item-list.variants';
+
+export interface ItemListProps<Row extends object> extends ItemListVariants {
+  item: ItemSlots;
+  rows: readonly Row[];
+  rowKey: (row: Row) => string;
+  rowActions?: (row: Row) => ReactNode;
+  empty?: ReactNode;
+}
+
+export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, empty, appearance }: ItemListProps<Row>) {
+  if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
+  return (
+    <ul className={cn(itemListVariants({ appearance }))}>
+      {rows.map((row) => {
+        const image = item.image ? textOf(fieldValue(row, item.image)) : '';
+        const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        return (
+          <li key={rowKey(row)} className="list-row items-center">
+            {image ? <img className="size-10 rounded-box object-cover" src={image} alt="" /> : null}
+            <div className="list-col-grow">
+              <p className="font-medium">{title}</p>
+              {item.subtitle ? <p className="text-sm text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
+              {item.meta?.length ? (
+                <p className="text-xs text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
+              ) : null}
+            </div>
+            {item.badge ? <Badge>{textOf(fieldValue(row, item.badge))}</Badge> : null}
+            {rowActions ? <div className="flex gap-2">{rowActions(row)}</div> : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

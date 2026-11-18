@@ -1,0 +1,19 @@
+page: dashboard
+title: Panel
+status: ready
+route: /
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=5-1" }
+sections:
+  - id: kpis
+    type: stats
+    operation: catalog.getCatalogStats
+    fields:
+      - { name: products, label: Productos, widget: text, format: number }
+      - { name: revenue, label: Ingresos, widget: text, format: currency }
+  - id: sales
+    type: chart
+    title: Ventas por mes
+    operation: catalog.getSalesByMonth
+    fields:
+      - { name: month, label: Mes, widget: text }
+      - { name: total, label: Ventas, widget: text, format: currency }

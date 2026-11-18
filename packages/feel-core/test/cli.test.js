@@ -23,6 +23,20 @@ test('init siembra el payload y las skills en los dos harnesses', () => {
   assert.doesNotMatch(skill, /\{\{feel:/, 'quedaron tokens sin sustituir');
 });
 
+test('init siembra .env.example y crea .env solo si no existe, sin sobrescribirlo nunca', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-'));
+  assert.equal(feel(dir, 'init').status, 0);
+  const example = fs.readFileSync(path.join(dir, '.env.example'), 'utf8');
+  assert.match(example, /^FIGMA_TOKEN=$/m);
+  assert.equal(fs.readFileSync(path.join(dir, '.env'), 'utf8'), example, '.env nace del ejemplo');
+  assert.match(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^\.env$/m, '.env no va al repo');
+
+  fs.writeFileSync(path.join(dir, '.env'), 'FIGMA_TOKEN=secreto\n');
+  assert.equal(feel(dir, 'init', '--force').status, 0);
+  assert.equal(fs.readFileSync(path.join(dir, '.env'), 'utf8'), 'FIGMA_TOKEN=secreto\n', '--force no toca el token');
+  assert.equal(feel(dir, 'init', '--check').status, 0, '.env no es parte del payload');
+});
+
 test('init --check detecta una copia desfasada y respeta lo personalizable', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-'));
   feel(dir, 'init');

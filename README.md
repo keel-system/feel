@@ -25,7 +25,7 @@ keel ───┘     contracts/<servicio>/openapi.yaml
 |---|---|---|---|
 | [`@feel-system/feel-core`](packages/feel-core/README.md) | `feel` | 0.1.0 | Siembra workspaces, crea y valida diseños, importa contratos. Define el DSL. |
 | [`@feel-system/ui`](packages/feel-ui/README.md) | — | 0.1.0 | Librería de componentes CSS (fork-snapshot de daisyUI 5.8.1, ver [UPSTREAM.md](UPSTREAM.md)): CSS plano o plugin de Tailwind v4. |
-| `@feel-system/feel-react` | `feel-react` | pendiente | Generador React. |
+| [`@feel-system/feel-react`](packages/feel-react/README.md) | `feel-react` | 0.1.0 (en construcción, [plan](PLAN-FEEL-REACT.md)) | Generador React. |
 | `@feel-system/feel-angular` | `feel-angular` | pendiente | Generador Angular. |
 
 Además: `apps/playground` (banco de trabajo de `@feel-system/ui`, Vite + Tailwind v4) y `examples/plain-html`

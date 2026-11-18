@@ -1,0 +1,8 @@
+layout: main
+status: ready
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=1-1" }
+regions:
+  - { id: header, type: header, component: navbar }
+  - { id: navigation, type: sidebar, component: menu, source: navigation }
+  - { id: content, type: outlet }
+  - { id: footer, type: footer }

@@ -1,0 +1,48 @@
+{
+  "name": "@feel-system/feel-react",
+  "version": "0.1.0",
+  "description": "Generador React para diseños feel: valida el diseño agnóstico y genera apps/<app>-react/, una SPA con React, TanStack Router y Query, Zustand y @feel-system/ui que arranca contra mocks.",
+  "type": "module",
+  "bin": {
+    "feel-react": "src/cli.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "react-check": "node scripts/react-check.js"
+  },
+  "files": [
+    "src",
+    "assets"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "keywords": [
+    "feel",
+    "react",
+    "codegen",
+    "agents",
+    "dsl",
+    "spa"
+  ],
+  "author": "asuridev",
+  "license": "MIT",
+  "dependencies": {
+    "@feel-system/feel-core": "^0.1.0",
+    "@feel-system/ui": "^0.1.0",
+    "commander": "^14.0.0",
+    "openapi-typescript": "7.13.0",
+    "picocolors": "^1.1.1",
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "yaml": "^2.9.1"
+  }
+}

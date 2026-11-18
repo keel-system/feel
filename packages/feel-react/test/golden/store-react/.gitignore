@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-accept
+coverage
+test-results
+playwright-report
+accept/design-screens
+*.local
+.env

@@ -84,6 +84,10 @@ const claude = {
   },
 
   agentFrontmatter(meta) {
+    // `tools: all` (un agente que necesita herramientas MCP, cuyo nombre depende de cómo se
+    // instaló el servidor): sin `tools`, Claude Code le da todas, MCP incluidas. Un subagente
+    // de Claude Code no puede lanzar otros, así que sigue siendo hoja.
+    if (meta.tools === 'all') return { name: meta.name, description: meta.description, model: 'inherit' };
     return {
       name: meta.name,
       description: meta.description,
@@ -123,17 +127,19 @@ const opencode = {
   },
 
   agentFrontmatter(meta) {
-    const granted = new Set(meta.tools ?? []);
-    const tools = {};
-    for (const tool of granted) tools[tool] = true;
-    for (const tool of OPENCODE_DENYABLE) if (!granted.has(tool)) tools[tool] = false;
-
     const out = {
       // El nombre del agente en opencode sale del nombre de archivo.
       description: meta.description,
-      mode: 'subagent',
-      tools
+      mode: 'subagent'
     };
+    // `tools: all`: sin mapa, el subagente hereda los valores por defecto (MCP incluidas).
+    if (meta.tools !== 'all') {
+      const granted = new Set(meta.tools ?? []);
+      const tools = {};
+      for (const tool of granted) tools[tool] = true;
+      for (const tool of OPENCODE_DENYABLE) if (!granted.has(tool)) tools[tool] = false;
+      out.tools = tools;
+    }
     // El candado de hoja: en opencode lanzar subagentes no es una herramienta que se
     // omita de una lista, es un permiso que hay que denegar.
     if (meta.spawns === false) out.permission = { task: { '*': 'deny' } };

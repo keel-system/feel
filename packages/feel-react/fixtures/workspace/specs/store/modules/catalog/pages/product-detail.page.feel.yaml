@@ -1,0 +1,35 @@
+page: product-detail
+title: Producto
+status: ready
+route: /:id
+params: [{ name: id }]
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=4-1" }
+sections:
+  - id: details
+    type: tabs
+    tabs:
+      - id: general
+        label: General
+        sections:
+          - id: product
+            type: detail
+            operation: catalog.getProduct
+            fields:
+              - { name: name, label: Nombre, widget: text }
+              - { name: price, label: Precio, widget: text, format: currency }
+              - { name: description, label: Descripción, widget: text }
+            actions:
+              - { label: Volver, kind: navigate, to: catalog/product-list, style: btn-ghost }
+      - id: reviews
+        label: Opiniones
+        sections:
+          - id: review-list
+            type: list
+            operation: catalog.listProductReviews
+            item: { title: author, subtitle: comment, badge: rating }
+            empty: Sin opiniones todavía
+  - id: viewer
+    type: custom
+    title: Vista 3D
+    description: Visor 3D del producto que gira con el ratón.
+    notes: Cargar el modelo de forma perezosa; sin modelo, la imagen.

@@ -1,0 +1,162 @@
+// Layouts: una vista por layout del diseño (sembrada: es del agente) y la navegación declarada por
+// los módulos (generada). Los de la app viven en src/common/layouts (los usa más de un módulo); los
+// de un módulo, en src/modules/<módulo>/layouts.
+
+import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
+
+const NAV_FILE = 'src/common/navigation.gen.ts';
+
+function navigationFile(model) {
+  const items = model.navigation
+    .filter((n) => n.path && !n.path.includes(':'))
+    .map(
+      (n) =>
+        `  { module: ${str(n.module)}, label: ${str(n.label)}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}] },`
+    );
+  return generated(
+    NAV_FILE,
+    `${HEADER(model.name)}import type { LinkProps } from '@tanstack/react-router';
+
+export const APP_TITLE = ${str(model.app.title)};
+
+export interface NavigationItem {
+  module: string;
+  label: string;
+  to: NonNullable<LinkProps['to']>;
+  icon: string | null;
+  authenticated: boolean;
+  roles: readonly string[];
+}
+
+/** Main navigation, in the order declared by the modules (navigation.order). */
+export const NAVIGATION: readonly NavigationItem[] = [
+${items.join('\n')}
+];
+`
+  );
+}
+
+function regionMarkup(region, nav) {
+  const navList = (className, pad) =>
+    [
+      `<ul className="${className}">`,
+      `  {items.map((item) => (`,
+      `    <li key={item.module}>`,
+      `      <Link to={item.to} activeProps={{ className: 'menu-active' }}>`,
+      `        {item.label}`,
+      `      </Link>`,
+      `    </li>`,
+      `  ))}`,
+      `</ul>`
+    ].join(`
+${pad}`);
+  switch (region.type) {
+    case 'header':
+      return `      <header className="navbar bg-base-100 shadow-sm">
+        <div className="flex-1">
+          <Link to="/" className="btn btn-ghost text-xl">
+            {APP_TITLE}
+          </Link>
+        </div>${
+          region.source === 'navigation' || !nav.sidebar
+            ? `
+        <nav className="flex-none" aria-label="Main">
+          ${navList('menu menu-horizontal px-1', '          ')}
+        </nav>`
+            : ''
+        }
+        {user ? (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
+            {messages.signOut}
+          </button>
+        ) : null}
+      </header>`;
+    case 'sidebar':
+      return `        <aside className="w-64 shrink-0 bg-base-200">${
+        region.source === 'navigation'
+          ? `
+          <nav aria-label="Sections">
+            ${navList('menu w-full', '            ')}
+          </nav>`
+          : `
+          {/* TODO(feel): region "${region.id}"${region.description ? ` — ${region.description}` : ''} */}`
+      }
+        </aside>`;
+    case 'footer':
+      return `      <footer className="footer footer-center bg-base-200 p-4 text-base-content">
+        <p>{APP_TITLE}</p>
+      </footer>`;
+    case 'breadcrumbs':
+      return `      <div className="breadcrumbs px-4 text-sm">
+        {/* TODO(feel): breadcrumbs from the current route matches */}
+      </div>`;
+    case 'outlet':
+      return `        <main className="min-w-0 flex-1 p-4">
+          <Outlet />
+        </main>`;
+    default:
+      return `      {/* TODO(feel): region "${region.id}"${region.description ? ` — ${region.description}` : ''} */}`;
+  }
+}
+
+function layoutView(model, layout) {
+  const file = layoutFile(layout);
+  const regions = layout.regions;
+  const hasNav = regions.some((r) => r.type === 'header' || r.source === 'navigation');
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation') };
+  const outletIndex = regions.findIndex((r) => r.type === 'outlet');
+  const before = regions.slice(0, outletIndex).filter((r) => r.type !== 'sidebar');
+  const after = regions.slice(outletIndex + 1).filter((r) => r.type !== 'sidebar');
+  const leftSidebars = regions.slice(0, outletIndex).filter((r) => r.type === 'sidebar');
+  const rightSidebars = regions.slice(outletIndex + 1).filter((r) => r.type === 'sidebar');
+  const outlet = regions[outletIndex] ?? { id: 'content', type: 'outlet' };
+
+  const usesHeader = regions.some((r) => r.type === 'header');
+  const usesFooter = regions.some((r) => r.type === 'footer');
+  const imports = [
+    `import { ${hasNav ? 'Link, ' : ''}Outlet } from '@tanstack/react-router';`,
+    usesHeader ? `import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};` : null,
+    hasNav || usesFooter
+      ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
+      : null,
+    usesHeader || hasNav ? `import { useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};` : null
+  ].filter(Boolean);
+
+  const hooks = [];
+  if (usesHeader || hasNav) hooks.push('  const user = useSessionStore((state) => state.user);');
+  if (usesHeader) hooks.push('  const signOut = useSessionStore((state) => state.signOut);');
+  if (hasNav) {
+    hooks.push(`  const items = NAVIGATION.filter(
+    (item) =>
+      !item.authenticated ||
+      (user !== null && (item.roles.length === 0 || item.roles.some((role) => user.roles.includes(role)))),
+  );`);
+  }
+
+  const body = `    <div className="flex min-h-screen flex-col">
+${before.map((r) => regionMarkup(r, nav)).join('\n')}
+      <div className="flex flex-1">
+${[...leftSidebars.map((r) => regionMarkup(r, nav)), regionMarkup(outlet, nav), ...rightSidebars.map((r) => regionMarkup(r, nav))].join('\n')}
+      </div>
+${after.map((r) => regionMarkup(r, nav)).join('\n')}
+    </div>`;
+
+  const content = `${imports.join('\n')}
+
+/**
+ * Layout "${layout.name}"${layout.title ? ` — ${layout.title}` : ''}.${layout.reference?.figma ? `\n * Design: ${layout.reference.figma}` : ''}
+ * Compose it with @feel-system/ui and the tokens of src/app/theme/theme.css.
+ */
+export function ${layoutComponent(layout)}() {
+${hooks.join('\n')}${hooks.length ? '\n' : ''}  return (
+${body}
+  );
+}
+`;
+  return seed(file, content.replace(/\n{3,}/g, '\n\n'));
+}
+
+export function layoutFiles(model) {
+  const used = new Set(model.pages.filter((p) => p.layout).map((p) => `${p.layout.scope}/${p.layout.name}`));
+  return [navigationFile(model), ...model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`)).map((l) => layoutView(model, l))];
+}

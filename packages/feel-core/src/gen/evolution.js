@@ -1,0 +1,121 @@
+// Evolución de un diseño entre dos generaciones. El generador estampa en su manifiesto una foto
+// compacta del modelo (`designSnapshot`) y, en el siguiente `--refresh`, la compara con la nueva
+// (`diffDesign`): qué módulos, layouts, páginas y secciones aparecieron, desaparecieron o cambiaron.
+// Cada generador traduce ese diff a los archivos de su proyecto que el agente debe revisar.
+
+import { sha256 } from './materialize.js';
+
+/** JSON con las claves ordenadas: el mismo dato da siempre el mismo hash. */
+function stable(value) {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value)
+      .filter((k) => value[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable(value[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+const hashOf = (value) => sha256(stable(value)).slice(0, 16);
+
+/** Una sección sin las secciones de sus pestañas: cambiar una pestaña no cambia a su contenedor. */
+const ownSection = (section) =>
+  section.tabs ? { ...section, tabs: section.tabs.map(({ sections, ...tab }) => tab) } : section;
+
+/** Las secciones de una página por su posición (`sections.x`, `sections.x.tabs.t.sections.y`, `modals.m.sections.z`). */
+function sectionsOf(spec) {
+  const out = {};
+  const walk = (sections, where) => {
+    for (const section of sections ?? []) {
+      if (!section || typeof section !== 'object') continue;
+      const here = `${where}sections.${section.id}`;
+      out[here] = { id: section.id, type: section.type ?? null, hash: hashOf(ownSection(section)) };
+      for (const tab of section.tabs ?? []) walk(tab.sections, `${here}.tabs.${tab.id}.`);
+    }
+  };
+  walk(spec?.sections, '');
+  for (const modal of spec?.modals ?? []) walk(modal.sections, `modals.${modal.id}.`);
+  return out;
+}
+
+/** Foto compacta y serializable del modelo de `buildAppModel`, para guardarla en el manifiesto. */
+export function designSnapshot(model) {
+  return {
+    app: hashOf({ app: model.app, theme: model.theme, routing: model.routing, services: model.services }),
+    navigation: hashOf(model.navigation),
+    modules: Object.fromEntries(
+      model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, title: m.title })])
+    ),
+    layouts: Object.fromEntries(model.layouts.map((l) => [`${l.scope}/${l.name}`, hashOf({ title: l.title, regions: l.regions })])),
+    pages: Object.fromEntries(
+      model.pages.map((p) => [
+        p.id,
+        {
+          path: p.path,
+          access: p.access,
+          roles: p.roles,
+          layout: p.layout ? `${p.layout.scope}/${p.layout.name}` : null,
+          hash: hashOf(p.spec),
+          sections: sectionsOf(p.spec)
+        }
+      ])
+    )
+  };
+}
+
+function diffKeys(before = {}, after = {}, same = (a, b) => a === b) {
+  const added = Object.keys(after).filter((k) => !(k in before)).sort();
+  const removed = Object.keys(before).filter((k) => !(k in after)).sort();
+  const changed = Object.keys(after).filter((k) => k in before && !same(before[k], after[k])).sort();
+  return { added, removed, changed };
+}
+
+function diffPage(before, after) {
+  const sections = diffKeys(before.sections, after.sections, (a, b) => a.hash === b.hash && a.type === b.type);
+  const describe = (snapshot) => (where) => ({ where, id: snapshot.sections[where].id, type: snapshot.sections[where].type });
+  const change = {
+    path: before.path === after.path ? null : { from: before.path, to: after.path },
+    access: before.access !== after.access || stable(before.roles) !== stable(after.roles),
+    layout: before.layout === after.layout ? null : { from: before.layout, to: after.layout },
+    sections: {
+      added: sections.added.map(describe(after)),
+      removed: sections.removed.map(describe(before)),
+      changed: sections.changed.map(describe(after))
+    }
+  };
+  const structural =
+    change.path || change.access || change.layout || sections.added.length || sections.removed.length || sections.changed.length;
+  // El resto del spec de la página (título, params, modales…) cambió sin tocar lo anterior.
+  change.other = !structural && before.hash !== after.hash;
+  return change;
+}
+
+/**
+ * Qué cambió entre dos fotos de `designSnapshot`. Sin foto anterior (un manifiesto de antes de
+ * que existiera) devuelve `{ known: false }`: no se puede decir qué cambió.
+ */
+export function diffDesign(previous, next) {
+  if (!previous) return { known: false, empty: true };
+  const modules = diffKeys(previous.modules, next.modules);
+  const layouts = diffKeys(previous.layouts, next.layouts);
+  const pageKeys = diffKeys(previous.pages, next.pages, (a, b) => stable(a) === stable(b));
+  const pages = {
+    added: pageKeys.added,
+    removed: pageKeys.removed,
+    changed: pageKeys.changed.map((id) => ({ id, ...diffPage(previous.pages[id], next.pages[id]) }))
+  };
+  const app = previous.app !== next.app;
+  const navigation = previous.navigation !== next.navigation;
+  const count = (d) => d.added.length + d.removed.length + d.changed.length;
+  return {
+    known: true,
+    empty: !app && !navigation && count(modules) + count(layouts) + count(pages) === 0,
+    app,
+    navigation,
+    modules,
+    layouts,
+    pages
+  };
+}

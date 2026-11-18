@@ -40,6 +40,18 @@ feel init
 import { loadApp, validateApp, loadContract, fullRoute, walkSections } from '@feel-system/feel-core';
 ```
 
+`@feel-system/feel-core/gen` es el núcleo **neutral** que comparten todos los generadores, para que el
+generador de React y el de Angular partan de las mismas decisiones. Ningún archivo de `src/gen/` puede nombrar
+un framework; lo comprueba `test/gen.test.js`.
+
+| Módulo | Qué da |
+|---|---|
+| `model.js` | `buildAppModel`: rutas completas, guardas (`access`/`roles`), layout efectivo, navegación ordenada, operaciones resueltas contra el contrato (query/mutation, parámetros, cuerpo), reglas de validación de cada campo como datos y qué piezas de interfaz usan varios módulos (`shared`). |
+| `gate.js` | `gateDesign`: la puerta de `build` (`feel validate --ready`, o `--accept-unready` a sabiendas). |
+| `materialize.js` | `planMaterialize` / `applyMaterialize`: escritura con `feel-generated.json`; archivos del generador (se refrescan si nadie los tocó) y del agente (se siembran una vez). |
+| `stack.js` | `feel-stack.json` del proyecto: lo que no es diseño se pregunta al generar y se guarda allí. |
+| `naming.js` | kebab / camel / Pascal. |
+
 ## Estructura
 
 ```

@@ -1,0 +1,134 @@
+// src/app/router.gen.tsx: el árbol de rutas entero en un archivo, con solo la parte crítica de cada
+// ruta (path, search, guarda). Cada página entra con lazyRouteComponent: su código, el de su módulo
+// y sus textos viajan en chunks propios. Los layouts de la app van en el shell (se importan
+// estáticamente); los de un módulo, perezosos como sus páginas.
+
+import { Imports, pageLoader, pageSearch } from './pages.js';
+import { HEADER } from './render.js';
+import {
+  layoutComponent,
+  layoutFile,
+  layoutRouteId,
+  layoutRouteVar,
+  pageComponent,
+  pageFile,
+  relativeImport,
+  routeVar,
+  routerPath,
+  str
+} from './render.js';
+
+const FILE = 'src/app/router.gen.tsx';
+const importFrom = (target) => relativeImport(FILE, target);
+
+const lazy = (file, name) => `lazyRouteComponent(() => import(${str(importFrom(file))}), ${str(name)})`;
+
+export function routerFiles(model) {
+  const layoutsUsed = new Map(); // `${scope}/${name}` → layout
+  for (const page of model.pages) {
+    if (page.layout) layoutsUsed.set(`${page.layout.scope}/${page.layout.name}`, page.layout);
+  }
+  const layouts = [...layoutsUsed.values()].sort((a, b) => `${a.scope}/${a.name}`.localeCompare(`${b.scope}/${b.name}`));
+  const appLayouts = layouts.filter((l) => l.scope === 'app');
+
+  const imports = [
+    `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${model.pages.some((p) => p.path === '/') ? '' : ', redirect'} } from '@tanstack/react-router';`,
+    `import { z } from 'zod';`,
+    `import { ErrorView, NotFoundView, PendingView } from '../common/components/route-fallbacks';`,
+    `import { useSessionStore } from '../common/stores/session.store';`,
+    ...appLayouts.map((l) => `import { ${layoutComponent(l)} } from ${str(importFrom(layoutFile(l)))};`),
+    `import { requireAccess } from './guards';`,
+    `import { queryClient } from './query-client';`,
+    `import { RootLayout } from './root-layout';`,
+    `import type { RouterContext } from './router-context';`
+  ].filter(Boolean);
+
+  const notFoundPage = model.routing.notFound ? model.page(model.routing.notFound) : null;
+  const blocks = [];
+  blocks.push(`const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: RootLayout,
+  notFoundComponent: ${notFoundPage ? lazy(pageFile(notFoundPage), pageComponent(notFoundPage)) : 'NotFoundView'},
+});`);
+
+  for (const layout of layouts) {
+    const component = layout.scope === 'app' ? layoutComponent(layout) : lazy(layoutFile(layout), layoutComponent(layout));
+    blocks.push(`const ${layoutRouteVar(layout)} = createRoute({
+  getParentRoute: () => rootRoute,
+  id: ${str(layoutRouteId(layout))},
+  component: ${component},
+});`);
+  }
+
+  const homePage = model.routing.home ? model.page(model.routing.home) : null;
+  const rootChildren = [];
+  if (!model.pages.some((p) => p.path === '/')) {
+    const target = homePage?.path ?? model.pages[0]?.path ?? null;
+    if (target && !target.includes(':')) {
+      blocks.push(`// '/' has no page of its own: it is routing.home.
+const indexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  beforeLoad: () => {
+    throw redirect({ href: ${str(target)} });
+  },
+});`);
+      rootChildren.push('indexRoute');
+    }
+  }
+
+  const byLayout = new Map(layouts.map((l) => [layoutRouteVar(l), []]));
+  const apiImports = new Imports(FILE);
+  for (const page of model.pages) {
+    const parent = page.layout ? layoutRouteVar(page.layout) : 'rootRoute';
+    const entries = pageSearch(page);
+    const search = entries.length
+      ? `\n  validateSearch: z.object({\n${entries.map(([key, schema]) => `    ${key}: ${schema},`).join('\n')}\n  }),`
+      : '';
+    const access = `{ authenticated: ${page.access === 'authenticated'}, roles: [${page.roles.map(str).join(', ')}] }`;
+    const loader = pageLoader(model, page, apiImports);
+    const load = loader ? `\n  ${[loader.deps, loader.loader].filter(Boolean).join('\n  ')}` : '';
+    blocks.push(`const ${routeVar(page)} = createRoute({
+  getParentRoute: () => ${parent},
+  path: ${str(routerPath(page.path))},${search}
+  beforeLoad: ({ context, location }) => requireAccess(context, location, ${access}),${load}
+  component: ${lazy(pageFile(page), pageComponent(page))},
+});`);
+    if (page.layout) byLayout.get(parent).push(routeVar(page));
+    else rootChildren.push(routeVar(page));
+  }
+
+  for (const [layoutVar, children] of byLayout) rootChildren.push(`${layoutVar}.addChildren([${children.join(', ')}])`);
+
+  const searchUsed = model.pages.some((p) => pageSearch(p).length);
+  const allImports = imports.filter((line) => searchUsed || !line.startsWith("import { z }"));
+  const apiLines = apiImports.render();
+  if (apiLines) allImports.splice(allImports.findIndex((l) => l.includes("'../common/")), 0, ...apiLines.split('\n'));
+
+  const content = `${HEADER(model.name)}${allImports.join('\n')}
+
+${blocks.join('\n\n')}
+
+/** Exported for tests, which mount it on a memory history. */
+export const routeTree = rootRoute.addChildren([
+${rootChildren.map((c) => `  ${c},`).join('\n')}
+]);
+
+export const router = createRouter({
+  routeTree,
+  context: { queryClient, session: () => useSessionStore.getState() },
+  // Hover or focus on a link downloads the page chunk and runs its loader; Query owns the cache.
+  defaultPreload: 'intent',
+  defaultPreloadStaleTime: 0,
+  defaultPendingComponent: PendingView,
+  defaultErrorComponent: ErrorView,
+  scrollRestoration: true,
+});
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router;
+  }
+}
+`;
+  return [{ path: FILE, content, owner: 'generator' }];
+}

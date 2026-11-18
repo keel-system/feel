@@ -1,0 +1,348 @@
+// Modelo neutral de una app para los generadores (uno por framework): lo que se deduce del
+// diseño sin saber en qué framework se escribirá. Dos generadores del mismo diseño nacen de las
+// mismas decisiones: rutas, guardas, layouts efectivos, operaciones resueltas contra el contrato,
+// reglas de validación de cada campo y qué piezas de interfaz comparten varios módulos.
+//
+// Regla: nada de este directorio nombra un framework ni una librería de interfaz
+// (test/gen-neutral.test.js).
+
+import path from 'node:path';
+import { effectiveLayout, fullRoute, loadApp, sectionActions, walkSections } from '../lib/app.js';
+import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
+import { successResponse } from './samples.js';
+
+const QUERY_METHODS = new Set(['GET', 'HEAD']);
+
+/**
+ * Expresión de un valor de `params`: route.<p>, query.<p>, item.<campo>, form.<campo> o un literal.
+ */
+export function parseParam(value) {
+  if (typeof value === 'string') {
+    const match = /^(route|query|item|form)\.([A-Za-z_][A-Za-z0-9_.]*)$/.exec(value);
+    if (match) return { source: match[1], name: match[2] };
+  }
+  return { source: 'literal', value };
+}
+
+/** Parámetros de ruta de un path: /products/:id/edit → [id] · /products/{id} → [id]. */
+export function pathParams(route) {
+  return [...String(route).matchAll(/[:{]([A-Za-z_][A-Za-z0-9_]*)\}?/g)].map((m) => m[1]);
+}
+
+function operationParameters(doc, pathItem, operation, where) {
+  const all = [...(pathItem?.parameters ?? []), ...(operation.parameters ?? [])]
+    .map((p) => deref(doc, p))
+    .filter((p) => p && p.in === where);
+  const byName = new Map(all.map((p) => [p.name, { name: p.name, required: Boolean(p.required), schema: deref(doc, p.schema) ?? null }]));
+  return [...byName.values()];
+}
+
+function resolveOperations(root, services) {
+  const contracts = new Map();
+  for (const service of services) contracts.set(service, loadContract(root, service));
+  const resolve = (ref) => {
+    const [service, operationId] = ref.split('.');
+    const contract = contracts.get(service);
+    const found = contract?.operations.get(operationId);
+    if (!found) return null;
+    const { method, path: opPath, operation } = found;
+    const pathItem = contract.doc.paths?.[opPath];
+    const body = requestBodyShape(contract.doc, operation);
+    const declaredPath = operationParameters(contract.doc, pathItem, operation, 'path');
+    const declaredPathParams = declaredPath.map((p) => p.name);
+    const queryParams = operationParameters(contract.doc, pathItem, operation, 'query');
+    return {
+      ref,
+      service,
+      operationId,
+      method,
+      path: opPath,
+      kind: QUERY_METHODS.has(method) ? 'query' : 'mutation',
+      pathParams: declaredPathParams.length ? declaredPathParams : pathParams(opPath),
+      queryParams,
+      body: body ? { properties: [...body.properties], required: [...body.required] } : null,
+      kinds: {
+        path: Object.fromEntries(declaredPath.map((p) => [p.name, valueKind(contract.doc, p.schema)])),
+        query: Object.fromEntries(queryParams.map((p) => [p.name, valueKind(contract.doc, p.schema)])),
+        body: bodyKinds(contract.doc, operation)
+      },
+      request: requestBodyOf(contract.doc, operation),
+      success: successResponse(contract.doc, operation),
+      summary: operation.summary ?? null,
+      usedBy: []
+    };
+  };
+  return { contracts, resolve };
+}
+
+/**
+ * Tipo de un valor del contrato como DATO: lo que un generador necesita para convertir el texto de
+ * una ruta, una query o un input al tipo que espera la API (string, integer, number, boolean…).
+ */
+export function valueKind(doc, schema) {
+  const s = deref(doc, schema);
+  if (!s || typeof s !== 'object') return { type: 'unknown', enum: null, format: null };
+  const declared = Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type;
+  const enumValues = Array.isArray(s.enum) ? s.enum.filter((v) => v !== null) : null;
+  const type = declared ?? (enumValues?.length ? typeof enumValues[0] : s.properties ? 'object' : s.items ? 'array' : 'unknown');
+  return { type, enum: enumValues?.length ? enumValues : null, format: s.format ?? null };
+}
+
+/** Tipo de cada propiedad de primer nivel del cuerpo (allOf aplanado), o {} si no se puede saber. */
+function bodyKinds(doc, operation) {
+  const media = deref(doc, operation.requestBody)?.content?.[requestBodyMedia(doc, operation)];
+  const kinds = {};
+  const walk = (schema, depth = 0) => {
+    const s = deref(doc, schema);
+    if (!s || typeof s !== 'object' || depth > 6) return;
+    for (const part of s.allOf ?? []) walk(part, depth + 1);
+    for (const [name, value] of Object.entries(s.properties ?? {})) kinds[name] = valueKind(doc, value);
+  };
+  walk(media?.schema);
+  return kinds;
+}
+
+/** Cuerpo de la petición: tipo de medio y si es obligatorio (aunque su forma no se pueda deducir). */
+function requestBodyOf(doc, operation) {
+  const media = requestBodyMedia(doc, operation);
+  return media ? { media, required: Boolean(deref(doc, operation.requestBody)?.required) } : null;
+}
+
+const INPUT_TYPES = {
+  number: 'number',
+  date: 'date',
+  datetime: 'datetime',
+  time: 'time',
+  email: 'email',
+  url: 'url'
+};
+
+/**
+ * Reglas de validación de un campo como DATOS: lo declarado en `validation`, `required`, el tipo
+ * del input y lo que el contrato exige (`body.required`). Cada generador las escribe con su
+ * librería de validación.
+ */
+export function fieldRules(field, body = null) {
+  const widget = field.widget ?? 'input';
+  const valueType =
+    widget === 'checkbox' || widget === 'toggle'
+      ? 'boolean'
+      : widget === 'range' || widget === 'rating'
+        ? 'number'
+        : widget === 'file'
+          ? 'file'
+          : (INPUT_TYPES[field.type] ?? 'string');
+  const v = field.validation ?? {};
+  return {
+    valueType,
+    required: Boolean(field.required) || Boolean(body?.required.includes(field.name)),
+    min: v.min ?? null,
+    max: v.max ?? null,
+    minLength: v.minLength ?? null,
+    maxLength: v.maxLength ?? null,
+    pattern: v.pattern ?? null,
+    match: v.match ?? null,
+    message: v.message ?? null
+  };
+}
+
+function resolveLayout(name, moduleModel, appLayouts) {
+  if (!name || name === 'none') return null;
+  const own = moduleModel?.layouts.find((l) => l.name === name);
+  if (own) return { name, scope: moduleModel.name };
+  if (appLayouts.some((l) => l.name === name)) return { name, scope: 'app' };
+  return null;
+}
+
+/**
+ * Construye el modelo de la app en `appDir` (specs/<app>) dentro del workspace `root`.
+ * Supone un diseño validado: lo que no se puede resolver queda en null, sin lanzar.
+ */
+export function buildAppModel({ root, appDir }) {
+  const loaded = loadApp(appDir);
+  const manifest = loaded.manifest.data ?? {};
+  const services = manifest.contracts ?? [];
+  const { contracts, resolve } = resolveOperations(root, services);
+  const operations = new Map();
+  const useOperation = (ref, pageId) => {
+    if (!ref) return null;
+    if (!operations.has(ref)) {
+      const resolved = resolve(ref);
+      if (!resolved) return null;
+      operations.set(ref, resolved);
+    }
+    const op = operations.get(ref);
+    if (!op.usedBy.includes(pageId)) op.usedBy.push(pageId);
+    return ref;
+  };
+
+  const layouts = loaded.layouts.map((l) => ({ name: l.name, scope: 'app', file: l.file, ...pickLayout(l.data) }));
+  const usage = new Map(); // pieza de interfaz → Set de módulos que la usan
+  const use = (key, module) => {
+    if (!usage.has(key)) usage.set(key, new Set());
+    usage.get(key).add(module);
+  };
+
+  const modules = loaded.modules
+    .filter((m) => m.data)
+    .map((m) => {
+      const data = m.data;
+      const moduleLayouts = m.layouts.map((l) => ({ name: l.name, scope: m.name, file: l.file, ...pickLayout(l.data) }));
+      layouts.push(...moduleLayouts);
+      const pages = m.pages
+        .filter((p) => p.data)
+        .map((p) => {
+          const page = p.data;
+          const id = `${m.name}/${p.name}`;
+          const layoutRef = effectiveLayout(page, data, manifest);
+          const sections = [];
+          walkSections(page, (section, where) => {
+            use(`section:${section.type}`, m.name);
+            if (section.component) use(`component:${section.component}`, m.name);
+            const op = useOperation(section.operation, id);
+            const body = op && operations.get(op).body;
+            for (const field of section.fields ?? []) {
+              use(`widget:${field.widget ?? 'input'}`, m.name);
+              if (field.options?.operation) useOperation(field.options.operation, id);
+            }
+            for (const filter of section.filters ?? []) {
+              use(`widget:${filter.widget ?? 'input'}`, m.name);
+              if (filter.options?.operation) useOperation(filter.options.operation, id);
+            }
+            for (const column of section.columns ?? []) use(`format:${column.format ?? 'text'}`, m.name);
+            if (section.pagination && section.pagination !== 'none') use(`pagination:${section.pagination}`, m.name);
+            for (const { action } of sectionActions(section)) {
+              use(`action:${action.kind}`, m.name);
+              if (action.confirm) use('confirm', m.name);
+              useOperation(action.operation, id);
+            }
+            sections.push({
+              where,
+              id: section.id,
+              type: section.type,
+              operation: op,
+              rules: (section.fields ?? []).map((f) => ({ name: f.name, ...fieldRules(f, body) }))
+            });
+          });
+          for (const modal of page.modals ?? []) use('modal', m.name);
+          const params = (page.params ?? []).map((pp) => ({ name: pp.name, in: pp.in ?? 'route' }));
+          const route = page.route ?? '/';
+          return {
+            id,
+            module: m.name,
+            name: p.name,
+            file: p.file,
+            title: page.title ?? null,
+            route,
+            path: fullRoute(data.basePath, route),
+            params,
+            routeParams: pathParams(fullRoute(data.basePath, route)),
+            queryParams: params.filter((pp) => pp.in === 'query').map((pp) => pp.name),
+            access: page.access ?? data.access ?? 'public',
+            roles: page.roles ?? data.roles ?? [],
+            layout: resolveLayout(layoutRef.name, { name: m.name, layouts: m.layouts }, loaded.layouts),
+            layoutSource: layoutRef.source,
+            sections,
+            spec: page
+          };
+        });
+      return {
+        name: m.name,
+        title: data.title ?? null,
+        basePath: data.basePath,
+        access: data.access ?? 'public',
+        roles: data.roles ?? [],
+        navigation: data.navigation ?? null,
+        layouts: moduleLayouts.map((l) => l.name),
+        pages
+      };
+    });
+
+  const pages = modules.flatMap((m) => m.pages);
+  const pageById = new Map(pages.map((p) => [p.id, p]));
+  const navigation = modules
+    .filter((m) => m.navigation && !m.navigation.hidden)
+    .map((m) => {
+      const target = pageById.get(`${m.name}/${m.navigation.page}`) ?? m.pages.find((p) => p.route === '/') ?? m.pages[0];
+      return {
+        module: m.name,
+        label: m.navigation.label ?? m.title ?? m.name,
+        icon: m.navigation.icon ?? null,
+        order: m.navigation.order ?? Number.MAX_SAFE_INTEGER,
+        page: target?.id ?? null,
+        path: target?.path ?? m.basePath,
+        access: m.access,
+        roles: m.roles
+      };
+    })
+    .sort((a, b) => a.order - b.order || a.module.localeCompare(b.module));
+
+  const shared = [...usage.entries()].filter(([, set]) => set.size > 1).map(([key]) => key).sort();
+
+  return {
+    root,
+    dir: appDir,
+    name: loaded.name,
+    app: {
+      name: manifest.app?.name ?? loaded.name,
+      title: manifest.app?.title ?? loaded.name,
+      description: manifest.app?.description ?? null,
+      version: manifest.app?.version ?? '0.1.0'
+    },
+    dsl: manifest.feel ?? null,
+    design: { figma: manifest.design?.figma ?? null },
+    theme: { default: manifest.theme?.default ?? 'feel-light', dark: manifest.theme?.dark ?? 'feel-dark' },
+    routing: {
+      layout: manifest.routing?.layout ?? null,
+      home: manifest.routing?.home ?? null,
+      login: manifest.routing?.login ?? null,
+      notFound: manifest.routing?.notFound ?? null
+    },
+    services,
+    contracts,
+    operations,
+    layouts,
+    modules,
+    pages,
+    page: (id) => pageById.get(id) ?? null,
+    navigation,
+    usage: Object.fromEntries([...usage.entries()].sort().map(([k, set]) => [k, [...set].sort()])),
+    shared,
+    relative: (file) => path.relative(root, file).split(path.sep).join('/')
+  };
+}
+
+function pickLayout(data) {
+  return {
+    title: data?.title ?? null,
+    reference: data?.reference ?? null,
+    regions: (data?.regions ?? []).map((r) => ({ ...r }))
+  };
+}
+
+const COLLECTION_KEYS = ['items', 'data', 'results', 'content', 'records', 'rows'];
+
+/**
+ * Dónde está la colección en la respuesta de ejemplo de una operación: el cuerpo entero si es un
+ * array (`path: null`) o la propiedad array de un sobre paginado (`{ items, total }` → 'items').
+ * `row` es un elemento de ejemplo; `found` es false si la respuesta no trae ninguna colección.
+ */
+export function collectionOf(body) {
+  if (Array.isArray(body)) return { found: true, path: null, row: body[0] ?? null, total: null };
+  if (body && typeof body === 'object') {
+    const arrays = Object.keys(body).filter((k) => Array.isArray(body[k]));
+    const key = COLLECTION_KEYS.find((k) => arrays.includes(k)) ?? arrays[0];
+    if (key) {
+      const total = ['totalPages', 'pageCount', 'pages'].find((k) => typeof body[k] === 'number') ?? null;
+      return { found: true, path: key, row: body[key][0] ?? null, total };
+    }
+  }
+  return { found: false, path: null, row: null, total: null };
+}
+
+/** Campo que identifica un registro de ejemplo (id, uuid, key, …Id), o null. */
+export function recordKey(row) {
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
+  const keys = Object.keys(row);
+  return ['id', 'uuid', 'key', 'slug', 'code'].find((k) => keys.includes(k)) ?? keys.find((k) => /Id$|_id$/.test(k)) ?? null;
+}

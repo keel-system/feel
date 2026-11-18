@@ -1,0 +1,9 @@
+{
+  "router": "tanstack-router",
+  "serverState": "tanstack-query",
+  "clientState": "zustand",
+  "forms": "react-hook-form-zod",
+  "http": "openapi-fetch",
+  "mocks": "msw",
+  "messages": "module-catalog"
+}

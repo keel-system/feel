@@ -1,0 +1,17 @@
+feel: "0.1"
+app:
+  name: store
+  title: Store
+  description: App de prueba de feel-react con todos los tipos de sección.
+  version: 0.1.0
+design:
+  figma: https://www.figma.com/design/fixture/store
+contracts:
+  - catalog
+theme:
+  default: feel-light
+  dark: feel-dark
+routing:
+  layout: main
+  home: storefront/home
+  login: storefront/home

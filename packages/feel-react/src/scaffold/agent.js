@@ -1,0 +1,238 @@
+// El conocimiento del agente, sembrado EN el proyecto (nunca en el workspace de diseño): la skill
+// orquestadora `/feel-generate-react` (sintetizada por app: lleva las unidades — el shell y cada módulo —
+// en el orden en que se componen), el constructor `feel-react-builder` y los jueces independientes
+// `feel-react-code-reviewer` y `feel-react-design-reviewer`, el archivo de contexto y las docs.
+//
+// Igual que en los generadores de keel, dos destinos:
+//   · lo que el harness CARGA (skill, agentes, contexto) se PROYECTA a cada harness desde una fuente
+//     neutral (`emitHarnessFiles` de feel-core);
+//   · lo que solo se lee por ruta (architecture, conventions) va UNA vez a `docs/feel/` y no puede
+//     citar rutas de harness.
+//
+// Todo es del generador: `--refresh` lo mantiene al día con la versión de feel-react.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { HARNESSES, applyTokens, emitHarnessFiles } from '@feel-system/feel-core';
+import { SKILL, assetsDir } from '../lib/assets.js';
+import { HEADER, generated, layoutFile, pageFile } from './render.js';
+import { pageHookFile } from './pages.js';
+
+export const DOCS_DIR = 'docs/feel';
+export const CONVENTIONS = ['components.md', 'styling.md', 'state.md', 'data.md', 'forms.md'];
+export const AGENTS = ['feel-react-builder.md', 'feel-react-code-reviewer.md', 'feel-react-design-reviewer.md'];
+
+const CONTEXT_FILES = new RegExp(`\\b(${HARNESSES.map((h) => h.contextFile.replace('.', '\\.')).join('|')})\\b`, 'g');
+
+/** Una doc compartida: solo resuelve {{feel:docs}}; un token de harness o un archivo de contexto es un error de la fuente. */
+function docContent(relative) {
+  const resolved = applyTokens(fs.readFileSync(path.join(assetsDir, 'docs', relative), 'utf8'), { docs: DOCS_DIR });
+  const leftover = resolved.match(/\{\{feel:\w+\}\}/g);
+  if (leftover) throw new Error(`docs/${relative} cita rutas de harness (${[...new Set(leftover)].join(', ')}), pero vive en ${DOCS_DIR}/ y la leen todos.`);
+  if (resolved.match(CONTEXT_FILES)) throw new Error(`docs/${relative} nombra un archivo de contexto, que en otro harness se llama de otra forma.`);
+  return resolved;
+}
+
+/** Ruta del spec de un archivo del modelo, vista desde la raíz del proyecto (apps/<app>-react/). */
+const specPath = (model, file) => `../../${model.relative(file)}`;
+const code = (text) => `\`${text}\``;
+const figmaOf = (reference) => reference?.figma ?? (reference?.image ? `image: ${reference.image}` : '—');
+
+/** Páginas por agente: un módulo más grande se reparte en tandas consecutivas (el contexto de un agente crece). */
+export const MAX_PAGES_PER_UNIT = 6;
+
+/**
+ * Unidades de trabajo, en el orden en que se componen: el shell (tema, layouts de la app, common) y cada
+ * módulo en el orden de la navegación (después, los que no están en ella). Así cada módulo hereda las
+ * variantes que crearon los anteriores.
+ */
+export function workUnits(model) {
+  const names = [...new Set([...model.navigation.map((n) => n.module), ...model.modules.map((m) => m.name)])];
+  const units = [{ id: 'shell', module: null, layouts: model.layouts.filter((l) => l.scope === 'app'), pages: [] }];
+  for (const module of names.map((name) => model.modules.find((m) => m.name === name)).filter(Boolean)) {
+    const layouts = model.layouts.filter((l) => l.scope === module.name);
+    const batches = Math.max(1, Math.ceil(module.pages.length / MAX_PAGES_PER_UNIT));
+    for (let i = 0; i < batches; i++) {
+      units.push({
+        id: batches > 1 ? `module ${module.name} (${i + 1}/${batches})` : `module ${module.name}`,
+        module: module.name,
+        layouts: i === 0 ? layouts : [],
+        pages: module.pages.slice(i * MAX_PAGES_PER_UNIT, (i + 1) * MAX_PAGES_PER_UNIT)
+      });
+    }
+  }
+  return units;
+}
+
+function unitsTable(model) {
+  const rows = [];
+  for (const unit of workUnits(model)) {
+    if (unit.id === 'shell') rows.push(`| ${code('shell')} | theme | ${code(specPath(model, path.join(model.dir, 'app.feel.yaml')))} | ${code('src/app/theme/theme.css')} | — | ${model.design.figma ?? '—'} |`);
+    for (const layout of unit.layouts) {
+      rows.push(`| ${code(unit.id)} | ${code(`layout ${layout.scope}/${layout.name}`)} | ${code(specPath(model, layout.file))} | ${code(layoutFile(layout))} | — | ${figmaOf(layout.reference)} |`);
+    }
+    for (const page of unit.pages) {
+      const customs = page.sections.filter((s) => s.type === 'custom').map((s) => `custom ${code(s.id)}`);
+      rows.push(
+        `| ${code(unit.id)} | ${code(`page ${page.id}`)} | ${code(specPath(model, page.file))} | ${code(pageFile(page))} | ${code(pageHookFile(page))}${customs.length ? `, ${customs.join(', ')}` : ''} | ${figmaOf(page.spec.reference)} |`
+      );
+    }
+  }
+  return `| Unit | Piece | Spec | View (yours) | Logic (generated) | Design |
+|---|---|---|---|---|---|
+${rows.join('\n')}`;
+}
+
+function skillMd(model) {
+  const order = workUnits(model).map((u) => code(u.id)).join(' → ');
+  return `---
+name: ${SKILL}
+description: Completes the React app generated by feel-react from specs/${model.name} - one builder agent per module, in sequence, composes its views faithfully to Figma; independent agents review the code and verify the screens against Figma; the acceptance derived from the spec and the quality gates decide. Also resolves EVOLUTION.md after a refresh. Use inside this project, without arguments.
+---
+
+# /${SKILL} — complete ${model.app.title}
+
+\`feel-react build\` generated this project from \`specs/${model.name}\` (the design workspace is two folders up:
+\`../../specs/${model.name}/\`). Routing, data, state, forms, texts and the section hooks are **done and
+generated**. What is left is the part that needs eyes: the views, faithful to Figma, built from the common
+components, their variants and the theme. Run it **without arguments, with the cwd at this root**.
+
+You are the **orchestrator**. You never compose: one agent builds each unit and two other agents judge it:
+
+| Agent | Role | Edits |
+|---|---|---|
+| \`feel-react-builder\` | **builder**: builds ONE unit (the shell or a module): every view of it, faithful to Figma | its unit and \`src/common\` |
+| \`feel-react-code-reviewer\` | **code review**: the unit's code against the conventions | nothing |
+| \`feel-react-design-reviewer\` | **design review**: the unit's screens against its Figma frames | nothing |
+
+The three agents live in \`{{feel:agents}}\`. Nobody judges their own work: the builder's opinion of its unit is
+not the verdict. Read
+\`{{feel:docs}}/architecture.md\` first.
+
+## Units
+
+One agent per unit, **in sequence**, in this order: ${order}. A module with more than ${MAX_PAGES_PER_UNIT} pages is split
+into consecutive batches. Each unit inherits the variants the previous ones created.
+
+${unitsTable(model)}
+
+## Process
+
+0. **Preconditions.** \`node_modules\` exists (else \`npm install\`); the browser for the acceptance and the
+   screenshots is installed (\`npx playwright install chromium\`); \`../../specs/${model.name}/\` exists (else stop:
+   without the spec there is nothing to be faithful to). You never edit the spec, \`*.gen.*\` files, \`accept/**\`
+   or \`feel-generated.json\`: a wrong behavior or a missing field is a **design gap** for the designer, who fixes
+   \`specs/\` and runs \`feel-react build --refresh\`. Check the Figma MCP server answers (\`whoami\` or a
+   \`get_metadata\` on one frame); if it does not, warn the user once: units will be composed from images or
+   from the spec only, and the design review will report them as \`unverifiable\`.
+
+   **Evolution mode.** If \`EVOLUTION.md\` exists, the project was already composed and the design changed:
+   read it whole. The units are only those its entries belong to (the module of a page or a module layout;
+   the shell for app layouts, reseeded common files or a changed app manifest); give each builder its entries
+   verbatim. Deleted pages or layouts: delete the files it lists yourself. Then the same cycle, scoped. Delete
+   \`EVOLUTION.md\` only when the final gates are green.
+
+1. **For each unit, in order, run this cycle** and finish it before starting the next unit:
+
+   a. **Build.** One \`feel-react-builder\`. Prompt: «Unit \`<unit>\`. Pieces: <its rows of the table>. Your
+      scope and your report are those of your agent file.» It composes every piece and passes its own gates.
+   b. **Code review.** One \`feel-react-code-reviewer\` with the unit and the files the builder reported (including what it
+      changed in \`src/common\`). Each \`blocking\` finding → relaunch the unit's builder with the findings. At
+      most **2 review cycles**; what remains goes to the report.
+   c. **Unit gates** (you, without agents):
+
+      \`\`\`bash
+      npm run lint && npm run feel:check && npm run accept -- -g "<module>/"
+      \`\`\`
+
+      (the shell has no pages: lint and feel:check only). The acceptance is the oracle of the functionality:
+      it is generated from the spec, never written by the builder. Arbitrate each failure:
+
+      | Evidence | Owner | Action |
+      |---|---|---|
+      | A view, a layout, a variant or another file of the unit (a missing element, a wrong role or label, an action that does nothing) | the unit | relaunch its builder with the failing test, its output and the trace |
+      | A \`*.gen.*\` file, \`router.gen.tsx\`, \`accept/**\` or the mock server | the generator | do not relaunch: report it as a feel-react bug, with the test and the output |
+      | The spec contradicts Figma, or the spec does not say what the test needs | the design | a design gap for the designer |
+
+      At most **3 cycles**; what is still red goes to the report as \`blocked\`, with its evidence. Never edit a
+      test or a generated file to make it pass.
+   d. **Design review** (only with Figma or reference images). One \`feel-react-design-reviewer\` with the unit: it
+      checks every screen of the unit (\`accept/design-screens.gen.json\`, entries with this \`module\`; \`null\` is the
+      shell) against its frame. \`blocking\` findings → relaunch the builder with the findings and both images,
+      then step c again (a design fix must not break the acceptance), then review the design again. At most **2 design
+      cycles**: it is a judgment, not a measurement. \`minor\` findings, \`designGaps\` and \`unverifiable\` go to
+      the report.
+
+2. **Final gates** (you, without agents), once every unit is done:
+
+   \`\`\`bash
+   npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build && npm run accept
+   \`\`\`
+
+   A unit may have changed \`src/common\` under the units built before it: the full acceptance is the safety
+   net. A failure in a page of an earlier module belongs to the unit that changed the shared file (see the
+   diff since that module was done): relaunch that unit's builder with the evidence, then these gates again
+   (at most 2 cycles).
+
+## Report
+
+A table: unit → status, design verdict (\`matches\` / \`differs\` / \`unverifiable\`, from \`feel-react-design-reviewer\`),
+acceptance (passed / failed tests), files, open findings. Then the **design gaps** of all units grouped by page
+(for the designer: they are fixed in \`specs/\`, never here), the generator bugs, what remains open and the
+gates' result. The work is done only when the final gates are green and \`EVOLUTION.md\` does not exist.
+`;
+}
+
+function contextMd(model) {
+  return `# ${model.app.title} — React
+
+SPA generated by \`feel-react\` from \`specs/${model.name}\` (the design workspace: \`../../specs/${model.name}/\`).
+React 19 + React Compiler, TanStack Router and Query, Zustand, React Hook Form + Zod, Tailwind CSS 4 and
+\`@feel-system/ui\`. Runs against MSW mocks (\`VITE_API_MOCKS=true\`).
+
+- **Architecture**: \`{{feel:docs}}/architecture.md\`. Layers \`app → modules → common → api\`; a module never
+  imports another module.
+- **Ownership**: files with the \`@generated\` header are rewritten by \`feel-react build --refresh\`: never edit
+  them (\`npm run feel:check\` fails). Views, variants, \`theme.css\` and anything you create are yours.
+- **Conventions** (\`{{feel:docs}}/conventions/\`): variant before component (\`src/common/components/catalog.json\`),
+  promotion to \`src/common\` when two modules share something, colors and sizes only in
+  \`src/app/theme/theme.css\`, one owner per piece of state, no hand-written requests.
+- **Design changes** come from the designer through \`specs/\` and \`feel-react build --refresh\`, which appends to
+  \`EVOLUTION.md\` what to update.
+
+## Complete the app
+
+\`/${SKILL}\`, without arguments: one builder per module, in sequence, composes the views from Figma; independent
+agents review the code and verify the screens; the acceptance and the gates decide.
+
+## Gates
+
+\`\`\`bash
+npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
+npm run accept     # acceptance derived from the spec (first time: npx playwright install chromium)
+\`\`\`
+`;
+}
+
+function harnessArtifacts(model, harness) {
+  const tokens = { ...harness.tokens, docs: DOCS_DIR };
+  const files = [
+    { path: harness.contextFile, content: contextMd(model) },
+    { path: harness.skillPath(SKILL, 'SKILL.md'), content: skillMd(model) },
+    ...emitHarnessFiles({
+      harnesses: [harness],
+      agents: AGENTS.map((name) => path.join(assetsDir, 'agents', name)),
+      extraTokens: { docs: DOCS_DIR }
+    })
+  ];
+  return files.map((file) => generated(file.path, applyTokens(file.content, tokens)));
+}
+
+export function agentFiles(model) {
+  const files = [generated(`${DOCS_DIR}/architecture.md`, docContent('architecture.md'))];
+  for (const name of CONVENTIONS) files.push(generated(`${DOCS_DIR}/conventions/${name}`, docContent(`conventions/${name}`)));
+  for (const harness of HARNESSES) files.push(...harnessArtifacts(model, harness));
+  const check = fs.readFileSync(path.join(assetsDir, 'project', 'feel-check.js'), 'utf8');
+  files.push(generated('scripts/feel-check.js', check.replace(/^(#!.*\n)/, `$1${HEADER(model.name)}`)));
+  return files;
+}

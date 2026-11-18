@@ -74,10 +74,15 @@ export function schemaShape(doc, schema) {
   return { properties: new Set(Object.keys(resolved.properties)), required: new Set(resolved.required ?? []) };
 }
 
+/** Tipo de medio del cuerpo de una operación (JSON antes que multipart), o null si no tiene. */
+export function requestBodyMedia(doc, operation) {
+  const content = deref(doc, operation.requestBody)?.content ?? {};
+  return ['application/json', 'multipart/form-data'].find((type) => content[type]) ?? Object.keys(content)[0] ?? null;
+}
+
 /** Forma del cuerpo JSON de una operación, o null. */
 export function requestBodyShape(doc, operation) {
   const body = deref(doc, operation.requestBody);
-  const content = body?.content ?? {};
-  const media = content['application/json'] ?? content['multipart/form-data'] ?? Object.values(content)[0];
+  const media = body?.content?.[requestBodyMedia(doc, operation)];
   return media?.schema ? schemaShape(doc, media.schema) : null;
 }

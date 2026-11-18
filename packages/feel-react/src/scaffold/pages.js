@@ -1,0 +1,1248 @@
+// Páginas. Por cada página del diseño:
+//   - use-<page>.gen.ts (generado): la lógica, un hook por sección. Lee la ruta y los search params,
+//     carga con useSuspenseQuery (las mismas queryOptions que el loader de la ruta: misma clave de
+//     caché), ejecuta las mutaciones con sus outcomes (toast, alert, reload, navigate, close), pide
+//     confirmación y valida los formularios con un schema Zod sacado de `fields` y del contrato.
+//   - <page>-page.tsx (sembrada, del agente): la vista. Compone los renderers de common/sections con
+//     lo que devuelve cada hook; el agente la ajusta al diseño de Figma sin tocar la lógica.
+//   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
+//   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
+
+import { camelCase, collectionOf, fieldRules, parseParam, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
+import { keysVar, mutationName, queryName } from './api.js';
+import { styleToVariants } from './common.js';
+import {
+  HEADER,
+  generated,
+  layoutRouteId,
+  literal,
+  messagesFile,
+  pageComponent,
+  pageDir,
+  pageFile,
+  relativeImport,
+  routerPath,
+  seed,
+  str
+} from './render.js';
+
+const humanize = (name) => {
+  const text = words(name).join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** `.name` o `['category.name']`: acceso a una clave de un objeto literal generado. */
+const prop = (key) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `.${key}` : `[${str(key)}]`);
+/** Clave de un objeto literal: `name` o `'category.name'`. */
+const objKey = (key) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : str(key));
+
+export const pageHookFile = (page) => `${pageDir(page)}/use-${page.name}.gen.ts`;
+
+/** Id de la ruta de TanStack Router de una página (con el layout sin path delante). */
+export function pageRouteId(page) {
+  const path = routerPath(page.path);
+  return page.layout ? `/${layoutRouteId(page.layout)}${path}` : path;
+}
+
+const COLLECTIONS = new Set(['table', 'list', 'cards']);
+const RECORDS = new Set(['detail', 'stats']);
+const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSection', 'CardsSection', 'DetailSection', 'StatsSection', 'ChartSection', 'HeroSection', 'ContentSection', 'TabsSection']);
+const PAGE_PARAMS = ['page', 'pageNumber'];
+const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common']);
+
+/** Todas las secciones de una página, con dónde están (pestaña, modal). */
+function pageSections(page) {
+  const out = [];
+  const walk = (sections, place) => {
+    for (const section of sections ?? []) {
+      out.push({ section, ...place });
+      for (const tab of section.tabs ?? []) walk(tab.sections, { modal: place.modal, tab: `${section.id}/${tab.id}` });
+    }
+  };
+  walk(page.spec.sections, { modal: null, tab: null });
+  for (const modal of page.spec.modals ?? []) walk(modal.sections, { modal: modal.id, tab: null });
+  return out;
+}
+
+const sectionKey = (section) => camelCase(section.id);
+const pageKey = (section) => `${sectionKey(section)}Page`;
+const tabKey = (section) => `${sectionKey(section)}Tab`;
+export const hookName = (section) => `use${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
+function viewName(section) {
+  const name = `${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
+  return RENDERERS.has(name) ? `Page${name}` : name;
+}
+
+/** Todas las expresiones `query.<x>` que usa una página (params de secciones, acciones, outcomes). */
+function queryReferences(page) {
+  const names = new Set();
+  const scan = (params) => {
+    for (const value of Object.values(params ?? {})) {
+      const parsed = parseParam(value);
+      if (parsed.source === 'query') names.add(parsed.name);
+    }
+  };
+  for (const { section } of pageSections(page)) {
+    scan(section.params);
+    for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) scan(field.options?.params);
+    for (const action of [...(section.actions ?? []), ...(section.rowActions ?? [])]) {
+      scan(action.params);
+      scan(action.on?.success?.params);
+      scan(action.on?.error?.params);
+    }
+    scan(section.on?.success?.params);
+    scan(section.on?.error?.params);
+  }
+  return names;
+}
+
+/**
+ * Search params de una página como [clave, schema Zod]: los `params` con `in: query`, los filtros
+ * de sus colecciones, la página de cada colección paginada y la pestaña activa de cada `tabs`.
+ * El router los valida (validateSearch) y los hooks los leen: la URL es compartible.
+ */
+export function pageSearch(page) {
+  const entries = new Map();
+  for (const name of page.queryParams) entries.set(name, 'z.string().optional()');
+  for (const name of queryReferences(page)) entries.set(name, 'z.string().optional()');
+  for (const { section } of pageSections(page)) {
+    for (const filter of section.filters ?? []) entries.set(filter.name, 'z.string().optional()');
+    if (COLLECTIONS.has(section.type) && section.pagination && section.pagination !== 'none') {
+      entries.set(pageKey(section), 'z.number().int().positive().optional().catch(undefined)');
+    }
+    if (section.type === 'tabs') entries.set(tabKey(section), 'z.string().optional()');
+  }
+  return [...entries.entries()];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Expresiones: de un valor del DSL (route.id, item.id, form.name, literal) a TypeScript.
+// ---------------------------------------------------------------------------------------------
+
+/** Texto (ruta, query) o valor (fila, formulario) → el tipo que espera el contrato. */
+function coerce(expr, kind, from) {
+  const type = kind?.type;
+  if (from === 'text') {
+    const optional = expr.startsWith('search.');
+    if (type === 'integer' || type === 'number') return optional ? `(${expr} === undefined ? undefined : Number(${expr}))` : `Number(${expr})`;
+    if (type === 'boolean') return optional ? `(${expr} === undefined ? undefined : ${expr} === 'true')` : `${expr} === 'true'`;
+    return expr;
+  }
+  if (type === 'string' && !kind.enum) return `String(${expr})`;
+  return expr;
+}
+
+/** Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí. */
+function valueOf(raw, kind, scope, ctx) {
+  const parsed = parseParam(raw);
+  switch (parsed.source) {
+    case 'route':
+      if (!ctx.page.routeParams.includes(parsed.name)) return null;
+      ctx.uses.params = true;
+      return coerce(`params.${parsed.name}`, kind, 'text');
+    case 'query':
+      ctx.uses.search = true;
+      return coerce(`search.${parsed.name}`, kind, 'text');
+    case 'item':
+      return scope.row ? coerce(`${scope.row}.${parsed.name}`, kind, 'value') : null;
+    case 'form':
+      return scope.values ? coerce(`${scope.values}.${parsed.name}`, kind, 'value') : null;
+    default:
+      return kind?.type === 'string' && typeof parsed.value !== 'string' ? str(String(parsed.value)) : literal(parsed.value);
+  }
+}
+
+/**
+ * Argumentos de una operación: `{ path, query }` desde los `params` declarados y, si faltan, por
+ * nombre (un :id de la ruta, un filtro o search param, el campo de la fila, la página).
+ * Devuelve el literal de params, las entradas de cuerpo y lo que no se pudo resolver.
+ */
+function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null } = {}) {
+  const path = [];
+  const query = [];
+  const body = [];
+  const todo = [];
+  const rowHas = (name) => scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample;
+  for (const name of op.pathParams) {
+    const kind = op.kinds?.path?.[name] ?? { type: 'string' };
+    let expr = given[name] !== undefined ? valueOf(given[name], kind, scope, ctx) : null;
+    if (expr === null && given[name] === undefined) {
+      if (ctx.page.routeParams.includes(name)) expr = valueOf(`route.${name}`, kind, scope, ctx);
+      else if (rowHas(name)) expr = valueOf(`item.${name}`, kind, scope, ctx);
+    }
+    if (expr === null) {
+      todo.push(`path param "${name}"`);
+      expr = 'undefined as never';
+    }
+    path.push(`${objKey(name)}: ${expr}`);
+  }
+  for (const param of op.queryParams) {
+    const kind = op.kinds?.query?.[param.name];
+    let expr = null;
+    if (given[param.name] !== undefined) expr = valueOf(given[param.name], kind, scope, ctx);
+    else if (ctx.search.has(param.name)) expr = valueOf(`query.${param.name}`, kind, scope, ctx);
+    else if (pageParam && PAGE_PARAMS.includes(param.name)) {
+      ctx.uses.search = true;
+      expr = kind?.type === 'string' ? `String(search.${pageParam} ?? 1)` : `search.${pageParam} ?? 1`;
+    }
+    if (expr === null && param.required) {
+      todo.push(`query param "${param.name}"`);
+      expr = 'undefined as never';
+    }
+    if (expr !== null) query.push(`${objKey(param.name)}: ${expr}`);
+  }
+  const known = new Set([...op.pathParams, ...op.queryParams.map((q) => q.name)]);
+  for (const [name, raw] of Object.entries(given)) {
+    if (known.has(name) || !op.body?.properties.includes(name)) continue;
+    const expr = valueOf(raw, op.kinds?.body?.[name], scope, ctx);
+    if (expr !== null) body.push(`${objKey(name)}: ${expr}`);
+  }
+  const parts = [path.length ? `path: { ${path.join(', ')} }` : null, query.length ? `query: { ${query.join(', ')} }` : null].filter(Boolean);
+  return { params: parts.length ? `{ ${parts.join(', ')} }` : null, body, todo };
+}
+
+/** Navegación a otra página: `{ to, params, search }` con los params de ruta que pide el destino. */
+function navigateTarget(ctx, ref, given = {}, scope = {}) {
+  const target = ctx.model.page(ref);
+  if (!target) return null;
+  const params = [];
+  const todo = [];
+  for (const name of target.routeParams) {
+    let raw = given[name];
+    if (raw === undefined && ctx.page.routeParams.includes(name)) raw = `route.${name}`;
+    if (raw === undefined && scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample) raw = `item.${name}`;
+    const expr = raw === undefined ? null : valueOf(raw, { type: 'string' }, scope, ctx);
+    if (expr === null) todo.push(`route param "${name}" of ${ref}`);
+    params.push(`${objKey(name)}: ${expr ?? "''"}`);
+  }
+  const searchKeys = new Set(pageSearch(target).map(([key]) => key));
+  const search = Object.entries(given)
+    .filter(([name]) => !target.routeParams.includes(name) && searchKeys.has(name))
+    .map(([name, raw]) => `${objKey(name)}: ${valueOf(raw, { type: 'string' }, scope, ctx) ?? 'undefined'}`);
+  return {
+    to: str(routerPath(target.path)),
+    params: params.length ? `{ ${params.join(', ')} }` : null,
+    search: search.length ? `{ ${search.join(', ')} }` : null,
+    todo
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Importaciones de un archivo generado.
+// ---------------------------------------------------------------------------------------------
+
+export class Imports {
+  constructor(file) {
+    this.file = file;
+    this.map = new Map();
+  }
+
+  add(from, name, { type = false } = {}) {
+    const specifier = from.startsWith('src/') ? relativeImport(this.file, from) : from;
+    if (!this.map.has(specifier)) this.map.set(specifier, new Map());
+    const names = this.map.get(specifier);
+    if (!names.has(name) || !type) names.set(name, type && names.get(name) !== false);
+    return name;
+  }
+
+  render() {
+    const external = [...this.map.keys()].filter((s) => !s.startsWith('.')).sort();
+    const local = [...this.map.keys()].filter((s) => s.startsWith('.')).sort();
+    return [...external, ...local]
+      .map((specifier) => {
+        const entries = [...this.map.get(specifier).entries()].sort(([a], [b]) => a.localeCompare(b));
+        const allTypes = entries.every(([, type]) => type);
+        const names = entries.map(([name, type]) => (type && !allTypes ? `type ${name}` : name)).join(', ');
+        return `import ${allTypes ? 'type ' : ''}{ ${names} } from ${str(specifier)};`;
+      })
+      .join('\n');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Textos: el catálogo del módulo (messages.gen.ts).
+// ---------------------------------------------------------------------------------------------
+
+function actionKeys(actions) {
+  const used = new Set();
+  return actions.map((action, index) => {
+    let key =
+      (action.id && camelCase(action.id)) ||
+      (action.kind === 'operation' && action.operation && camelCase(action.operation.split('.')[1])) ||
+      (action.kind === 'navigate' && action.to && camelCase(`go-${action.to.split('/').pop()}`)) ||
+      (action.kind === 'open' && action.to && camelCase(`open-${action.to}`)) ||
+      (action.kind === 'submit' && 'submit') ||
+      `${action.kind}${index + 1}`;
+    if (action.kind === 'operation' && RESERVED.has(key)) key = `${key}Action`;
+    while (used.has(key)) key = `${key}${index + 1}`;
+    used.add(key);
+    return key;
+  });
+}
+
+function outcomeTexts(on) {
+  const pick = (outcome) => {
+    if (!outcome) return null;
+    const out = {};
+    if (outcome.toast) out.toast = outcome.toast;
+    if (outcome.alert) out.alert = outcome.alert;
+    return Object.keys(out).length ? out : null;
+  };
+  const out = {};
+  const success = pick(on?.success);
+  const error = pick(on?.error);
+  if (success) out.success = success;
+  if (error) out.error = error;
+  return out;
+}
+
+function actionTexts(actions) {
+  const keys = actionKeys(actions);
+  return Object.fromEntries(
+    actions.map((action, i) => [keys[i], { label: action.label, ...(action.confirm ? { confirm: action.confirm } : {}), ...outcomeTexts(action.on) }])
+  );
+}
+
+function fieldTexts(fields, { display = false } = {}) {
+  return Object.fromEntries(
+    fields.map((field) => {
+      const out = { label: field.label ?? humanize(field.name) };
+      if (!display && field.placeholder) out.placeholder = field.placeholder;
+      if (field.help) out.help = field.help;
+      if (Array.isArray(field.options)) out.options = Object.fromEntries(field.options.map((o) => [String(o.value), o.label]));
+      return [field.name, out];
+    })
+  );
+}
+
+function sectionTexts(section) {
+  const out = {};
+  if (section.title) out.title = section.title;
+  if (section.description) out.description = section.description;
+  if (section.type === 'chart') out.label = section.title ?? humanize(section.id);
+  if (section.content) out.content = section.content;
+  if (section.empty) out.empty = section.empty;
+  if (section.columns?.length) out.columns = Object.fromEntries(section.columns.map((c) => [c.field, c.label ?? humanize(c.field)]));
+  if (section.fields?.length) out.fields = fieldTexts(section.fields, { display: section.type !== 'form' });
+  if (section.filters?.length) out.filters = fieldTexts(section.filters);
+  if (section.tabs?.length) out.tabs = Object.fromEntries(section.tabs.map((t) => [t.id, t.label]));
+  if (section.actions?.length) out.actions = actionTexts(section.actions);
+  if (section.rowActions?.length) out.rowActions = actionTexts(section.rowActions);
+  if (section.type === 'form') Object.assign(out, { on: outcomeTexts(section.on) });
+  return out;
+}
+
+function messagesFor(model, module) {
+  const pages = Object.fromEntries(
+    module.pages.map((page) => {
+      const sections = Object.fromEntries(pageSections(page).map(({ section }) => [sectionKey(section), sectionTexts(section)]));
+      const modals = Object.fromEntries((page.spec.modals ?? []).map((m) => [camelCase(m.id), { title: m.title ?? humanize(m.id) }]));
+      return [camelCase(page.name), { title: page.title ?? humanize(page.name), sections, ...(Object.keys(modals).length ? { modals } : {}) }];
+    })
+  );
+  return generated(
+    messagesFile(module.name),
+    `${HEADER(model.name)}/** Visible texts of the "${module.name}" module, taken from its spec. */
+export const messages = ${literal({ title: module.title ?? humanize(module.name), pages })} as const;
+`
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lógica: use-<page>.gen.ts
+// ---------------------------------------------------------------------------------------------
+
+/** Qué carga una sección: su operación de lectura resuelta, dónde está la colección y una fila. */
+function readOf(ctx, section) {
+  const op = section.operation ? ctx.model.operations.get(section.operation) : null;
+  if (!op || op.kind !== 'query' || ['form', 'hero', 'content', 'tabs', 'custom'].includes(section.type)) return null;
+  return { op, collection: collectionOf(op.success.body) };
+}
+
+/** Las queries que la página carga al entrar (para el loader y para reload). */
+function pageReads(ctx) {
+  return pageSections(ctx.page)
+    .filter(({ modal }) => modal === null)
+    .map(({ section }) => ({ section, read: readOf(ctx, section) }))
+    .filter(({ read }) => read);
+}
+
+/** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
+function readCall(ctx, section, read, imports) {
+  const pageParam = COLLECTIONS.has(section.type) && section.pagination && section.pagination !== 'none' ? pageKey(section) : null;
+  const args = operationArgs(ctx, read.op, section.params, {}, { pageParam });
+  const name = imports.add(`src/api/${read.op.service}/queries.gen.ts`, queryName(read.op));
+  return { call: `${name}(${args.params ?? ''})`, todo: args.todo };
+}
+
+function todoComment(todo, indent) {
+  return todo.length ? `${indent}// TODO(feel): resolve ${todo.join(', ')} (not derivable from the spec).\n` : '';
+}
+
+/** Código de un outcome (`on.success` / `on.error`) dentro de una función async. */
+function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
+  const lines = [];
+  if (!outcome) {
+    if (phase === 'error') {
+      state.toast = true;
+      state.common = true;
+      lines.push(`useToastStore.getState().show(common.error, 'error');`);
+    }
+    return lines.map((l) => indent + l);
+  }
+  if (outcome.reload) {
+    state.reload = true;
+    state.queryClient = true;
+    lines.push('await reload(queryClient);');
+  }
+  if (outcome.toast) {
+    state.toast = true;
+    lines.push(`useToastStore.getState().show(${textRef}.${phase}.toast${phase === 'error' ? ", 'error'" : ''});`);
+  }
+  if (outcome.alert) {
+    state.alert = true;
+    lines.push(`setAlert(${textRef}.${phase}.alert);`);
+  } else if (phase === 'error' && !outcome.toast) {
+    state.toast = true;
+    state.common = true;
+    lines.push(`useToastStore.getState().show(common.error, 'error');`);
+  }
+  if (outcome.close) {
+    state.close = true;
+    lines.push('options.close();');
+  }
+  if (outcome.navigate) {
+    const target = navigateTarget(ctx, outcome.navigate, outcome.params, scope);
+    if (target) {
+      state.navigate = true;
+      if (target.todo.length) lines.push(`// TODO(feel): resolve ${target.todo.join(', ')}.`);
+      const fields = [`to: ${target.to}`, target.params ? `params: ${target.params}` : null, target.search ? `search: ${target.search}` : null].filter(Boolean);
+      lines.push(`await navigate({ ${fields.join(', ')} });`);
+    }
+  }
+  return lines.map((l) => indent + l);
+}
+
+/** Entrada de una acción en lo que devuelve el hook. */
+function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, indent }) {
+  const fields = [`label: ${textRef}.label`];
+  const i2 = `${indent}  `;
+  const rowArg = list === 'rowActions' ? `row: ${scope.rowType}` : '';
+  if (action.access?.length) {
+    state.roles = true;
+    fields.push(`visible: roles.some((role) => [${action.access.map(str).join(', ')}].includes(role))`);
+  }
+  switch (action.kind) {
+    case 'operation': {
+      const op = action.operation ? ctx.model.operations.get(action.operation) : null;
+      if (!op || op.kind !== 'mutation') {
+        fields.push(`// TODO(feel): ${action.operation ? `${action.operation} is a read: run it from the view` : 'no operation yet (needs): wire it when its contract arrives'}.`);
+        break;
+      }
+      const mutationVar = key;
+      state.mutations.push(`const ${mutationVar} = useMutation(${imports.add(`src/api/${op.service}/mutations.gen.ts`, mutationName(op))}());`);
+      const args = operationArgs(ctx, op, action.params, scope);
+      const variables = [];
+      if (args.params) variables.push(`params: ${args.params}`);
+      if (op.request) {
+        if (args.body.length && (!op.body || op.body.required.every((name) => args.body.some((b) => b.startsWith(`${objKey(name)}:`))))) {
+          variables.push(`body: { ${args.body.join(', ')} }`);
+        } else if (op.request.required || args.body.length) {
+          const bodyType = imports.add(`src/api/${op.service}/types.gen.ts`, `${pascalCase(op.operationId)}Body`, { type: true });
+          args.todo.push('the request body');
+          variables.push(`body: { ${args.body.join(', ')} } as ${bodyType}`);
+        }
+      }
+      const body = [];
+      if (action.confirm) {
+        state.confirm = true;
+        body.push(`if (!(await confirm(${textRef}.confirm${op.method === 'DELETE' ? ", 'error'" : ''}))) return;`);
+      }
+      if (todoComment(args.todo, '')) body.push(todoComment(args.todo, '').trimEnd());
+      const alertBefore = action.on?.success?.alert || action.on?.error?.alert;
+      if (alertBefore) body.push('setAlert(null);');
+      body.push('try {');
+      body.push(`  await ${mutationVar}.mutateAsync(${variables.length ? `{ ${variables.join(', ')} }` : ''});`);
+      body.push('} catch {');
+      body.push(...outcomeLines(ctx, state, action.on?.error, { textRef, phase: 'error', scope, indent: '  ' }));
+      body.push('  return;');
+      body.push('}');
+      body.push(...outcomeLines(ctx, state, action.on?.success, { textRef, phase: 'success', scope, indent: '' }));
+      fields.push(`pending: ${mutationVar}.isPending`);
+      const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
+      if (usesRow) state.rowArgs.add(key);
+      fields.push(`run: async (${usesRow ? rowArg : ''}) => {\n${body.map((l) => `${i2}  ${l}`).join('\n')}\n${i2}}`);
+      break;
+    }
+    case 'navigate': {
+      const target = navigateTarget(ctx, action.to, action.params, scope);
+      if (!target) break;
+      const link = `{ to: ${target.to} as const${target.params ? `, params: ${target.params}` : ''}${target.search ? `, search: ${target.search}` : ''} }`;
+      if (target.todo.length) fields.push(`// TODO(feel): resolve ${target.todo.join(', ')}.`);
+      const usesRow = rowArg && /\brow\b/.test(link);
+      if (usesRow) state.rowArgs.add(key);
+      fields.push(usesRow ? `link: (${rowArg}) => (${link})` : `link: ${link}`);
+      break;
+    }
+    case 'link':
+      fields.push(`href: ${str(action.to)}`);
+      break;
+    case 'open':
+      fields.push(`modal: ${str(action.to)} as const`);
+      break;
+    default:
+      break;
+  }
+  return `${indent}${key}: {\n${fields.map((f) => `${i2}${f},`).join('\n')}\n${indent}},`;
+}
+
+function actionsBlock(ctx, state, section, list, { textBase, scope, imports, indent }) {
+  const actions = section[list] ?? [];
+  if (!actions.length) return null;
+  const keys = actionKeys(actions);
+  const entries = actions.map((action, i) =>
+    actionEntry(ctx, state, action, keys[i], { list, textRef: `${textBase}.${list}${prop(keys[i])}`, scope, imports, indent: `${indent}  ` })
+  );
+  return `${indent}${list}: {\n${entries.join('\n')}\n${indent}},`;
+}
+
+/** Schema Zod de un campo: reglas del spec + tipo del contrato (enum, entero…). */
+function fieldSchema(field, rules, kind, state) {
+  const v = rules;
+  const custom = v.message ? str(v.message) : null;
+  const withMessage = (call, args) => `.${call}(${[args, custom].filter((x) => x !== null && x !== '').join(', ')})`;
+  let schema;
+  let optionalWrap = !v.required;
+  if (rules.valueType === 'file') return `z.any() /* TODO(feel): file input → the body type of the contract */`;
+  if (kind?.enum && kind.type === 'string' && field.widget !== 'text') {
+    state.helpers.add('choice');
+    schema = `choice([${kind.enum.map((e) => str(e)).join(', ')}])`;
+  } else if (kind?.type === 'integer' || kind?.type === 'number' || rules.valueType === 'number') {
+    state.helpers.add('number');
+    let chain = 'n';
+    if (kind?.type === 'integer') chain += withMessage('int', '');
+    if (v.min !== null) chain += withMessage('min', v.min);
+    if (v.max !== null) chain += withMessage('max', v.max);
+    schema = chain === 'n' ? 'number()' : `number((n) => ${chain})`;
+  } else if (kind?.type === 'boolean' || rules.valueType === 'boolean') {
+    if (v.required) {
+      state.common = true;
+      schema = `z.boolean().refine((value) => value, ${custom ?? 'common.required'})`;
+    } else schema = 'z.boolean()';
+    optionalWrap = false;
+  } else {
+    state.helpers.add('text');
+    schema = 'text()';
+    if (v.required) {
+      state.common = true;
+      schema += `.min(1, ${custom ?? 'common.required'})`;
+    }
+    if (v.minLength !== null) schema += withMessage('min', v.minLength);
+    if (v.maxLength !== null) schema += withMessage('max', v.maxLength);
+    if (v.pattern) schema += withMessage('regex', `new RegExp(${str(v.pattern)})`);
+    if (rules.valueType === 'email' || kind?.format === 'email') schema += `.pipe(z.email(${custom ?? ''}))`;
+    else if (rules.valueType === 'url' || kind?.format === 'uri') schema += `.pipe(z.url(${custom ?? ''}))`;
+  }
+  if (optionalWrap) {
+    state.helpers.add('optional');
+    return `optional(${schema})`;
+  }
+  return schema;
+}
+
+function defaultValue(field, rules) {
+  if (field.default !== undefined) return literal(field.default);
+  if (rules.valueType === 'boolean') return 'false';
+  if (rules.valueType === 'file') return null;
+  return "''";
+}
+
+function optionsFrom(ctx, state, field, imports, indent, textBase) {
+  if (Array.isArray(field.options)) {
+    return `[${field.options.map((o) => `{ value: ${str(String(o.value))}, label: ${textBase}.fields${prop(field.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
+  }
+  const source = field.options;
+  if (!source?.operation) return null;
+  const op = ctx.model.operations.get(source.operation);
+  if (!op || op.kind !== 'query') return '[] /* TODO(feel): options from ' + source.operation + ' */';
+  const collection = collectionOf(op.success.body);
+  const args = operationArgs(ctx, op, source.params, {});
+  const dataVar = `${camelCase(field.name)}Options`;
+  state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useSuspenseQuery(${imports.add(`src/api/${op.service}/queries.gen.ts`, queryName(op))}(${args.params ?? ''}));`);
+  state.suspense = true;
+  if (!collection.found) return `[] /* TODO(feel): ${source.operation} returns no collection */`;
+  imports.add('src/common/lib/record.ts', 'fieldValue');
+  imports.add('src/common/lib/record.ts', 'textOf');
+  const rows = collection.path ? `${dataVar}${prop(collection.path)}` : dataVar;
+  return `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})) }))`;
+}
+
+function sectionHook(ctx, entry, imports) {
+  const { section, modal } = entry;
+  const key = sectionKey(section);
+  const textBase = `texts${prop(key)}`;
+  const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set() };
+  ctx.uses = { params: false, search: false };
+  const body = [];
+  const ret = [`text: ${textBase}`];
+  const I = '    ';
+  const read = readOf(ctx, section);
+  let summary = `${section.type}${section.operation ? ` ← ${section.operation}` : ''}`;
+
+  if (section.type === 'tabs') {
+    ctx.uses.search = true;
+    state.navigateSearch = true;
+    ret.push(`active: search${prop(tabKey(section))} ?? ${str(section.tabs[0]?.id ?? '')}`);
+    ret.push(`setActive: (id: string) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ${tabKey(section)}: id }) });\n${I}}`);
+  } else if (read) {
+    const { call, todo } = readCall(ctx, section, read, imports);
+    imports.add('@tanstack/react-query', 'useSuspenseQuery');
+    state.suspense = true;
+    const collection = read.collection;
+    if (COLLECTIONS.has(section.type) || section.type === 'chart') {
+      if (collection.found) {
+        body.push(`${todoComment(todo, '  ')}  const { data } = useSuspenseQuery(${call});`);
+        body.push(`  const rows = ${collection.path ? `data${prop(collection.path)}` : 'data'};`);
+      } else {
+        body.push(`${todoComment(todo, '  ')}  useSuspenseQuery(${call});`);
+        body.push(`  // TODO(feel): ${section.operation} returns no collection in its example: point rows at it.`);
+        body.push('  const rows: readonly Record<string, unknown>[] = [];');
+      }
+    } else {
+      const isRecord = collection.found ? false : read.op.success.body && typeof read.op.success.body === 'object';
+      if (isRecord) body.push(`${todoComment(todo, '  ')}  const { data: record } = useSuspenseQuery(${call});`);
+      else {
+        body.push(`${todoComment(todo, '  ')}  useSuspenseQuery(${call});`);
+        body.push(`  // TODO(feel): ${section.operation} does not return one record: pick it from the response.`);
+        body.push('  const record = {};');
+      }
+    }
+  } else if (section.operation && section.type !== 'form') {
+    summary += ' (not a read)';
+  }
+
+  const sample = read?.collection.row ?? null;
+  const rowScope = { row: 'row', sample, rowType: '(typeof rows)[number]' };
+
+  if (COLLECTIONS.has(section.type)) {
+    if (!read) body.push(`  // TODO(feel): ${section.needs ? 'no operation yet (needs)' : 'no operation'}: the rows come from the agent.\n  const rows: readonly Record<string, unknown>[] = [];`);
+    if (section.type === 'table') {
+      imports.add('src/common/sections/section-types.ts', 'ColumnConfig', { type: true });
+      const columns = section.columns.map((c) => {
+        const parts = [`field: ${str(c.field)}`, `label: ${textBase}.columns${prop(c.field)}`];
+        if (c.format) parts.push(`format: ${str(c.format)}`);
+        if (c.sortable) parts.push('sortable: true');
+        if (c.align) parts.push(`align: ${str(c.align)}`);
+        return `${I}  { ${parts.join(', ')} },`;
+      });
+      ret.push(`columns: [\n${columns.join('\n')}\n${I}] satisfies ColumnConfig[]`);
+    } else {
+      ret.push(`item: ${literal(section.item ?? {}, I)}`);
+    }
+    ret.push('rows');
+    const idKey = recordKey(sample);
+    ret.push(idKey ? `rowKey: (row: (typeof rows)[number]) => String(row${prop(idKey)})` : 'rowKey: (row: (typeof rows)[number]) => JSON.stringify(row)');
+    if (section.empty) ret.push(`empty: ${textBase}.empty`);
+    if (section.filters?.length) {
+      ctx.uses.search = true;
+      state.navigateSearch = true;
+      const names = section.filters.map((f) => f.name);
+      ret.push(`filters: { ${names.map((n) => `${objKey(n)}: search${prop(n)}`).join(', ')} }`);
+      const reset = section.pagination && section.pagination !== 'none' ? `, ${pageKey(section)}: undefined` : '';
+      ret.push(
+        `setFilters: (values: { ${names.map((n) => `${objKey(n)}?: string | undefined`).join('; ')} }) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ...values${reset} }) });\n${I}}`
+      );
+    }
+    if (section.pagination && section.pagination !== 'none') {
+      ctx.uses.search = true;
+      state.navigateSearch = true;
+      const total = read?.collection.total;
+      const lines = [`page: search.${pageKey(section)} ?? 1`];
+      if (total) lines.push(`pageCount: data${prop(total)}`);
+      else lines.push('// TODO(feel): the contract returns no page count: next stays enabled while the page has rows.', 'hasNext: rows.length > 0');
+      lines.push(`onPageChange: (page: number) => {\n${I}    void navigateSearch({ search: (prev) => ({ ...prev, ${pageKey(section)}: page }) });\n${I}  }`);
+      if (section.pagination === 'infinite') lines.unshift('// TODO(feel): pagination is infinite in the design: pages until the agent adds useSuspenseInfiniteQuery.');
+      ret.push(`pagination: {\n${lines.map((l) => `${I}  ${l}${l.startsWith('//') ? '' : ','}`).join('\n')}\n${I}}`);
+    }
+  }
+
+  if (RECORDS.has(section.type)) {
+    if (!read) body.push(`  // TODO(feel): ${section.needs ? 'no operation yet (needs)' : 'no operation'}: the record comes from the agent.\n  const record = {};`);
+    imports.add('src/common/sections/section-types.ts', 'DisplayField', { type: true });
+    const fields = (section.fields ?? []).map((f) => {
+      const parts = [`name: ${str(f.name)}`, `label: ${textBase}.fields${prop(f.name)}.label`];
+      if (f.format) parts.push(`format: ${str(f.format)}`);
+      if (f.help) parts.push(`help: ${textBase}.fields${prop(f.name)}.help`);
+      return `${I}  { ${parts.join(', ')} },`;
+    });
+    ret.push(`fields: [\n${fields.join('\n')}\n${I}] satisfies DisplayField[]`);
+    ret.push('record');
+  }
+
+  if (section.type === 'chart') {
+    if (!read) body.push(`  // TODO(feel): ${section.needs ? 'no operation yet (needs)' : 'no operation'}: the points come from the agent.\n  const rows: readonly Record<string, unknown>[] = [];`);
+    const [labelField, valueField] = section.fields ?? [];
+    imports.add('src/common/lib/record.ts', 'fieldValue');
+    imports.add('src/common/lib/record.ts', 'textOf');
+    if (labelField && valueField) {
+      ret.push(`points: rows.map((row) => ({ label: textOf(fieldValue(row, ${str(labelField.name)})), value: Number(fieldValue(row, ${str(valueField.name)})) }))`);
+      if (valueField.format) ret.push(`format: ${str(valueField.format)} as const`);
+    } else {
+      ret.push('// TODO(feel): a chart needs two fields (label, value).');
+      ret.push('points: rows.map((row, index) => ({ label: textOf(fieldValue(row, "name")) || String(index + 1), value: 0 }))');
+    }
+  }
+
+  let schemaBlock = '';
+  if (section.type === 'form') {
+    const op = section.operation ? ctx.model.operations.get(section.operation) : null;
+    const schemaName = `${key}Schema`;
+    const fields = section.fields ?? [];
+    const entries = fields.map((f) => {
+      const rules = fieldRules(f, op?.body ?? null);
+      return { field: f, rules, schema: fieldSchema(f, rules, op?.kinds?.body?.[f.name], state) };
+    });
+    imports.add('zod', 'z');
+    const matches = entries.filter((e) => e.rules.match);
+    let schemaExpr = `z.object({\n${entries.map((e) => `  ${objKey(e.field.name)}: ${e.schema},`).join('\n')}\n})`;
+    for (const e of matches) {
+      schemaExpr += `.refine((values) => values${prop(e.field.name)} === values${prop(e.rules.match)}, { path: [${str(e.field.name)}], message: ${e.rules.message ? str(e.rules.message) : 'common.mismatch'} })`;
+      if (!e.rules.message) state.common = true;
+    }
+    for (const helper of [...state.helpers].sort()) imports.add('src/common/lib/form-schema.ts', helper);
+    if (state.common) imports.add('src/common/messages.ts', 'messages as common');
+    schemaBlock = `/** Validation of the "${section.id}" form: rules of the spec and types of the contract. */\nexport const ${schemaName} = ${schemaExpr};\n\n`;
+
+    imports.add('react-hook-form', 'useForm');
+    imports.add('@hookform/resolvers/zod', 'zodResolver');
+    const defaults = entries.map((e) => [e.field.name, defaultValue(e.field, e.rules)]).filter(([, v]) => v !== null);
+    body.push(`  const form = useForm({\n    resolver: zodResolver(${schemaName}),\n    defaultValues: { ${defaults.map(([n, v]) => `${objKey(n)}: ${v}`).join(', ')} },\n  });`);
+    const configs = entries.map(({ field, rules }) => {
+      const parts = [`name: ${str(field.name)}`, `label: ${textBase}.fields${prop(field.name)}.label`, `widget: ${str(field.widget ?? 'input')}`];
+      if (field.type) parts.push(`type: ${str(field.type)}`);
+      if (field.placeholder) parts.push(`placeholder: ${textBase}.fields${prop(field.name)}.placeholder`);
+      if (field.help) parts.push(`help: ${textBase}.fields${prop(field.name)}.help`);
+      if (rules.required) parts.push('required: true');
+      const options = optionsFrom(ctx, state, { ...field }, imports, '  ', textBase);
+      if (options) parts.push(`options: ${options}`);
+      return `${I}  { ${parts.join(', ')} },`;
+    });
+    ret.push('form');
+    ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
+
+    const submit = [];
+    if (op && op.kind === 'mutation') {
+      state.mutations.push(`const mutation = useMutation(${imports.add(`src/api/${op.service}/mutations.gen.ts`, mutationName(op))}());`);
+      const scope = { values: 'values' };
+      const args = operationArgs(ctx, op, section.params, scope);
+      const variables = [args.params ? `params: ${args.params}` : null, op.request ? 'body: values' : null].filter(Boolean);
+      if (args.todo.length) submit.push(todoComment(args.todo, '').trimEnd());
+      if (section.on?.success?.alert || section.on?.error?.alert) {
+        state.alert = true;
+        submit.push('setAlert(null);');
+      }
+      submit.push('try {');
+      submit.push(`  await mutation.mutateAsync(${variables.length ? `{ ${variables.join(', ')} }` : ''});`);
+      submit.push('} catch {');
+      submit.push(...outcomeLines(ctx, state, section.on?.error, { textRef: `${textBase}.on`, phase: 'error', scope, indent: '  ' }));
+      submit.push('  return;');
+      submit.push('}');
+      submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
+      ret.push('pending: mutation.isPending');
+      const usesValues = submit.some((l) => /\bvalues\b/.test(l));
+      ret.push(`submit: async (${usesValues ? `values: z.output<typeof ${schemaName}>` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
+    } else {
+      ret.push(
+        `// TODO(feel): ${op ? `${section.operation} is a read, not a submit` : 'no operation yet (needs)'}: send the values when its contract arrives.`
+      );
+      ret.push('pending: false');
+      ret.push(`submit: (values: z.output<typeof ${schemaName}>) => values`);
+    }
+  }
+
+  const actions = actionsBlock(ctx, state, section, 'actions', { textBase, scope: {}, imports, indent: I });
+  const rowActions = COLLECTIONS.has(section.type) ? actionsBlock(ctx, state, section, 'rowActions', { textBase, scope: rowScope, imports, indent: I }) : null;
+  if (state.alert) ret.push('alert');
+
+  // Estado y hooks, en el orden de las reglas de React (todos arriba, sin condiciones).
+  const head = [];
+  if (ctx.uses.params) head.push('  const params = route.useParams();');
+  if (ctx.uses.search) head.push('  const search = route.useSearch();');
+  if (state.navigateSearch) head.push('  const navigateSearch = route.useNavigate();');
+  if (state.navigate) {
+    imports.add('@tanstack/react-router', 'useNavigate');
+    head.push('  const navigate = useNavigate();');
+  }
+  if (state.queryClient) {
+    imports.add('@tanstack/react-query', 'useQueryClient');
+    head.push('  const queryClient = useQueryClient();');
+  }
+  if (state.roles) {
+    imports.add('src/common/stores/session.store.ts', 'useSessionStore');
+    head.push('  const roles = useSessionStore((state) => state.user?.roles) ?? [];');
+  }
+  if (state.alert) {
+    imports.add('react', 'useState');
+    head.push('  const [alert, setAlert] = useState<string | null>(null);');
+  }
+  if (state.mutations.length) imports.add('@tanstack/react-query', 'useMutation');
+  if (state.queries.length) imports.add('@tanstack/react-query', 'useSuspenseQuery');
+  if (state.toast) imports.add('src/common/stores/toast.store.ts', 'useToastStore');
+  if (state.confirm) imports.add('src/common/stores/confirm.store.ts', 'confirm');
+  if (state.common) imports.add('src/common/messages.ts', 'messages as common');
+  if (state.reload) ctx.needsReload = true;
+  if (ctx.uses.params || ctx.uses.search || state.navigateSearch) ctx.needsRoute = true;
+
+  const lines = [...head, ...body, ...state.queries, ...state.mutations.map((m) => `  ${m}`)];
+  if (actions) ret.push(actions.trimStart());
+  if (rowActions) ret.push(rowActions.trimStart());
+  const signature = state.close ? 'options: { close: () => void }' : '';
+  const returned = ret.map((r) => (r.endsWith(',') ? `${I}${r}` : `${I}${r},`)).join('\n');
+  const hook = `${schemaBlock}/** Section "${section.id}" (${summary})${modal ? ` in modal "${modal}"` : ''}. */
+export function ${hookName(section)}(${signature}) {
+${lines.join('\n')}${lines.length ? '\n' : ''}  return {
+${returned}
+  };
+}
+`;
+  return { code: hook, suspense: Boolean(state.suspense), close: Boolean(state.close), alert: Boolean(state.alert), rowArgs: state.rowArgs };
+}
+
+function pageHook(model, page) {
+  const file = pageHookFile(page);
+  const imports = new Imports(file);
+  const search = pageSearch(page);
+  const ctx = { model, page, search: new Map(search), needsReload: false, needsRoute: false, uses: {} };
+  const entries = pageSections(page).filter(({ section }) => section.type !== 'custom');
+  const hooks = entries.map((entry) => ({ entry, ...sectionHook(ctx, entry, imports) }));
+  imports.add(messagesFile(page.module), 'messages');
+
+  const blocks = [];
+  if (ctx.needsRoute) {
+    imports.add('@tanstack/react-router', 'getRouteApi');
+    blocks.push(`const route = getRouteApi(${str(pageRouteId(page))});`);
+  }
+  blocks.push(`const texts = messages.pages${prop(camelCase(page.name))}.sections;`);
+  if (ctx.needsReload) {
+    imports.add('@tanstack/react-query', 'QueryClient', { type: true });
+    const reads = [...new Map(pageReads(ctx).map(({ read }) => [read.op.ref, read.op])).values()];
+    const invalidations = reads.map((op) => `    queryClient.invalidateQueries({ queryKey: [...${imports.add(`src/api/${op.service}/keys.gen.ts`, keysVar(op.service))}.all, ${str(op.operationId)}] }),`);
+    blocks.push(
+      invalidations.length
+        ? `/** on.success.reload: refetch what this page reads. */\nconst reload = (queryClient: QueryClient) =>\n  Promise.all([\n${invalidations.join('\n')}\n  ]);`
+        : `/** on.success.reload: this page reads nothing of its own, so refetch every active query. */\nconst reload = (queryClient: QueryClient) => queryClient.invalidateQueries();`
+    );
+  }
+  const content = `${HEADER(model.name)}${imports.render()}
+
+${blocks.join('\n\n')}
+
+${hooks.map((h) => h.code).join('\n')}`;
+  return { file: generated(file, content), hooks };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vista: <page>-page.tsx (sembrada).
+// ---------------------------------------------------------------------------------------------
+
+function buttonProps(action, { row, method }) {
+  const { props, unknown } = styleToVariants(action.style);
+  if (row && !props.size) props.size = 'sm';
+  if (!props.variant) {
+    if (action.kind === 'submit') props.variant = 'primary';
+    else if (method === 'DELETE') props.variant = 'error';
+  }
+  return { props, unknown };
+}
+
+const jsxProps = (props) => Object.entries(props).map(([k, v]) => ` ${k}="${v}"`).join('');
+const objProps = (props) => `{ ${Object.entries(props).map(([k, v]) => `${k}: ${str(v)}`).join(', ')} }`;
+
+function actionJsx(ctx, action, key, { list, sectionVar, row, view, info }) {
+  const passRow = row && info?.rowArgs.has(key);
+  const ref = `${sectionVar}.${list}${prop(key)}`;
+  const op = action.operation ? ctx.model.operations.get(action.operation) : null;
+  const { props, unknown } = buttonProps(action, { row: Boolean(row), method: op?.method });
+  const lines = [];
+  if (unknown.length) lines.push(`{/* TODO(feel): style "${unknown.join(' ')}" is no variant of Button: add one in button.variants.ts or drop it. */}`);
+  switch (action.kind) {
+    case 'operation':
+      if (op?.kind === 'mutation') {
+        lines.push(`<Button${jsxProps(props)} loading={${ref}.pending} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
+      } else {
+        lines.push(`<Button${jsxProps(props)} onClick={() => undefined /* TODO(feel): ${action.operation ?? 'needs'} */}>`, `  {${ref}.label}`, '</Button>');
+      }
+      break;
+    case 'navigate':
+      view.imports.add('@tanstack/react-router', 'Link');
+      view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
+      lines.push(`<Link {...${ref}.link${passRow ? '(row)' : ''}} className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</Link>');
+      break;
+    case 'link':
+      view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
+      lines.push(`<a href={${ref}.href} target="_blank" rel="noreferrer" className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</a>');
+      break;
+    case 'open':
+      lines.push(`<Button${jsxProps(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
+      break;
+    case 'submit':
+      lines.push(`<Button type="submit"${jsxProps(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
+      break;
+    default:
+      lines.push(
+        `<Button${jsxProps(props)} onClick={() => undefined /* TODO(feel): ${(action.description ?? 'custom action').replace(/\*\//g, '* /')} */}>`,
+        `  {${ref}.label}`,
+        '</Button>'
+      );
+  }
+  if (action.kind !== 'navigate' && action.kind !== 'link' && action.kind !== 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
+  if (action.kind === 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
+  if (action.access?.length) return [`{${ref}.visible ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
+  return lines;
+}
+
+function actionsJsx(ctx, section, list, opts, indent) {
+  const actions = section[list] ?? [];
+  if (!actions.length) return null;
+  const keys = actionKeys(actions);
+  const lines = actions.flatMap((action, i) => actionJsx(ctx, action, keys[i], { list, ...opts }));
+  return ['<>', ...lines.map((l) => `  ${l}`), '</>'].map((l) => indent + l).join('\n');
+}
+
+function filtersJsx(section, view, indent) {
+  view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Input');
+  view.imports.add('src/common/components/button/button.tsx', 'Button');
+  view.imports.add('src/common/messages.ts', 'messages as common');
+  const values = section.filters.map((f) => `${objKey(f.name)}: String(data.get(${str(f.name)}) ?? '') || undefined`).join(', ');
+  const controls = section.filters.flatMap((f) => {
+    const label = `section.text.filters${prop(f.name)}.label`;
+    const value = `section.filters${prop(f.name)} ?? ''`;
+    if (f.widget === 'select' && Array.isArray(f.options)) {
+      view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Select');
+      const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
+      return [`<Select name="${f.name}" aria-label={${label}} defaultValue={${value}} options={${options}} placeholder="" />`];
+    }
+    const type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'search';
+    return [`<Input name="${f.name}" type="${type}" aria-label={${label}} defaultValue={${value}} />`];
+  });
+  return [
+    '<form',
+    '  className="flex flex-wrap items-end gap-3"',
+    '  onSubmit={(event) => {',
+    '    event.preventDefault();',
+    '    const data = new FormData(event.currentTarget);',
+    `    section.setFilters({ ${values} });`,
+    '  }}',
+    '>',
+    ...controls.map((c) => `  ${c}`),
+    '  <Button type="submit" appearance="outline">',
+    '    {common.search}',
+    '  </Button>',
+    '</form>'
+  ]
+    .map((l) => indent + l)
+    .join('\n');
+}
+
+const RENDERER_OF = {
+  table: 'TableSection',
+  list: 'ListSection',
+  cards: 'CardsSection',
+  detail: 'DetailSection',
+  stats: 'StatsSection',
+  chart: 'ChartSection',
+  hero: 'HeroSection',
+  content: 'ContentSection',
+  form: 'FormSection',
+  tabs: 'TabsSection'
+};
+
+/** Componente de una sección en la vista: llama a su hook y pinta su renderer de common. */
+function sectionView(ctx, entry, info, view) {
+  const { section } = entry;
+  const renderer = RENDERER_OF[section.type];
+  view.imports.add(`src/common/sections/${section.type}-section.tsx`, renderer);
+  view.imports.add(pageHookFile(ctx.page), hookName(section));
+  const opts = { sectionVar: 'section', view, info };
+  const p = [];
+  const t = sectionTexts(section);
+  if (t.title && section.type !== 'chart') p.push('title={section.text.title}');
+  if (section.type === 'chart' && t.title) p.push('title={section.text.title}');
+  if (t.description && section.type !== 'hero') p.push('description={section.text.description}');
+  const toolbar = section.type === 'form' ? null : actionsJsx(ctx, section, 'actions', { ...opts, list: 'actions' }, '        ');
+  switch (section.type) {
+    case 'table':
+    case 'list':
+    case 'cards': {
+      p.push(section.type === 'table' ? 'columns={section.columns}' : 'item={section.item}', 'rows={section.rows}', 'rowKey={section.rowKey}');
+      if (section.empty) p.push('empty={section.empty}');
+      if (section.pagination && section.pagination !== 'none') p.push('pagination={section.pagination}');
+      if (section.filters?.length) p.push(`filters={\n${filtersJsx(section, view, '        ')}\n      }`);
+      const rowActions = actionsJsx(ctx, section, 'rowActions', { ...opts, list: 'rowActions', row: true }, '        ');
+      if (rowActions) p.push(`rowActions={(row) => (\n${rowActions}\n      )}`);
+      break;
+    }
+    case 'detail':
+    case 'stats':
+      p.push('fields={section.fields}', 'record={section.record}');
+      break;
+    case 'chart':
+      p.push('label={section.text.label}', 'points={section.points}');
+      if (section.fields?.[1]?.format) p.push('format={section.format}');
+      break;
+    case 'hero':
+      if (t.content) p.push('content={section.text.content}');
+      break;
+    case 'content':
+      if (t.content) p.push('content={section.text.content}');
+      break;
+    case 'form': {
+      p.push('form={section.form}', 'fields={section.fields}', 'onSubmit={section.submit}');
+      if (info.hasAlert) p.push('error={section.alert}');
+      const buttons = actionsJsx(ctx, section, 'actions', { ...opts, list: 'actions' }, '        ');
+      if (buttons) p.push(`actions={\n${buttons}\n      }`);
+      break;
+    }
+    case 'tabs': {
+      const tabs = section.tabs.map((tab) => {
+        const children = pageSections({ spec: { sections: tab.sections } }).filter((e) => e.tab === null);
+        const content = children.map((child) => indentBlock(view.usage(child.section), '                ')).join('\n');
+        return `          {\n            id: ${str(tab.id)},\n            label: section.text.tabs${prop(tab.id)},\n            content: (\n              <>\n${content}\n              </>\n            ),\n          },`;
+      });
+      p.push('active={section.active}', 'onChange={section.setActive}', `tabs={[\n${tabs.join('\n').replace(/^ {2}/gm, '')}\n      ]}`);
+      break;
+    }
+    default:
+      break;
+  }
+  if (toolbar) p.push(`actions={\n${toolbar}\n      }`);
+  const args = [info.close ? 'close' : null, view.opensIn(section) ? 'open' : null].filter(Boolean);
+  const propsType = [info.close ? 'close: () => void' : null, view.opensIn(section) ? 'open: (modal: ModalId) => void' : null].filter(Boolean);
+  const signature = args.length ? `{ ${args.join(', ')} }: { ${propsType.join('; ')} }` : '';
+  const call = `${hookName(section)}(${info.close ? '{ close }' : ''})`;
+  const attrs = p.map((x) => `      ${x}`).join('\n');
+  return `function ${viewName(section)}(${signature}) {
+  const section = ${call};
+  return (
+    <${renderer}
+${attrs}
+    />
+  );
+}
+`;
+}
+
+const indentBlock = (text, pad) => text.split('\n').map((l) => (l ? pad + l : l)).join('\n');
+
+function customFile(page, section) {
+  return `src/modules/${page.module}/components/${section.id}/${section.id}.tsx`;
+}
+
+function customStub(page, section) {
+  const notes = [section.description, section.notes].filter(Boolean).map((t) => t.replace(/\*\//g, '* /'));
+  return seed(
+    customFile(page, section),
+    `/**
+ * Section "${section.id}" of ${page.id} (custom): the generator cannot derive it from the spec.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
+ */
+export function ${pascalCase(section.id)}() {
+  // TODO(feel): build it from common components and variants (src/common/components/catalog.json).
+  return null;
+}
+`
+  );
+}
+
+function pageView(model, page, hooks) {
+  const file = pageFile(page);
+  const imports = new Imports(file);
+  const ctx = { model, page, search: new Map(pageSearch(page)), uses: {} };
+  const infoOf = new Map(
+    hooks.map(({ entry, suspense, close, alert, rowArgs }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs }])
+  );
+  const opensIn = (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open');
+  const view = { imports, opensIn };
+  const sections = pageSections(page);
+  const modals = page.spec.modals ?? [];
+
+  view.usage = (section) => {
+    if (section.type === 'custom') {
+      imports.add(customFile(page, section), pascalCase(section.id));
+      return `<${pascalCase(section.id)} />`;
+    }
+    const info = infoOf.get(section);
+    const entry = sections.find((e) => e.section === section);
+    const props = [entry?.modal && info?.close ? 'close={() => setModal(null)}' : null, opensIn(section) ? 'open={setModal}' : null].filter(Boolean);
+    const element = `<${viewName(section)}${props.length ? ` ${props.join(' ')}` : ''} />`;
+    if (!info?.suspense) return element;
+    imports.add('src/common/components/async-boundary/async-boundary.tsx', 'AsyncBoundary');
+    return `<AsyncBoundary${section.loading ? ` loading="${section.loading}"` : ''}>\n  ${element}\n</AsyncBoundary>`;
+  };
+
+  const components = sections.filter(({ section }) => section.type !== 'custom').map((entry) => sectionView(ctx, entry, infoOf.get(entry.section), view));
+  for (const { section } of sections) {
+    if (section.type === 'custom') imports.add(customFile(page, section), pascalCase(section.id));
+  }
+  imports.add(messagesFile(page.module), 'messages');
+
+  const needsModalState = modals.length > 0;
+  if (needsModalState) {
+    imports.add('react', 'useState');
+    imports.add('src/common/components/modal/modal.tsx', 'Modal');
+  }
+  const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '));
+  const modalBlocks = modals.map((m) => {
+    const inner = sections.filter((e) => e.modal === m.id && e.tab === null).map((e) => indentBlock(view.usage(e.section), '          '));
+    return `      <Modal open={modal === ${str(m.id)}} onClose={() => setModal(null)} title={messages.pages${prop(camelCase(page.name))}.modals${prop(camelCase(m.id))}.title}>
+        {modal === ${str(m.id)} ? (
+          <>
+${inner.join('\n')}
+          </>
+        ) : null}
+      </Modal>`;
+  });
+  const spec = page.spec;
+  const modalType = needsModalState ? `type ModalId = ${modals.map((m) => str(m.id)).join(' | ')};\n\n` : '';
+  const content = `${imports.render()}
+
+${modalType}/**
+ * Page ${page.id} — ${page.path}${spec.reference?.figma ? `\n * Design: ${spec.reference.figma}` : ''}${spec.reference?.image ? `\n * Image: specs/${model.name}/modules/${page.module}/pages/${spec.reference.image.replace(/^\.\//, '')}` : ''}
+ *
+ * The view is yours: compose it to match the design. The logic lives in ./use-${page.name}.gen.ts
+ * (regenerated by \`feel-react build --refresh\`); texts in ../../messages.gen.ts.
+ */
+export function ${pageComponent(page)}() {
+${needsModalState ? '  const [modal, setModal] = useState<ModalId | null>(null);\n' : ''}  return (
+    <section className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">{messages.pages${prop(camelCase(page.name))}.title}</h1>
+${top.join('\n')}
+${modalBlocks.join('\n')}${modalBlocks.length ? '\n' : ''}    </section>
+  );
+}
+${components.length ? `\n${components.join('\n')}` : ''}`;
+  return seed(file, content.replace(/\n{3,}/g, '\n\n'));
+}
+
+/** Loader de la ruta de una página: las mismas queryOptions que sus hooks (misma clave de caché). */
+export function pageLoader(model, page, imports) {
+  const ctx = { model, page, search: new Map(pageSearch(page)), uses: { params: false, search: false } };
+  const calls = pageReads(ctx).map(({ section, read }) => {
+    ctx.uses = { params: false, search: false };
+    const { call, todo } = readCall(ctx, section, read, imports);
+    return { call, todo, params: ctx.uses.params, search: ctx.uses.search };
+  });
+  if (!calls.length || calls.some((c) => c.todo.length)) return null;
+  const usesParams = calls.some((c) => c.params);
+  const usesSearch = calls.some((c) => c.search);
+  const args = ['context', usesParams ? 'params' : null, usesSearch ? 'deps: search' : null].filter(Boolean).join(', ');
+  // prefetchQuery, no ensureQueryData: una lectura que falla no tumba la ruta; su sección la lee con
+  // useSuspenseQuery y muestra el error en su AsyncBoundary, sin bloquear el resto de la página.
+  return {
+    deps: usesSearch ? 'loaderDeps: ({ search }) => search,' : null,
+    loader: `loader: async ({ ${args} }) => {\n    await Promise.all([\n${calls.map((c) => `      context.queryClient.prefetchQuery(${c.call}),`).join('\n')}\n    ]);\n  },`
+  };
+}
+
+/** Test de humo de las páginas públicas sin parámetros: se pintan contra los mocks. */
+function pagesTest(model) {
+  const pages = model.pages.filter((p) => p.access === 'public' && p.routeParams.length === 0 && p.path !== '/');
+  const cases = pages.map((page) => {
+    const title = page.title ?? humanize(page.name);
+    const ctx = { model, page, search: new Map(pageSearch(page)), uses: {} };
+    const read = pageReads(ctx).find(({ section }) => section.type === 'table');
+    let rowCheck = '';
+    if (read && read.read.collection.row) {
+      const column = read.section.columns.find((c) => (!c.format || c.format === 'text') && typeof read.read.collection.row[c.field] === 'string');
+      if (column) rowCheck = `\n    expect(await screen.findByText(${str(read.read.collection.row[column.field])})).toBeTruthy();`;
+    }
+    return `  it('renders ${page.id} at ${page.path}', async () => {
+    renderAt(${str(page.path)});
+    expect(await screen.findByRole('heading', { level: 1, name: ${str(title)} })).toBeTruthy();${rowCheck}
+  });`;
+  });
+  if (!cases.length) return null;
+  return generated(
+    'src/test/pages.test.tsx',
+    `${HEADER(model.name)}import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { renderAt } from './render-route';
+
+describe('pages', () => {
+${cases.join('\n\n')}
+});
+`
+  );
+}
+
+/** src/common/lib/form-schema.ts: piezas de los schemas Zod de los formularios generados. */
+function formSchemaFile(model) {
+  return generated(
+    'src/common/lib/form-schema.ts',
+    `${HEADER(model.name)}import { z } from 'zod';
+import { messages } from '../messages';
+
+const blank = (value: unknown) => value === '' || value === null || value === undefined;
+const required = { error: (issue: { input: unknown }) => (issue.input === undefined ? messages.required : messages.invalid) };
+
+/** Text of an input, trimmed. Chain the rules of the design: text().min(1).max(80). */
+export const text = () => z.string(required).trim();
+
+/** Number of an input: '' is missing, '12' is 12. Its rules go in \`rules\`: number((n) => n.int().min(0)). */
+export const number = (rules: (schema: z.ZodNumber) => z.ZodNumber = (schema) => schema) =>
+  z.preprocess((value) => (blank(value) ? undefined : Number(value)), rules(z.number(required)));
+
+/** One of the values of an enum of the contract; '' (nothing chosen yet) is missing. */
+export const choice = <const T extends readonly [string, ...string[]]>(values: T) =>
+  z.preprocess((value) => (blank(value) ? undefined : value), z.enum(values, required));
+
+/** An optional value: an empty input is sent as undefined, never as ''. */
+export const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (blank(value) ? undefined : value), schema.optional());
+`
+  );
+}
+
+/** renderAt(): the real route tree at a path, against the MSW handlers. Shared by the generated and the agent's page tests. */
+function renderRouteHelper(model) {
+  return generated(
+    'src/test/render-route.tsx',
+    `${HEADER(model.name)}import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { render } from '@testing-library/react';
+import { routeTree } from '../app/router.gen';
+import { type SessionUser, useSessionStore } from '../common/stores/session.store';
+
+/**
+ * Renders the real route tree at \`path\` with a fresh cache, against the mocked backend. Pass \`user\`
+ * to enter authenticated pages (\`{ id: '1', name: 'Ada', roles: ['admin'] }\`).
+ */
+export function renderAt(path: string, { user = null }: { user?: SessionUser | null } = {}) {
+  if (user) useSessionStore.getState().signIn(user, 'test-token');
+  else useSessionStore.getState().signOut();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+    context: { queryClient, session: () => useSessionStore.getState() },
+  });
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return { ...view, router, queryClient };
+}
+`
+  );
+}
+
+export function pageFiles(model) {
+  const files = [formSchemaFile(model), renderRouteHelper(model), ...model.modules.map((m) => messagesFor(model, m))];
+  for (const page of model.pages) {
+    const { file, hooks } = pageHook(model, page);
+    files.push(file, pageView(model, page, hooks));
+    for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
+  }
+  const test = pagesTest(model);
+  if (test) files.push(test);
+  return files;
+}
