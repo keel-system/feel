@@ -4,10 +4,12 @@ CLI `feel`: siembra workspaces de diseño de aplicaciones web, crea y valida sus
 DSL (schemas, plantillas, docs y skills del agente). Es el gemelo frontend de `@keel-system/keel-core`.
 
 ```bash
-npm i -g @feel-system/feel-core
+npm link -w packages/feel-core     # desde la raíz del repo: aún no está publicado en npm
 mkdir mi-producto-web && cd mi-producto-web
 feel init
 ```
+
+Guía de uso de punta a punta en el [README del repo](../../README.md).
 
 ## Comandos
 
@@ -19,7 +21,8 @@ feel init
 | `feel add page <módulo>/<página>` | `modules/<módulo>/pages/<página>.page.feel.yaml` (`--route`, `--figma`, `--image`, `--title`, `--app`). |
 | `feel add layout <layout>` | Layout de la app o de un módulo (`--module`, `--figma`, `--image`). |
 | `feel contract add <servicio> --from <origen>` | Copia el `openapi.yaml` (y `INTEGRATION.md`) de un archivo, una carpeta o un workspace keel a `contracts/<servicio>/` y lo registra en la app. |
-| `feel contract list` | Contratos y operaciones referenciables (`<servicio>.<operationId>`). |
+| `feel contract list` | Contratos y operaciones referenciables (`<servicio>.<operationId>`); marca los provisionales. |
+| `feel contract fake <servicio> [--unassigned]` | Deriva de las demandas (`needs`) de un servicio un contrato **provisional** (`x-feel-provisional`) y cambia cada `needs` por su `operation`: el front se genera sin esperar al backend. |
 | `feel needs [app]` | Demandas de datos (`needs`) que ningún contrato cubre aún, agrupadas por servicio en `specs/<app>/API-NEEDS.md`. |
 | `feel validate [app] [--wip \| --ready]` | Schema + referencias cruzadas + obligaciones de cierre, con ids estables (`docs/dsl-reference.md`). |
 | `feel describe [app] [--frames]` | Módulos, páginas, rutas, estado, referencias de diseño y operaciones. Con `--frames`, los frames de Figma que el spec ya cita, por archivo. |

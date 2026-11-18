@@ -94,5 +94,6 @@ npm run react-check -w @feel-system/feel-react          # con red, ~6 min (-- --
 `vite build`. Sobre `dist/` comprueba que el shell no contiene código de `src/modules/`, que hay páginas perezosas
 de los tres módulos, que ningún chunk de un módulo importa otro módulo, el presupuesto del shell (160 kB gz), los
 vendors en chunks estables (`react`, `tanstack`, `zod` en el shell; `forms` solo en páginas) y MSW fuera del
-shell. Termina con un humo en Chromium contra `vite preview` + MSW: portada, tabla, alta en modal con toast,
-borrado con confirmación y detalle con pestañas.
+shell. Termina en Chromium con la aceptación derivada del spec (`npm run accept`: cada página de la fixture
+contra la app construida sobre el servidor de mocks con estado) y comprueba que salen las capturas de la
+revisión de diseño (`npm run design:screens`).
