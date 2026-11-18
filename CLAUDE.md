@@ -1,0 +1,61 @@
+# feel-system — guía para agentes
+
+Monorepo de feel: diseñar una app web sin framework (DSL YAML validado) y generarla en un framework. Este
+archivo es para trabajar **en el repo**; los workspaces que siembra `feel init` y los proyectos que genera
+`feel-react` llevan su propio `CLAUDE.md`/`AGENTS.md`. Uso de punta a punta: [`README.md`](README.md). Estado de
+los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md).
+
+## Mapa
+
+| Ruta | Qué es |
+|---|---|
+| `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-sync-contract`) |
+| `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
+| `packages/feel-ui/` | `@feel-system/ui`: fork-snapshot de daisyUI. Reglas de cambio en `UPSTREAM.md` |
+| `apps/playground/`, `examples/` | Banco de trabajo y ejemplo de `@feel-system/ui` |
+
+## Comandos
+
+```bash
+npm test                                            # todo (node --test por paquete)
+npm test -w @feel-system/feel-core                  # ~1 min
+npm test -w @feel-system/feel-react                 # ~2 min, incluye el golden
+UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react # regenera el golden: revisa su diff como código
+npm run react-check -w @feel-system/feel-react      # con red, ~6 min: genera store, instala, puertas,
+                                                    # aceptación en Chromium y capturas
+npm run react-check -w @feel-system/feel-react -- --keep   # conserva el proyecto temporal para iterar
+```
+
+Con `--keep`, para iterar sin reinstalar (~4 min de `npm install`): copia al proyecto guardado lo que cambie en
+el golden y ejecuta allí `npm run typecheck`, `lint` y `accept`. Su `feel:check` avisará de los archivos
+copiados a mano: es esperado.
+
+## Invariantes (los tests los vigilan; no los rodees)
+
+- **`feel-core/src/gen/` no nombra frameworks** (ni React, ni Angular, ni Tailwind…): `test/gen.test.js`. Ahí
+  vive lo que comparten los generadores: modelo, aceptación (`acceptance.js`) y servidor de mocks
+  (`mock-server.js`). De feel-react solo es `accept/adapter.ts` y `playwright.config.ts`.
+- **Cada archivo generado tiene dueño** (`feel-generated.json`): los del generador llevan la cabecera
+  `@generated` y se reescriben en cada `--refresh`; las vistas, `theme.css` y las variantes son del agente y se
+  siembran una vez. No muevas lógica a un archivo del agente ni vistas a uno del generador.
+- **Las vistas sembradas pasan la aceptación tal cual.** Si un cambio del generador la rompe, el fallo es del
+  generador.
+- **La fixture `store` se cambia con la CLI** (`feel add`, `feel contract fake`… en un workspace temporal con
+  `feel init`, copiando después lo que cambie), no editando a ciegas. Después, regenera el golden y pasa
+  `react-check`.
+- **Idiomas:** el código, los comentarios y los mensajes de la CLI del repo, en español; el payload del proyecto
+  generado (agentes, docs, comentarios del código emitido), en inglés.
+- **`@feel-system/ui` no está publicado:** `react-check` lo empaqueta (`npm pack`) y lo instala desde el `.tgz`.
+
+## Convenciones de trabajo
+
+- **Un commit por cambio**, en `main`, con mensaje convencional en español (`feat(feel-core): …`,
+  `fix(feel-react): …`) y la línea `Co-Authored-By`. No hagas push sin que te lo pidan.
+- **Windows:** no escribas archivos con Python en modo texto (mete CRLF y rompe, por ejemplo, la cabecera de
+  `feel-check.js`); usa las herramientas de edición, o Python en modo binario. `git ls-files --eol | grep w/crlf`
+  los delata. En Git Bash, `MSYS_NO_PATHCONV=1` para que `--route /` no se convierta en una ruta de Windows.
+- **Golden:** regenéralo solo después de entender por qué cambia, y commitéalo junto con el cambio que lo causa.
+- **Al cerrar un incremento** del generador, actualiza la tabla *Estado* y las decisiones de
+  `PLAN-FEEL-REACT.md`.
+- **Al renombrar algo del payload** (agentes, scripts, skills), busca el nombre viejo en todo el repo
+  (`git grep`), incluidos los docs sembrados, la fixture y el golden.
