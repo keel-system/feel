@@ -1,7 +1,9 @@
 import pc from 'picocolors';
 import { requireWorkspace } from '../lib/assets.js';
 import { effectiveLayout, fullRoute, loadApp, resolveAppDir, walkSections } from '../lib/app.js';
+import { loadContract } from '../lib/contracts.js';
 import { coveredFrames, designFiles } from '../lib/coverage.js';
+import { isProvisional } from '../lib/provisional.js';
 
 const STATUS = { ready: pc.green('ready'), review: pc.yellow('review'), draft: pc.dim('draft') };
 const SOURCE = { page: 'página', module: 'módulo', app: 'app' };
@@ -63,7 +65,13 @@ export function describe(target, { frames = false } = {}) {
     const excluded = app.design.excluded?.length ? pc.dim(` · ${app.design.excluded.length} frame(s) descartado(s)`) : '';
     console.log(`  figma: ${app.design.figma}${excluded}`);
   }
-  if (app.contracts?.length) console.log(`  contratos: ${app.contracts.join(', ')}`);
+  if (app.contracts?.length) {
+    const label = (service) => {
+      const contract = loadContract(root, service);
+      return !contract.error && isProvisional(contract.doc) ? `${service} ${pc.yellow('(provisional)')}` : service;
+    };
+    console.log(`  contratos: ${app.contracts.map(label).join(', ')}`);
+  }
   const routing = app.routing ?? {};
   const dash = pc.dim('—');
   console.log(`  home: ${routing.home ?? dash} · login: ${routing.login ?? dash} · notFound: ${routing.notFound ?? dash}`);

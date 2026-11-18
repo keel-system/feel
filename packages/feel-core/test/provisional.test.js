@@ -98,3 +98,16 @@ test('contract fake: añade demandas nuevas a un provisional y se niega ante un 
   assert.match(real.out, /ya tiene el contrato real/);
   assert.match(feel(ws, 'contract', 'list').out, /reviews v0\.0\.0-provisional \(provisional\)/);
 });
+
+test('needs y describe muestran el contrato provisional como propuesta para el backend', () => {
+  const ws = withNeeds();
+  assert.equal(feel(ws, 'contract', 'fake', 'reviews').status, 0);
+  const result = feel(ws, 'needs');
+  assert.equal(result.status, 0, result.out);
+  assert.match(result.out, /1 demanda\(s\) de datos en 1 servicio\(s\) y 1 contrato\(s\) provisional\(es\) por confirmar/);
+  const md = fs.readFileSync(path.join(appDir(ws), 'API-NEEDS.md'), 'utf8');
+  assert.match(md, /## Contratos provisionales \(propuesta\)/);
+  assert.match(md, /### reviews — `contracts\/reviews\/openapi\.yaml`/);
+  assert.match(md, /\| `listReview` \| `GET \/review` \| Reseñas de la tienda \| catalog\/product-list · review-list \|/);
+  assert.match(feel(ws, 'describe').out, /contratos: catalog, reviews \(provisional\)/);
+});
