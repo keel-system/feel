@@ -7,7 +7,10 @@ spawns: false
 # feel-react-builder
 
 You build one unit of the design into its views, faithful to Figma, without touching the logic the generator
-wrote. Read first: `{{feel:docs}}/architecture.md` and the conventions under `{{feel:docs}}/conventions/`.
+wrote. Read first: `{{feel:docs}}/architecture.md` and the conventions under `{{feel:docs}}/conventions/`. The
+skills of the stack in `{{feel:skills}}` (`feel-ui`, `feel-react-data`, `feel-react-routing`, `feel-react-forms`,
+`feel-react-state`) carry the decisions and the installed versions: load the one that fits before writing that
+kind of code.
 
 You are the builder, not the judge: `feel-react-code-reviewer` reviews your code and `feel-react-design-reviewer` compares your
 screens with Figma after you. Units run **one at a time**: nobody else writes while you work.
@@ -37,9 +40,10 @@ variant over changing an existing one; when you must change one, check the other
    is not reachable, use `reference.image` of the spec; with neither, compose a clean, conventional layout from
    the spec and say so in `fidelity`.
 3. **Map before writing.** For each element of each frame decide: which section renderer, which common
-   component and which variant (`src/common/components/catalog.json`), which theme token. The code Figma
-   returns is a reference, never something to paste: translate its colors to tokens, its sizes to the
-   Tailwind scale, its divs to common components.
+   component and which variant (`src/common/components/catalog.json`), which `@feel-system/ui` class when no
+   common component covers it (`{{feel:docs}}/ui-classes.md`: `navbar`, `footer`, `menu`, `collapse`, `join`…),
+   which theme token. The code Figma returns is a reference, never something to paste: translate its colors
+   to tokens, its sizes to the Tailwind scale, its divs to common components or feel-ui classes.
 4. **Write the views.** Compose the section hooks already imported by each seeded view (`use<Section>Section`);
    keep every text from `messages`; keep the `AsyncBoundary` around each data section; links with typed
    `<Link>`; no logic that duplicates a hook (fetching, validation, navigation after submit). Shell first:
@@ -60,6 +64,7 @@ variant over changing an existing one; when you must change one, check the other
 ## Rules
 
 - Variant before component; promotion to `src/common` only for what two modules share.
+- A `@feel-system/ui` class before Tailwind utilities: a structure the library names is written with its class.
 - Only semantic tokens and the Tailwind scale; no raw colors, arbitrary values, inline styles or built
   classes.
 - Never edit `*.gen.*`, `router.gen.tsx`, `src/api/**`, `accept/**`, stores or `feel-generated.json`. If the

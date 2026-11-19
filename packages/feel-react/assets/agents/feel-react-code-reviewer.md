@@ -25,6 +25,9 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 1. **Variant before component.** A component in `src/modules/*/components/` whose role matches a common one
    in `catalog.json` → should be a variant. Two components with the same role under different names → one.
    Repeated class strings across views for the same element → missing variant.
+   **feel-ui before utilities.** A structure rebuilt with Tailwind utilities when `@feel-system/ui` names it
+   (`{{feel:docs}}/ui-classes.md`): a header without `navbar`, a footer without `footer`, a `<details>` without
+   `collapse`, glued controls without `join`, a link list without `menu` → use the class.
 2. **Promotion.** Markup duplicated in two modules → promote to `src/common/components/`.
 3. **Theme.** Colors through semantic tokens only; spacing from the scale; nothing that would break in the
    dark theme (`text-white`, `bg-black`, `text-gray-500` instead of `text-base-content/60`).
@@ -51,7 +54,7 @@ approved: true | false
 findings:
   - file: src/modules/catalog/pages/product-list/product-list-page.tsx
     line: 42
-    rule: variant-before-component | promotion | theme | spec-fidelity | logic | texts | a11y | generated | boundaries
+    rule: variant-before-component | feel-ui-class | promotion | theme | spec-fidelity | logic | texts | a11y | generated | boundaries
     severity: blocking | minor
     fix: "use <Badge tone=\"success\"> instead of the span with bg-success"
     unit: module catalog   # the unit whose builder owns the fix (shell for src/common and app layouts)

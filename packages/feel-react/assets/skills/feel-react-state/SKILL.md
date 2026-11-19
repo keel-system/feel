@@ -1,0 +1,33 @@
+---
+name: feel-react-state
+description: Where each piece of state lives in this project - TanStack Query for server data, search params for URL state, React Hook Form for forms, small Zustand stores for client state, useState for local view state. Use before adding any state, a store, a useEffect that syncs values, or when you touch src/common/stores or a module store.
+---
+
+# State
+
+`zustand` {{feel:v_zustand}}, React {{feel:v_react}} with the React Compiler. For API detail read the types under
+`node_modules/zustand` or the docs of exactly that version.
+
+## One owner per piece of state
+
+| State | Owner |
+|---|---|
+| server data | TanStack Query (section hooks) |
+| filters, page, sort, tab, selected id | route search params |
+| form values and errors | React Hook Form |
+| session, toasts, confirmations, theme, sidebar | Zustand, `src/common/stores/*.store.ts` |
+| a hover, an open popover | `useState` in the component |
+
+Never copy state from one owner to another.
+
+## Rules
+
+- Zustand 5: create typed stores with `create<State>()((set) => ({ … }))`; select single values
+  (`useToastStore((s) => s.show)`) and wrap object selectors in `useShallow`, or the component re-renders in a
+  loop. Outside React: `useXStore.getState().action()`.
+- Stores are small, one concern each, actions inside. `persist` only for session and theme. A module store
+  (`src/modules/<module>/stores/`) only when the module truly needs client state.
+- Derive during render instead of `useEffect` + `setState`.
+- No `useMemo`, `useCallback` or `memo` by hand: the React Compiler memoizes.
+
+Full rules: `{{feel:docs}}/conventions/state.md`.

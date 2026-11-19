@@ -53,7 +53,8 @@ generated hook is wrong, the fix belongs in the design (`specs/`), not in the ho
 - Form state: React Hook Form + Zod ({{feel:docs}}/conventions/forms.md).
 - Client/UI state: small Zustand stores ({{feel:docs}}/conventions/state.md).
 - Styling: `src/app/theme/theme.css` is the only design system; components use semantic tokens and cva
-  variants ({{feel:docs}}/conventions/styling.md, {{feel:docs}}/conventions/components.md).
+  variants ({{feel:docs}}/conventions/styling.md, {{feel:docs}}/conventions/components.md); the classes of
+  `@feel-system/ui` are listed in {{feel:docs}}/ui-classes.md.
 
 ## Texts
 

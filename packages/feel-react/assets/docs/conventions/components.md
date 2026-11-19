@@ -17,6 +17,25 @@ When a second module needs a module component, **promote it**: move it to `src/c
 import it across modules and never copy it. `feel:check` fails if two modules define a component with the same
 name, or if a module redefines a common one.
 
+## A @feel-system/ui class before utilities
+
+Before building a structure with `flex`, `grid`, `border` and `rounded`, look it up in `ui-classes.md` (next to
+this folder): every class of `@feel-system/ui` with its parts, tones, sizes and the common component that wraps
+it. The library is not on npm, so that file is the only place to look it up.
+
+- It has a wrapper → use the common component (above).
+- It has no wrapper (`navbar`, `footer`, `menu`, `collapse`, `join`, `hero`, `avatar`, `breadcrumbs`,
+  `dropdown`…) → write its literal classes in the view: no wrapper is needed for a structure without variants
+  or state of its own.
+- Nothing names it → Tailwind utilities for layout only (page grid, gaps, widths).
+
+```tsx
+<details open className="collapse collapse-arrow border-b border-base-300">
+  <summary className="collapse-title">{filters.category.label}</summary>
+  <div className="collapse-content">…</div>
+</details>
+```
+
 ## Anatomy
 
 ```

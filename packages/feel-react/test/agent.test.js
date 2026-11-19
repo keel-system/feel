@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { workUnits } from '../src/scaffold/agent.js';
+import { stackSkills, workUnits } from '../src/scaffold/agent.js';
+import { uiComponents } from '../src/scaffold/ui-classes.js';
+import { DEPENDENCIES } from '../src/lib/stack-catalog.js';
+import { locateUi } from '../src/lib/ui-source.js';
 import { feelReact, projectDir, read, readyWorkspace } from './helpers.js';
 
 const ws = readyWorkspace();
@@ -89,6 +92,52 @@ test('payload del agente: skill por app, agentes y contexto en cada harness, doc
   assert.equal(manifest.files['src/common/components/catalog.json'].owner, 'agent');
   assert.ok(fs.existsSync(path.join(app, 'src/test/render-route.tsx')));
   assert.match(read(ws, 'src/test/pages.test.tsx'), /import \{ renderAt \} from '\.\/render-route';/);
+});
+
+test('skills de la pila: en cada harness, con las versiones instaladas, y las clases de feel-ui', () => {
+  const manifest = JSON.parse(read(ws, 'feel-generated.json'));
+  for (const name of ['feel-ui', 'feel-react-data', 'feel-react-routing', 'feel-react-forms', 'feel-react-state']) {
+    for (const dir of ['.claude/skills', '.opencode/skills']) {
+      const file = `${dir}/${name}/SKILL.md`;
+      assert.equal(manifest.files[file]?.owner, 'generator', file);
+      const text = read(ws, file);
+      assert.match(text, new RegExp(`^---\\nname: ${name}\\ndescription: .{80,}\\n---\\n`), `${file}: frontmatter`);
+      assert.doesNotMatch(text, /\{\{feel:/, `${file}: tokens sin resolver`);
+    }
+  }
+  assert.match(read(ws, '.claude/skills/feel-react-forms/SKILL.md'), new RegExp(`\`zod\` ${DEPENDENCIES.zod.version.replace(/\./g, '\\.')}`));
+  assert.match(read(ws, '.claude/skills/feel-react-state/SKILL.md'), new RegExp(`\`zustand\` ${DEPENDENCIES.zustand.version.replace(/\./g, '\\.')}`));
+  assert.match(read(ws, '.claude/skills/feel-ui/SKILL.md'), /`docs\/feel\/ui-classes\.md`/);
+  assert.match(read(ws, 'CLAUDE.md'), /`feel-ui`, `feel-react-data`, `feel-react-routing`, `feel-react-forms`, `feel-react-state`/);
+  assert.match(read(ws, 'AGENTS.md'), /\*\*Skills of the stack\*\* \(`\.opencode\/skills`\)/);
+
+  const doc = read(ws, 'docs/feel/ui-classes.md');
+  assert.equal(manifest.files['docs/feel/ui-classes.md']?.owner, 'generator');
+  assert.match(doc, /^\| `navbar` \| `navbar-start` `navbar-center` `navbar-end` \| — \| — \| — \|$/m);
+  assert.match(doc, /^\| `btn` \| .* \| `button` \|$/m, 'marca el wrapper de common');
+  assert.match(doc, /^\| `join` \| .*any group of controls/m, 'join no es solo de pagination');
+});
+
+test('skills de la pila: solo las de las opciones elegidas', () => {
+  assert.deepEqual(stackSkills({ router: 'tanstack-router', serverState: 'other', clientState: 'zustand', forms: 'react-hook-form-zod' }), [
+    'feel-ui',
+    'feel-react-routing',
+    'feel-react-forms',
+    'feel-react-state'
+  ]);
+});
+
+test('clases de feel-ui: cada una existe en el CSS de la librería y no se cuelan las ajenas', () => {
+  const components = uiComponents();
+  const menu = components.find((c) => c.name === 'menu');
+  assert.ok(menu.classes.includes('menu-horizontal'));
+  assert.ok(!menu.classes.includes('btn'), 'menu restila btn, pero btn no es suyo');
+  assert.equal(components.find((c) => c.name === 'button').base, 'btn');
+  assert.ok(!components.some((c) => c.name === 'calendar'), 'el tema del calendario de terceros no es un componente');
+  const compiled = path.join(locateUi().dir, 'feel.css');
+  if (!fs.existsSync(compiled)) return; // librería sin compilar: lo demás ya está comprobado
+  const css = fs.readFileSync(compiled, 'utf8');
+  for (const { classes } of components) for (const cls of classes) assert.ok(css.includes(`.${cls}`), `${cls} no está en feel.css`);
 });
 
 test('feel:check: verde recién generado', () => {

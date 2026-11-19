@@ -94,7 +94,7 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     ...sectionFiles(),
     ...layoutFiles(model),
     ...pageFiles(model),
-    ...agentFiles(model),
+    ...agentFiles(model, stack),
     ...acceptFiles(model),
     guardsTest(model),
     readme(model),
