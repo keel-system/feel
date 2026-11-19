@@ -61,8 +61,8 @@ ${provisionalNote(model)}
 \`\`\`bash
 npm install
 npm run dev        # http://localhost:5173
-npm run typecheck && npm run lint && npm test && npm run build
-npm run accept     # acceptance: the spec's flows in a browser, against the stateful mocks
+npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
+npm run accept     # acceptance: the spec's flows in a browser, against the stateful mocks (the first run downloads Chromium)
 \`\`\`
 
 ## Layout
