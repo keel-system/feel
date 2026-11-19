@@ -45,7 +45,9 @@ copiados a mano: es esperado.
   `react-check`.
 - **Idiomas:** el código, los comentarios y los mensajes de la CLI del repo, en español; el payload del proyecto
   generado (agentes, docs, comentarios del código emitido), en inglés.
-- **`@feel-system/ui` no está publicado:** `react-check` lo empaqueta (`npm pack`) y lo instala desde el `.tgz`.
+- **`@feel-system/ui` no está publicado:** `feel-react build --ui vendor` lo empaqueta en `<proyecto>/vendor/`
+  (`src/lib/ui-source.js`) y `react-check` usa ese mismo camino. Los tests de `--ui` se saltan si la librería
+  no está compilada.
 
 ## Convenciones de trabajo
 

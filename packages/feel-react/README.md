@@ -6,7 +6,7 @@ proyecto es una SPA que arranca: React 19, TanStack Router y Query, Zustand, Rea
 
 ```bash
 feel-react check specs/<app>          # no escribe: ¿es generable? ¿qué cambiaría?
-feel-react build specs/<app>          # desde el workspace de diseño
+feel-react build specs/<app> --ui vendor   # desde el workspace (vendor: mientras @feel-system/ui no esté en npm)
 feel-react build specs/<app> --refresh [--prune]
 cd apps/<app>-react && npm install && npm run dev
 ```
@@ -18,6 +18,7 @@ cd apps/<app>-react && npm install && npm run dev
 | `--force` | Reescribe también los archivos del generador tocados a mano. |
 | `--defaults` | No pregunta el stack (`feel-stack.json`). |
 | `--accept-unready` | Genera un diseño que no pasa `--ready`; queda estampado en `feel-generated.json`. |
+| `--ui <modo>` | De dónde sale `@feel-system/ui` (se guarda en `feel-stack.json`): `vendor` lo empaqueta en `vendor/` del proyecto (`file:vendor/…tgz`, mientras no esté en npm); `link`, `file:` a la carpeta local de feel-ui; `registry` (por defecto), `^versión`. |
 
 Cada archivo tiene dueño (`feel-generated.json`): los del **generador** llevan la cabecera `@generated` y se
 refrescan; los del **agente** (vistas de páginas y layouts, `theme.css`, `common/messages.ts`) se siembran una

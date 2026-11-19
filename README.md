@@ -95,23 +95,24 @@ El diseño está listo cuando `feel validate tienda --ready` pasa.
 ### 4. Generar el proyecto React
 
 ```bash
-feel-react build specs/tienda          # crea apps/tienda-react/ (pregunta el stack; --defaults no pregunta)
+feel-react build specs/tienda --ui vendor   # crea apps/tienda-react/ (pregunta el stack; --defaults no pregunta)
+cd apps/tienda-react
+npm install                                 # ~4 min la primera vez
+npx playwright install chromium             # navegador de la aceptación y las capturas
+npm run dev                                 # http://localhost:5173, contra mocks
 ```
 
-`@feel-system/ui` aún no está en npm: empaquétalo desde el repo **dentro del proyecto** e instálalo desde ahí.
-`package.json` guarda esa ruta, así que el `.tgz` debe quedarse en el proyecto: en una carpeta temporal, el
-siguiente `npm install` fallaría.
+`@feel-system/ui` aún no está en npm, así que `--ui` dice de dónde lo saca el proyecto. La elección se guarda en
+`feel-stack.json` y los `--refresh` la recuerdan:
 
-```bash
-# desde feel-system/ (con `npm run build` ya hecho)
-mkdir <workspace>/apps/tienda-react/vendor     # npm pack no crea la carpeta de destino
-npm pack -w @feel-system/ui --pack-destination <workspace>/apps/tienda-react/vendor
+| `--ui` | `package.json` | Cuándo |
+|---|---|---|
+| `vendor` | `file:vendor/feel-system-ui-<versión>.tgz`: el generador empaqueta la librería dentro del proyecto | **Ahora**, mientras no esté publicada. Versiona `vendor/` con el proyecto: `npm i` funciona en cualquier máquina |
+| `link` | `file:<ruta a feel-system/packages/feel-ui>` | Si estás cambiando la librería: el proyecto ve cada `npm run build` sin reinstalar. La ruta es de tu máquina, no la compartas |
+| `registry` (por defecto) | `^<versión>` | Cuando esté publicada en npm. Hoy `npm install` falla con E404 |
 
-cd <workspace>/apps/tienda-react
-npm install ./vendor/feel-system-ui-0.1.0.tgz   # instala también el resto de dependencias (~4 min)
-npx playwright install chromium                 # navegador de la aceptación y las capturas
-npm run dev                                     # http://localhost:5173, contra mocks
-```
+`vendor` y `link` necesitan la librería compilada (`npm run build` en feel-system). Para pasar un proyecto de un
+modo a otro: `feel-react build specs/tienda --refresh --ui <modo>` y otra vez `npm install`.
 
 Ya arranca: rutas, datos, formularios, estado y textos están generados. Las vistas son funcionales pero
 genéricas.
