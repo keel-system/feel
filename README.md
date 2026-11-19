@@ -128,6 +128,11 @@ por unidades, en secuencia: primero el **shell** (tema, layouts de la app, compo
 | `feel-react-code-reviewer` | Revisión de código contra las convenciones (`docs/feel/`) | No |
 | `feel-react-design-reviewer` | Revisión de diseño: compara capturas de la app con los frames de Figma | No |
 
+El proyecto trae además unas **skills de la pila** (`feel-ui`, datos, routing, formularios y estado) que el
+agente carga solo cuando la tarea encaja, también fuera de `/feel-generate-react`, y la lista de clases de
+`@feel-system/ui` en `docs/feel/ui-classes.md`. La regla: componente común si existe; si no, la clase de feel-ui
+(`navbar`, `footer`, `menu`, `collapse`…); utilidades de Tailwind solo para el layout.
+
 Entre la revisión de código y la de diseño, el orquestador ejecuta la **aceptación** (`npm run accept`). Son
 pruebas generadas desde el spec, que el constructor no puede editar: deciden si cada página hace lo que dice el
 diseño. Si algo falla, el orquestador decide quién debe arreglarlo: la vista vuelve al constructor, un archivo

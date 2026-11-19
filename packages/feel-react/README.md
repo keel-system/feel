@@ -59,21 +59,24 @@ El conocimiento del agente se siembra **en el proyecto**, nunca en el workspace 
 | agente `feel-react-builder` | **Constructor** de UNA unidad (shell o módulo), fiel a Figma (MCP de Figma; `tools: all`). Puede tocar `src/common` (no hay otra unidad escribiendo a la vez) y lo reporta en `commonChanges`. |
 | agente `feel-react-code-reviewer` | **Revisión de código**, independiente y de solo lectura: variante antes que componente, promoción, tokens, lógica generada, textos, a11y y que un cambio en `common` no rompa otro módulo. |
 | agente `feel-react-design-reviewer` | **Revisión de diseño**, independiente: captura cada pantalla de la unidad al ancho de su frame (`npm run design:screens`) y la compara con Figma con una rúbrica. |
-| `accept/` + `playwright.config.ts` | Aceptación derivada del spec (`npm run accept`, Playwright contra la app construida sobre el servidor de mocks con estado) y capturas (`npm run design:screens`). El oráculo de la funcionalidad: el constructor no la escribe ni la edita. |
+| skills de la pila | `feel-ui`, `feel-react-data`, `feel-react-routing`, `feel-react-forms` y `feel-react-state`, solo las del stack elegido. El harness las carga solas cuando la tarea encaja, también fuera de `/feel-generate-react`. Llevan las decisiones del proyecto y la versión instalada de cada librería, no su documentación. |
+| `accept/` + `playwright.config.ts` | Aceptación derivada del spec (`npm run accept`, Playwright contra la app construida sobre el servidor de mocks con estado) y capturas (`npm run design:screens`). El oráculo de la funcionalidad: el constructor no la escribe ni la edita. Los dos scripts descargan Chromium la primera vez (`preaccept`, `predesign:screens`). |
 | `CLAUDE.md` / `AGENTS.md` | Contexto del repo, proyectado por harness. |
-| `docs/feel/` | `architecture.md` y `conventions/{components,styling,state,data,forms}.md`, una sola copia. |
+| `docs/feel/` | `architecture.md`, `conventions/{components,styling,state,data,forms}.md` y `ui-classes.md` (las clases de `@feel-system/ui` leídas de su CSS, con el componente de common que las envuelve: la librería no está en npm y el agente no tiene otro sitio donde consultarla). Una sola copia, sin rutas de harness. |
 | `scripts/feel-check.js` | `npm run feel:check`: imports entre módulos, promoción a common, colores/valores arbitrarios/`style`, clases construidas, catálogo ≠ variantes reales, generados con cabecera editados, `EVOLUTION.md` pendiente. `npm run feel:catalog` sincroniza el catálogo. |
 
-Fuente neutral en `assets/` (`agents/`, `docs/`, `project/`), proyectada con `emitHarnessFiles` de feel-core.
+Fuente neutral en `assets/` (`agents/`, `docs/`, `project/`, `skills/`), proyectada con `emitHarnessFiles` de feel-core.
 
 ## Estructura
 
 ```
 src/cli.js            entry (commander): build, check
 src/commands/         build (check es build sin escribir)
-src/lib/              assets, stack-catalog (versiones exactas + SPDX), stack (preguntas), evolution (EVOLUTION.md)
-src/scaffold/         un renderizador por artefacto; render.js es el único mapa de rutas y nombres; agent.js, el payload
-assets/               fuente neutral de agentes y docs, y feel-check.js del proyecto
+src/lib/              assets, stack-catalog (versiones exactas + SPDX), stack (preguntas), evolution (EVOLUTION.md),
+                      ui-source (de dónde sale @feel-system/ui: registry, vendor, link)
+src/scaffold/         un renderizador por artefacto; render.js es el único mapa de rutas y nombres; agent.js, el payload;
+                      ui-classes.js, docs/feel/ui-classes.md desde el CSS de feel-ui
+assets/               fuente neutral de agentes, skills y docs, y feel-check.js del proyecto
 scripts/react-check.js  red de verificación con red sobre la fixture `store` (ver Desarrollo)
 accept (generado)     pruebas de aceptación desde el spec, que lanza react-check con `npm run accept`
 fixtures/workspace/   workspace de prueba versionado: contrato `catalog` y app `store` (3 módulos, todos los tipos de sección)

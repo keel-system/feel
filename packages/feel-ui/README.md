@@ -227,6 +227,9 @@ El tema vive en `src/app/theme/theme.css`, que ya trae este esquema: `themes: fa
 - Es un archivo **tuyo** (del agente): `feel-react build --refresh` no lo sobrescribe.
 - Con `/feel-generate-react`, la unidad shell lo rellena con las variables de Figma.
 - El cambio claro/oscuro de la app ya usa esos dos nombres.
+- Las clases de la librería están listadas en `docs/feel/ui-classes.md` del proyecto (generado del CSS de esta
+  librería en cada `build`, con el componente común que envuelve cada una), y la skill `feel-ui` le dice al
+  agente cuándo usar un componente común, cuándo una clase de la librería y cuándo utilidades de Tailwind.
 
 ### Consejos
 

@@ -10,8 +10,8 @@ los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md).
 | Ruta | Qué es |
 |---|---|
 | `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-sync-contract`) |
-| `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
-| `packages/feel-ui/` | `@feel-system/ui`: fork-snapshot de daisyUI. Reglas de cambio en `UPSTREAM.md` |
+| `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, skills de la pila, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
+| `packages/feel-ui/` | `@feel-system/ui`: fork-snapshot de daisyUI. Reglas de cambio en [`UPSTREAM.md`](UPSTREAM.md), en la raíz |
 | `apps/playground/`, `examples/` | Banco de trabajo y ejemplo de `@feel-system/ui` |
 
 ## Comandos

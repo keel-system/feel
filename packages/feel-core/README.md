@@ -16,7 +16,7 @@ Guía de uso de punta a punta en el [README del repo](../../README.md).
 | Comando | Qué hace |
 |---|---|
 | `feel init [--force] [--check]` | Siembra el workspace: `AGENTS.md`/`CLAUDE.md`, skills (`.claude/`, `.opencode/`), `schema/`, `templates/`, `docs/`. Con `--check`, falla si el payload quedó atrás respecto a la CLI. |
-| `feel new <app> [--figma <url>]` | Crea `specs/<app>/` con su manifiesto (y `design.figma`, la URL del archivo) y el layout principal. |
+| `feel new <app> [--figma <url>] [--title <título>]` | Crea `specs/<app>/` con su manifiesto (y `design.figma`, la URL del archivo) y el layout principal. |
 | `feel add module <módulo>` | `modules/<módulo>/module.feel.yaml` (`--base-path`, `--title`, `--app`). |
 | `feel add page <módulo>/<página>` | `modules/<módulo>/pages/<página>.page.feel.yaml` (`--route`, `--figma`, `--image`, `--title`, `--app`). |
 | `feel add layout <layout>` | Layout de la app o de un módulo (`--module`, `--figma`, `--image`). |
@@ -52,6 +52,10 @@ un framework; lo comprueba `test/gen.test.js`.
 | `model.js` | `buildAppModel`: rutas completas, guardas (`access`/`roles`), layout efectivo, navegación ordenada, operaciones resueltas contra el contrato (query/mutation, parámetros, cuerpo), reglas de validación de cada campo como datos y qué piezas de interfaz usan varios módulos (`shared`). |
 | `gate.js` | `gateDesign`: la puerta de `build` (`feel validate --ready`, o `--accept-unready` a sabiendas). |
 | `materialize.js` | `planMaterialize` / `applyMaterialize`: escritura con `feel-generated.json`; archivos del generador (se refrescan si nadie los tocó) y del agente (se siembran una vez). |
+| `acceptance.js` | `acceptancePlan` / `acceptanceFiles`: la aceptación derivada del spec (casos como datos y como pruebas de Playwright de caja negra: rol, etiqueta, texto del spec y URL) y el plan de capturas para la revisión de diseño. |
+| `mock-server.js` | Servidor HTTP de mocks con estado para la aceptación, autocontenido: los generadores lo copian al proyecto. |
+| `evolution.js` | `designSnapshot` / `diffDesign`: la foto del diseño que se guarda en el manifiesto y qué cambió entre dos generaciones. |
+| `samples.js` | Datos de ejemplo deterministas de un contrato (sus `example`, o derivados del schema) para los mocks. |
 | `stack.js` | `feel-stack.json` del proyecto: lo que no es diseño se pregunta al generar y se guarda allí. |
 | `naming.js` | kebab / camel / Pascal. |
 
@@ -59,7 +63,7 @@ un framework; lo comprueba `test/gen.test.js`.
 
 ```
 src/cli.js          entry (commander)
-src/commands/       init, new, add, contract, needs, validate, describe, list
+src/commands/       init, new, add, contract, needs, validate, describe, design, preview, list
 src/lib/            modelo de la app, contratos OpenAPI, validación, proyección de skills por harness
 assets/core/        lo que siembra `feel init` (schema, templates, docs, AGENTS.md…)
 assets/skills/      fuente neutral de las skills, proyectada a cada harness
