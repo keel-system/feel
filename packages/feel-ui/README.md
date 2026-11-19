@@ -248,19 +248,51 @@ Solo si quieres que venga de serie en todos los proyectos (para un proyecto conc
 3. `npm run build -w @feel-system/ui` genera `theme/<nombre>.css` y lo incluye en `themes.css` y en el plugin.
 4. Anótalo en `UPSTREAM.md` (añadidos propios).
 
-## Estructura
+## Estructura: fuente y generado
 
-```
-src/base/         estilos base (reset, scrollbar, …)
-src/components/   un archivo .css por componente (CSS + @apply de Tailwind)
-src/themes/       un archivo por tema: solo variables (tokens)
-src/utilities/    utilidades propias (join, radius, glass…)
-functions/        scripts del build
-build.js          genera plugin JS, feel.css, themes.css, components/, theme/…
-```
+El paquete mezcla en la misma carpeta lo que se edita y lo que produce el build. La regla es esta: **lo fuente
+está en git y no se puede regenerar; lo generado lo borra y recrea `npm run build` y git lo ignora.**
+
+### Fuente (se edita, está en git)
+
+| Ruta | Qué función cumple |
+|---|---|
+| `src/base/` | Estilos base que se aplican a todo el documento: reset, scrollbar, variables raíz, bloqueo de scroll |
+| `src/components/` | Un `.css` por componente (`badge.css`, `btn.css`…), escrito con `@apply` de Tailwind y variables del tema. **Aquí se modifican y se crean componentes** |
+| `src/themes/` | Un `.css` por tema, solo con variables (tokens): `feel-light.css`, `feel-dark.css` y los heredados de daisyUI |
+| `src/utilities/` | Utilidades propias que no son componentes: `join`, `radius`, `glass`… |
+| `functions/` | Los scripts del build: compilan el CSS, generan los plugins de Tailwind, extraen las clases, ordenan los temas (`themeOrder.js`, donde se registra un tema nuevo), minifican… `functions/themePlugin.js` es la fuente del plugin de temas `@feel-system/ui/theme`. Varios son de daisyUI con cambios propios: se marcan con `feel:` y se listan en `UPSTREAM.md` |
+| `build.js` | El orquestador del build: borra lo generado y lo vuelve a crear llamando a `functions/` |
+| `index.js` | El punto de entrada del plugin de Tailwind (`@plugin "@feel-system/ui"`): lee las opciones (`themes`, `include`, `exclude`, `prefix`…) y carga lo generado (`imports.js` y `theme/object.js`). Es fuente aunque esté junto a archivos generados |
+| `package.json` | Nombre, versión, `exports` (lo que se puede importar: `.`, `./theme`, `./feel.css`…), `files` (lo que se publica) y los scripts `build`/`build:dev` |
+| `README.md`, `LICENSE` | Esta documentación y la licencia MIT de daisyUI, que hay que conservar en todo fork |
+
+Fuera del paquete, en la raíz del repo: `UPSTREAM.md` (de qué versión de daisyUI viene y qué se cambió).
+
+### Generado (no se edita: `npm run build` lo recrea, git lo ignora)
+
+| Ruta | Qué contiene | Lo usa |
+|---|---|---|
+| `feel.css` | Todos los componentes, utilidades y los temas `light`/`dark`, minificado (~1,2 MB; ~67 KB gzip) | Apps sin Tailwind |
+| `themes.css` | Todos los temas (37) | Apps sin Tailwind |
+| `chunks.css` | Índice de las capas CSS, para cargar la librería por partes | Apps sin Tailwind |
+| `components/` | Por componente: `<nombre>.css` (CSS compilado, sin `@apply`) y `<nombre>/` con `index.js` (plugin), `object.js` (sus reglas como objeto JS) y `class.json` (sus clases, para que Tailwind incluya solo lo usado) | Plugin de Tailwind; CSS suelto |
+| `base/`, `utilities/` | Lo mismo para los estilos base y las utilidades | Plugin de Tailwind; CSS suelto |
+| `colors/` | Variantes de color de los componentes (estados, responsive, propiedades) | Plugin de Tailwind |
+| `theme/` | Cada tema en `<nombre>.css` y como plugin `<nombre>/`; `index.js`, el plugin `@feel-system/ui/theme` (copia de `functions/themePlugin.js`); `object.js`/`.d.ts`, todos los temas como objeto JS | Temas personalizados; `feel-react` lee `object.js` para sembrar el tema de cada app |
+| `imports.js` | Mapa de todo lo anterior | `index.js` (plugin principal) |
+| `logs/` | Un informe `.json` de tamaños por build. Es lo único que el build no borra antes de empezar: se acumula y se puede borrar sin más | — |
+
+Para cambiar algo generado se cambia su fuente y se vuelve a compilar. Por ejemplo, el plugin de temas se cambia
+en `functions/themePlugin.js`, nunca en `theme/index.js`.
 
 ## Build
 
 ```sh
-npm run build -w @feel-system/ui      # desde la raíz del repo
+npm run build -w @feel-system/ui       # desde la raíz del repo: borra lo generado y lo recrea entero
+npm run build:dev -w @feel-system/ui   # parcial y rápido para el playground: solo plugins, imports.js y
+                                       # theme/object.js; sin feel.css, themes.css, CSS de temas ni minificado
 ```
+
+Hay que compilar después de clonar el repo (antes de usar el playground, `feel-react` o `npm pack`), después de
+cambiar cualquier cosa en `src/` o `functions/`, y antes de publicar.
