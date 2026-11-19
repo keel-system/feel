@@ -5,7 +5,7 @@ import { generated } from './render.js';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-export function projectFiles(model, { header }) {
+export function projectFiles(model, { header, uiDependency = null }) {
   const packageJson = {
     name: `${model.name}-react`,
     private: true,
@@ -24,7 +24,7 @@ export function projectFiles(model, { header }) {
       accept: 'playwright test --project acceptance',
       'design:screens': 'playwright test --project design-screens'
     },
-    dependencies: versionsOf(DEPENDENCIES),
+    dependencies: { ...versionsOf(DEPENDENCIES), ...(uiDependency ? { '@feel-system/ui': uiDependency } : {}) },
     devDependencies: versionsOf(DEV_DEPENDENCIES)
   };
 

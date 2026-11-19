@@ -81,10 +81,10 @@ A module never imports another module: share code by moving it to \`src/common\`
   );
 }
 
-export async function scaffoldApp(model, { stack }) {
+export async function scaffoldApp(model, { stack, uiDependency = null }) {
   const header = HEADER(model.name);
   return [
-    ...projectFiles(model, { header }),
+    ...projectFiles(model, { header, uiDependency }),
     ...appFiles(model, { header }),
     ...(await themeFiles(model, { header })),
     ...(await apiFiles(model)),
