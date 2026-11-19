@@ -104,6 +104,7 @@ siguiente `npm install` fallaría.
 
 ```bash
 # desde feel-system/ (con `npm run build` ya hecho)
+mkdir <workspace>/apps/tienda-react/vendor     # npm pack no crea la carpeta de destino
 npm pack -w @feel-system/ui --pack-destination <workspace>/apps/tienda-react/vendor
 
 cd <workspace>/apps/tienda-react
