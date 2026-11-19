@@ -114,8 +114,8 @@ src/
     layouts/                       layouts propios del módulo
     stores/                        slice Zustand del módulo, solo si hace falta
     messages.ts                    textos del spec (labels, títulos, toasts, empty)
-docs/feel/                         architecture.md, conventions/*.md (solo prosa leída por ruta)
-.claude/ .opencode/                skill /feel-generate-react y agentes (proyectados con emitHarnessFiles)
+docs/feel/                         architecture.md, conventions/*.md, ui-classes.md (solo prosa leída por ruta)
+.claude/ .opencode/                skill /feel-generate-react, skills de la pila y agentes (emitHarnessFiles)
 feel-stack.json  feel-generated.json  eslint.config.js  vite.config.ts  tsconfig.json  package.json
 ```
 
@@ -233,6 +233,15 @@ operación a operación (igual / movida / sin equivalente) y guarda la copia del
 remapea con el diseñador; `feel-react build --refresh` anota en `EVOLUTION.md` los contratos que cambiaron y las
 páginas a revisar, aunque el spec no cambie.
 
+### I12 — Skills de la pila
+`feel-react build` siembra, además de `/feel-generate-react`, una skill por pieza de la pila que el harness carga
+sola cuando la tarea encaja (también fuera de la orquestación): `feel-ui`, `feel-react-data`,
+`feel-react-routing`, `feel-react-forms` y `feel-react-state` (`assets/skills/`, solo las de las opciones de
+`feel-stack.json`). Llevan las decisiones del proyecto y la versión instalada de cada librería (tokens
+`{{feel:v_<paquete>}}` de `stack-catalog.js`), no su documentación. `docs/feel/ui-classes.md` lista las clases de
+`@feel-system/ui` leídas de su CSS, con el componente de common que las envuelve: la librería no está en npm y el
+agente no tiene otro sitio donde consultarla.
+
 ## Verificación
 
 - `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
@@ -263,6 +272,7 @@ páginas a revisar, aunque el spec no cambie.
 | I9 — verificación visual contra Figma | hecho | `screensPlan` en `feel-core/src/gen/acceptance.js` → `accept/design-screens.gen.ts` + `design-screens.gen.json` (unidad → frame → captura), `npm run design:screens` (proyecto Playwright `screens`, ancho `FEEL_SCREEN_WIDTH`); agente `feel-react-design-reviewer` con rúbrica; fase 7 de la skill (2 ciclos visuales); `react-check` comprueba que salen las capturas |
 | I10 — orquestación por módulo | hecho | `workUnits` en `feel-react/src/scaffold/agent.js` (shell + módulos en orden de navegación, tandas de 6 páginas); skill secuencial: constructor → review → puertas del módulo → verify, por unidad; `compose` sin `commonRequests` (`commonChanges`); `design-screens.gen.json` con `module` |
 | I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-sync-contract` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
+| I12 — skills de la pila | hecho | `assets/skills/{feel-ui,feel-react-data,feel-react-routing,feel-react-forms,feel-react-state}`, `STACK_SKILLS`/`stackSkills` y tokens de versión en `src/scaffold/agent.js`; `src/scaffold/ui-classes.js` → `docs/feel/ui-classes.md`; builder y revisores aplican «clase de feel-ui antes que utilidades»; tests en `test/agent.test.js` |
 
 ## Decisiones tomadas durante la implementación
 
@@ -370,3 +380,12 @@ páginas a revisar, aunque el spec no cambie.
   de diseño, contra Figma); antes `compose`, `review` y `verify`, que se confundían con la aceptación. Las capturas
   son `npm run design:screens` (`accept/design-screens.gen.*`, proyecto Playwright `design-screens`).
 - Docs y payload del proyecto **en inglés**, como el código; la skill y los agentes se leen dentro del proyecto.
+- **I12: las convenciones siguen en `docs/feel/`, y las skills las enlazan.** Moverlas dentro de las skills las habría
+  repartido entre `.claude/` y `.opencode/` y habría obligado a `architecture.md` a citar rutas de harness. La skill
+  aporta lo que una doc no puede: que se cargue sola. El detalle se queda en una sola fuente neutral.
+- **I12: las clases sin wrapper se escriben directas en la vista** (`navbar`, `footer`, `menu`, `collapse`, `join`…):
+  no tienen variantes ni estado que justifiquen un componente. La causa de que `ecomerce-react` las rehiciera con
+  utilidades era que el agente solo conocía feel-ui a través de `catalog.json`.
+- **I12: `ui-classes.md` sale del CSS fuente de feel-ui** (`src/components/*.css` en este repo; las hojas compiladas
+  en un paquete instalado) y no de `class.json`: este se queda fuera del paquete publicado y mezcla clases de otros
+  componentes (`btn` dentro de `menu`).
