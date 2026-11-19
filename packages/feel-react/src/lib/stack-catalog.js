@@ -47,7 +47,7 @@ export const DEV_DEPENDENCIES = {
   '@testing-library/react': { version: '16.3.3', license: 'MIT' },
   '@testing-library/jest-dom': { version: '7.0.1', license: 'MIT' },
   '@testing-library/user-event': { version: '14.6.12', license: 'MIT' },
-  // Acceptance tests (npm run accept); the browser is installed with `npx playwright install chromium`.
+  // Acceptance tests (npm run accept); the browser is downloaded by the `preaccept` and `predesign:screens` scripts.
   '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' }
 };
 

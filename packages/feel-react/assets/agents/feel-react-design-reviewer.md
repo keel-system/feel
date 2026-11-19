@@ -24,8 +24,7 @@ once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
 1. **The frame.** With the Figma MCP server: `get_metadata` on the frame (node id from `node-id=` in the URL,
    `12-34` → `12:34`) for its width, then `get_screenshot` of it. Without Figma, use `image`. With neither,
    report the unit as `unverifiable` and stop there: nothing to compare against.
-2. **The screen.** Capture at the frame's width (the browser is installed once with
-   `npx playwright install chromium`):
+2. **The screen.** Capture at the frame's width (the first run downloads the browser by itself):
 
    ```bash
    FEEL_SCREEN_WIDTH=<frame width> npm run design:screens -- -g "<screen id>"

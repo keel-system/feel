@@ -98,7 +98,6 @@ El diseño está listo cuando `feel validate tienda --ready` pasa.
 feel-react build specs/tienda --ui vendor   # crea apps/tienda-react/ (pregunta el stack; --defaults no pregunta)
 cd apps/tienda-react
 npm install                                 # ~4 min la primera vez
-npx playwright install chromium             # navegador de la aceptación y las capturas
 npm run dev                                 # http://localhost:5173, contra mocks
 ```
 
@@ -140,6 +139,7 @@ diseñador.
 ```bash
 npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build && npm run accept
 npm run design:screens          # capturas de cada pantalla (FEEL_SCREEN_WIDTH=<ancho del frame>)
+                                # accept y design:screens descargan Chromium la primera vez
 ```
 
 `feel:check` vigila lo que ESLint no ve: imports entre módulos, colores fuera del tema y archivos generados

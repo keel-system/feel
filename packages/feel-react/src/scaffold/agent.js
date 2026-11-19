@@ -148,8 +148,8 @@ ${unitsTable(model)}
 
 ## Process
 
-0. **Preconditions.** \`node_modules\` exists (else \`npm install\`); the browser for the acceptance and the
-   screenshots is installed (\`npx playwright install chromium\`); \`../../specs/${model.name}/\` exists (else stop:
+0. **Preconditions.** \`node_modules\` exists (else \`npm install\`; the first \`npm run accept\` or
+   \`design:screens\` downloads the browser by itself); \`../../specs/${model.name}/\` exists (else stop:
    without the spec there is nothing to be faithful to). You never edit the spec, \`*.gen.*\` files, \`accept/**\`
    or \`feel-generated.json\`: a wrong behavior or a missing field is a **design gap** for the designer, who fixes
    \`specs/\` and runs \`feel-react build --refresh\`. Check the Figma MCP server answers (\`whoami\` or a
@@ -242,7 +242,7 @@ agents review the code and verify the screens; the acceptance and the gates deci
 
 \`\`\`bash
 npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
-npm run accept     # acceptance derived from the spec (first time: npx playwright install chromium)
+npm run accept     # acceptance derived from the spec (the first run downloads Chromium)
 \`\`\`
 `;
 }

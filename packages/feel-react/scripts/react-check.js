@@ -111,7 +111,7 @@ try {
   console.log('✔ mocks: worker en dist/, MSW fuera del shell');
 
   if (browser) {
-    step('instalar chromium', 'npx', ['playwright', 'install', 'chromium'], app);
+    // Sin instalar Chromium aparte: `npm run accept` lo descarga por `preaccept`, como a un usuario.
     console.log('▸ aceptación (Playwright contra vite preview + mocks con estado)');
     const accept = spawnSync('npm', ['run', 'accept'], { cwd: app, encoding: 'utf8', shell: isWindows, env: { ...process.env, CI: '1' } });
     const lines = accept.stdout.split('\n').filter((line) => /✓|✘|passed|failed|flaky|skipped/.test(line));

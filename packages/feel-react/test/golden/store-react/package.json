@@ -13,7 +13,9 @@
     "feel:catalog": "node scripts/feel-check.js --write-catalog",
     "test": "vitest run",
     "test:watch": "vitest",
+    "preaccept": "playwright install chromium",
     "accept": "playwright test --project acceptance",
+    "predesign:screens": "playwright install chromium",
     "design:screens": "playwright test --project design-screens"
   },
   "dependencies": {

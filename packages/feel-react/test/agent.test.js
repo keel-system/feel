@@ -79,6 +79,10 @@ test('payload del agente: skill por app, agentes y contexto en cada harness, doc
   assert.match(skill, /\*\*Design review\*\*[\s\S]*`feel-react-design-reviewer`/);
   assert.doesNotMatch(read(ws, '.claude/agents/feel-react-builder.md'), /commonRequests/);
   assert.equal(pkg0().scripts['design:screens'], 'playwright test --project design-screens');
+  // Chromium no es un paquete npm: lo descargan los pre-hooks la primera vez, no un paso manual ni postinstall.
+  assert.equal(pkg0().scripts.preaccept, 'playwright install chromium');
+  assert.equal(pkg0().scripts['predesign:screens'], 'playwright install chromium');
+  assert.equal(pkg0().scripts.postinstall, undefined);
 
   for (const file of ['docs/feel/architecture.md', ...['components', 'styling', 'state', 'data', 'forms'].map((n) => `docs/feel/conventions/${n}.md`)]) {
     const text = read(ws, file);

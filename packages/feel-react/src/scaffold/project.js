@@ -21,7 +21,11 @@ export function projectFiles(model, { header, uiDependency = null }) {
       'feel:catalog': 'node scripts/feel-check.js --write-catalog',
       test: 'vitest run',
       'test:watch': 'vitest',
+      // El navegador no es un paquete npm: lo descarga la primera ejecución (después, `install` sale al momento).
+      // En `postinstall` costaría ~150 MB en cada `npm ci`, también en los builds que no prueban.
+      preaccept: 'playwright install chromium',
       accept: 'playwright test --project acceptance',
+      'predesign:screens': 'playwright install chromium',
       'design:screens': 'playwright test --project design-screens'
     },
     dependencies: { ...versionsOf(DEPENDENCIES), ...(uiDependency ? { '@feel-system/ui': uiDependency } : {}) },
