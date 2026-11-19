@@ -9,7 +9,6 @@
 //   npm run react-check -w @feel-system/feel-react [-- --keep] [-- --no-browser]
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
@@ -52,17 +51,14 @@ const moduleOf = (key) => /^src\/modules\/([^/]+)\//.exec(key)?.[1] ?? null;
 const ws = fixtureWorkspace();
 const app = storeDir(ws);
 try {
-  const built = feelReact(ws, 'build', 'store', '--defaults');
-  if (built.status !== 0) throw new Error(`feel-react build falló:\n${built.out}`);
-
-  // @feel-system/ui aún no está publicado: se empaqueta desde el repo (compilado) y se instala el .tgz.
+  // @feel-system/ui aún no está publicado: el generador lo empaqueta en vendor/ (--ui vendor), el mismo
+  // camino que sigue un usuario. Necesita la librería compilada.
   if (!fs.existsSync(path.join(uiDir, 'theme', 'object.js'))) step('compilar @feel-system/ui', 'npm', ['run', 'build'], uiDir);
-  const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-ui-pack-'));
-  const tgz = step('empaquetar @feel-system/ui', 'npm', ['pack', '--pack-destination', packDir, '--silent'], uiDir).trim().split('\n').pop();
-  const pkgFile = path.join(app, 'package.json');
-  const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
-  pkg.dependencies['@feel-system/ui'] = `file:${path.join(packDir, tgz).split(path.sep).join('/')}`;
-  fs.writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
+  const built = feelReact(ws, 'build', 'store', '--defaults', '--ui', 'vendor');
+  if (built.status !== 0) throw new Error(`feel-react build falló:\n${built.out}`);
+  const dependency = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).dependencies['@feel-system/ui'];
+  if (!/^file:vendor\/.+\.tgz$/.test(dependency)) throw new Error(`package.json no apunta a vendor/: ${dependency}`);
+  console.log(`✔ @feel-system/ui empaquetado por el generador (${dependency})`);
 
   step('npm install', 'npm', ['install', '--no-audit', '--no-fund'], app);
   step('typecheck', 'npm', ['run', 'typecheck'], app);
