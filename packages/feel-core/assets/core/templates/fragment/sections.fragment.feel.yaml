@@ -1,0 +1,10 @@
+# Fragmento de secciones: un bloque que varias páginas repiten. Referencia: docs/dsl-reference.md
+# Se usa en `sections` de una página, de una pestaña o de un modal:
+#   - use: __FRAGMENT__
+#   - { use: __FRAGMENT__, with: { prefix: billing } }    # summary → billing-summary
+fragment: __FRAGMENT__
+description: ""
+sections:
+  - id: main
+    type: content
+    content: "Por diseñar"

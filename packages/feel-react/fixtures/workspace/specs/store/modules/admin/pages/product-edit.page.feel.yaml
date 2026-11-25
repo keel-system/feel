@@ -10,8 +10,7 @@ sections:
     operation: catalog.updateProduct
     params: { id: route.id }
     fields:
-      - { name: name, label: Nombre, widget: input, required: true, validation: { maxLength: 80 } }
-      - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }
+      - use: product-fields
       - name: categoryId
         label: Categoría
         widget: select

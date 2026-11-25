@@ -8,7 +8,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { camelCase, collectionOf, fieldRules, parseParam, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
+import { camelCase, collectionOf, fieldRules, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { styleToVariants } from './common.js';
 import {
@@ -78,7 +78,7 @@ function queryReferences(page) {
   const names = new Set();
   const scan = (params) => {
     for (const value of Object.values(params ?? {})) {
-      const parsed = parseParam(value);
+      const parsed = parseExpression(value);
       if (parsed.source === 'query') names.add(parsed.name);
     }
   };
@@ -116,7 +116,8 @@ export function pageSearch(page) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Expresiones: de un valor del DSL (route.id, item.id, form.name, literal) a TypeScript.
+// Expresiones: de un valor del DSL (route.id, item.id, form.name, literal) a TypeScript. Es el único
+// traductor: params de secciones, acciones, opciones y outcomes pasan todos por valueOf.
 // ---------------------------------------------------------------------------------------------
 
 /** Texto (ruta, query) o valor (fila, formulario) → el tipo que espera el contrato. */
@@ -132,9 +133,12 @@ function coerce(expr, kind, from) {
   return expr;
 }
 
-/** Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí. */
+/**
+ * Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí: el llamante lo deja
+ * como TODO(feel). session.*, state.* y env.* son raíces reservadas del DSL 0.2 sin generación todavía.
+ */
 function valueOf(raw, kind, scope, ctx) {
-  const parsed = parseParam(raw);
+  const parsed = parseExpression(raw);
   switch (parsed.source) {
     case 'route':
       if (!ctx.page.routeParams.includes(parsed.name)) return null;
@@ -147,6 +151,10 @@ function valueOf(raw, kind, scope, ctx) {
       return scope.row ? coerce(`${scope.row}.${parsed.name}`, kind, 'value') : null;
     case 'form':
       return scope.values ? coerce(`${scope.values}.${parsed.name}`, kind, 'value') : null;
+    case 'session':
+    case 'state':
+    case 'env':
+      return null;
     default:
       return kind?.type === 'string' && typeof parsed.value !== 'string' ? str(String(parsed.value)) : literal(parsed.value);
   }
@@ -196,6 +204,7 @@ function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null } = {
     if (known.has(name) || !op.body?.properties.includes(name)) continue;
     const expr = valueOf(raw, op.kinds?.body?.[name], scope, ctx);
     if (expr !== null) body.push(`${objKey(name)}: ${expr}`);
+    else todo.push(`body field "${name}"`);
   }
   const parts = [path.length ? `path: { ${path.join(', ')} }` : null, query.length ? `query: { ${query.join(', ')} }` : null].filter(Boolean);
   return { params: parts.length ? `{ ${parts.join(', ')} }` : null, body, todo };

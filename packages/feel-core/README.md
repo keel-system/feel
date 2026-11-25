@@ -20,10 +20,12 @@ Guía de uso de punta a punta en el [README del repo](../../README.md).
 | `feel add module <módulo>` | `modules/<módulo>/module.feel.yaml` (`--base-path`, `--title`, `--app`). |
 | `feel add page <módulo>/<página>` | `modules/<módulo>/pages/<página>.page.feel.yaml` (`--route`, `--figma`, `--image`, `--title`, `--app`). |
 | `feel add layout <layout>` | Layout de la app o de un módulo (`--module`, `--figma`, `--image`). |
+| `feel add fragment <fragmento>` | `fragments/<fragmento>.fragment.feel.yaml`: campos (o secciones, `--sections`) que varias páginas usan con `use:`. |
 | `feel contract add <servicio> --from <origen>` | Copia el `openapi.yaml` (y `INTEGRATION.md`) de un archivo, una carpeta o un workspace keel a `contracts/<servicio>/` y lo registra en la app. |
 | `feel contract list` | Contratos y operaciones referenciables (`<servicio>.<operationId>`); marca los provisionales. |
 | `feel contract fake <servicio> [--unassigned]` | Deriva de las demandas (`needs`) de un servicio un contrato **provisional** (`x-feel-provisional`) y cambia cada `needs` por su `operation`: el front se genera sin esperar al backend. |
 | `feel needs [app]` | Demandas de datos (`needs`) que ningún contrato cubre aún, agrupadas por servicio en `specs/<app>/API-NEEDS.md`. |
+| `feel migrate [app]` | Sube `app.feel.yaml` a la última versión del DSL que entiende la CLI y reescribe lo que cambie de forma. |
 | `feel validate [app] [--wip \| --ready]` | Schema + referencias cruzadas + obligaciones de cierre, con ids estables (`docs/dsl-reference.md`). |
 | `feel describe [app] [--frames]` | Módulos, páginas, rutas, estado, referencias de diseño y operaciones. Con `--frames`, los frames de Figma que el spec ya cita, por archivo. |
 | `feel design add <url> [--scope …]` | Registra un archivo de Figma de la app (`design.figma` el primero, `design.files` los demás), cuando el diseño llega por entregas. |

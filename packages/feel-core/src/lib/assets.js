@@ -16,6 +16,7 @@ export const APP_FILE = 'app.feel.yaml';
 export const MODULE_FILE = 'module.feel.yaml';
 export const LAYOUT_SUFFIX = '.layout.feel.yaml';
 export const PAGE_SUFFIX = '.page.feel.yaml';
+export const FRAGMENT_SUFFIX = '.fragment.feel.yaml';
 
 export function schemaPathFor(name) {
   return path.join(schemaDir, `${name}.schema.json`);

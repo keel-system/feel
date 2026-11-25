@@ -4,12 +4,13 @@ export {
   MODULE_FILE,
   LAYOUT_SUFFIX,
   PAGE_SUFFIX,
+  FRAGMENT_SUFFIX,
   KNOWN_GENERATORS,
   packageVersion,
   supportedDsl,
   isFeelWorkspace
 } from './lib/assets.js';
-export { loadApp, resolveAppDir, fullRoute, effectiveLayout, walkSections, sectionActions } from './lib/app.js';
+export { loadApp, resolveAppDir, fullRoute, effectiveLayout, walkSections, sectionActions, sourceOf } from './lib/app.js';
 export { loadContract, indexOperations, deref, schemaShape, requestBodyShape } from './lib/contracts.js';
 export { validateApp } from './lib/validate-app.js';
 export { collectNeeds, groupByService } from './lib/needs.js';

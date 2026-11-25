@@ -4,9 +4,10 @@ import pc from 'picocolors';
 import { packageVersion } from './lib/assets.js';
 import { init } from './commands/init.js';
 import { createApp } from './commands/new.js';
-import { addLayout, addModule, addPage } from './commands/add.js';
+import { addFragment, addLayout, addModule, addPage } from './commands/add.js';
 import { addContract, fakeContract, listContracts } from './commands/contract.js';
 import { addDesignFile } from './commands/design.js';
+import { migrate } from './commands/migrate.js';
 import { validate } from './commands/validate.js';
 import { describe } from './commands/describe.js';
 import { list } from './commands/list.js';
@@ -45,7 +46,7 @@ program
   .option('--figma <url>', 'URL del ARCHIVO de Figma de la app (design.figma)')
   .action(run((app, options) => createApp(app, options)));
 
-const add = program.command('add').description('Añade un módulo, una página o un layout a una app');
+const add = program.command('add').description('Añade un módulo, una página, un layout o un fragmento a una app');
 
 add
   .command('module')
@@ -78,6 +79,14 @@ add
   .option('--image <archivo>', 'captura de referencia: se copia junto al layout')
   .action(run((name, options) => addLayout(name, options)));
 
+add
+  .command('fragment')
+  .description('Crea fragments/<fragmento>.fragment.feel.yaml: campos (o secciones) que varias páginas usan con `use:`')
+  .argument('<fragmento>', 'nombre del fragmento (ej. address)')
+  .option('--app <app>', 'app destino (por defecto, la única de specs/)')
+  .option('--sections', 'un fragmento de secciones (por defecto, de campos)', false)
+  .action(run((name, options) => addFragment(name, options)));
+
 const contract = program.command('contract').description('Contratos de los servicios de backend que consumen las apps (contracts/)');
 
 contract
@@ -108,6 +117,12 @@ program
   .option('--wip', 'diseño en progreso: las referencias rotas son avisos, no errores', false)
   .option('--ready', 'diseño listo para generar: lo pendiente pasa a ser error', false)
   .action(run((app, options) => validate(app, options)));
+
+program
+  .command('migrate')
+  .description('Sube app.feel.yaml a la última versión del DSL y reescribe lo que cambie de forma')
+  .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
+  .action(run((app) => migrate(app)));
 
 program
   .command('needs')

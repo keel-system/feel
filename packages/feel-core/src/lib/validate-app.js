@@ -2,7 +2,7 @@
 //
 //   1. Schema      — cada archivo contra su JSON Schema (SCHEMA).
 //   2. Referencias — lo que un archivo cita existe: layouts, páginas, modales, contratos,
-//                    operaciones, imágenes, rutas únicas (REF-*, CHK-*).
+//                    operaciones, fragmentos, expresiones, imágenes, rutas únicas (REF-*, CHK-*).
 //   3. Cierre      — lo que el diseño no puede dejar sin decidir antes de generar
 //                    (RDY-*, OBL-*). Solo es error con --ready; si no, son pendientes.
 //
@@ -13,7 +13,9 @@ import path from 'node:path';
 import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
-import { loadContract, requestBodyShape } from './contracts.js';
+import { loadContract, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
+import { collectionOf, parseExpression, pathParams } from '../gen/model.js';
+import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
 
@@ -28,7 +30,7 @@ function getValidators() {
     ajv.addSchema({ ...schema, $id: base + file });
   }
   validators = Object.fromEntries(
-    ['app', 'module', 'layout', 'page'].map((kind) => [kind, ajv.getSchema(`${base}${kind}.schema.json`)])
+    ['app', 'module', 'layout', 'page', 'fragment'].map((kind) => [kind, ajv.getSchema(`${base}${kind}.schema.json`)])
   );
   return validators;
 }
@@ -81,7 +83,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       add('errors', 'SCHEMA', doc.file, doc.error);
       continue;
     }
-    if (!v[doc.kind](doc.data)) {
+    // Una página se valida tal como está escrita (con sus `use:`), no expandida.
+    if (!v[doc.kind](doc.raw ?? doc.data)) {
       const messages = new Set(v[doc.kind].errors.filter((e) => e.keyword !== 'if').map(formatAjvError));
       for (const message of messages) add('errors', 'SCHEMA', doc.file, message);
       continue;
@@ -96,7 +99,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   const appFiles = new Set([appFigma.fileKey, ...(app.design?.files ?? []).map((f) => parseFigmaUrl(f.figma).fileKey)].filter(Boolean));
 
   // ── 2. Identidad: cada nombre coincide con su carpeta o archivo ─────────────
-  const named = { app: 'app.name', module: 'module', layout: 'layout', page: 'page' };
+  const named = { app: 'app.name', module: 'module', layout: 'layout', page: 'page', fragment: 'fragment' };
   for (const doc of valid) {
     const declared = doc.kind === 'app' ? doc.data.app.name : doc.data[named[doc.kind]];
     if (declared !== doc.name) {
@@ -130,6 +133,40 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       return null;
     }
     return { ...operation, doc: contract.doc };
+  };
+
+  // Cada expresión de `params` frente a lo que hay en su sitio: la ruta de la página, la fila (solo en
+  // rowActions) o el formulario que se envía (su params y su on). session/state/env aún no tienen de dónde leer.
+  const checkExpressions = (params, scope, file, where) => {
+    for (const [key, value] of Object.entries(params ?? {})) {
+      const expr = parseExpression(value);
+      const fail = (why) => ref('REF-EXPR', file, `${where}.params.${key}: «${value}» ${why}`);
+      if (expr.source === 'route' && !scope.route.has(expr.name)) fail(`no está en la ruta ${scope.path}`);
+      else if (expr.source === 'item' && !scope.item) fail('solo vale en rowActions (la fila de una colección)');
+      else if (expr.source === 'form' && !scope.form) fail('solo vale al enviar un formulario (su params y su on)');
+      else if (expr.source === 'form' && !scope.form.has(expr.path[0])) fail('no es un campo del formulario');
+      else if (['session', 'state', 'env'].includes(expr.source)) fail(`usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`);
+    }
+  };
+
+  // Los campos que una sección pinta frente a la respuesta de la operación que la carga (avisos).
+  const checkResponseFields = (section, resolved, file, where) => {
+    if (resolved.method !== 'GET') return;
+    const schema = responseSchema(resolved.doc, resolved.operation);
+    if (!schema) return;
+    const missing = (segments) => schemaHasPath(resolved.doc, schema, segments) === false;
+    const say = (id, at, field) => add('warnings', id, file, `${where}.${at}: «${field}» no está en la respuesta de ${section.operation}`);
+    if (['table', 'list', 'cards'].includes(section.type)) {
+      const collection = collectionOf(successResponse(resolved.doc, resolved.operation).body);
+      if (!collection.found) return;
+      const inRow = (field) => !missing([...(collection.path ? [collection.path] : []), ...String(field).split('.')]);
+      for (const column of section.columns ?? []) if (!inRow(column.field)) say('CHK-COLUMN-FIELD', `columns.${column.field}`, column.field);
+      for (const [slot, value] of Object.entries(section.item ?? {})) {
+        for (const field of [value].flat()) if (!inRow(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
+      }
+    } else if (['detail', 'stats'].includes(section.type)) {
+      for (const field of section.fields ?? []) if (missing(String(field.name).split('.'))) say('CHK-DETAIL-FIELD', `fields.${field.name}`, field.name);
+    }
   };
 
   // ── 4. Páginas, rutas, layouts y navegación ─────────────────────────────────
@@ -196,8 +233,15 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
 
     // Ruta única en toda la app.
     const route = fullRoute(module.data.basePath, data.route);
+    const routeParams = new Set(pathParams(route));
     if (routes.has(route)) add('errors', 'CHK-ROUTE-DUP', file, `la ruta ${route} ya la usa ${routes.get(route)}`);
     else routes.set(route, key);
+
+    // Fragmentos que no se pudieron expandir, y fragmentos en una app que aún declara el DSL 0.1.
+    for (const message of page.fragmentErrors ?? []) ref('REF-FRAGMENT', file, message);
+    if (page.fragmentsUsed?.length && app.feel === '0.1') {
+      add('warnings', 'CHK-DSL-VERSION', file, `usa fragmentos (${page.fragmentsUsed.join(', ')}), del DSL 0.2, y la app declara feel 0.1: feel migrate`);
+    }
 
     // Parámetros de ruta declarados.
     const declaredParams = new Set((data.params ?? []).map((p) => p.name));
@@ -232,6 +276,22 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       if (section.operation) resolved = resolveOperation(section.operation, file, `${where}.operation`);
       for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) {
         if (field.options?.operation) resolveOperation(field.options.operation, file, `${where}.fields.${field.name}.options`);
+      }
+      if (resolved) checkResponseFields(section, resolved, file, where);
+
+      // Expresiones: el formulario se ve en lo que se envía y en su on; la fila, en las rowActions.
+      const base = { route: routeParams, path: route };
+      const sending = section.type === 'form' ? { ...base, form: new Set((section.fields ?? []).map((f) => String(f.name).split('.')[0])) } : base;
+      checkExpressions(section.params, sending, file, where);
+      for (const outcome of ['success', 'error']) checkExpressions(section.on?.[outcome]?.params, sending, file, `${where}.on.${outcome}`);
+      for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) {
+        checkExpressions(field.options?.params, base, file, `${where}.fields.${field.name}.options`);
+      }
+      for (const { action, list } of sectionActions(section)) {
+        const scope = list === 'rowActions' ? { ...base, item: true } : base;
+        const at = `${where}.${list}.${action.id ?? action.label}`;
+        checkExpressions(action.params, scope, file, at);
+        for (const outcome of ['success', 'error']) checkExpressions(action.on?.[outcome]?.params, scope, file, `${at}.on.${outcome}`);
       }
 
       // Los campos de un formulario frente al cuerpo de la operación que lo envía.

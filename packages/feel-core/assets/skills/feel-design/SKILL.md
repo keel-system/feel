@@ -173,7 +173,10 @@ Por cada página, mirando su captura:
 4. Cierra las decisiones del diseñador (`on.success`, `on.error`, `confirm`, `empty`, `access`) preguntando.
 5. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
    una `description` precisa y `notes`: no fuerces el DSL.
-6. `feel validate <app> --wip` y corrige.
+6. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
+   lee `references/fragments.md` antes de decidir si va a un fragmento (`feel add fragment <nombre>`) o se queda
+   en cada página.
+7. `feel validate <app> --wip` y corrige.
 
 Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 

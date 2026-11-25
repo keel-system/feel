@@ -74,6 +74,37 @@ export function schemaShape(doc, schema) {
   return { properties: new Set(Object.keys(resolved.properties)), required: new Set(resolved.required ?? []) };
 }
 
+/** Schema del cuerpo de la respuesta de éxito de una operación (el primer 2xx con JSON), o null. */
+export function responseSchema(doc, operation) {
+  const status = Object.keys(operation?.responses ?? {})
+    .filter((code) => /^2\d\d$/.test(code))
+    .sort()[0];
+  const content = deref(doc, operation?.responses?.[status])?.content ?? {};
+  const media = content['application/json'] ?? Object.entries(content).find(([type]) => type.endsWith('+json'))?.[1];
+  return media?.schema ?? null;
+}
+
+/**
+ * Si un schema tiene la propiedad `segments` (category.name → ['category', 'name']), entrando en los
+ * `items` de los arrays: true, false, o null si no se puede saber (sin schema, $ref externo, propiedades
+ * abiertas…). Las alternativas (oneOf/anyOf) y las partes de un allOf valen si alguna la tiene.
+ */
+export function schemaHasPath(doc, schema, segments, depth = 0) {
+  if (segments.length === 0) return true;
+  const s = deref(doc, schema);
+  if (!s || typeof s !== 'object' || depth > 8) return null;
+  const parts = s.allOf ?? s.oneOf ?? s.anyOf;
+  if (Array.isArray(parts)) {
+    const found = parts.map((part) => schemaHasPath(doc, part, segments, depth + 1));
+    return found.includes(true) ? true : found.includes(null) ? null : false;
+  }
+  if (s.items) return schemaHasPath(doc, s.items, segments, depth + 1);
+  if (!s.properties) return null;
+  const [head, ...rest] = segments;
+  if (Object.hasOwn(s.properties, head)) return schemaHasPath(doc, s.properties[head], rest, depth + 1);
+  return s.additionalProperties && s.additionalProperties !== false ? null : false;
+}
+
 /** Tipo de medio del cuerpo de una operación (JSON antes que multipart), o null si no tiene. */
 export function requestBodyMedia(doc, operation) {
   const content = deref(doc, operation.requestBody)?.content ?? {};

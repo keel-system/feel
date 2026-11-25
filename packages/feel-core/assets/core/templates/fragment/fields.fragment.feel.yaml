@@ -1,0 +1,8 @@
+# Fragmento de campos: un grupo que varias secciones repiten. Referencia: docs/dsl-reference.md
+# Se usa en `fields` (o `filters`) de una sección:
+#   - use: __FRAGMENT__
+#   - { use: __FRAGMENT__, with: { prefix: shipping } }   # street → shipping.street
+fragment: __FRAGMENT__
+description: ""
+fields:
+  - { name: name, label: Nombre, widget: input }

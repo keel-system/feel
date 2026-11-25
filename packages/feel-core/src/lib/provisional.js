@@ -5,7 +5,7 @@
 // (`x-feel-need`): es también la propuesta exacta para el equipo de backend. `/feel-sync-contract` lo sustituye
 // por el contrato real.
 
-import { sectionActions } from './app.js';
+import { sectionActions, sourceOf } from './app.js';
 
 export const PROVISIONAL_FLAG = 'x-feel-provisional';
 
@@ -25,19 +25,22 @@ const kebab = (text) => words(text).map((w) => w.toLowerCase()).join('-');
 /** Recurso de una sección: su id sin el sufijo de su forma (review-list → reviews se queda en review). */
 const resourceOf = (id) => kebab(String(id).replace(/[-_](list|table|cards|grid|form|detail|stats|chart|panel|section)$/i, '')) || 'items';
 
-/** Secciones de una página con su ruta de índices en el YAML (para reescribirlas conservando comentarios). */
+/**
+ * Secciones de una página con el archivo y la ruta de índices donde están escritas (para reescribirlas
+ * conservando comentarios): la página o, si salen de un `use:`, el fragmento.
+ */
 function sectionsWithPath(page) {
   const found = [];
   const walk = (sections, at) => {
     (sections ?? []).forEach((section, i) => {
       if (!section || typeof section !== 'object') return;
       const here = [...at, i];
-      found.push({ section, path: here });
+      found.push({ section, ...(sourceOf(section) ?? { file: page.file, path: here }) });
       (section.tabs ?? []).forEach((tab, j) => walk(tab.sections, [...here, 'tabs', j, 'sections']));
     });
   };
-  walk(page.sections, ['sections']);
-  (page.modals ?? []).forEach((modal, i) => walk(modal.sections, ['modals', i, 'sections']));
+  walk(page.data.sections, ['sections']);
+  (page.data.modals ?? []).forEach((modal, i) => walk(modal.sections, ['modals', i, 'sections']));
   return found;
 }
 
@@ -96,12 +99,17 @@ export function deriveProvisional(model, service, { includeUnassigned = false } 
     return candidate;
   };
   const wanted = (needs) => needs && (needs.service === service || (includeUnassigned && !needs.service));
+  const seen = new Set();
 
   for (const module of model.modules) {
     for (const page of module.pages) {
       if (!page.data) continue;
       const routeId = routeParams(page.data.route ?? '/').includes('id');
-      for (const { section, path: at } of sectionsWithPath(page.data)) {
+      for (const { section, file, path: at } of sectionsWithPath(page)) {
+        // Un fragmento usado en varias páginas es una sola demanda, escrita en un solo sitio.
+        const key = `${file}#${at.join('/')}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
         const where = `${module.name}/${page.name} · ${section.id}`;
 
         if (wanted(section.needs)) {
@@ -140,7 +148,7 @@ export function deriveProvisional(model, service, { includeUnassigned = false } 
           }
           const params = op.path.includes('{id}') ? { id: 'route.id' } : null;
           operations.push(toOperation(op, need, where));
-          rewrites.push({ file: page.file, path: at, ref: `${service}.${op.operationId}`, params, where });
+          rewrites.push({ file, path: at, ref: `${service}.${op.operationId}`, params, where });
         }
 
         sectionActions(section).forEach(({ action, list }) => {
@@ -162,7 +170,7 @@ export function deriveProvisional(model, service, { includeUnassigned = false } 
               };
           const params = op.path.includes('{id}') ? { id: onRow ? 'item.id' : 'route.id' } : null;
           operations.push(toOperation(op, need, `${where} · ${action.label ?? verb}`));
-          rewrites.push({ file: page.file, path: [...at, list, index], ref: `${service}.${op.operationId}`, params, where: `${where} · ${action.label ?? verb}` });
+          rewrites.push({ file, path: [...at, list, index], ref: `${service}.${op.operationId}`, params, where: `${where} · ${action.label ?? verb}` });
         });
       }
     }

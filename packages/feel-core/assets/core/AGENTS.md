@@ -65,10 +65,12 @@ feel new <app> --figma <url-del-archivo>         # specs/<app>/
 feel add module <módulo>                         # modules/<módulo>/module.feel.yaml
 feel add page <módulo>/<página> --figma <url>    # modules/<módulo>/pages/<página>.page.feel.yaml
 feel add layout <layout> [--module <módulo>]
+feel add fragment <fragmento> [--sections]       # fragments/<fragmento>.fragment.feel.yaml (use: en las páginas)
 feel contract add <servicio> --from <ruta>       # contracts/<servicio>/openapi.yaml
 feel contract list                               # operaciones referenciables
 feel needs [app]                                 # demandas sin contrato → specs/<app>/API-NEEDS.md
 feel validate [app] [--wip | --ready]
+feel migrate [app]                               # sube app.feel.yaml a la última versión del DSL
 feel describe [app] [--frames]                   # --frames: lo que ya cita el spec, por archivo de Figma
 feel design add <url-del-archivo> [--scope …]    # otro archivo de Figma (entregas)
 feel preview [app] [--figma] [--open]            # jerarquía por página (sobre Figma) → specs/<app>/.preview/

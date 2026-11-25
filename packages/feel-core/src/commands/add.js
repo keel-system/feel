@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
 import YAML from 'yaml';
-import { LAYOUT_SUFFIX, MODULE_FILE, PAGE_SUFFIX, requireWorkspace } from '../lib/assets.js';
+import { FRAGMENT_SUFFIX, LAYOUT_SUFFIX, MODULE_FILE, PAGE_SUFFIX, requireWorkspace } from '../lib/assets.js';
 import { resolveAppDir } from '../lib/app.js';
 import { COPY_LINK_HINT, isDesignUrl, parseFigmaUrl } from '../lib/figma.js';
 import { assertName, renderTemplate, titleOf, writeNew } from '../lib/scaffold.js';
@@ -94,4 +94,14 @@ export function addLayout(name, { app, module, title, figma, image } = {}) {
   const content = renderTemplate('layout/layout.feel.yaml', { LAYOUT: name, TITLE: title ?? titleOf(name) });
   writeNew(file, withReference(content, file, { figma, image }));
   report(root, file, `Layout ${name} creado${module ? ` en el módulo ${module}` : ''}.`);
+}
+
+export function addFragment(name, { app, sections = false } = {}) {
+  const root = requireWorkspace();
+  assertName(name, 'El nombre del fragmento');
+  const appDir = resolveAppDir(root, app);
+  const file = path.join(appDir, 'fragments', `${name}${FRAGMENT_SUFFIX}`);
+  const kind = sections ? 'sections' : 'fields';
+  writeNew(file, renderTemplate(`fragment/${kind}.fragment.feel.yaml`, { FRAGMENT: name }));
+  report(root, file, `Fragmento ${name} creado: úsalo con «- use: ${name}» en ${sections ? 'las secciones de una página' : 'los campos de una sección'}.`);
 }

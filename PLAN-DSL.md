@@ -384,7 +384,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 
 | Incremento | Estado | Notas |
 |---|---|---|
-| D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | pendiente | |
+| D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | hecho | `feel: "0.2"`, `feel migrate`, `feel add fragment`; ids `REF-EXPR`, `REF-FRAGMENT`, `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD`, `CHK-DSL-VERSION`. La fixture `store` usa el fragmento `product-fields`; el golden no cambia |
 | D1 — autenticación y sesión | pendiente | |
 | D2 — comportamiento condicional | pendiente | |
 | D3 — formularios avanzados | pendiente | |
@@ -398,4 +398,36 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 
 ## Decisiones tomadas durante la implementación
 
-(Vacía.)
+### D0
+
+- **El parser vive en `gen/model.js`** (`parseExpression`, `EXPRESSION_ROOTS`; `parseParam` queda como alias) y
+  `validate-app.js` lo importa de ahí, igual que `collectionOf`. `gen/` no importa la validación, así que no hay
+  ciclo.
+- **`session.*`, `state.*` y `env.*` están reservadas**: el parser las reconoce, pero hasta que D1, D8 y D10
+  declaren de dónde se leen son `REF-EXPR`, y el traductor de feel-react (`valueOf`) las deja como `TODO(feel)` en
+  lugar de tratarlas como un literal.
+- **`REF-EXPR` sigue a lo que el generador sabe resolver**: `item.*` solo en `rowActions` (y sus `on`); `form.*`
+  solo en el `params` y el `on` de una sección `form`, con un campo suyo; `route.x` si la ruta tiene `:x`.
+  `form.*` en `options.params` es `REF-EXPR` hasta D2, que cablea las opciones dependientes.
+- **Fragmentos**: en `specs/<app>/fragments/<f>.fragment.feel.yaml`; su tipo lo da la clave (`fields` o
+  `sections`, nunca las dos). `with` solo admite `prefix` (minúsculas y dígitos, válido como campo y como id):
+  campos `street` → `<prefix>.street` (también `validation.match` y `form.*` que los citen); secciones `summary` →
+  `<prefix>-summary`. Un `use` no sobrescribe nada del fragmento: si cada página necesita tocarlo, no es el mismo
+  fragmento (`references/fragments.md`).
+- **La expansión guarda el origen**: `loadApp` deja lo escrito en `raw` (es lo que se valida contra el schema, así
+  un `use` mal escrito es `SCHEMA`) y `sourceOf(section)` dice en qué archivo y ruta está cada sección. `feel contract
+  fake` lo usa: una demanda dentro de un fragmento se deriva una sola vez y se reescribe en el fragmento.
+- **El contraste con la respuesta usa el schema, no el ejemplo** (`schemaHasPath` en `lib/contracts.js`): un
+  `example` puede omitir propiedades opcionales. `collectionOf` sobre la respuesta de ejemplo solo localiza la
+  colección. Lo que no se puede saber (sin schema, propiedades abiertas) no avisa. `CHK-DETAIL-FIELD` cubre
+  `detail` y `stats`, las dos secciones de registro de feel-react.
+- **Id nuevo fuera del plan: `CHK-DSL-VERSION`** (aviso), para que usar fragmentos con `feel: "0.1"` lleve a
+  `feel migrate`. `feel new` ya crea apps 0.2; `feel migrate` tiene una tabla de saltos (`MIGRATIONS`) y de 0.1 a
+  0.2 solo cambia la versión, conservando comentarios y orden.
+- **Comando nuevo `feel add fragment <f> [--sections]`**, para cambiar la fixture con la CLI como pide el repo.
+- **feel-react**: `SUPPORTED_DSL` = 0.1 y 0.2. El traductor ya era uno (`valueOf`); el cambio es que un campo de
+  cuerpo sin resolver deja `TODO(feel)` en vez de desaparecer en silencio. Aceptación, mocks y preview no cambian:
+  ven las páginas expandidas. La evolución tampoco: cambiar un fragmento cambia el hash de las secciones de las
+  páginas que lo usan.
+- **Fixture**: `product-fields` (nombre y precio) en el alta rápida y en la edición. El alta rápida gana
+  `required: true` en el nombre, que el contrato ya exigía: el golden no cambia.

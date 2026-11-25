@@ -11,9 +11,10 @@
   "properties": {
     "feel": {
       "enum": [
-        "0.1"
+        "0.1",
+        "0.2"
       ],
-      "description": "Versión del DSL feel."
+      "description": "Versión del DSL feel. 0.2 acepta los specs de 0.1 tal cual; `feel migrate` sube la versión."
     },
     "app": {
       "type": "object",

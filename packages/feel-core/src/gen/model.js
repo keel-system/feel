@@ -15,15 +15,26 @@ import { successResponse } from './samples.js';
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
 
 /**
- * Expresión de un valor de `params`: route.<p>, query.<p>, item.<campo>, form.<campo> o un literal.
+ * Raíces de la gramática de expresiones del DSL. Las cuatro primeras son de 0.1; `session`, `state` y
+ * `env` las reserva 0.2 para la sesión, el estado de cliente y la configuración (aún sin declaración).
  */
-export function parseParam(value) {
+export const EXPRESSION_ROOTS = Object.freeze(['route', 'query', 'item', 'form', 'session', 'state', 'env']);
+const EXPRESSION = new RegExp(`^(${EXPRESSION_ROOTS.join('|')})\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)$`);
+
+/**
+ * Una expresión del DSL: `<raíz>.<nombre>` (route.id, item.category.name, form.email…) o un literal.
+ * `name` es lo que sigue a la raíz y `path` sus segmentos.
+ */
+export function parseExpression(value) {
   if (typeof value === 'string') {
-    const match = /^(route|query|item|form)\.([A-Za-z_][A-Za-z0-9_.]*)$/.exec(value);
-    if (match) return { source: match[1], name: match[2] };
+    const match = EXPRESSION.exec(value);
+    if (match) return { source: match[1], name: match[2], path: match[2].split('.') };
   }
   return { source: 'literal', value };
 }
+
+/** Expresión de un valor de `params` (el nombre de 0.1). */
+export const parseParam = parseExpression;
 
 /** Parámetros de ruta de un path: /products/:id/edit → [id] · /products/{id} → [id]. */
 export function pathParams(route) {

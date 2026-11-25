@@ -1,5 +1,5 @@
 # Manifiesto de la app. Referencia: docs/dsl-reference.md
-feel: "0.1"
+feel: "0.2"
 
 app:
   name: __APP__

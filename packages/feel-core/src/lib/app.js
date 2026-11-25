@@ -6,13 +6,18 @@
 //     modules/<módulo>/module.feel.yaml
 //     modules/<módulo>/layouts/<layout>.layout.feel.yaml
 //     modules/<módulo>/pages/<página>.page.feel.yaml
+//     fragments/<fragmento>.fragment.feel.yaml       (campos o secciones reutilizables, DSL 0.2)
 //
 // loadApp() no valida nada: lee lo que hay y anota los errores de lectura. Validar es
 // asunto de validate-app.js, que trabaja sobre este modelo.
+//
+// Los fragmentos se expanden aquí: el `data` de cada página ya trae sus campos y secciones en lugar de
+// cada `- use: <fragmento>`, así el resto del sistema no los ve. Lo escrito queda en `raw` (es lo que se
+// valida contra el schema) y lo que no se pudo expandir, en `fragmentErrors` (REF-FRAGMENT).
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { APP_FILE, LAYOUT_SUFFIX, MODULE_FILE, PAGE_SUFFIX } from './assets.js';
+import { APP_FILE, FRAGMENT_SUFFIX, LAYOUT_SUFFIX, MODULE_FILE, PAGE_SUFFIX } from './assets.js';
 import { readYaml } from './yaml.js';
 
 const listFiles = (dir, suffix) =>
@@ -44,10 +49,147 @@ function loadLayouts(dir, scope) {
   }));
 }
 
+// ── Fragmentos ───────────────────────────────────────────────────────────────
+
+const ORIGINS = new WeakMap();
+
+/**
+ * Dónde está escrita una sección del `data` expandido: `{ file, path }` en la página, o en el fragmento
+ * del que sale. Lo necesita quien reescribe el YAML (feel contract fake) para tocar el archivo correcto.
+ */
+export function sourceOf(section) {
+  return ORIGINS.get(section) ?? null;
+}
+
+const isUse = (item) => Boolean(item) && typeof item === 'object' && !Array.isArray(item) && typeof item.use === 'string';
+
+/** Campos de un fragmento con `with.prefix`: street → shipping.street, y lo que los cita (match, form.*). */
+function prefixFields(fields, prefix) {
+  if (!prefix) return fields;
+  const own = new Set(fields.map((f) => String(f?.name ?? '').split('.')[0]));
+  const rename = (name) => (own.has(String(name).split('.')[0]) ? `${prefix}.${name}` : name);
+  return fields.map((field) => {
+    if (!field || typeof field !== 'object') return field;
+    const out = { ...field, name: `${prefix}.${field.name}` };
+    if (field.validation?.match) out.validation = { ...field.validation, match: rename(field.validation.match) };
+    if (field.options?.params) {
+      const params = Object.entries(field.options.params).map(([key, value]) => {
+        const form = typeof value === 'string' ? /^form\.(.+)$/.exec(value) : null;
+        return [key, form ? `form.${rename(form[1])}` : value];
+      });
+      out.options = { ...field.options, params: Object.fromEntries(params) };
+    }
+    return out;
+  });
+}
+
+/** Secciones de un fragmento con `with.prefix`: summary → shipping-summary (también las de sus pestañas). */
+function prefixSection(section, prefix) {
+  if (!section || typeof section !== 'object') return;
+  if (typeof section.id === 'string') section.id = `${prefix}-${section.id}`;
+  for (const tab of section.tabs ?? []) for (const inner of tab?.sections ?? []) prefixSection(inner, prefix);
+}
+
+/** Expande los `use:` de una página. Devuelve el `data` expandido, los fallos y los fragmentos usados. */
+function expandPage(data, file, fragments) {
+  const errors = [];
+  const used = new Set();
+
+  const resolve = (item, kind, stack, where) => {
+    const name = item.use;
+    const label = `${where}use: ${name}`;
+    if (stack.includes(name)) {
+      errors.push(`${label}: el fragmento se usa a sí mismo (${[...stack, name].join(' → ')})`);
+      return null;
+    }
+    const fragment = fragments.get(name);
+    if (!fragment) {
+      errors.push(`${label}: el fragmento «${name}» no existe en fragments/`);
+      return null;
+    }
+    used.add(name);
+    if (!fragment.data) return null; // su error de lectura ya sale en su archivo
+    if (!Array.isArray(fragment.data[kind])) {
+      errors.push(`${label}: «${name}» no es un fragmento de ${kind === 'fields' ? 'campos' : 'secciones'}`);
+      return null;
+    }
+    return fragment;
+  };
+
+  const expandFields = (list, stack, where) => {
+    const out = [];
+    for (const item of list) {
+      if (!isUse(item)) {
+        out.push(item);
+        continue;
+      }
+      const fragment = resolve(item, 'fields', stack, where);
+      if (fragment) out.push(...prefixFields(expandFields(fragment.data.fields, [...stack, item.use], where), item.with?.prefix));
+    }
+    return out;
+  };
+
+  const expandSections = (list, origin, stack, where) => {
+    const out = [];
+    list.forEach((item, index) => {
+      if (isUse(item)) {
+        const fragment = resolve(item, 'sections', stack, where);
+        if (!fragment) return;
+        const inner = expandSections(fragment.data.sections, { file: fragment.file, path: ['sections'] }, [...stack, item.use], where);
+        if (item.with?.prefix) for (const section of inner) prefixSection(section, item.with.prefix);
+        out.push(...inner);
+        return;
+      }
+      if (!item || typeof item !== 'object') {
+        out.push(item);
+        return;
+      }
+      const at = [...origin.path, index];
+      const here = `${where}sections.${item.id}`;
+      const section = { ...item };
+      for (const key of ['fields', 'filters']) {
+        if (Array.isArray(item[key])) section[key] = expandFields(item[key], stack, `${here}.${key}.`);
+      }
+      if (Array.isArray(item.tabs)) {
+        section.tabs = item.tabs.map((tab, t) =>
+          tab && Array.isArray(tab.sections)
+            ? { ...tab, sections: expandSections(tab.sections, { file: origin.file, path: [...at, 'tabs', t, 'sections'] }, stack, `${here}.tabs.${tab.id}.`) }
+            : tab
+        );
+      }
+      ORIGINS.set(section, { file: origin.file, path: at });
+      out.push(section);
+    });
+    return out;
+  };
+
+  const expanded = { ...data };
+  if (Array.isArray(data.sections)) expanded.sections = expandSections(data.sections, { file, path: ['sections'] }, [], '');
+  if (Array.isArray(data.modals)) {
+    expanded.modals = data.modals.map((modal, i) =>
+      modal && Array.isArray(modal.sections)
+        ? { ...modal, sections: expandSections(modal.sections, { file, path: ['modals', i, 'sections'] }, [], `modals.${modal.id}.`) }
+        : modal
+    );
+  }
+  return { data: expanded, errors, used: [...used].sort() };
+}
+
 export function loadApp(appDir) {
   const name = path.basename(appDir);
   const manifest = loadDoc(path.join(appDir, APP_FILE), 'app', name);
   const layouts = loadLayouts(path.join(appDir, 'layouts'), 'app');
+  const fragmentsDir = path.join(appDir, 'fragments');
+  const fragments = listFiles(fragmentsDir, FRAGMENT_SUFFIX).map((f) =>
+    loadDoc(path.join(fragmentsDir, f), 'fragment', f.slice(0, -FRAGMENT_SUFFIX.length))
+  );
+  const fragmentsByName = new Map(fragments.map((f) => [f.name, f]));
+  const loadPage = (file, pageName, moduleName) => {
+    const doc = { ...loadDoc(file, 'page', pageName), module: moduleName };
+    if (!doc.data) return doc;
+    const { data, errors, used } = expandPage(doc.data, file, fragmentsByName);
+    return { ...doc, raw: doc.data, data, fragmentErrors: errors, fragmentsUsed: used };
+  };
 
   const modules = listDirs(path.join(appDir, 'modules')).map((moduleName) => {
     const moduleDir = path.join(appDir, 'modules', moduleName);
@@ -60,15 +202,12 @@ export function loadApp(appDir) {
       ...doc,
       dir: moduleDir,
       layouts: loadLayouts(path.join(moduleDir, 'layouts'), moduleName),
-      pages: listFiles(pagesDir, PAGE_SUFFIX).map((f) => ({
-        ...loadDoc(path.join(pagesDir, f), 'page', f.slice(0, -PAGE_SUFFIX.length)),
-        module: moduleName
-      }))
+      pages: listFiles(pagesDir, PAGE_SUFFIX).map((f) => loadPage(path.join(pagesDir, f), f.slice(0, -PAGE_SUFFIX.length), moduleName))
     };
   });
 
-  const docs = [manifest, ...layouts, ...modules.flatMap((m) => [m, ...m.layouts, ...m.pages])];
-  return { dir: appDir, name, manifest, layouts, modules, docs };
+  const docs = [manifest, ...layouts, ...fragments, ...modules.flatMap((m) => [m, ...m.layouts, ...m.pages])];
+  return { dir: appDir, name, manifest, layouts, fragments, modules, docs };
 }
 
 /** Las apps del workspace: carpetas de specs/ con manifiesto, en orden alfabético. */

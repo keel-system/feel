@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  EXPRESSION_ROOTS,
   GENERATED_MANIFEST,
   acceptanceFiles,
   acceptancePlan,
@@ -18,6 +19,7 @@ import {
   gateDesign,
   kebabCase,
   mockRespond,
+  parseExpression,
   parseParam,
   pascalCase,
   planMaterialize,
@@ -101,11 +103,17 @@ test('naming: kebab, camel y Pascal desde cualquier forma', () => {
   assert.equal(pascalCase('getHTTPStatus'), 'GetHttpStatus');
 });
 
-test('parseParam: expresiones y literales', () => {
-  assert.deepEqual(parseParam('item.id'), { source: 'item', name: 'id' });
-  assert.deepEqual(parseParam('route.id'), { source: 'route', name: 'id' });
-  assert.deepEqual(parseParam('draft'), { source: 'literal', value: 'draft' });
-  assert.deepEqual(parseParam(3), { source: 'literal', value: 3 });
+test('parseExpression: las siete raíces, rutas con punto y literales', () => {
+  assert.equal(parseParam, parseExpression, 'parseParam es el nombre de 0.1');
+  assert.deepEqual(parseExpression('item.id'), { source: 'item', name: 'id', path: ['id'] });
+  assert.deepEqual(parseExpression('route.id'), { source: 'route', name: 'id', path: ['id'] });
+  assert.deepEqual(parseExpression('item.category.name'), { source: 'item', name: 'category.name', path: ['category', 'name'] });
+  for (const root of ['query', 'form', 'session', 'state', 'env']) assert.equal(parseExpression(`${root}.x`).source, root);
+  assert.deepEqual(EXPRESSION_ROOTS, ['route', 'query', 'item', 'form', 'session', 'state', 'env']);
+  assert.deepEqual(parseExpression('draft'), { source: 'literal', value: 'draft' });
+  assert.deepEqual(parseExpression('other.id'), { source: 'literal', value: 'other.id' });
+  assert.deepEqual(parseExpression('item.'), { source: 'literal', value: 'item.' });
+  assert.deepEqual(parseExpression(3), { source: 'literal', value: 3 });
 });
 
 test('fieldRules: required del contrato y tipo del widget', () => {
@@ -152,7 +160,7 @@ test('buildAppModel: rutas, guardas, navegación, operaciones y piezas compartid
 
 test('gateDesign: listo, no listo y aceptado a sabiendas', () => {
   const ws = readyWorkspace();
-  const generator = { name: 'feel-test', supportedDsl: ['0.1'] };
+  const generator = { name: 'feel-test', supportedDsl: ['0.1', '0.2'] };
   assert.equal(gateDesign({ inputPath: 'shop', workspace: ws, generator }).ok, true);
 
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {

@@ -33,8 +33,7 @@ modals:
         type: form
         operation: catalog.createProduct
         fields:
-          - { name: name, label: Nombre, widget: input, validation: { maxLength: 80 } }
-          - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }
+          - use: product-fields
         actions:
           - { label: Crear, kind: submit, style: btn-primary }
         on:

@@ -3,6 +3,7 @@
     "./schema/app.schema.json": "specs/*/app.feel.yaml",
     "./schema/module.schema.json": "specs/*/modules/*/module.feel.yaml",
     "./schema/layout.schema.json": "specs/**/*.layout.feel.yaml",
-    "./schema/page.schema.json": "specs/**/*.page.feel.yaml"
+    "./schema/page.schema.json": "specs/**/*.page.feel.yaml",
+    "./schema/fragment.schema.json": "specs/*/fragments/*.fragment.feel.yaml"
   }
 }

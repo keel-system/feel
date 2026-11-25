@@ -1,0 +1,9 @@
+# Fragmento de campos: un grupo que varias secciones repiten. Referencia: docs/dsl-reference.md
+# Se usa en `fields` (o `filters`) de una sección:
+#   - use: product-fields
+#   - { use: product-fields, with: { prefix: shipping } }   # street → shipping.street
+fragment: product-fields
+description: Nombre y precio de un producto, en el alta rápida y en la edición.
+fields:
+  - { name: name, label: Nombre, widget: input, required: true, validation: { maxLength: 80 } }
+  - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }

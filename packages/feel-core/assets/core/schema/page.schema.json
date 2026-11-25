@@ -75,7 +75,7 @@
       "type": "array",
       "minItems": 1,
       "items": {
-        "$ref": "#/definitions/section"
+        "$ref": "#/definitions/sectionOrUse"
       }
     },
     "modals": {
@@ -102,7 +102,7 @@
             "type": "array",
             "minItems": 1,
             "items": {
-              "$ref": "#/definitions/section"
+              "$ref": "#/definitions/sectionOrUse"
             }
           }
         }
@@ -114,6 +114,36 @@
     }
   },
   "definitions": {
+    "sectionOrUse": {
+      "description": "Una sección o `use: <fragmento>` de secciones.",
+      "if": {
+        "type": "object",
+        "required": [
+          "use"
+        ]
+      },
+      "then": {
+        "$ref": "./common.schema.json#/definitions/fragmentUse"
+      },
+      "else": {
+        "$ref": "#/definitions/section"
+      }
+    },
+    "fieldOrUse": {
+      "description": "Un campo o `use: <fragmento>` de campos.",
+      "if": {
+        "type": "object",
+        "required": [
+          "use"
+        ]
+      },
+      "then": {
+        "$ref": "./common.schema.json#/definitions/fragmentUse"
+      },
+      "else": {
+        "$ref": "#/definitions/field"
+      }
+    },
     "section": {
       "type": "object",
       "required": [
@@ -167,7 +197,7 @@
         "fields": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/field"
+            "$ref": "#/definitions/fieldOrUse"
           },
           "description": "form: campos a capturar · detail: campos a mostrar."
         },
@@ -205,7 +235,7 @@
         "filters": {
           "type": "array",
           "items": {
-            "$ref": "#/definitions/field"
+            "$ref": "#/definitions/fieldOrUse"
           },
           "description": "table/list/cards: filtros que se envían como params."
         },
@@ -269,7 +299,7 @@
                 "type": "array",
                 "minItems": 1,
                 "items": {
-                  "$ref": "#/definitions/section"
+                  "$ref": "#/definitions/sectionOrUse"
                 }
               }
             }

@@ -66,7 +66,7 @@
     },
     "params": {
       "type": "object",
-      "description": "Parámetros: nombre → valor. Un valor puede ser un literal o una expresión route.<param>, query.<param>, item.<campo> (fila actual) o form.<campo>.",
+      "description": "Parámetros: nombre → valor. Un valor es un literal o una expresión <raíz>.<nombre>: route.<param> (ruta), query.<param> (search param), item.<campo> (fila de una colección: rowActions), form.<campo> (el formulario que se envía). session.*, state.* y env.* están reservadas (DSL 0.2).",
       "additionalProperties": {
         "type": [
           "string",
@@ -294,6 +294,31 @@
         },
         "notes": {
           "type": "string"
+        }
+      }
+    },
+    "fragmentUse": {
+      "type": "object",
+      "required": [
+        "use"
+      ],
+      "additionalProperties": false,
+      "description": "Inserta aquí los campos o las secciones de un fragmento de specs/<app>/fragments/ (DSL 0.2).",
+      "properties": {
+        "use": {
+          "$ref": "#/definitions/name",
+          "description": "Nombre del fragmento (fragments/<nombre>.fragment.feel.yaml)."
+        },
+        "with": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prefix": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*$",
+              "description": "Campos: street → <prefix>.street (un objeto anidado del cuerpo). Secciones: summary → <prefix>-summary."
+            }
+          }
         }
       }
     }

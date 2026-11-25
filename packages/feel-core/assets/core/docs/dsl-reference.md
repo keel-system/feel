@@ -1,4 +1,4 @@
-# Referencia del DSL feel 0.1
+# Referencia del DSL feel 0.2
 
 Un archivo por pieza. Los JSON Schema completos están en `schema/`; con la extensión YAML de VS Code
 (`.vscode/settings.json` ya los asocia) hay autocompletado y validación al escribir.
@@ -13,10 +13,17 @@ Un archivo por pieza. Los JSON Schema completos están en `schema/`; con la exte
 Se admiten `figma.com/design/…` y el formato antiguo `figma.com/file/…`, con rama (`/branch/<rama>`) o sin ella.
 Los prototipos (`figma.com/proto/…`) y FigJam (`figma.com/board/…`) no son referencias de diseño (`SCHEMA`).
 
+## Versión del DSL
+
+`feel` en `app.feel.yaml` dice con qué versión se escribió la app. 0.2 acepta los specs de 0.1 tal cual y añade
+los fragmentos y la gramática completa de expresiones. `feel migrate [app]` sube el manifiesto a la última versión
+que entiende la CLI y reescribe lo que cambie de forma (de 0.1 a 0.2, nada más que la versión). Usar algo de 0.2
+con `feel: "0.1"` es el aviso `CHK-DSL-VERSION`.
+
 ## `app.feel.yaml`
 
 ```yaml
-feel: "0.1"
+feel: "0.2"
 app:
   name: backoffice            # = carpeta specs/backoffice
   title: Backoffice
@@ -174,8 +181,51 @@ backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las 
 Cualquier acción admite `reference.figma`: el nodo de su botón o enlace en el frame, para que `feel preview --figma`
 pinte el call to action sobre él.
 
-Expresiones en `params`: `route.<param>`, `query.<param>`, `item.<campo>` (la fila de una colección),
-`form.<campo>`, o un literal.
+### Expresiones
+
+Un valor de `params` (de una sección, una acción, un `on.*` o unas `options`) es un literal o una expresión
+`<raíz>.<nombre>`; el nombre admite puntos (`item.category.name`). Cada raíz solo vale donde hay de dónde leerla;
+fuera de su sitio es `REF-EXPR`:
+
+| Raíz | Qué lee | Dónde vale |
+|---|---|---|
+| `route.<param>` | Un parámetro de la ruta de la página | En toda la página, si la ruta tiene `:<param>` |
+| `query.<param>` | Un search param de la URL (se añade a los de la página) | En toda la página |
+| `item.<campo>` | La fila de una colección | En `rowActions` (y sus `on`) |
+| `form.<campo>` | Los valores del formulario que se envía | En el `params` y el `on` de una sección `form`, con un campo suyo |
+| `session.*` · `state.*` · `env.*` | Sesión, estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
+
+## Fragmentos
+
+Un grupo de campos o de secciones que varias páginas repiten (una dirección, un resumen) se escribe una vez en
+`specs/<app>/fragments/<fragmento>.fragment.feel.yaml` (`feel add fragment <fragmento> [--sections]`) y se usa con
+`use:`. Cuándo extraer uno: `references/fragments.md` de `/feel-design`.
+
+```yaml
+# fragments/address.fragment.feel.yaml
+fragment: address
+description: Dirección postal
+fields:                                   # o sections: [...], nunca las dos
+  - { name: street, label: Calle, widget: input, required: true }
+  - { name: city, label: Ciudad, widget: input, required: true }
+```
+
+```yaml
+# en una página
+fields:
+  - use: address                          # street, city
+  - { use: address, with: { prefix: shipping } }   # shipping.street, shipping.city
+sections:
+  - { use: cart-summary, with: { prefix: review } } # summary → review-summary
+```
+
+Un fragmento de campos va en `fields` o `filters`; uno de secciones, en `sections` de una página, una pestaña o un
+modal. `with.prefix` antepone `<prefix>.` a los campos (un objeto anidado del cuerpo; también a lo que los cita:
+`validation.match`, `form.*`) y `<prefix>-` a los ids de las secciones. Un fragmento puede usar otros, sin ciclos.
+
+Los fragmentos se expanden **antes de validar**: el resto del sistema (validación, preview, generadores) ve los
+campos y las secciones en su sitio, y lo que se genera es lo mismo que si estuvieran escritos en la página. Cambiar
+un fragmento cambia todas las páginas que lo usan. Un `use` que no se puede expandir es `REF-FRAGMENT`.
 
 ## Preview
 
@@ -262,6 +312,10 @@ Es un derivado: se regenera y no se edita.
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
 | `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
 | `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación, o falta uno obligatorio. |
+| `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
+| `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
+| `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` no está en la respuesta de su operación. |
+| `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
@@ -273,6 +327,8 @@ Es un derivado: se regenera y no se edita.
 | `REF-LAYOUT` | error* | El layout no existe en el módulo ni en la app. |
 | `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
 | `REF-IMAGE` | error* | `reference.image` no existe. |
+| `REF-FRAGMENT` | error* | Un `use:` cita un fragmento que no existe, de otro tipo (campos en lugar de secciones) o que se usa a sí mismo. |
+| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera del envío de un formulario o con un campo que no tiene, o una raíz reservada (`session`, `state`, `env`). |
 | `RDY-STATUS` | pendiente | Página o layout sin `status: ready`. |
 | `RDY-REFERENCE` | pendiente | Página sin `reference.figma` ni `reference.image`. |
 | `RDY-PAGES` | pendiente | La app no tiene páginas. |

@@ -9,7 +9,7 @@ export const assetsDir = path.join(packageRoot, 'assets');
 
 export const GENERATOR = 'feel-react';
 // Versiones del DSL feel que este generador sabe traducir.
-export const SUPPORTED_DSL = Object.freeze(['0.1']);
+export const SUPPORTED_DSL = Object.freeze(['0.1', '0.2']);
 export const SKILL = 'feel-generate-react';
 
 export function packageVersion() {
