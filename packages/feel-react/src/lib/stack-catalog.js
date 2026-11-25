@@ -5,6 +5,8 @@
 //   - TypeScript 6.0: typescript-eslint 8.73 exige <6.1 (TypeScript 7 aún no se puede lintar).
 //   - ESLint 9: eslint-plugin-jsx-a11y 6.10 no admite ESLint 10.
 //   - React Compiler en Vite 8: @vitejs/plugin-react 6 + @rolldown/plugin-babel + reactCompilerPreset.
+//   - Vitest, siempre la última publicada: sus peers opcionales (@vitest/browser-playwright…) exigen la
+//     misma versión exacta y npm 10 resuelve la última; con una anterior, `npm install` rompe (`edgesOut`).
 
 export const DEPENDENCIES = {
   react: { version: '19.3.1', license: 'MIT' },
@@ -42,7 +44,7 @@ export const DEV_DEPENDENCIES = {
   'eslint-plugin-jsx-a11y': { version: '6.10.2', license: 'MIT' },
   'eslint-plugin-boundaries': { version: '7.4.4', license: 'MIT' },
   globals: { version: '17.14.0', license: 'MIT' },
-  vitest: { version: '5.1.1', license: 'MIT' },
+  vitest: { version: '5.1.2', license: 'MIT' },
   jsdom: { version: '31.0.1', license: 'MIT' },
   '@testing-library/react': { version: '16.3.3', license: 'MIT' },
   '@testing-library/jest-dom': { version: '7.0.1', license: 'MIT' },
