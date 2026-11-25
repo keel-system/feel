@@ -13,8 +13,9 @@ import path from 'node:path';
 import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
-import { loadContract, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, collectionOf, parseExpression, pathParams } from '../gen/model.js';
+import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
+import { SESSION_FIELDS, collectionOf, parseExpression, pathParams, valueKind } from '../gen/model.js';
+import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
@@ -135,21 +136,76 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     return { ...operation, doc: contract.doc };
   };
 
-  // Cada expresión de `params` frente a lo que hay en su sitio: la ruta de la página, la fila (solo en
-  // rowActions), el formulario que se envía (su params y su on) o el usuario de la sesión (con auth).
-  // state y env aún no tienen de dónde leer.
+  // Qué falla en una expresión frente a lo que hay en su sitio (null si nada): la ruta de la página, la fila
+  // (solo en rowActions), el formulario (al enviarlo, en sus condiciones y en las opciones de sus campos) o el
+  // usuario de la sesión (con auth). `scope.only` limita las raíces; state y env aún no tienen de dónde leer.
+  const expressionProblem = (expr, scope) => {
+    if (expr.source === 'literal') return null;
+    if (scope.only && !scope.only.includes(expr.source)) {
+      const roots = scope.only.map((r) => `${r}.*`);
+      return `aquí solo valen ${[roots.slice(0, -1).join(', '), roots.at(-1)].filter(Boolean).join(' y ')}`;
+    }
+    if (expr.source === 'route' && !scope.route.has(expr.name)) return `no está en la ruta ${scope.path}`;
+    if (expr.source === 'item' && !scope.item) return 'solo vale en rowActions (la fila de una colección)';
+    if (expr.source === 'form' && !scope.form) return 'solo vale en un formulario: al enviarlo (su params y su on), en sus condiciones y en sus opciones';
+    if (expr.source === 'form' && !scope.form.has(expr.path[0])) return 'no es un campo del formulario';
+    if (expr.source === 'form' && scope.self === expr.name) return 'es el propio campo';
+    if (expr.source === 'session' && !app.auth) return 'lee la sesión y la app no declara auth';
+    if (expr.source === 'session' && (expr.path.length > 1 || !SESSION_FIELDS.includes(expr.name))) return `no es un campo de la sesión (${SESSION_FIELDS.join(', ')})`;
+    if (expr.source === 'session' && expr.name === 'permissions' && !app.auth.user?.permissions) return 'lee los permisos y auth.user.permissions no dice dónde están';
+    if (['state', 'env'].includes(expr.source)) return `usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`;
+    return null;
+  };
+
   const checkExpressions = (params, scope, file, where) => {
     for (const [key, value] of Object.entries(params ?? {})) {
-      const expr = parseExpression(value);
-      const fail = (why) => ref('REF-EXPR', file, `${where}.params.${key}: «${value}» ${why}`);
-      if (expr.source === 'route' && !scope.route.has(expr.name)) fail(`no está en la ruta ${scope.path}`);
-      else if (expr.source === 'item' && !scope.item) fail('solo vale en rowActions (la fila de una colección)');
-      else if (expr.source === 'form' && !scope.form) fail('solo vale al enviar un formulario (su params y su on)');
-      else if (expr.source === 'form' && !scope.form.has(expr.path[0])) fail('no es un campo del formulario');
-      else if (expr.source === 'session' && !app.auth) fail('lee la sesión y la app no declara auth');
-      else if (expr.source === 'session' && (expr.path.length > 1 || !SESSION_FIELDS.includes(expr.name))) fail(`no es un campo de la sesión (${SESSION_FIELDS.join(', ')})`);
-      else if (expr.source === 'session' && expr.name === 'permissions' && !app.auth.user?.permissions) fail('lee los permisos y auth.user.permissions no dice dónde están');
-      else if (['state', 'env'].includes(expr.source)) fail(`usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`);
+      const why = expressionProblem(parseExpression(value), scope);
+      if (why) ref('REF-EXPR', file, `${where}.params.${key}: «${value}» ${why}`);
+    }
+  };
+
+  // Una condición (D2): cada expresión que lee, en su sitio.
+  const checkCondition = (raw, scope, file, where) => {
+    const condition = parseCondition(raw);
+    for (const expr of conditionExpressions(condition)) {
+      const why = expressionProblem(expr, scope);
+      const text = expr.source === 'literal' ? String(expr.value) : `${expr.source}.${expr.name}`;
+      if (why) ref('REF-EXPR', file, `${where}: «${text}» ${why}`);
+    }
+    return condition;
+  };
+
+  // Los valores que admite un campo del formulario: sus opciones fijas o el enum de su propiedad en el cuerpo.
+  const allowedValues = (field, resolved) => {
+    if (Array.isArray(field?.options)) return field.options.map((o) => o.value);
+    if (!field || !resolved) return null;
+    const media = deref(resolved.doc, resolved.operation.requestBody)?.content?.[requestBodyMedia(resolved.doc, resolved.operation)];
+    const find = (schema, depth = 0) => {
+      const s = deref(resolved.doc, schema);
+      if (!s || typeof s !== 'object' || depth > 6) return null;
+      if (s.properties?.[field.name]) return s.properties[field.name];
+      for (const part of s.allOf ?? []) {
+        const found = find(part, depth + 1);
+        if (found) return found;
+      }
+      return null;
+    };
+    const property = find(media?.schema);
+    return property ? valueKind(resolved.doc, property).enum : null;
+  };
+
+  // CHK-CONDITION: comparar un campo del formulario con un valor que no puede tomar.
+  const checkComparisons = (condition, fields, resolved, file, where) => {
+    for (const comparison of conditionComparisons(condition)) {
+      if (comparison.expr.source !== 'form' || comparison.op === 'empty') continue;
+      const field = fields.find((f) => f.name === comparison.expr.name);
+      const allowed = allowedValues(field, resolved);
+      if (!allowed?.length) continue;
+      for (const value of [comparison.value].flat()) {
+        if (!allowed.some((a) => String(a) === String(value))) {
+          add('warnings', 'CHK-CONDITION', file, `${where}: «${value}» no es un valor de ${comparison.expr.name} (${allowed.join(', ')})`);
+        }
+      }
     }
   };
 
@@ -283,19 +339,57 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       }
       if (resolved) checkResponseFields(section, resolved, file, where);
 
-      // Expresiones: el formulario se ve en lo que se envía y en su on; la fila, en las rowActions.
+      // Expresiones: el formulario se ve en lo que se envía, en su on, en sus condiciones y en las opciones de
+      // sus campos; la fila, en las rowActions.
       const base = { route: routeParams, path: route };
-      const sending = section.type === 'form' ? { ...base, form: new Set((section.fields ?? []).map((f) => String(f.name).split('.')[0])) } : base;
+      const isForm = section.type === 'form';
+      const formFields = isForm ? (section.fields ?? []) : [];
+      const sending = isForm ? { ...base, form: new Set(formFields.map((f) => String(f.name).split('.')[0])) } : base;
       checkExpressions(section.params, sending, file, where);
       for (const outcome of ['success', 'error']) checkExpressions(section.on?.[outcome]?.params, sending, file, `${where}.on.${outcome}`);
-      for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) {
-        checkExpressions(field.options?.params, base, file, `${where}.fields.${field.name}.options`);
+      for (const field of section.fields ?? []) {
+        const at = `${where}.fields.${field.name}`;
+        const own = isForm ? { ...sending, self: String(field.name) } : base;
+        checkExpressions(field.options?.params, own, file, `${at}.options`);
+        for (const key of ['visible', 'disabled', 'readonly', 'required']) {
+          if (field[key] === undefined || typeof field[key] === 'boolean') continue;
+          const scope = key === 'required' ? { ...own, only: ['form', 'session'] } : own;
+          checkComparisons(checkCondition(field[key], scope, file, `${at}.${key}`), formFields, resolved, file, `${at}.${key}`);
+        }
+        if (!isForm) {
+          for (const key of ['disabled', 'readonly', 'required']) {
+            if (field[key] !== undefined && typeof field[key] !== 'boolean') add('warnings', 'CHK-CONDITION', file, `${at}.${key}: una condición solo vale en un formulario`);
+          }
+        }
+        for (const name of field.reset ?? []) {
+          if (!isForm) add('warnings', 'CHK-CONDITION', file, `${at}.reset: solo vale en un formulario`);
+          else if (!formFields.some((f) => f.name === name) || name === field.name) ref('REF-EXPR', file, `${at}.reset: «${name}» no es otro campo del formulario`);
+        }
+      }
+      for (const field of section.filters ?? []) {
+        checkExpressions(field.options?.params, base, file, `${where}.filters.${field.name}.options`);
+        // Un filtro es siempre visible y editable: sus condiciones no se generan.
+        for (const key of ['visible', 'disabled', 'readonly', 'required', 'reset']) {
+          if (field[key] !== undefined && typeof field[key] !== 'boolean') add('warnings', 'CHK-CONDITION', file, `${where}.filters.${field.name}.${key}: un filtro no admite condiciones ni reset`);
+        }
+      }
+      if (section.visible !== undefined) checkCondition(section.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.visible`);
+      for (const column of section.columns ?? []) {
+        if (column.visible !== undefined) checkCondition(column.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.columns.${column.field}.visible`);
+      }
+      for (const tab of section.tabs ?? []) {
+        if (tab.visible !== undefined) checkCondition(tab.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.tabs.${tab.id}.visible`);
       }
       for (const { action, list } of sectionActions(section)) {
         const scope = list === 'rowActions' ? { ...base, item: true } : base;
         const at = `${where}.${list}.${action.id ?? action.label}`;
         checkExpressions(action.params, scope, file, at);
         for (const outcome of ['success', 'error']) checkExpressions(action.on?.[outcome]?.params, scope, file, `${at}.on.${outcome}`);
+        const conditionScope = list === 'actions' && isForm ? { ...sending } : scope;
+        for (const key of ['visible', 'disabled']) {
+          if (action[key] === undefined) continue;
+          checkComparisons(checkCondition(action[key], conditionScope, file, `${at}.${key}`), formFields, resolved, file, `${at}.${key}`);
+        }
       }
 
       // Los campos de un formulario frente al cuerpo de la operación que lo envía.

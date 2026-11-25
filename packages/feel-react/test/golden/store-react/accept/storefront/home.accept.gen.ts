@@ -18,7 +18,6 @@ test.describe("storefront/home", () => {
     await expect(page.getByText("En cifras", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Productos", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Categorías", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText("Ventas", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Destacados", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Opiniones recientes", { exact: true }).filter({ visible: true }).first()).toBeVisible();

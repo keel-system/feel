@@ -2,7 +2,7 @@
 // Acceptance of page "admin/product-edit", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { ready, signIn } from '../adapter';
-import { action, field, mocks, toast } from '../feel.gen';
+import { action, chooseFirst, chooseNext, field, mocks, toast } from '../feel.gen';
 
 test.describe("admin/product-edit", () => {
   test.beforeEach(async () => {
@@ -17,6 +17,7 @@ test.describe("admin/product-edit", () => {
     await expect(field(page, "Nombre")).toBeVisible();
     await expect(field(page, "Precio")).toBeVisible();
     await expect(field(page, "Categoría")).toBeVisible();
+    await expect(field(page, "Subcategoría")).toBeVisible();
     await expect(field(page, "Destacado")).toBeVisible();
     await expect(field(page, "Descripción")).toBeVisible();
     await expect(action(page, "Cancelar")).toBeVisible();
@@ -44,6 +45,34 @@ test.describe("admin/product-edit", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
   });
 
+  test("al elegir «Destacado» aparece «Texto de la promoción»", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await expect(field(page, "Texto de la promoción")).toHaveCount(0);
+    await field(page, "Destacado").check();
+    await expect(field(page, "Texto de la promoción")).toBeVisible();
+  });
+
+  test("«Subcategoría» espera a «Categoría»", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await expect(field(page, "Subcategoría")).toBeDisabled();
+    await chooseFirst(field(page, "Categoría"));
+    await expect(field(page, "Subcategoría")).toBeEnabled();
+  });
+
+  test("«Subcategoría» se vacía al cambiar «Categoría»", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await chooseFirst(field(page, "Categoría"));
+    await chooseFirst(field(page, "Subcategoría"));
+    await chooseNext(field(page, "Categoría"));
+    await expect(field(page, "Subcategoría")).toHaveValue('');
+  });
+
   test("«product-form» se envía", async ({ page }) => {
     await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
@@ -51,6 +80,7 @@ test.describe("admin/product-edit", () => {
     await field(page, "Nombre").fill("Prueba name");
     await field(page, "Precio").fill("1");
     await field(page, "Destacado").check();
+    await field(page, "Texto de la promoción").fill("Prueba promoText");
     await field(page, "Descripción").fill("Prueba description");
     await action(page, "Guardar").click();
     await expect(toast(page, "Producto guardado")).toBeVisible();
@@ -65,6 +95,7 @@ test.describe("admin/product-edit", () => {
     await field(page, "Nombre").fill("Prueba name");
     await field(page, "Precio").fill("1");
     await field(page, "Destacado").check();
+    await field(page, "Texto de la promoción").fill("Prueba promoText");
     await field(page, "Descripción").fill("Prueba description");
     await action(page, "Guardar").click();
     await expect(page.getByRole('alert').filter({ hasText: "No se pudo guardar el producto" }).filter({ visible: true }).first()).toBeVisible();

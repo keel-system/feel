@@ -3,7 +3,9 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { getCatalogStatsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { listLatestReviewsQuery } from '../../../../api/reviews/queries.gen';
+import { has } from '../../../../common/lib/conditions';
 import type { DisplayField } from '../../../../common/sections/section-types';
+import { useSessionStore } from '../../../../common/stores/session.store';
 import { messages } from '../../messages.gen';
 
 const route = getRouteApi('/layout-app-main/');
@@ -25,13 +27,14 @@ export function useWelcomeSection() {
 
 /** Section "highlights" (stats ← catalog.getCatalogStats). */
 export function useHighlightsSection() {
+  const user = useSessionStore((state) => state.user);
   const { data: record } = useSuspenseQuery(getCatalogStatsQuery());
   return {
     text: texts.highlights,
     fields: [
       { name: 'products', label: texts.highlights.fields.products.label, format: 'number' },
       { name: 'categories', label: texts.highlights.fields.categories.label, format: 'number' },
-      { name: 'revenue', label: texts.highlights.fields.revenue.label, format: 'currency' },
+      ...(has(user?.roles, 'admin') ? ([{ name: 'revenue', label: texts.highlights.fields.revenue.label, format: 'currency' }] as const) : []),
     ] satisfies DisplayField[],
     record,
   };

@@ -209,17 +209,58 @@ pinte el call to action sobre él.
 ### Expresiones
 
 Un valor de `params` (de una sección, una acción, un `on.*` o unas `options`) es un literal o una expresión
-`<raíz>.<nombre>`; el nombre admite puntos (`item.category.name`). Cada raíz solo vale donde hay de dónde leerla;
-fuera de su sitio es `REF-EXPR`:
+`<raíz>.<nombre>`; el nombre admite puntos (`item.category.name`). Las condiciones (`when`) usan la misma
+gramática. Cada raíz solo vale donde hay de dónde leerla; fuera de su sitio es `REF-EXPR`:
 
 | Raíz | Qué lee | Dónde vale |
 |---|---|---|
 | `route.<param>` | Un parámetro de la ruta de la página | En toda la página, si la ruta tiene `:<param>` |
 | `query.<param>` | Un search param de la URL (se añade a los de la página) | En toda la página |
 | `item.<campo>` | La fila de una colección | En `rowActions` (y sus `on`) |
-| `form.<campo>` | Los valores del formulario que se envía | En el `params` y el `on` de una sección `form`, con un campo suyo |
+| `form.<campo>` | Los valores del formulario | En una sección `form`, con un campo suyo: su `params` y su `on` (al enviar), sus condiciones y las `options.params` de sus campos (no el propio campo) |
 | `session.<id\|name\|roles\|permissions>` | El usuario de la sesión | En toda la página, si la app declara `auth` (`permissions`, con `auth.user.permissions`) |
 | `state.*` · `env.*` | Estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
+
+### Condiciones
+
+`visible`, `disabled`, `readonly` y `required` aceptan `true`/`false` o una condición (DSL 0.2): una comparación
+sobre una expresión, combinable con `all`, `any` y `not`.
+
+```yaml
+fields:
+  - { name: type, widget: select, options: [{ value: person, label: Particular }, { value: business, label: Empresa }] }
+  - name: vatId
+    widget: input
+    visible: { when: form.type, eq: business }     # oculto no se valida ni se pinta
+    required: { when: form.type, eq: business }
+  - { name: country, widget: select, options: { operation: geo.listCountries, value: code, label: name }, reset: [province] }
+  - name: province
+    widget: select
+    options: { operation: geo.listProvinces, params: { country: form.country }, value: code, label: name }
+actions:
+  - label: Aprobar
+    kind: operation
+    operation: orders.approveOrder
+    visible: { all: [{ when: session.permissions, has: "orders:approve" }, { when: item.status, eq: pending }] }
+```
+
+| Operador | Se cumple si la expresión… |
+|---|---|
+| `eq` / `ne` | es (no es) ese valor; los valores del formulario se comparan como texto |
+| `in` | es uno de la lista |
+| `has` | es una lista que lo contiene (`session.roles`, `session.permissions`) |
+| `empty` | está vacía (`true`) o no (`false`) |
+
+| Dónde | Claves | Raíces |
+|---|---|---|
+| Campo de un formulario | `visible`, `disabled`, `readonly`, `required` | `form`, `session`, `route`, `query` (`required`: solo `form` y `session`) |
+| Campo de `detail`/`stats` | `visible` | `session`, `route`, `query` |
+| Sección, columna, pestaña | `visible` | `session`, `route`, `query` (una sección oculta no carga sus datos) |
+| Acción | `visible`, `disabled` | las de su sitio: `item` en `rowActions`, `form` en las de un formulario |
+
+**Campos que dependen de otros.** Unas `options` con `form.<campo>` en sus `params` se cargan con ese valor y el
+campo espera desactivado mientras falte. `reset: [campos]` vacía esos campos cuando este cambia (el select
+dependiente no se queda con una opción que ya no existe). Un campo obligatorio que está oculto no bloquea el envío.
 
 ## Fragmentos
 
@@ -341,6 +382,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
 | `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` no está en la respuesta de su operación. |
+| `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro). |
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
@@ -355,7 +397,7 @@ Es un derivado: se regenera y no se edita.
 | `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
 | `REF-IMAGE` | error* | `reference.image` no existe. |
 | `REF-FRAGMENT` | error* | Un `use:` cita un fragmento que no existe, de otro tipo (campos en lugar de secciones) o que se usa a sí mismo. |
-| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera del envío de un formulario o con un campo que no tiene, `session.*` sin `auth` o con un campo que no es de la sesión, o una raíz reservada (`state`, `env`). |
+| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera de un formulario o con un campo que no tiene, una raíz que no vale en esa condición, un `reset` a algo que no es otro campo, `session.*` sin `auth` o con un campo que no es de la sesión, o una raíz reservada (`state`, `env`). |
 | `REF-AUTH-FIELD` | error* | `auth.token.from` o un campo de `auth.user` no está en la respuesta de su operación, falta `token.from` (salvo `storage: cookie`) o algo exige `permissions` sin `auth.user.permissions`. |
 | `RDY-STATUS` | pendiente | Página o layout sin `status: ready`. |
 | `RDY-REFERENCE` | pendiente | Página sin `reference.figma` ni `reference.image`. |

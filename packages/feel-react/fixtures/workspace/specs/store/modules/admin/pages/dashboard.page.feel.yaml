@@ -13,6 +13,7 @@ sections:
   - id: sales
     type: chart
     title: Ventas por mes
+    visible: { any: [{ when: session.roles, has: admin }, { when: session.permissions, has: "catalog:read" }] }
     operation: catalog.getSalesByMonth
     fields:
       - { name: month, label: Mes, widget: text }

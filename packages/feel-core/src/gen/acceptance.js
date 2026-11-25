@@ -18,7 +18,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions } from '../lib/app.js';
-import { collectionOf, parseParam, pathParams } from './model.js';
+import { evaluateCondition, parseCondition } from './conditions.js';
+import { collectionOf, parseExpression, parseParam, pathParams } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -123,10 +124,59 @@ function rowLabel(section, row) {
   return section.item?.title ? plain(get(row, section.item.title)) : null;
 }
 
+// ── Condiciones (D2): qué se ve con lo que sabe la prueba ──────────────────────────────────
+
+/**
+ * Lector de expresiones para evaluar condiciones: la sesión con la que se entra (null: anónimo), los
+ * parámetros de la ruta, la fila (rowActions) y los valores del formulario (`{ known, value }` por campo).
+ * Lo que la prueba no sabe (el id del usuario, una opción remota elegida) es desconocido.
+ */
+function reader({ session = null, route = {}, row = null, form = null } = {}) {
+  return (expr) => {
+    switch (expr.source) {
+      case 'session':
+        if (expr.name === 'roles' || expr.name === 'permissions') return { known: true, value: session?.[expr.name] ?? [] };
+        return session ? { known: false } : { known: true, value: undefined };
+      case 'route':
+        return { known: true, value: route[expr.name] };
+      case 'query':
+        return { known: true, value: undefined };
+      case 'item':
+        return row ? { known: true, value: get(row, expr.name) } : { known: false };
+      case 'form':
+        return form?.[expr.name] ?? { known: false };
+      default:
+        return { known: false };
+    }
+  };
+}
+
+/** Se cumple seguro: `visible` sin declarar se cumple. */
+const shows = (raw, read) => evaluateCondition(parseCondition(raw), read) === true;
+/** Puede cumplirse: `disabled`/`readonly` sin declarar no se cumplen. */
+const mayHold = (raw, read) => raw !== undefined && evaluateCondition(parseCondition(raw), read) !== false;
+
+const BOOLEAN_WIDGETS = new Set(['checkbox', 'toggle']);
+
+/** Valores iniciales de un formulario, como los ve el lector: `default`, false en las casillas y '' en el resto. */
+function formDefaults(section) {
+  return Object.fromEntries(
+    (section.fields ?? []).map((f) => [f.name, { known: true, value: f.default ?? (BOOLEAN_WIDGETS.has(f.widget) ? false : '') }])
+  );
+}
+
+/** Campos del formulario de los que dependen las opciones de un campo (`options.params` con form.*). */
+const dependsOn = (field) =>
+  Object.values(field.options?.params ?? {})
+    .map((value) => parseExpression(value))
+    .filter((expr) => expr.source === 'form')
+    .map((expr) => expr.name);
+
 /** Lo que una sección muestra al cargar. */
-function sectionSteps(model, state, section, values, scope) {
+function sectionSteps(model, state, section, values, scope, ctx = {}) {
   const steps = [];
-  if (section.type === 'custom') return steps;
+  const read = reader({ ...ctx, route: values });
+  if (section.type === 'custom' || !shows(section.visible, read)) return steps;
   if (section.title && section.type !== 'tabs') steps.push({ text: section.title, scope });
   switch (section.type) {
     case 'hero':
@@ -137,6 +187,7 @@ function sectionSteps(model, state, section, values, scope) {
     case 'detail': {
       const body = sectionBody(model, state, section, values);
       for (const field of section.fields ?? []) {
+        if (!shows(field.visible, read)) continue;
         steps.push({ text: field.label ?? field.name, scope });
         const value = !field.format || field.format === 'text' ? plain(get(body, field.name)) : null;
         if (value) steps.push({ text: value, scope });
@@ -144,7 +195,7 @@ function sectionSteps(model, state, section, values, scope) {
       break;
     }
     case 'table': {
-      for (const column of section.columns ?? []) steps.push({ columnheader: column.label ?? column.field });
+      for (const column of section.columns ?? []) if (shows(column.visible, read)) steps.push({ columnheader: column.label ?? column.field });
       const label = rowLabel(section, firstRow(model, state, section, values));
       if (label) steps.push({ cell: label });
       break;
@@ -155,23 +206,30 @@ function sectionSteps(model, state, section, values, scope) {
       if (label) steps.push({ text: label, scope });
       break;
     }
-    case 'form':
-      for (const field of section.fields ?? []) if (field.widget !== 'hidden') steps.push({ field: field.label ?? field.name, scope });
+    case 'form': {
+      const form = reader({ ...ctx, route: values, form: formDefaults(section) });
+      for (const field of section.fields ?? []) if (field.widget !== 'hidden' && shows(field.visible, form)) steps.push({ field: field.label ?? field.name, scope });
       break;
+    }
     case 'tabs':
-      for (const tab of section.tabs ?? []) steps.push({ tab: tab.label ?? tab.id });
+      for (const tab of section.tabs ?? []) if (shows(tab.visible, read)) steps.push({ tab: tab.label ?? tab.id });
       break;
     default:
       break;
   }
+  const actionRead = section.type === 'form' ? reader({ ...ctx, route: values, form: formDefaults(section) }) : read;
   for (const { action, list } of sectionActions(section)) {
-    if (list === 'actions' && action.kind !== 'submit' && !gated(action)) steps.push({ action: action.label, scope });
+    if (list === 'actions' && action.kind !== 'submit' && !gated(action, actionRead)) steps.push({ action: action.label, scope });
   }
   return steps;
 }
 
-/** Una acción que solo ven algunos roles o permisos: la aceptación no la pulsa. */
-const gated = (action) => Boolean(action.access?.length || action.permissions?.length);
+/**
+ * Una acción que la prueba no pulsa: solo la ven algunos roles o permisos, o su `visible` no se cumple seguro
+ * (o su `disabled` puede cumplirse) con lo que sabe la prueba.
+ */
+const gated = (action, read) =>
+  Boolean(action.access?.length || action.permissions?.length) || !shows(action.visible, read) || mayHold(action.disabled, read);
 
 /** Con qué sesión se entra en una página: null si es pública; si no, un rol suyo y todos sus permisos. */
 const sessionFor = (page) => (page.access === 'public' ? null : { roles: page.roles.length ? [page.roles[0]] : [], permissions: page.permissions });
@@ -208,23 +266,105 @@ function validValue(field, rules) {
   }
 }
 
-/** Rellenar un formulario con valores válidos: pasos y valores, o null si un campo obligatorio no se puede rellenar. */
-function fillForm(section, rulesOf, scope) {
+/** La primera opción fija con valor de un select (la que elige chooseFirst), o undefined. */
+const firstOption = (field) => (Array.isArray(field.options) ? field.options.find((o) => o.value !== '' && o.value !== null)?.value : undefined);
+
+/**
+ * Rellenar un formulario con valores válidos: pasos y valores, o null si un campo obligatorio no se puede
+ * rellenar. Sigue las condiciones con los valores que va poniendo: salta lo oculto, lo desactivado y lo que
+ * espera a otro campo vacío, y un `required` condicional cuenta si puede cumplirse.
+ */
+function fillForm(section, rulesOf, scope, ctx = {}) {
   const steps = [];
   const values = {};
+  const form = formDefaults(section);
+  const read = reader({ ...ctx, form });
   for (const field of section.fields ?? []) {
-    if (field.widget === 'hidden') continue;
+    if (field.widget === 'hidden' || !shows(field.visible, read)) continue;
+    if (mayHold(field.disabled, read) || mayHold(field.readonly, read)) continue;
+    if (dependsOn(field).some((name) => form[name]?.known && (form[name].value === '' || form[name].value === undefined))) continue;
     const rules = rulesOf(field.name);
+    const required = rules.required || mayHold(rules.requiredWhen ?? undefined, read);
     const value = rules.match ? { kind: 'text', value: values[rules.match] } : validValue(field, rules);
     if (!value || (rules.match && value.value === undefined)) {
-      if (rules.required) return null;
+      if (required) return null;
       continue;
     }
-    if (value.kind === 'select' && !rules.required) continue;
+    if (value.kind === 'select' && !required) continue;
     if (value.kind === 'text') values[field.name] = value.value;
+    form[field.name] =
+      value.kind === 'text' ? { known: true, value: value.value } : value.kind === 'check' ? { known: true, value: true } : firstOption(field) !== undefined ? { known: true, value: firstOption(field) } : { known: false };
+    for (const name of field.reset ?? []) form[name] = formDefaults(section)[name];
     steps.push({ fill: field.label ?? field.name, kind: value.kind, value: value.value ?? null, scope });
   }
   return { steps, values };
+}
+
+/**
+ * Comportamiento de un formulario (D2), con los valores iniciales: «al elegir X aparece Y» (un `visible` con
+ * `when: form.X, eq`), «Y espera a X» (opciones que dependen de X) y «Y se vacía al cambiar X» (`reset`).
+ * Cada caso es [título, pasos].
+ */
+function behaviorCases(section, rulesOf, scope, ctx = {}) {
+  const fields = section.fields ?? [];
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const read = reader({ ...ctx, form: formDefaults(section) });
+  const label = (f) => f.label ?? f.name;
+  const visible = (f) => f.widget !== 'hidden' && shows(f.visible, read);
+  const usable = (f) => f && visible(f) && !mayHold(f.disabled, read) && !mayHold(f.readonly, read) && dependsOn(f).length === 0;
+  // Poner un valor en un campo: el pedido, si se puede; si no, uno válido cualquiera.
+  const set = (field, value) => {
+    const at = { fill: label(field), scope };
+    if (field.widget === 'select') {
+      if (value === undefined) return { ...at, kind: 'select', value: null };
+      return Array.isArray(field.options) && field.options.some((o) => String(o.value) === String(value)) ? { ...at, kind: 'option', value: String(value) } : null;
+    }
+    if (BOOLEAN_WIDGETS.has(field.widget)) return value === undefined || value === true ? { ...at, kind: 'check', value: null } : null;
+    if ((field.widget ?? 'input') !== 'input') return null;
+    if (value !== undefined) return { ...at, kind: 'text', value: String(value) };
+    const valid = validValue(field, rulesOf(field.name));
+    return valid?.kind === 'text' ? { ...at, kind: 'text', value: valid.value } : null;
+  };
+  const cases = [];
+
+  for (const target of fields) {
+    const condition = parseCondition(target.visible);
+    if (condition?.op !== 'eq' || condition.expr.source !== 'form' || visible(target)) continue;
+    const source = byName.get(condition.expr.name);
+    const step = usable(source) ? set(source, condition.value) : null;
+    if (step) cases.push([`al elegir «${label(source)}» aparece «${label(target)}»`, [{ hiddenField: label(target), scope }, step, { field: label(target), scope }]]);
+  }
+
+  for (const target of fields) {
+    const [first, ...rest] = dependsOn(target);
+    const source = byName.get(first);
+    if (!first || rest.length || !visible(target) || !usable(source)) continue;
+    const step = set(source);
+    if (step) cases.push([`«${label(target)}» espera a «${label(source)}»`, [{ disabledField: label(target), scope }, step, { enabledField: label(target), scope }]]);
+  }
+
+  for (const source of fields) {
+    if (!source.reset?.length || !usable(source)) continue;
+    for (const name of source.reset) {
+      const target = byName.get(name);
+      if (!target || !visible(target)) continue;
+      const deps = dependsOn(target);
+      if (deps.some((d) => d !== source.name)) continue;
+      const prepare = deps.length ? [set(source)] : [];
+      const fillTarget = set(target);
+      const change =
+        source.widget === 'select'
+          ? { fill: label(source), kind: 'next', value: null, scope }
+          : BOOLEAN_WIDGETS.has(source.widget) && !deps.length
+            ? set(source)
+            : (source.widget ?? 'input') === 'input'
+              ? { fill: label(source), kind: 'text', value: 'Otro valor', scope }
+              : null;
+      if (prepare.includes(null) || !fillTarget || !['select', 'text'].includes(fillTarget.kind) || !change) continue;
+      cases.push([`«${label(target)}» se vacía al cambiar «${label(source)}»`, [...prepare, fillTarget, change, { emptyField: label(target), scope }]]);
+    }
+  }
+  return cases;
 }
 
 /** Lo que el usuario ve tras una acción, según `on.success` / `on.error`. */
@@ -282,11 +422,14 @@ export function acceptancePlan(model) {
     };
     const collectionSections = [];
 
+    // Lo que sabe la prueba para evaluar condiciones: la sesión con la que entra.
+    const ctx = { session: signIn };
+
     // Carga: título, secciones visibles (la primera pestaña de cada grupo) con sus datos.
     const load = page.spec.title ? [{ heading: page.spec.title }] : [];
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
-      load.push(...sectionSteps(model, state, section, values, 'page'));
+      load.push(...sectionSteps(model, state, section, values, 'page', ctx));
       if (section.operation && collectionOf(sectionBody(model, state, section, values)).found) collectionSections.push(section);
     }, { tabs: 'first' });
     add('muestra sus secciones con los datos', load);
@@ -314,8 +457,9 @@ export function acceptancePlan(model) {
     walkTop(page.spec, (section, tab) => {
       if (tab || section.type !== 'tabs') return;
       for (const t of (section.tabs ?? []).slice(1)) {
+        if (!shows(t.visible, reader({ ...ctx, route: values }))) continue;
         const steps = [{ selectTab: t.label ?? t.id }];
-        walkTop(t, (inner) => steps.push(...sectionSteps(model, state, inner, values, 'page')), { tabs: 'first' });
+        walkTop(t, (inner) => steps.push(...sectionSteps(model, state, inner, values, 'page', ctx)), { tabs: 'first' });
         add(`la pestaña «${t.label ?? t.id}» muestra lo suyo`, steps);
       }
     }, { tabs: 'first' });
@@ -348,7 +492,8 @@ export function acceptancePlan(model) {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
       if (!op || !submit) return;
-      const filled = fillForm(section, rulesFor(section), scope);
+      for (const [title, steps] of behaviorCases(section, rulesFor(section), scope, { ...ctx, route: values })) add(title, [...prefix, ...steps]);
+      const filled = fillForm(section, rulesFor(section), scope, { ...ctx, route: values });
       if (!filled) return;
       const listed = collectionSections.find((s) => model.operations.get(s.operation)?.path === op.path && op.method === 'POST');
       const shown = listed ? rowLabel(listed, filled.values) : null;
@@ -376,7 +521,10 @@ export function acceptancePlan(model) {
       add(`«${section.id}» ${signsIn ? 'con credenciales incorrectas' : 'con error del servidor'} lo avisa`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...error], {
         mocks: [{ operation: opKey(op), status: signsIn ? 401 : 500 }]
       });
-      const required = (section.fields ?? []).find((f) => f.widget !== 'hidden' && rulesFor(section)(f.name).required);
+      const initial = reader({ ...ctx, route: values, form: formDefaults(section) });
+      const required = (section.fields ?? []).find(
+        (f) => f.widget !== 'hidden' && rulesFor(section)(f.name).required && shows(f.visible, initial) && !mayHold(f.disabled, initial) && dependsOn(f).length === 0
+      );
       if (required) {
         add(`«${section.id}» no se envía sin «${required.label ?? required.name}»`, [
           ...prefix,
@@ -391,9 +539,10 @@ export function acceptancePlan(model) {
       const row = firstRow(model, state, section, values);
       const label = rowLabel(section, row);
       for (const { action, list } of sectionActions(section)) {
-        if (gated(action)) continue;
         const onRow = list === 'rowActions';
         if (onRow && !row) continue;
+        const read = reader({ ...ctx, route: values, row: onRow ? row : null, form: section.type === 'form' ? formDefaults(section) : null });
+        if (gated(action, read)) continue;
         const press = { press: action.label, scope: 'page', row: onRow };
         if (action.kind === 'navigate') {
           const target = navigatePath(model, action, onRow ? row : null, values);
@@ -447,6 +596,8 @@ function stepCode(step) {
   if (step.fill) {
     const field = `field(${scopeOf(step)}, ${q(step.fill)})`;
     if (step.kind === 'select') return `await chooseFirst(${field});`;
+    if (step.kind === 'next') return `await chooseNext(${field});`;
+    if (step.kind === 'option') return `await ${field}.selectOption(${q(step.value)});`;
     if (step.kind === 'check') return `await ${field}.check();`;
     return `await ${field}.fill(${q(step.value)});${step.submit ? `\n    await ${field}.press('Enter');` : ''}`;
   }
@@ -468,6 +619,10 @@ function stepCode(step) {
   }
   if (step.dialogClosed) return `await expect(page.getByRole('dialog')).toBeHidden();`;
   if (step.gone) return `await expect(page.getByText(${q(step.gone)}, { exact: true })).toHaveCount(0);`;
+  if (step.hiddenField) return `await expect(field(${scopeOf(step)}, ${q(step.hiddenField)})).toHaveCount(0);`;
+  if (step.disabledField) return `await expect(field(${scopeOf(step)}, ${q(step.disabledField)})).toBeDisabled();`;
+  if (step.enabledField) return `await expect(field(${scopeOf(step)}, ${q(step.enabledField)})).toBeEnabled();`;
+  if (step.emptyField) return `await expect(field(${scopeOf(step)}, ${q(step.emptyField)})).toHaveValue('');`;
   if (step.invalid) return `await expect(field(${scopeOf(step)}, ${q(step.invalid)})).toHaveAttribute('aria-invalid', 'true');`;
   if ('confirm' in step) {
     const text = step.confirm ? `\n    await expect(dialog(page).getByText(${q(step.confirm)})).toBeVisible();` : '';
@@ -494,7 +649,7 @@ function pageTest(plan, header) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['labels', 'ready', 'signIn']);
-  const helpers = ['mocks', ...used(['action', 'chooseFirst', 'dialog', 'field', 'toast'])].sort();
+  const helpers = ['mocks', ...used(['action', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'toast'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -518,7 +673,7 @@ function supportFile(header, { auth = false } = {}) {
   },`
     : '';
   return `${header}// Helpers of the acceptance tests: roles and texts only, never the markup of a framework.
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { MOCKS_URL } from './adapter';
 
 /** The stateful mock server: reset before each test, force an operation's state. */
@@ -555,10 +710,24 @@ export const toast = (page: Page, text?: string) => {
   return (text ? any.filter({ hasText: text }) : any).first();
 };
 
-/** Picks the first real option of a select (skipping an empty placeholder). */
+/** The real options of a select (skipping an empty placeholder), once at least \`count\` have loaded. */
+async function realOptions(select: Locator, count: number) {
+  const read = () => select.locator('option').evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
+  await expect.poll(async () => (await read()).length).toBeGreaterThanOrEqual(count);
+  return read();
+}
+
+/** Picks the first real option of a select, waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {
-  const values = await select.locator('option').evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
-  if (values[0] !== undefined) await select.selectOption(values[0]);
+  const [first] = await realOptions(select, 1);
+  if (first !== undefined) await select.selectOption(first);
+}
+
+/** Picks a real option other than the current one (to change a select that others depend on). */
+export async function chooseNext(select: Locator) {
+  const current = await select.inputValue();
+  const next = (await realOptions(select, 2)).find((value) => value !== current);
+  if (next !== undefined) await select.selectOption(next);
 }
 `;
 }
@@ -600,7 +769,7 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       for (const { action, list } of sectionActions(section)) {
-        if (action.kind !== 'open' || list !== 'actions' || gated(action)) continue;
+        if (action.kind !== 'open' || list !== 'actions' || gated(action, reader({ session: signIn }))) continue;
         const modal = (page.spec.modals ?? []).find((m) => m.id === action.to);
         if (!modal || screens.some((s) => s.id === `${plan.page}#${modal.id}`)) continue;
         screens.push({

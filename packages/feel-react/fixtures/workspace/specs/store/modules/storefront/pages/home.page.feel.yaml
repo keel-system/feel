@@ -16,7 +16,7 @@ sections:
     fields:
       - { name: products, label: Productos, widget: text, format: number }
       - { name: categories, label: Categorías, widget: text, format: number }
-      - { name: revenue, label: Ventas, widget: text, format: currency }
+      - { name: revenue, label: Ventas, widget: text, format: currency, visible: { when: session.roles, has: admin } }
   - id: featured
     type: cards
     title: Destacados

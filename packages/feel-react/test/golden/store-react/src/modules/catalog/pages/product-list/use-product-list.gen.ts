@@ -8,7 +8,9 @@ import { z } from 'zod';
 import { catalogKeys } from '../../../../api/catalog/keys.gen';
 import { createProductMutation, deleteProductMutation } from '../../../../api/catalog/mutations.gen';
 import { listProductsQuery } from '../../../../api/catalog/queries.gen';
+import { same } from '../../../../common/lib/conditions';
 import { number, text } from '../../../../common/lib/form-schema';
+import { fieldValue } from '../../../../common/lib/record';
 import { messages as common } from '../../../../common/messages';
 import type { ColumnConfig } from '../../../../common/sections/section-types';
 import { confirm } from '../../../../common/stores/confirm.store';
@@ -59,6 +61,7 @@ export function useProductsSection() {
       },
       deleteProduct: {
         label: texts.products.rowActions.deleteProduct.label,
+        visible: (row: (typeof rows)[number]) => !same(fieldValue(row, 'featured'), true),
         pending: deleteProduct.isPending,
         run: async (row: (typeof rows)[number]) => {
           if (!(await confirm(texts.products.rowActions.deleteProduct.confirm, 'error'))) return;

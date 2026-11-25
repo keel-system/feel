@@ -9,9 +9,10 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, camelCase, collectionOf, fieldRules, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, camelCase, collectionOf, conditionExpressions, parseCondition, fieldRules, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
+import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
 import {
   HEADER,
@@ -27,6 +28,9 @@ import {
   seed,
   str
 } from './render.js';
+
+/** Dónde va `const values = useWatch(…)` en un formulario: se resuelve al final, cuando se sabe si algo lo lee. */
+const WATCH_MARK = '  /* feel:watch */';
 
 const humanize = (name) => {
   const text = words(name).join(' ');
@@ -52,6 +56,11 @@ const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSectio
 const PAGE_PARAMS = ['page', 'pageNumber'];
 const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back']);
 const SESSION_STORE = 'src/common/stores/session.store.ts';
+/** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de useWatch). */
+const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search' };
+const visibleHookName = (section) => `use${pascalCase(section.id)}Visible`;
+/** Una condición declarada que no es un `true` fijo (`visible: true` es lo mismo que no ponerla). */
+const conditional = (raw) => raw !== undefined && raw !== true;
 
 /** Todas las secciones de una página, con dónde están (pestaña, modal). */
 function pageSections(page) {
@@ -95,6 +104,9 @@ function queryReferences(page) {
     }
     scan(section.on?.success?.params);
     scan(section.on?.error?.params);
+    for (const raw of sectionConditions(section)) {
+      for (const expr of conditionExpressions(parseCondition(raw))) if (expr.source === 'query') names.add(expr.name);
+    }
   }
   return names;
 }
@@ -155,7 +167,15 @@ function valueOf(raw, kind, scope, ctx) {
     case 'item':
       return scope.row ? coerce(`${scope.row}.${parsed.name}`, kind, 'value') : null;
     case 'form':
-      return scope.values ? coerce(`${scope.values}.${parsed.name}`, kind, 'value') : null;
+      if (!scope.values) return null;
+      if (scope.watch) {
+        // Un valor del formulario mientras se edita (useWatch): sin tipo, se convierte al del contrato.
+        const raw = `fieldValue(${scope.values}, ${str(parsed.name)})`;
+        if (kind?.type === 'integer' || kind?.type === 'number') return `Number(${raw})`;
+        if (kind?.type === 'boolean') return `${raw} === true`;
+        return kind?.enum ? `String(${raw}) as never` : `String(${raw})`;
+      }
+      return coerce(`${scope.values}.${parsed.name}`, kind, 'value');
     case 'session':
       if (!ctx.model.auth || parsed.path.length > 1 || !SESSION_FIELDS.includes(parsed.name)) return null;
       ctx.uses.session = true;
@@ -446,12 +466,34 @@ function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, i
   const fields = [`label: ${textRef}.label`];
   const i2 = `${indent}  `;
   const rowArg = list === 'rowActions' ? `row: ${scope.rowType}` : '';
+  // visible (roles, permisos y su condición) y disabled: booleanos, o funciones de la fila si leen item.*.
+  const roots = list === 'rowActions' ? { ...HOOK_ROOTS, item: 'row' } : scope.form ? { ...HOOK_ROOTS, form: 'values' } : HOOK_ROOTS;
+  const flags = { visible: false, disabled: false, rowVisible: false, rowDisabled: false };
+  const flag = (name, parts) => {
+    if (!parts.length) return;
+    const uses = conditionUses();
+    const codes = parts.map((part) => (typeof part === 'string' ? part : (conditionCode(part, roots, uses) ?? 'true')));
+    for (const root of uses.roots) state.cond.roots.add(root);
+    for (const helper of uses.helpers) state.cond.helpers.add(helper);
+    if (uses.record) state.cond.record = true;
+    const code = codes.join(' && ');
+    flags[name] = true;
+    if (uses.roots.has('item')) {
+      flags[`row${pascalCase(name)}`] = true;
+      fields.push(`${name}: (${rowArg}) => ${code}`);
+    } else fields.push(`${name}: ${code}`);
+  };
+  const visibleParts = [];
   if (action.access?.length || action.permissions?.length) {
     state.user = true;
     imports.add(SESSION_STORE, 'canAccess');
     const list = (values) => `[${(values ?? []).map(str).join(', ')}]`;
-    fields.push(`visible: canAccess(user, { roles: ${list(action.access)}, permissions: ${list(action.permissions)} })`);
+    visibleParts.push(`canAccess(user, { roles: ${list(action.access)}, permissions: ${list(action.permissions)} })`);
   }
+  if (conditional(action.visible)) visibleParts.push(action.visible);
+  flag('visible', visibleParts);
+  if (action.disabled !== undefined && action.disabled !== false) flag('disabled', [action.disabled]);
+  state.actionFlags.set(`${list}.${key}`, flags);
   switch (action.kind) {
     case 'operation': {
       const op = action.operation ? ctx.model.operations.get(action.operation) : null;
@@ -590,14 +632,31 @@ function optionsFrom(ctx, state, field, imports, indent, textBase) {
   const op = ctx.model.operations.get(source.operation);
   if (!op || op.kind !== 'query') return '[] /* TODO(feel): options from ' + source.operation + ' */';
   const collection = collectionOf(op.success.body);
-  const args = operationArgs(ctx, op, source.params, {});
   const dataVar = `${camelCase(field.name)}Options`;
-  state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useSuspenseQuery(${imports.add(`src/api/${op.service}/queries.gen.ts`, queryName(op))}(${args.params ?? ''}));`);
-  state.suspense = true;
-  if (!collection.found) return `[] /* TODO(feel): ${source.operation} returns no collection */`;
+  const query = imports.add(`src/api/${op.service}/queries.gen.ts`, queryName(op));
+  const deps = dependsOn(field);
+  let rows;
+  if (deps.length) {
+    // Opciones que dependen de otros campos (D2): su valor va en la clave de la query, que espera mientras falte.
+    const args = operationArgs(ctx, op, source.params, { values: 'values', watch: true });
+    state.cond.roots.add('form');
+    state.cond.helpers.add('isEmpty');
+    state.cond.record = true;
+    const enabled = deps.map((name) => `!isEmpty(fieldValue(values, ${str(name)}))`).join(' && ');
+    imports.add('@tanstack/react-query', 'useQuery');
+    state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useQuery({ ...${query}(${args.params ?? ''}), enabled: ${enabled} });`);
+    if (!collection.found) return `[] /* TODO(feel): ${source.operation} returns no collection */`;
+    rows = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
+  } else {
+    const args = operationArgs(ctx, op, source.params, {});
+    imports.add('@tanstack/react-query', 'useSuspenseQuery');
+    state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useSuspenseQuery(${query}(${args.params ?? ''}));`);
+    state.suspense = true;
+    if (!collection.found) return `[] /* TODO(feel): ${source.operation} returns no collection */`;
+    rows = collection.path ? `${dataVar}${prop(collection.path)}` : dataVar;
+  }
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
-  const rows = collection.path ? `${dataVar}${prop(collection.path)}` : dataVar;
   return `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})) }))`;
 }
 
@@ -605,7 +664,7 @@ function sectionHook(ctx, entry, imports) {
   const { section, modal } = entry;
   const key = sectionKey(section);
   const textBase = `texts${prop(key)}`;
-  const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set() };
+  const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set(), actionFlags: new Map(), cond: conditionUses() };
   ctx.uses = { params: false, search: false };
   const body = [];
   const ret = [`text: ${textBase}`];
@@ -618,6 +677,9 @@ function sectionHook(ctx, entry, imports) {
     state.navigateSearch = true;
     ret.push(`active: search${prop(tabKey(section))} ?? ${str(section.tabs[0]?.id ?? '')}`);
     ret.push(`setActive: (id: string) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ${tabKey(section)}: id }) });\n${I}}`);
+    if (section.tabs.some((tab) => conditional(tab.visible))) {
+      ret.push(`visibleTabs: [${section.tabs.map((tab) => shownIf(tab.visible, str(tab.id), { asConst: false })).join(', ')}] as string[]`);
+    }
   } else if (read) {
     const { call, todo } = readCall(ctx, section, read, imports);
     imports.add('@tanstack/react-query', 'useSuspenseQuery');
@@ -645,6 +707,13 @@ function sectionHook(ctx, entry, imports) {
     summary += ' (not a read)';
   }
 
+  // Un elemento de una lista (columna, campo, pestaña) que solo está si se cumple su `visible`.
+  function shownIf(raw, item, { roots = HOOK_ROOTS, asConst = true } = {}) {
+    if (!conditional(raw)) return item;
+    const code = conditionCode(raw, roots, state.cond) ?? 'true';
+    return `...(${code} ? ${asConst ? `([${item}] as const)` : `[${item}]`} : [])`;
+  }
+
   const sample = read?.collection.row ?? null;
   const rowScope = { row: 'row', sample, rowType: '(typeof rows)[number]' };
 
@@ -657,7 +726,7 @@ function sectionHook(ctx, entry, imports) {
         if (c.format) parts.push(`format: ${str(c.format)}`);
         if (c.sortable) parts.push('sortable: true');
         if (c.align) parts.push(`align: ${str(c.align)}`);
-        return `${I}  { ${parts.join(', ')} },`;
+        return `${I}  ${shownIf(c.visible, `{ ${parts.join(', ')} }`)},`;
       });
       ret.push(`columns: [\n${columns.join('\n')}\n${I}] satisfies ColumnConfig[]`);
     } else {
@@ -697,7 +766,7 @@ function sectionHook(ctx, entry, imports) {
       const parts = [`name: ${str(f.name)}`, `label: ${textBase}.fields${prop(f.name)}.label`];
       if (f.format) parts.push(`format: ${str(f.format)}`);
       if (f.help) parts.push(`help: ${textBase}.fields${prop(f.name)}.help`);
-      return `${I}  { ${parts.join(', ')} },`;
+      return `${I}  ${shownIf(f.visible, `{ ${parts.join(', ')} }`)},`;
     });
     ret.push(`fields: [\n${fields.join('\n')}\n${I}] satisfies DisplayField[]`);
     ret.push('record');
@@ -722,9 +791,12 @@ function sectionHook(ctx, entry, imports) {
     const op = section.operation ? ctx.model.operations.get(section.operation) : null;
     const schemaName = `${key}Schema`;
     const fields = section.fields ?? [];
+    // Un campo obligatorio solo si se ve, o con un required condicional: el schema lo deja opcional y un
+    // refine lo exige cuando se cumple su condición (que lee los valores y la sesión).
     const entries = fields.map((f) => {
       const rules = fieldRules(f, op?.body ?? null);
-      return { field: f, rules, schema: fieldSchema(f, rules, op?.kinds?.body?.[f.name], state) };
+      const when = Boolean(rules.requiredWhen) || (rules.required && conditional(f.visible));
+      return { field: f, rules, when, schema: fieldSchema(f, when ? { ...rules, required: false } : rules, op?.kinds?.body?.[f.name], state) };
     });
     imports.add('zod', 'z');
     const matches = entries.filter((e) => e.rules.match);
@@ -733,6 +805,21 @@ function sectionHook(ctx, entry, imports) {
       schemaExpr += `.refine((values) => values${prop(e.field.name)} === values${prop(e.rules.match)}, { path: [${str(e.field.name)}], message: ${e.rules.message ? str(e.rules.message) : 'common.mismatch'} })`;
       if (!e.rules.message) state.common = true;
     }
+    const schemaUses = conditionUses();
+    const schemaRoots = { form: 'values', session: 'useSessionStore.getState().user' };
+    for (const e of entries.filter((x) => x.when)) {
+      const parts = [
+        conditional(e.field.visible) ? (conditionCode(e.field.visible, schemaRoots, schemaUses) ?? 'true') : null,
+        e.rules.requiredWhen ? (conditionCode(e.rules.requiredWhen, schemaRoots, schemaUses) ?? 'false') : null
+      ].filter(Boolean);
+      schemaUses.helpers.add('isEmpty');
+      schemaUses.record = true;
+      state.common = true;
+      const path = String(e.field.name).split('.').map(str).join(', ');
+      schemaExpr += `.refine((values) => !(${parts.join(' && ')} && isEmpty(fieldValue(values, ${str(e.field.name)}))), { path: [${path}], message: common.required })`;
+    }
+    importConditionHelpers(imports, schemaUses);
+    if (schemaUses.roots.has('session')) imports.add(SESSION_STORE, 'useSessionStore');
     for (const helper of [...state.helpers].sort()) imports.add('src/common/lib/form-schema.ts', helper);
     if (state.common) imports.add('src/common/messages.ts', 'messages as common');
     schemaBlock = `/** Validation of the "${section.id}" form: rules of the spec and types of the contract. */\nexport const ${schemaName} = ${schemaExpr};\n\n`;
@@ -741,15 +828,43 @@ function sectionHook(ctx, entry, imports) {
     imports.add('@hookform/resolvers/zod', 'zodResolver');
     const defaults = entries.map((e) => [e.field.name, defaultValue(e.field, e.rules)]).filter(([, v]) => v !== null);
     body.push(`  const form = useForm({\n    resolver: zodResolver(${schemaName}),\n    defaultValues: { ${defaults.map(([n, v]) => `${objKey(n)}: ${v}`).join(', ')} },\n  });`);
+    // Los valores mientras se editan, si alguna condición o alguna opción los lee (se decide al final).
+    body.push(WATCH_MARK);
+    const resets = entries.filter((e) => e.field.reset?.length);
+    if (resets.length) {
+      imports.add('react', 'useEffect');
+      const defaultOf = new Map(entries.map((e) => [e.field.name, defaultValue(e.field, e.rules)]));
+      const cases = resets.map(
+        (e) => `      if (name === ${str(e.field.name)}) {\n${e.field.reset
+          .filter((target) => defaultOf.get(target) !== null && defaultOf.has(target))
+          .map((target) => `        form.setValue(${str(target)}, ${defaultOf.get(target)});`)
+          .join('\n')}\n      }`
+      );
+      body.push(`  // reset: changing a field empties the ones that depend on it.\n  useEffect(() => {\n    const { unsubscribe } = form.watch((_, { name }) => {\n${cases.join('\n')}\n    });\n    return unsubscribe;\n  }, [form]);`);
+    }
+    const formRoots = { ...HOOK_ROOTS, form: 'values' };
+    const code = (raw) => (raw === undefined ? null : typeof raw === 'boolean' ? String(raw) : (conditionCode(raw, formRoots, state.cond) ?? 'true'));
     const configs = entries.map(({ field, rules }) => {
       const parts = [`name: ${str(field.name)}`, `label: ${textBase}.fields${prop(field.name)}.label`, `widget: ${str(field.widget ?? 'input')}`];
       if (field.type) parts.push(`type: ${str(field.type)}`);
       if (field.placeholder) parts.push(`placeholder: ${textBase}.fields${prop(field.name)}.placeholder`);
       if (field.help) parts.push(`help: ${textBase}.fields${prop(field.name)}.help`);
-      if (rules.required) parts.push('required: true');
+      if (rules.requiredWhen) parts.push(`required: ${code(rules.requiredWhen)}`);
+      else if (rules.required) parts.push('required: true');
+      // disabled: el declarado, y mientras falte un campo del que dependen sus opciones.
+      const disabled = [code(field.disabled), ...dependsOn(field).map((name) => `isEmpty(fieldValue(values, ${str(name)}))`)].filter((c) => c && c !== 'false');
+      if (dependsOn(field).length) {
+        state.cond.roots.add('form');
+        state.cond.helpers.add('isEmpty');
+        state.cond.record = true;
+      }
+      if (disabled.length) parts.push(`disabled: ${disabled.join(' || ')}`);
+      const readOnly = code(field.readonly);
+      if (readOnly && readOnly !== 'false') parts.push(`readOnly: ${readOnly}`);
       const options = optionsFrom(ctx, state, { ...field }, imports, '  ', textBase);
       if (options) parts.push(`options: ${options}`);
-      return `${I}  { ${parts.join(', ')} },`;
+      const config = `{ ${parts.join(', ')} }`;
+      return `${I}  ${conditional(field.visible) ? `...(${code(field.visible)} ? ([${config}] as const) : [])` : config},`;
     });
     ret.push('form');
     ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
@@ -805,9 +920,22 @@ function sectionHook(ctx, entry, imports) {
     }
   }
 
-  const actions = actionsBlock(ctx, state, section, 'actions', { textBase, scope: {}, imports, indent: I });
+  const actions = actionsBlock(ctx, state, section, 'actions', { textBase, scope: section.type === 'form' ? { form: true } : {}, imports, indent: I });
   const rowActions = COLLECTIONS.has(section.type) ? actionsBlock(ctx, state, section, 'rowActions', { textBase, scope: rowScope, imports, indent: I }) : null;
   if (state.alert) ret.push('alert');
+
+  // Lo que leen las condiciones: la sesión, la ruta, la query y, en un formulario, sus valores (useWatch).
+  importConditionHelpers(imports, state.cond);
+  if (state.cond.roots.has('session')) state.user = true;
+  if (state.cond.roots.has('route')) ctx.uses.params = true;
+  if (state.cond.roots.has('query')) ctx.uses.search = true;
+  const watching = state.cond.roots.has('form');
+  if (watching) imports.add('react-hook-form', 'useWatch');
+  const markAt = body.indexOf(WATCH_MARK);
+  if (markAt >= 0) {
+    if (watching) body[markAt] = '  const values = useWatch({ control: form.control });';
+    else body.splice(markAt, 1);
+  }
 
   // Estado y hooks, en el orden de las reglas de React (todos arriba, sin condiciones).
   const head = [];
@@ -835,7 +963,6 @@ function sectionHook(ctx, entry, imports) {
     head.push('  const [alert, setAlert] = useState<string | null>(null);');
   }
   if (state.mutations.length) imports.add('@tanstack/react-query', 'useMutation');
-  if (state.queries.length) imports.add('@tanstack/react-query', 'useSuspenseQuery');
   if (state.toast) imports.add('src/common/stores/toast.store.ts', 'useToastStore');
   if (state.confirm) imports.add('src/common/stores/confirm.store.ts', 'confirm');
   if (state.common) imports.add('src/common/messages.ts', 'messages as common');
@@ -847,14 +974,42 @@ function sectionHook(ctx, entry, imports) {
   if (rowActions) ret.push(rowActions.trimStart());
   const signature = state.close ? 'options: { close: () => void }' : '';
   const returned = ret.map((r) => (r.endsWith(',') ? `${I}${r}` : `${I}${r},`)).join('\n');
-  const hook = `${schemaBlock}/** Section "${section.id}" (${summary})${modal ? ` in modal "${modal}"` : ''}. */
+  let visibleHook = '';
+  if (conditional(section.visible)) {
+    const uses = conditionUses();
+    const code = conditionCode(section.visible, HOOK_ROOTS, uses) ?? 'true';
+    importConditionHelpers(imports, uses);
+    const lines = [];
+    if (uses.roots.has('session')) {
+      imports.add(SESSION_STORE, 'useSessionStore');
+      lines.push('  const user = useSessionStore((state) => state.user);');
+    }
+    if (uses.roots.has('route')) lines.push('  const params = route.useParams();');
+    if (uses.roots.has('query')) lines.push('  const search = route.useSearch();');
+    if (uses.roots.has('route') || uses.roots.has('query')) ctx.needsRoute = true;
+    visibleHook = `/** Whether section "${section.id}" shows (its visible condition): hidden, it loads nothing. */
+export function ${visibleHookName(section)}(): boolean {
+${lines.join('\n')}${lines.length ? '\n' : ''}  return ${code};
+}
+
+`;
+  }
+  const hook = `${visibleHook}${schemaBlock}/** Section "${section.id}" (${summary})${modal ? ` in modal "${modal}"` : ''}. */
 export function ${hookName(section)}(${signature}) {
 ${lines.join('\n')}${lines.length ? '\n' : ''}  return {
 ${returned}
   };
 }
 `;
-  return { code: hook, suspense: Boolean(state.suspense), close: Boolean(state.close), alert: Boolean(state.alert), rowArgs: state.rowArgs };
+  return {
+    code: hook,
+    suspense: Boolean(state.suspense),
+    close: Boolean(state.close),
+    alert: Boolean(state.alert),
+    rowArgs: state.rowArgs,
+    actionFlags: state.actionFlags,
+    visibleHook: visibleHook ? visibleHookName(section) : null
+  };
 }
 
 function pageHook(model, page) {
@@ -911,45 +1066,55 @@ function actionJsx(ctx, action, key, { list, sectionVar, row, view, info }) {
   const passRow = row && info?.rowArgs.has(key);
   const ref = `${sectionVar}.${list}${prop(key)}`;
   const op = action.operation ? ctx.model.operations.get(action.operation) : null;
-  const { props, unknown } = buttonProps(action, { row: Boolean(row), method: op?.method });
+  const flags = info?.actionFlags?.get(`${list}.${key}`) ?? {};
+  const { props: baseProps, unknown } = buttonProps(action, { row: Boolean(row), method: op?.method });
+  const disabled = flags.disabled ? `${ref}.disabled${flags.rowDisabled ? '(row)' : ''}` : null;
+  // Los botones reciben disabled como expresión; los enlaces, si pueden desactivarse, se pintan como botón desactivado.
+  const props = baseProps;
+  const attrs = (p) => `${jsxProps(p)}${disabled ? ` disabled={${disabled}}` : ''}`;
   const lines = [];
   if (unknown.length) lines.push(`{/* TODO(feel): style "${unknown.join(' ')}" is no variant of Button: add one in button.variants.ts or drop it. */}`);
   switch (action.kind) {
     case 'operation':
       if (op?.kind === 'mutation') {
-        lines.push(`<Button${jsxProps(props)} loading={${ref}.pending} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
+        lines.push(`<Button${attrs(props)} loading={${ref}.pending} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
       } else {
-        lines.push(`<Button${jsxProps(props)} onClick={() => undefined /* TODO(feel): ${action.operation ?? 'needs'} */}>`, `  {${ref}.label}`, '</Button>');
+        lines.push(`<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${action.operation ?? 'needs'} */}>`, `  {${ref}.label}`, '</Button>');
       }
       break;
     case 'navigate':
-      view.imports.add('@tanstack/react-router', 'Link');
+    case 'link': {
       view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
-      lines.push(`<Link {...${ref}.link${passRow ? '(row)' : ''}} className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</Link>');
+      const link =
+        action.kind === 'navigate'
+          ? [`<Link {...${ref}.link${passRow ? '(row)' : ''}} className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</Link>']
+          : [`<a href={${ref}.href} target="_blank" rel="noreferrer" className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</a>'];
+      if (action.kind === 'navigate') view.imports.add('@tanstack/react-router', 'Link');
+      if (disabled) {
+        view.imports.add('src/common/components/button/button.tsx', 'Button');
+        lines.push(`{${disabled} ? (`, `  <Button${jsxProps(props)} disabled>`, `    {${ref}.label}`, '  </Button>', ') : (', ...link.map((l) => `  ${l}`), ')}');
+      } else lines.push(...link);
       break;
-    case 'link':
-      view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
-      lines.push(`<a href={${ref}.href} target="_blank" rel="noreferrer" className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</a>');
-      break;
+    }
     case 'open':
-      lines.push(`<Button${jsxProps(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
+      lines.push(`<Button${attrs(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
       break;
     case 'signOut':
-      lines.push(`<Button${jsxProps(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
+      lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
       break;
     case 'submit':
-      lines.push(`<Button type="submit"${jsxProps(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
+      lines.push(`<Button type="submit"${attrs(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
       break;
     default:
       lines.push(
-        `<Button${jsxProps(props)} onClick={() => undefined /* TODO(feel): ${(action.description ?? 'custom action').replace(/\*\//g, '* /')} */}>`,
+        `<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${(action.description ?? 'custom action').replace(/\*\//g, '* /')} */}>`,
         `  {${ref}.label}`,
         '</Button>'
       );
   }
   if (action.kind !== 'navigate' && action.kind !== 'link' && action.kind !== 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
   if (action.kind === 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
-  if (action.access?.length || action.permissions?.length) return [`{${ref}.visible ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
+  if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
   return lines;
 }
 
@@ -1061,7 +1226,8 @@ function sectionView(ctx, entry, info, view) {
         const content = children.map((child) => indentBlock(view.usage(child.section), '                ')).join('\n');
         return `          {\n            id: ${str(tab.id)},\n            label: section.text.tabs${prop(tab.id)},\n            content: (\n              <>\n${content}\n              </>\n            ),\n          },`;
       });
-      p.push('active={section.active}', 'onChange={section.setActive}', `tabs={[\n${tabs.join('\n').replace(/^ {2}/gm, '')}\n      ]}`);
+      const visibleTabs = section.tabs.some((tab) => conditional(tab.visible)) ? '.filter((tab) => section.visibleTabs.includes(tab.id))' : '';
+      p.push('active={section.active}', 'onChange={section.setActive}', `tabs={[\n${tabs.join('\n').replace(/^ {2}/gm, '')}\n      ]${visibleTabs}}`);
       break;
     }
     default:
@@ -1073,7 +1239,18 @@ function sectionView(ctx, entry, info, view) {
   const signature = args.length ? `{ ${args.join(', ')} }: { ${propsType.join('; ')} }` : '';
   const call = `${hookName(section)}(${info.close ? '{ close }' : ''})`;
   const attrs = p.map((x) => `      ${x}`).join('\n');
-  return `function ${viewName(section)}(${signature}) {
+  // Con visible, un componente decide si se ve y otro carga y pinta: oculta, la sección no pide sus datos.
+  const name = info.visibleHook ? `${viewName(section)}Content` : viewName(section);
+  const gate = info.visibleHook
+    ? `function ${viewName(section)}(${signature}) {
+  const visible = ${info.visibleHook}();
+  return visible ? <${name}${args.map((a) => ` ${a}={${a}}`).join('')} /> : null;
+}
+
+`
+    : '';
+  if (info.visibleHook) view.imports.add(pageHookFile(ctx.page), info.visibleHook);
+  return `${gate}function ${name}(${signature}) {
   const section = ${call};
   return (
     <${renderer}
@@ -1110,7 +1287,7 @@ function pageView(model, page, hooks) {
   const imports = new Imports(file);
   const ctx = { model, page, search: new Map(pageSearch(page)), uses: {} };
   const infoOf = new Map(
-    hooks.map(({ entry, suspense, close, alert, rowArgs }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs }])
+    hooks.map(({ entry, suspense, close, alert, rowArgs, actionFlags, visibleHook }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs, actionFlags, visibleHook }])
   );
   const opensIn = (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open');
   const view = { imports, opensIn };
@@ -1294,6 +1471,7 @@ export function pageFiles(model) {
     files.push(file, pageView(model, page, hooks));
     for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
   }
+  if (usesConditions(model)) files.push(conditionsFile(model));
   const test = pagesTest(model);
   if (test) files.push(test);
   return files;

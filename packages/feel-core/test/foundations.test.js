@@ -64,9 +64,9 @@ test('fragmentos: los campos (con prefix) y las secciones se expanden en el data
   assert.equal(form.fields[2].options.params.q, 'form.shipping.street', 'form.* del fragmento sigue al prefix');
   assert.equal(form.fields[3].validation.match, 'shipping.street');
 
-  // Las opciones que dependen del formulario llegan con el comportamiento condicional (D2): hasta entonces, REF-EXPR.
+  // Las opciones que dependen del formulario (D2) valen, también con el prefix del fragmento.
   const report = run(ws);
-  assert.deepEqual(report.errors.map((e) => `${e.id} ${e.message.split(':')[0]}`), ['REF-EXPR sections.product-form.fields.shipping.city.options.params.q']);
+  assert.deepEqual(report.errors, []);
   assert.ok(!ids(report.warnings).includes('CHK-DSL-VERSION'), 'feel new ya crea apps 0.2');
 });
 
@@ -160,7 +160,7 @@ test('REF-EXPR: cada raíz solo vale donde hay de dónde leerla', () => {
   const refs = messages(run(ws).errors, 'REF-EXPR');
   const expect = [
     /sections\.product-form\.params\.ref: «route\.slug» no está en la ruta \/catalog\/:id\/edit/,
-    /actions\.Ver\.params\.q: «form\.name» solo vale al enviar un formulario/,
+    /actions\.Ver\.params\.q: «form\.name» solo vale en un formulario: al enviarlo/,
     /actions\.Ver\.params\.id: «item\.id» solo vale en rowActions/,
     /on\.success\.params\.user: «session\.userId» lee la sesión y la app no declara auth/,
     /on\.error\.params\.q: «form\.title» no es un campo del formulario/,

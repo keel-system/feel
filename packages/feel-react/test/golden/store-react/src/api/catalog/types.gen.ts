@@ -28,6 +28,9 @@ export type ListProductReviewsParams = operations['listProductReviews']['paramet
 /** GET /products */
 export type ListProductsParams = operations['listProducts']['parameters'];
 
+/** GET /subcategories */
+export type ListSubcategoriesParams = operations['listSubcategories']['parameters'];
+
 /** GET /products/search */
 export type SearchProductsParams = operations['searchProducts']['parameters'];
 

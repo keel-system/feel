@@ -386,7 +386,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 |---|---|---|
 | D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | hecho | `feel: "0.2"`, `feel migrate`, `feel add fragment`; ids `REF-EXPR`, `REF-FRAGMENT`, `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD`, `CHK-DSL-VERSION`. La fixture `store` usa el fragmento `product-fields`; el golden no cambia |
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
-| D2 — comportamiento condicional | pendiente | |
+| D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
 | D3 — formularios avanzados | pendiente | |
 | D4 — colecciones avanzadas | pendiente | |
 | D5 — navegación, overlays y documento | pendiente | |
@@ -397,6 +397,46 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D2
+
+- **Una condición tiene un solo operador** (`when` + uno de `eq|ne|in|has|empty`; el schema lo exige) y se
+  combina con `all`/`any`/`not`. `when` usa la gramática de expresiones de D0. Los valores del formulario se
+  comparan **como texto** (un select de números da `'3'`): así `eq: 3` y `eq: "3"` valen lo mismo.
+- **Raíces por sitio**: campos de formulario, `form`/`session`/`route`/`query`; `required` solo `form` y
+  `session` (se evalúa en el schema, al enviar, donde no hay ruta); secciones, columnas y pestañas,
+  `session`/`route`/`query`; acciones, las de su sitio (`item` en `rowActions`, `form` en un formulario).
+  Lo demás es `REF-EXPR`. El permiso por sección que D1 dejó para aquí es `visible: { when: session.permissions, has: … }`.
+- **`CHK-CONDITION`** (aviso): comparar un campo con un valor fuera de sus opciones fijas o del enum del cuerpo;
+  `disabled`/`readonly`/`required`/`reset` fuera de un formulario; cualquier condición en un filtro (comparten la
+  definición de campo, pero un filtro no se genera con condiciones: mejor avisar que ignorar en silencio).
+- **Neutral**: `gen/conditions.js` (parser, expresiones, comparaciones y un evaluador de tres valores: `null` si
+  falta el dato). `fieldRules` separa `required` fijo de `requiredWhen`; un `required` condicional manda sobre el
+  del contrato. La aceptación evalúa con lo que sabe (la sesión de la prueba, la fila, los valores que va
+  poniendo): no pulsa acciones cuyo `visible` no se cumple seguro, el envío salta lo oculto, lo desactivado y lo
+  que espera, y hay tres casos nuevos: «al elegir X aparece Y», «Y espera a X» y «Y se vacía al cambiar X».
+  `chooseFirst` espera a que haya opciones (las remotas llegan tarde) y `chooseNext` cambia un select.
+- **feel-react**: un único traductor condición → TypeScript (`src/scaffold/conditions.js`) sobre
+  `common/lib/conditions.ts` (`same`, `oneOf`, `has`, `isEmpty`), que solo se emite si la app usa condiciones.
+  Los campos y la fila se leen con `fieldValue` (rutas con punto, sin depender del tipo de la fila).
+  - Un campo con `visible` queda **fuera de `fields`** (spread condicional), así `FormSection` no cambia para
+    ocultar. `disabled`/`readOnly` van en `FieldConfig` y `FormSection` los pasa como atributos, no por
+    `register` (con `register({ disabled })` el valor no se envía).
+  - Un campo obligatorio que puede estar oculto, o con `required` condicional, es opcional en el schema más un
+    `refine` que lo exige cuando se cumple la condición. Los campos ocultos se envían con su valor (el inicial).
+  - Opciones con `form.*`: `useQuery` con el valor en la clave y `enabled` mientras falte (una query suspense no
+    se puede pausar); el campo va desactivado mientras tanto. `reset` es una suscripción `form.watch` en un
+    `useEffect` que pone el valor inicial a los campos que dependen.
+  - Una sección con `visible` se parte en dos componentes: el que evalúa `use<Sección>Visible()` y el que carga y
+    pinta. Oculta, no pide sus datos. Las acciones llevan `visible`/`disabled` (funciones de la fila en
+    `rowActions`); un enlace desactivado se pinta como botón desactivado.
+- **`FormSection` es sembrado**: un proyecto anterior a D2 no pasa `disabled`/`readOnly` hasta que su agente lo
+  añada (dos atributos); lo demás (campos ocultos, `refine`, opciones que esperan) vive en el hook generado.
+- **Preview sin cambios**: enseña todas las ramas (el diseñador revisa el diseño entero, no un estado).
+- **Fixture**: la edición de productos gana subcategoría (opciones de `catalog.listSubcategories` por la
+  categoría, con `reset`), texto de promoción que aparece al marcar «Destacado» y descripción obligatoria si es
+  destacado; el listado oculta «Borrar» en los destacados; la portada enseña las ventas solo a `admin`; el panel,
+  el gráfico con `any`. El contrato de prueba `catalog` gana `listSubcategories`, `subcategoryId` y `promoText`.
 
 ### D1
 

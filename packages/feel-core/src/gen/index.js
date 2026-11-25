@@ -9,3 +9,4 @@ export { designSnapshot, diffDesign } from './evolution.js';
 export { isProvisional } from '../lib/provisional.js';
 export { ACCEPT_DIR, MOCKS_PORT, SCREENS_DIR, acceptanceFiles, acceptancePlan, mockData, screensPlan } from './acceptance.js';
 export { createMockState, mockRespond } from './mock-server.js';
+export { CONDITION_OPERATORS, alwaysTrue, conditionComparisons, conditionExpressions, evaluateCondition, parseCondition } from './conditions.js';

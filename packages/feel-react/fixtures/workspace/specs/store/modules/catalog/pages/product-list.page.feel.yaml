@@ -22,6 +22,7 @@ sections:
         kind: operation
         operation: catalog.deleteProduct
         params: { id: item.id }
+        visible: { when: item.featured, ne: true }
         confirm: ¿Borrar el producto?
         on: { success: { reload: true, toast: Producto borrado } }
 modals:

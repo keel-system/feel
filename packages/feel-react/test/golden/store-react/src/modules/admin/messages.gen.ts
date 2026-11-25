@@ -44,8 +44,14 @@ export const messages = {
             categoryId: {
               label: 'Categoría',
             },
+            subcategoryId: {
+              label: 'Subcategoría',
+            },
             featured: {
               label: 'Destacado',
+            },
+            promoText: {
+              label: 'Texto de la promoción',
             },
             description: {
               label: 'Descripción',

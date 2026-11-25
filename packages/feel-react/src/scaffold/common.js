@@ -1134,6 +1134,10 @@ export interface FieldConfig<Name extends string = string> {
   placeholder?: string;
   help?: string;
   required?: boolean;
+  /** Seen but not editable (a condition of the design, or options waiting for another field). */
+  disabled?: boolean;
+  /** Seen and sent, not editable. */
+  readOnly?: boolean;
   options?: readonly Option[];
 }
 

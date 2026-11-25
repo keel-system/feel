@@ -84,6 +84,109 @@
         ]
       }
     },
+    "condition": {
+      "description": "Condición (DSL 0.2): un booleano o una comparación sobre una expresión (when: form.<campo>, item.<campo>, session.<campo>, route.<param>, query.<param>) con un operador: eq, ne, in (lista), has (la expresión es una lista que lo contiene) o empty (true/false). Se combinan con all, any y not.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "required": [
+            "when"
+          ],
+          "minProperties": 2,
+          "maxProperties": 2,
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "type": "string",
+              "pattern": "^(route|query|item|form|session|state|env)\\.[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+              "description": "La expresión que se compara."
+            },
+            "eq": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "ne": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "in": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              }
+            },
+            "has": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "empty": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "all"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/condition"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "any"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/condition"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/definitions/condition"
+            }
+          }
+        }
+      ]
+    },
     "outcome": {
       "type": "object",
       "description": "Qué ve el usuario tras una operación.",
@@ -185,6 +288,14 @@
         "permissions": {
           "$ref": "#/definitions/permissions",
           "description": "Permisos que hacen falta para ver la acción: todos."
+        },
+        "visible": {
+          "$ref": "#/definitions/condition",
+          "description": "Cuándo se ve la acción (item.* en rowActions, form.* en un formulario)."
+        },
+        "disabled": {
+          "$ref": "#/definitions/condition",
+          "description": "Cuándo se ve pero no se puede pulsar."
         },
         "description": {
           "type": "string"

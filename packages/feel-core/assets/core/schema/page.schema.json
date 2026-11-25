@@ -188,6 +188,10 @@
           "type": "string",
           "description": "Componente de @feel-system/ui sugerido (card, table, stat…)."
         },
+        "visible": {
+          "$ref": "./common.schema.json#/definitions/condition",
+          "description": "Cuándo se ve la sección (session.*, route.*, query.*). Oculta, no carga sus datos."
+        },
         "operation": {
           "$ref": "./common.schema.json#/definitions/operationRef",
           "description": "form: la operación que envía · resto: la operación que carga los datos. Si aún no existe en ningún contrato, usa needs."
@@ -298,6 +302,10 @@
               },
               "label": {
                 "type": "string"
+              },
+              "visible": {
+                "$ref": "./common.schema.json#/definitions/condition",
+                "description": "Cuándo se ve la pestaña (session.*, route.*, query.*)."
               },
               "sections": {
                 "type": "array",
@@ -413,7 +421,20 @@
           "$ref": "#/definitions/format"
         },
         "required": {
-          "type": "boolean"
+          "$ref": "./common.schema.json#/definitions/condition",
+          "description": "true, o la condición con la que es obligatorio (form.*, session.*)."
+        },
+        "visible": {
+          "$ref": "./common.schema.json#/definitions/condition",
+          "description": "Cuándo se ve el campo. Oculto, no se valida."
+        },
+        "disabled": {
+          "$ref": "./common.schema.json#/definitions/condition",
+          "description": "Cuándo se ve pero no se puede cambiar (formularios)."
+        },
+        "readonly": {
+          "$ref": "./common.schema.json#/definitions/condition",
+          "description": "Cuándo se ve y se envía pero no se puede cambiar (formularios)."
         },
         "placeholder": {
           "type": "string"
@@ -466,6 +487,14 @@
               }
             }
           ]
+        },
+        "reset": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "./common.schema.json#/definitions/fieldName"
+          },
+          "description": "Campos del formulario que se vacían cuando este cambia (un select que depende de él)."
         },
         "validation": {
           "type": "object",
@@ -522,6 +551,10 @@
             "center",
             "end"
           ]
+        },
+        "visible": {
+          "$ref": "./common.schema.json#/definitions/condition",
+          "description": "Cuándo se ve la columna (session.*, route.*, query.*)."
         }
       }
     },

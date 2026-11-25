@@ -86,6 +86,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subcategories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSubcategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats": {
         parameters: {
             query?: never;
@@ -127,7 +143,9 @@ export interface components {
             price: number;
             description?: string;
             categoryId?: string;
+            subcategoryId?: string;
             featured?: boolean;
+            promoText?: string;
         };
         Product: components["schemas"]["ProductInput"] & {
             id: string;
@@ -413,6 +431,40 @@ export interface operations {
                      *       {
                      *         "id": "c-2",
                      *         "name": "Stationery"
+                     *       }
+                     *     ]
+                     */
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+        };
+    };
+    listSubcategories: {
+        parameters: {
+            query: {
+                category: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example [
+                     *       {
+                     *         "id": "s-1",
+                     *         "name": "Desk"
+                     *       },
+                     *       {
+                     *         "id": "s-2",
+                     *         "name": "Floor"
                      *       }
                      *     ]
                      */

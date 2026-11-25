@@ -40,7 +40,8 @@ export function FormSection<Values extends FieldValues, Output = Values>({
           const message = (get(errors, field.name) as { message?: string } | undefined)?.message;
           const invalid = message !== undefined;
           const described = message ? `${id}-error` : field.help ? `${id}-help` : undefined;
-          const common = { id, invalid, 'aria-describedby': described, ...registered };
+          // disabled/readOnly as attributes, not through register: the value is still sent.
+          const common = { id, invalid, 'aria-describedby': described, ...registered, disabled: field.disabled, readOnly: field.readOnly };
           const group = field.widget === 'radio' || field.widget === 'rating';
           let control: ReactNode;
           switch (field.widget) {

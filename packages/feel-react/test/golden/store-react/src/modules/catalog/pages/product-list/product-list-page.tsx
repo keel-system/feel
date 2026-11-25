@@ -67,9 +67,11 @@ function ProductsSection({ open }: { open: (modal: ModalId) => void }) {
           <Link {...section.rowActions.goProductDetail.link(row)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
             {section.rowActions.goProductDetail.label}
           </Link>
-          <Button size="sm" variant="error" loading={section.rowActions.deleteProduct.pending} onClick={() => void section.rowActions.deleteProduct.run(row)}>
-            {section.rowActions.deleteProduct.label}
-          </Button>
+          {section.rowActions.deleteProduct.visible(row) ? (
+            <Button size="sm" variant="error" loading={section.rowActions.deleteProduct.pending} onClick={() => void section.rowActions.deleteProduct.run(row)}>
+              {section.rowActions.deleteProduct.label}
+            </Button>
+          ) : null}
         </>
       )}
       actions={

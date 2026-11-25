@@ -14,7 +14,9 @@ export const catalogHandlers = [
       price: 10.5,
       description: 'Description 1',
       categoryId: '1',
+      subcategoryId: '1',
       featured: true,
+      promoText: 'Promo Text 1',
       id: '1',
     }, { status: 201 }),
   ),
@@ -76,7 +78,9 @@ export const catalogHandlers = [
       price: 10.5,
       description: 'Description 1',
       categoryId: '1',
+      subcategoryId: '1',
       featured: true,
+      promoText: 'Promo Text 1',
       id: '1',
     }, { status: 200 }),
   ),
@@ -126,6 +130,19 @@ export const catalogHandlers = [
       },
     ], { status: 200 }),
   ),
+  // GET /subcategories (listSubcategories)
+  http.get(apiUrl('/subcategories'), () =>
+    HttpResponse.json([
+      {
+        id: 's-1',
+        name: 'Desk',
+      },
+      {
+        id: 's-2',
+        name: 'Floor',
+      },
+    ], { status: 200 }),
+  ),
   // PUT /products/{id} (updateProduct)
   http.put(apiUrl('/products/:id'), () =>
     HttpResponse.json({
@@ -133,7 +150,9 @@ export const catalogHandlers = [
       price: 10.5,
       description: 'Description 1',
       categoryId: '1',
+      subcategoryId: '1',
       featured: true,
+      promoText: 'Promo Text 1',
       id: '1',
     }, { status: 200 }),
   ),

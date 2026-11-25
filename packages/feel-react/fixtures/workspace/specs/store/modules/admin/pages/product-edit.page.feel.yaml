@@ -16,8 +16,21 @@ sections:
         label: Categoría
         widget: select
         options: { operation: catalog.listCategories, value: id, label: name }
+        reset: [subcategoryId]
+      - name: subcategoryId
+        label: Subcategoría
+        widget: select
+        options: { operation: catalog.listSubcategories, params: { category: form.categoryId }, value: id, label: name }
       - { name: featured, label: Destacado, widget: checkbox }
-      - { name: description, label: Descripción, widget: textarea }
+      - name: promoText
+        label: Texto de la promoción
+        widget: input
+        required: true
+        visible: { when: form.featured, eq: true }
+      - name: description
+        label: Descripción
+        widget: textarea
+        required: { when: form.featured, eq: true }
     actions:
       - { label: Guardar, kind: submit, style: btn-primary }
       - { label: Cancelar, kind: navigate, to: admin/dashboard, style: btn-ghost }

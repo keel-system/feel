@@ -135,7 +135,8 @@ const INPUT_TYPES = {
 /**
  * Reglas de validación de un campo como DATOS: lo declarado en `validation`, `required`, el tipo
  * del input y lo que el contrato exige (`body.required`). Cada generador las escribe con su
- * librería de validación.
+ * librería de validación. Un `required` condicional (D2) no es `required`: va en `requiredWhen` (la
+ * condición, sin normalizar), y entonces manda sobre lo que diga el contrato.
  */
 export function fieldRules(field, body = null) {
   const widget = field.widget ?? 'input';
@@ -150,7 +151,8 @@ export function fieldRules(field, body = null) {
   const v = field.validation ?? {};
   return {
     valueType,
-    required: Boolean(field.required) || Boolean(body?.required.includes(field.name)),
+    required: field.required === true || (typeof field.required !== 'object' && Boolean(body?.required.includes(field.name))),
+    requiredWhen: field.required && typeof field.required === 'object' ? field.required : null,
     min: v.min ?? null,
     max: v.max ?? null,
     minLength: v.minLength ?? null,

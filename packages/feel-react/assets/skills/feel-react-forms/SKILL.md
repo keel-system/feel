@@ -17,6 +17,12 @@ the types under `node_modules/<package>` or the docs of exactly that version; ne
   validate in the view (`if (!name) …`).
 - The view renders `FormSection` / `FormField` and the controls of `src/common/components/form-controls`,
   which wire `register`, labels, errors and `aria-*`.
+- **Conditions come from the hook.** A field that shows only for some values is simply absent from `fields`; a
+  conditional `required` is a refine of the schema; `disabled` and `readOnly` arrive on each field config (a
+  select whose options depend on another field is disabled until that one has a value, and `reset` empties it
+  when it changes); actions carry `visible`/`disabled` (functions of the row in row actions). The view renders
+  what it gets and never re-checks a condition (`values.type === 'business' && …`). The operators live in
+  `src/common/lib/conditions.ts` (generated).
 
 ## Rules
 

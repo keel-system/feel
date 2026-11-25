@@ -2,7 +2,7 @@ import { AsyncBoundary } from '../../../../common/components/async-boundary/asyn
 import { ChartSection } from '../../../../common/sections/chart-section';
 import { StatsSection } from '../../../../common/sections/stats-section';
 import { messages } from '../../messages.gen';
-import { useKpisSection, useSalesSection } from './use-dashboard.gen';
+import { useKpisSection, useSalesSection, useSalesVisible } from './use-dashboard.gen';
 
 /**
  * Page admin/dashboard — /admin
@@ -36,6 +36,11 @@ function KpisSection() {
 }
 
 function SalesSection() {
+  const visible = useSalesVisible();
+  return visible ? <SalesSectionContent /> : null;
+}
+
+function SalesSectionContent() {
   const section = useSalesSection();
   return (
     <ChartSection

@@ -4,6 +4,7 @@
 #   - searchProducts devuelve un sobre paginado ({ items, totalPages }) con parámetro `page`.
 #   - getCatalogStats es un registro de métricas (stats); getSalesByMonth, una serie (chart).
 #   - listCategories alimenta las opciones de un select; listProductReviews, una lista anidada en una pestaña.
+#   - listSubcategories (query `category`) alimenta un select que depende de otro campo del formulario (D2).
 openapi: 3.1.0
 info: { title: catalog, version: 1.3.0 }
 paths:
@@ -111,6 +112,20 @@ paths:
               example:
                 - { id: c-1, name: Lighting }
                 - { id: c-2, name: Stationery }
+  /subcategories:
+    get:
+      operationId: listSubcategories
+      parameters:
+        - { name: category, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Category" } }
+              example:
+                - { id: s-1, name: Desk }
+                - { id: s-2, name: Floor }
   /stats:
     get:
       operationId: getCatalogStats
@@ -144,7 +159,9 @@ components:
         price: { type: number }
         description: { type: string }
         categoryId: { type: string }
+        subcategoryId: { type: string }
         featured: { type: boolean }
+        promoText: { type: string }
     Product:
       allOf:
         - { $ref: "#/components/schemas/ProductInput" }
