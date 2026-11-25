@@ -218,7 +218,9 @@ Además: `apps/playground` (banco de trabajo de `@feel-system/ui`, Vite + Tailwi
 
 ## Desarrollo del repo
 
-Las reglas para cambiar el repo (invariantes, golden, convenciones) están en [`CLAUDE.md`](CLAUDE.md).
+Las reglas para cambiar el repo (invariantes, golden, convenciones) están en [`CLAUDE.md`](CLAUDE.md). Lo que
+viene en el DSL (0.2: autenticación, lógica condicional, formularios y colecciones avanzados, i18n…) está en
+[`PLAN-DSL.md`](PLAN-DSL.md).
 
 ```bash
 npm test                                         # tests de todos los paquetes (node --test)

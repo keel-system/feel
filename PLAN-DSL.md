@@ -1,0 +1,401 @@
+# Plan: DSL feel 0.2, las características de SPA que faltan
+
+## Context
+
+feel 0.1 cubre el esqueleto de una SPA de gestión y `feel-react` lo genera de punta a punta (incrementos I0–I12 de
+[`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md)). Para que el DSL sea robusto frente a las SPA de la industria faltan
+características que hoy resuelve el agente a mano, o que nadie resuelve. Este plan las añade al DSL **y al
+generador**: hoy el único es `feel-react`, y una clave del DSL que ningún generador entiende no aporta valor.
+
+### Lo que ya es sólido (0.1)
+
+- Jerarquía app → layouts → módulos → páginas → secciones; 11 tipos de sección.
+- Acciones `submit/navigate/operation/open/link/custom` con `confirm` y `on.success|error`
+  (toast/alert/navigate/reload/close).
+- Contratos OpenAPI; demandas `needs` y contratos provisionales.
+- Validación con ids estables y la puerta `--ready`.
+- Acceso `public|authenticated` con roles; filtros, paginación y pestañas en la URL; modales.
+- Generación React determinista, aceptación derivada del spec, mocks con estado, evolución con `--refresh`.
+
+### Huecos frente a una SPA de industria
+
+| Área | Hoy | Evidencia |
+|---|---|---|
+| Autenticación | El login es una página más: nada del spec llama a `signIn`; sin `me`, logout, refresh ni 403 | `session.store.ts` y `requireAccess` en `feel-react/src/scaffold/app.js` (un rol que falta da 404) |
+| Lógica condicional | Sin `visible/disabled when` en campos, secciones ni acciones; solo roles | `page.schema.json` |
+| Formularios | Sin wizard, arrays, dependencias, validación remota ni guarda de cambios; `file` sin resolver | `z.any()` con TODO en `feel-react/src/scaffold/pages.js` (`fieldSchema`) |
+| Colecciones | `sortable` sin cablear; `pagination: infinite` con TODO; sin selección, acciones masivas, búsqueda en vivo, clic en fila ni exportación | TODO de `infinite` en `pages.js` |
+| Navegación | Breadcrumbs con TODO; modales sin URL; sin drawers, redirecciones, título del documento, 403/500 | TODO de breadcrumbs en `feel-react/src/scaffold/layouts.js` |
+| Datos vivos | Sin polling, actualizaciones optimistas ni política de caché | — |
+| i18n | Un solo idioma; `format` sin locale ni moneda | `messages.gen.ts` monolingüe |
+| Estado de cliente | No se declara (carrito, preferencias): lo inventa el agente | — |
+| Robustez del DSL | Versión fija `0.1` sin migración; expresiones de `params` sin validar; columnas, `item` y `detail` no se contrastan con la respuesta (solo `CHK-FORM-FIELD` con el body); sin fragmentos reutilizables | `validate-app.js`, `parseParam` en `gen/model.js` |
+
+## Principios
+
+- **Declarativo y sin framework.** `feel-core/src/gen/` sigue sin nombrar frameworks (`test/gen.test.js`).
+- **Ninguna decisión sin respuesta.** Una decisión de comportamiento nueva que el diseño deja abierta es un
+  pendiente `OBL-*` que bloquea `--ready`.
+- **Aditivo.** 0.2 acepta los specs 0.1 sin cambios; `feel migrate` sube la versión y reescribe lo que cambie de
+  forma (p. ej. `confirm` de string a objeto, opcional).
+- **Ninguna clave del DSL sin generador.** Un incremento no se cierra hasta que `feel-react` la genera, la
+  aceptación la prueba y `react-check` pasa. Lo que el generador no pueda deducir queda como `TODO(feel)`
+  explícito, nunca en silencio.
+- **Lo derivable lo genera feel-react** (`*.gen.*`); el constructor solo compone la vista. Por eso la guía de los
+  agentes crece poco.
+- **Skills solo si hacen falta.**
+  - *Diseñador* (`packages/feel-core/assets/skills/feel-design/`): si la característica pide decisiones al
+    diseñador, una referencia `references/<tema>.md` (criterios y preguntas) que `SKILL.md` carga cuando el tema
+    aparece. No se crean skills de diseño nuevas.
+  - *Constructores* (`packages/feel-react/assets/`): primero se amplía la skill de la pila que ya existe
+    (`feel-ui`, `feel-react-data`, `-routing`, `-forms`, `-state`) o su convención en `docs/feel/conventions/`. Una
+    skill nueva solo si el tema no cabe en ninguna y el constructor lo toca en cada vista; se registra en
+    `STACK_SKILLS` (`src/scaffold/agent.js`). Si el código lo genera todo y la vista no cambia, la guía no se toca.
+  - Lo que se pueda comprobar va a `feel:check` (`assets/project/feel-check.js`) o a la aceptación, no a prosa.
+
+### Definición de hecho de cada incremento
+
+1. JSON Schema (`packages/feel-core/assets/core/schema/*.json`) y `docs/dsl-reference.md` (ejemplo e ids).
+2. Validación con ids estables (`src/lib/validate-app.js`) y sus tests.
+3. Modelo neutral (`src/gen/model.js`) y foto de evolución (`src/gen/evolution.js`): cambiar la clave marca las
+   páginas afectadas en `EVOLUTION.md`.
+4. Aceptación y servidor de mocks (`src/gen/acceptance.js`, `src/gen/mock-server.js`).
+5. Preview (`src/lib/preview.js`) si la clave cambia lo que se ve o a dónde se navega.
+6. **Generación en feel-react** (`src/scaffold/*`; componentes nuevos en `COMPONENTS` de `common.js`, con
+   variantes y catálogo; `accept/adapter.ts` si hace falta).
+7. Guía del diseñador y del constructor, solo si hace falta (regla de arriba).
+8. Fixture `store` cambiada con la CLI, golden regenerado y revisado, `react-check` en verde.
+9. Tablas *Estado* y *Decisiones* de este plan.
+
+Cada incremento se describe con: **DSL**, **Validación**, **Neutral**, **feel-react** y **Guía**.
+
+## Incrementos
+
+### D0 — Cimientos del DSL 0.2
+
+```yaml
+feel: "0.2"
+# specs/<app>/fragments/address.fragment.feel.yaml
+fragment: address
+fields:
+  - { name: street, label: Calle, widget: input, required: true }
+  - { name: city, label: Ciudad, widget: input, required: true }
+# en una página
+fields:
+  - use: address
+    with: { prefix: shipping }
+```
+
+- **DSL**: `feel: "0.2"`. Gramática única de expresiones: `route.*`, `query.*`, `item.*`, `form.*` (las de 0.1)
+  más `session.*`, `state.*` y `env.*` (para D1, D8 y D10). Fragmentos de secciones o grupos de campos en
+  `specs/<app>/fragments/`, usados con `use:` y `with:`.
+- **Validación**: `REF-EXPR` (raíz o nombre inexistente: `route.x` sin `:x`, `form.y` fuera del formulario);
+  `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD` (aviso: el campo no está en el schema de respuesta,
+  reutilizando `collectionOf`); `REF-FRAGMENT`.
+- **Neutral**: parser de expresiones junto a `parseParam` (`gen/model.js`); los fragmentos se expanden en
+  `loadApp` (`src/lib/app.js`) antes de validar, así el resto del sistema no los ve; `feel migrate`
+  (`src/commands/migrate.js`).
+- **feel-react**: un único traductor expresión → TypeScript en `src/scaffold/pages.js` (hoy repartido). El golden
+  no cambia salvo por el refactor.
+- **Guía**: diseñador — `references/fragments.md` (cuándo extraer un fragmento). Constructor — ninguna.
+
+### D1 — Autenticación y sesión
+
+```yaml
+# app.feel.yaml
+auth:
+  signIn: identity.login          # la operación que envía el formulario de login
+  signOut: identity.logout
+  me: identity.getMe              # quién soy: al arrancar y tras el login
+  refresh: identity.refresh       # en un 401
+  token: { from: accessToken, storage: session }   # session | local | cookie (httpOnly: sin token en cliente)
+  user: { id: id, name: fullName, roles: roles, permissions: permissions }
+routing:
+  login: auth/login
+  forbidden: errors/forbidden
+# página, módulo, sección o acción
+access: authenticated
+permissions: [orders:write]
+# acción
+- { label: Salir, kind: signOut }
+```
+
+- **Validación**: `OBL-AUTH-SIGNIN` (hay páginas `authenticated` y `routing.login` sin `auth.signIn`);
+  `REF-AUTH-FIELD` (el campo no está en la respuesta de `signIn`/`me`); `REF-PAGE` en `routing.forbidden`.
+- **Neutral**: casos login correcto e incorrecto, vuelta a `?redirect`, logout, 403 por rol o permiso; el servidor
+  de mocks guarda la sesión.
+- **feel-react**: `common/lib/auth.gen.ts` (signIn, me, refresh, signOut sobre `api/`); `session.store.ts` con
+  `permissions` y `storage` configurable; middleware de `common/lib/http.ts` que refresca en 401; `requireAccess`
+  redirige a `routing.forbidden` (403); el formulario de `auth.signIn` llama a `signIn` desde su
+  `use-<page>.gen.ts`; bootstrap con `me` en `main.tsx`; `accept/adapter.ts` entra con la sesión real.
+- **Guía**: diseñador — `references/auth.md` (qué operación es el login, roles frente a permisos). Constructor —
+  ampliar `feel-react-routing` (guardas, 403) y `feel-react-state` (sesión). Sin skill nueva.
+
+### D2 — Comportamiento condicional
+
+```yaml
+fields:
+  - { name: type, widget: radio, options: [{ value: person, label: Particular }, { value: business, label: Empresa }] }
+  - name: vatId
+    widget: input
+    visible: { when: form.type, eq: business }
+    required: { when: form.type, eq: business }
+  - { name: country, widget: select, options: { operation: geo.listCountries, value: code, label: name }, reset: [province] }
+  - name: province
+    widget: select
+    options: { operation: geo.listProvinces, params: { country: form.country }, value: code, label: name }
+actions:
+  - label: Aprobar
+    kind: operation
+    operation: orders.approveOrder
+    visible: { all: [{ when: session.permissions, has: "orders:approve" }, { when: item.status, eq: pending }] }
+```
+
+- **DSL**: `visible`, `disabled`, `readonly` y `required` aceptan un booleano o una condición
+  (`when` + `eq|ne|in|has|empty`, combinables con `all`, `any`, `not`), en campos, secciones, acciones, columnas y
+  pestañas. Dependencias entre campos: `options.params` con `form.*` y `reset`.
+- **Validación**: `CHK-CONDITION` (compara con un valor fuera del enum del contrato); `REF-EXPR`.
+- **Neutral**: evaluador de condiciones en el modelo (datos, no código); casos «al elegir X aparece Y» y «el
+  campo dependiente se vacía».
+- **feel-react**: `common/lib/conditions.ts` (generado); `useWatch` en el hook de la sección, que devuelve
+  `visible`/`disabled` por campo y acción; `superRefine` de Zod para el `required` condicional; la query de
+  opciones lleva el valor dependiente en su clave y `enabled` mientras falte.
+- **Guía**: diseñador — `references/behavior.md` (cuándo una condición es del diseño y cuándo del backend).
+  Constructor — ampliar `feel-react-forms`: las condiciones vienen del hook, la vista no las reimplementa.
+
+### D3 — Formularios avanzados
+
+```yaml
+- id: signup
+  type: form
+  operation: identity.register
+  unsaved: confirm
+  steps:
+    - { id: account, title: Cuenta, fields: [email, password] }
+    - { id: profile, title: Perfil, fields: [name, addresses, avatar] }
+  fields:
+    - { name: email, widget: input, type: email, required: true,
+        validation: { remote: { operation: identity.checkEmail, message: Ese email ya existe } } }
+    - name: addresses
+      widget: repeater
+      validation: { min: 1, max: 3 }
+      fields: [{ use: address }]
+    - { name: avatar, widget: file, upload: { operation: media.upload, accept: "image/*", maxSize: 2MB } }
+    - { name: tags, widget: combobox, options: { search: catalog.searchTags, value: id, label: name } }
+```
+
+- **DSL**: `steps` (asistente por pasos); `widget: group | repeater | combobox | multiselect | daterange`;
+  `options.search` (operación con `q`); `upload` (`operation`, `accept`, `maxSize`, `multiple`);
+  `validation.remote`; `unsaved: confirm`; `defaults: { operation }` para prellenar una edición (hoy implícito).
+- **Validación**: `CHK-FORM-STEP` (campo en ningún paso o en dos); `OBL-UPLOAD-LIMITS` (`file` sin `accept` ni
+  `maxSize`); `CHK-FORM-FIELD` extendido a grupos y arrays.
+- **Neutral**: casos por paso (no avanza con errores), añadir y quitar filas, validación remota, abandonar con
+  cambios; el servidor de mocks acepta subidas.
+- **feel-react**: `Stepper` (clase `steps` de feel-ui; el paso en la URL), `Repeater` (`useFieldArray`),
+  `Combobox`, `MultiSelect`, `DateRange` y `FileUpload` en `COMPONENTS` con sus variantes;
+  `common/lib/upload.ts` (XHR con progreso, previsto en `PLAN-FEEL-REACT.md` 8b); `useBlocker` de TanStack Router
+  para `unsaved`; schema Zod anidado. Desaparece el TODO de `file`.
+- **Guía**: diseñador — `references/forms.md` (asistente o varias páginas, límites de subida). Constructor —
+  ampliar `feel-react-forms` y `docs/feel/conventions/forms.md`.
+
+### D4 — Colecciones avanzadas
+
+```yaml
+- id: orders
+  type: table
+  operation: orders.listOrders
+  sort: { param: sort, default: -createdAt }
+  search: { param: q, live: true }
+  pagination: infinite
+  selection: multiple
+  rowLink: orders/order-detail
+  columns:
+    - { field: number, sortable: true }
+    - { field: internalNotes, hidden: true, toggleable: true }
+  bulkActions:
+    - { label: Archivar, kind: operation, operation: orders.archiveOrders, params: { ids: selection.ids },
+        confirm: ¿Archivar los pedidos seleccionados?, on: { success: { toast: Archivados, reload: true } } }
+  actions:
+    - { label: Exportar, kind: download, operation: orders.exportOrders, format: csv }
+```
+
+- **DSL**: `sort` (`param`, `default`, `format`); `pagination: infinite` con `pageSize`/`cursor`; `search`
+  (`param`, `live`); `selection` y `bulkActions` (expresión `selection.ids`); `rowLink`;
+  `columns[].hidden|toggleable`; acción `kind: download`.
+- **Validación**: `CHK-SORT-PARAM` (el contrato no tiene el parámetro); `OBL-BULK-CONFIRM` (acción masiva que
+  borra sin confirmar); `REF-PAGE` en `rowLink`.
+- **Neutral**: casos ordenar → URL y orden de filas, búsqueda, scroll infinito, selección + acción masiva, clic en
+  fila; el servidor de mocks ordena, busca y pagina por cursor.
+- **feel-react**: `sort` y `q` en `validateSearch`; `useSuspenseInfiniteQuery` (desaparece el TODO de
+  `infinite`); debounce en `common/hooks/`; `DataTable` con selección y columnas visibles (en la URL o en
+  `ui.store`); `BulkBar`; `common/lib/download.ts`.
+- **Guía**: diseñador — `references/collections.md`. Constructor — ampliar `feel-react-data`.
+
+### D5 — Navegación, overlays y documento
+
+```yaml
+# página
+breadcrumb: { label: Pedido, from: item.number }
+document: { title: "Pedido {item.number}" }
+modals:
+  - { id: order-preview, kind: drawer, route: "preview/:orderId", sections: [...] }
+# app.feel.yaml
+document: { title: "{page} · Tienda" }
+routing:
+  error: errors/server-error
+  redirects: [{ from: /orders, to: /sales/orders }]
+```
+
+- **DSL**: `breadcrumb`; `modals[].kind: modal | drawer | sheet` y `modals[].route` (modal con URL);
+  `tabs[].routed` (pestaña como subruta); `routing.redirects` y `routing.error`; `document.title` en la página y
+  plantilla en la app.
+- **Validación**: `CHK-MODAL-ROUTE` (la ruta del modal choca con otra); `REF-PAGE` en redirecciones.
+- **Neutral**: casos atrás cierra el modal, deep link a un modal, redirección, título del documento, breadcrumb.
+- **feel-react**: `Breadcrumbs` desde los matches del router (desaparece el TODO de breadcrumbs); `Drawer`
+  (clase `drawer` de feel-ui); modales con ruta como rutas hijas; `head` de TanStack Router para el título;
+  `errorComponent` de la app hacia `routing.error`.
+- **Guía**: diseñador — ampliar `references/app-map.md` (modal con URL o página). Constructor — ampliar
+  `feel-react-routing`.
+
+### D6 — Datos vivos y caché
+
+```yaml
+- id: live-orders
+  type: table
+  operation: orders.listOrders
+  refresh: { every: 30s, onFocus: true }
+  cache: { fresh: 1m }
+  realtime: { sse: /events/orders }
+  rowActions:
+    - { label: Marcar enviado, kind: operation, operation: orders.shipOrder, optimistic: true,
+        on: { success: { toast: Enviado }, error: { toast: No se pudo marcar } } }
+```
+
+- **DSL**: `refresh` y `cache` por sección; `optimistic` en acciones; `realtime` (SSE) con `invalidates`.
+- **Validación**: `CHK-OPTIMISTIC` (optimista sin una lectura en la página que actualizar).
+- **Neutral**: política de datos en el modelo; caso optimista revertido con un escenario de error del servidor de
+  mocks.
+- **feel-react**: `refetchInterval`, `refetchOnWindowFocus`, `staleTime`; `onMutate` con rollback en
+  `mutations.gen.ts`; `common/lib/realtime.ts` (`EventSource` → `invalidateQueries`).
+- **Guía**: diseñador — ninguna (lo propone `/feel-design` desde `references/behavior.md`). Constructor — ampliar
+  `feel-react-data` (no duplicar el polling en la vista).
+
+### D7 — i18n y formato
+
+```yaml
+# app.feel.yaml
+i18n: { default: es, locales: [es, en], currency: EUR, timeZone: Europe/Madrid }
+```
+
+- **DSL**: bloque `i18n`. Los textos del spec están en el idioma por defecto; `feel i18n extract` deja
+  `specs/<app>/i18n/<locale>.yaml` con claves estables (`<módulo>.<página>.<sección>.<campo>.label`).
+- **Validación**: `OBL-I18N-MISSING` (falta una traducción; pendiente, error con `--ready`).
+- **Neutral**: casos de cambio de idioma con un texto por locale; las etiquetas del adapter salen del locale.
+- **feel-react**: `messages.gen.ts` por locale y módulo; `common/lib/i18n.ts` sin dependencias (contexto +
+  `Intl`); `format.ts` con locale, moneda y zona; selector de idioma en `ui.store`; mensajes de Zod localizados;
+  `feel:check` avisa de textos literales en JSX.
+- **Guía**: diseñador — `references/i18n.md`. Constructor — **skill nueva `feel-react-i18n`**: afecta a cada
+  vista y no cabe en otra. Se siembra solo si `i18n.locales` tiene más de uno.
+
+### D8 — Estado de cliente declarado
+
+```yaml
+# app.feel.yaml (o module.feel.yaml)
+state:
+  - id: cart
+    scope: app
+    persist: local
+    shape: { items: [{ productId: string, quantity: number }] }
+# acción
+- { label: Añadir, kind: add, to: state.cart.items, value: { productId: item.id, quantity: 1 } }
+# layout
+- { id: header, type: header, badge: state.cart.items.length }
+```
+
+- **DSL**: `state` (`scope: app | module`, `persist: none | session | local`, `shape`); acciones `kind: set |
+  add | remove` sobre `state.*`; lecturas en badges y contadores.
+- **Validación**: `REF-STATE`; `CHK-STATE-SERVER` (aviso: el `shape` copia una respuesta del contrato, eso es de
+  Query).
+- **Neutral**: casos añadir → contador, persistencia tras recargar.
+- **feel-react**: un store Zustand por `state` (en `common/stores/` o en el chunk del módulo) con sus acciones
+  generadas; respeta los tres dueños del estado de `PLAN-FEEL-REACT.md`.
+- **Guía**: diseñador — `references/state.md` (estado local o del servidor). Constructor — ampliar
+  `feel-react-state`.
+
+### D9 — Política global de errores y feedback
+
+```yaml
+# app.feel.yaml
+errors:
+  401: signOut
+  403: forbidden
+  5xx: { toast: Algo falló, inténtalo de nuevo }
+  offline: banner
+# acción
+confirm: { title: Borrar producto, message: No se puede deshacer, tone: error, confirmLabel: Borrar }
+```
+
+- **DSL**: `errors` en la app; región de layout `source: notifications`; `confirm` como objeto (sigue valiendo el
+  string).
+- **Validación**: `REF-PAGE` en los destinos.
+- **Neutral**: escenarios 5xx y sin red con `/__feel/scenario`.
+- **feel-react**: manejo en `http.ts` y `query-client.ts`, banner offline, `ConfirmDialog` con las props nuevas.
+- **Guía**: ninguna: todo es generado.
+
+### D10 — Analítica y feature flags
+
+```yaml
+# app.feel.yaml
+features: [new-checkout]
+# página, sección o acción
+feature: new-checkout
+track: { event: checkout_started, props: { total: form.total } }
+```
+
+- **DSL**: `features` en la app; `feature` y `track` en páginas, secciones y acciones. Ningún proveedor concreto
+  en el DSL.
+- **Validación**: `REF-FEATURE`; `CHK-TRACK-DUP` (mismo evento con props distintas).
+- **Neutral**: casos con el flag apagado (no se ve) y eventos registrados por el adapter.
+- **feel-react**: `common/lib/analytics.ts` (adaptador vacío que el proyecto conecta); `features.gen.ts` desde
+  `env.ts` (`VITE_FEATURES`); guardas de ruta y `visible` derivados.
+- **Guía**: constructor — una sección en `docs/feel/architecture.md` (dónde conectar el proveedor). Sin skill.
+
+### Fuera de alcance (después de 0.2)
+
+SSR y SEO (decisión de cada generador), PWA y offline completo, WebSocket bidireccional, temas por tenant y el
+generador Angular, que heredará el núcleo neutral de cada incremento.
+
+## Orden
+
+D0 primero: expresiones y fragmentos los usan todos. Después, por valor: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10.
+Cada incremento es una versión menor del DSL documentada en *Estado*; los ids nuevos se añaden a la tabla de
+`dsl-reference.md`.
+
+## Verificación (por incremento)
+
+- `npm test -w @feel-system/feel-core`: schema, validación (cada id nuevo con caso positivo y negativo), modelo,
+  expresiones, aceptación neutral y la invariante de `gen/` sin frameworks.
+- `npm test -w @feel-system/feel-react` y golden regenerado con su diff revisado como código.
+- `npm run react-check -w @feel-system/feel-react`: typecheck, lint, `feel:check`, test, build, carga perezosa y
+  `npm run accept` con los casos nuevos.
+- Fixture `store` cambiada con la CLI para usar la característica (al menos una página por incremento).
+
+## Estado
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | pendiente | |
+| D1 — autenticación y sesión | pendiente | |
+| D2 — comportamiento condicional | pendiente | |
+| D3 — formularios avanzados | pendiente | |
+| D4 — colecciones avanzadas | pendiente | |
+| D5 — navegación, overlays y documento | pendiente | |
+| D6 — datos vivos y caché | pendiente | |
+| D7 — i18n y formato | pendiente | |
+| D8 — estado de cliente declarado | pendiente | |
+| D9 — política global de errores | pendiente | |
+| D10 — analítica y feature flags | pendiente | |
+
+## Decisiones tomadas durante la implementación
+
+(Vacía.)

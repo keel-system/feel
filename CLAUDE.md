@@ -3,7 +3,8 @@
 Monorepo de feel: diseñar una app web sin framework (DSL YAML validado) y generarla en un framework. Este
 archivo es para trabajar **en el repo**; los workspaces que siembra `feel init` y los proyectos que genera
 `feel-react` llevan su propio `CLAUDE.md`/`AGENTS.md`. Uso de punta a punta: [`README.md`](README.md). Estado de
-los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md).
+los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md). Plan del DSL 0.2 (características
+de SPA que faltan, cada una con su soporte en feel-react): [`PLAN-DSL.md`](PLAN-DSL.md).
 
 ## Mapa
 
@@ -58,6 +59,6 @@ copiados a mano: es esperado.
   los delata. En Git Bash, `MSYS_NO_PATHCONV=1` para que `--route /` no se convierta en una ruta de Windows.
 - **Golden:** regenéralo solo después de entender por qué cambia, y commitéalo junto con el cambio que lo causa.
 - **Al cerrar un incremento** del generador, actualiza la tabla *Estado* y las decisiones de
-  `PLAN-FEEL-REACT.md`.
+  `PLAN-FEEL-REACT.md`; al cerrar uno del DSL (`D0`…`D10`), las de `PLAN-DSL.md`.
 - **Al renombrar algo del payload** (agentes, scripts, skills), busca el nombre viejo en todo el repo
   (`git grep`), incluidos los docs sembrados, la fixture y el golden.
