@@ -40,7 +40,11 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Roles que pueden entrar: basta uno."
+    },
+    "permissions": {
+      "$ref": "./common.schema.json#/definitions/permissions"
     },
     "reference": {
       "$ref": "./common.schema.json#/definitions/reference"

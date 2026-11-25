@@ -10,11 +10,12 @@ export interface NavigationItem {
   icon: string | null;
   authenticated: boolean;
   roles: readonly string[];
+  permissions: readonly string[];
 }
 
 /** Main navigation, in the order declared by the modules (navigation.order). */
 export const NAVIGATION: readonly NavigationItem[] = [
-  { module: 'storefront', label: 'Inicio', to: '/', icon: null, authenticated: false, roles: [] },
-  { module: 'catalog', label: 'Catálogo', to: '/catalog', icon: null, authenticated: false, roles: [] },
-  { module: 'admin', label: 'Administración', to: '/admin', icon: null, authenticated: true, roles: ['admin'] },
+  { module: 'storefront', label: 'Inicio', to: '/', icon: null, authenticated: false, roles: [], permissions: [] },
+  { module: 'catalog', label: 'Catálogo', to: '/catalog', icon: null, authenticated: false, roles: [], permissions: [] },
+  { module: 'admin', label: 'Administración', to: '/admin', icon: null, authenticated: true, roles: ['admin'], permissions: [] },
 ];

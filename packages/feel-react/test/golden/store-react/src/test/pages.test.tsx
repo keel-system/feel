@@ -4,6 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { renderAt } from './render-route';
 
 describe('pages', () => {
+  it('renders auth/forbidden at /auth/forbidden', async () => {
+    renderAt('/auth/forbidden');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sin permiso' })).toBeTruthy();
+  });
+
+  it('renders auth/login at /auth/login', async () => {
+    renderAt('/auth/login');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Entrar' })).toBeTruthy();
+  });
+
   it('renders catalog/product-list at /catalog', async () => {
     renderAt('/catalog');
     expect(await screen.findByRole('heading', { level: 1, name: 'Productos' })).toBeTruthy();

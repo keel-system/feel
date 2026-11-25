@@ -22,7 +22,15 @@ test.describe("admin/dashboard", () => {
   test("un anónimo no entra", async ({ page }) => {
     await page.goto("/admin");
     await ready(page);
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/login");
+    await expect.poll(() => new URL(page.url()).searchParams.has("redirect")).toBe(true);
+  });
+
+  test("sin el rol va a «auth/forbidden»", async ({ page }) => {
+    await signIn(page, []);
+    await page.goto("/admin");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/forbidden");
   });
 
   test("«kpis» con error del servidor lo avisa", async ({ page }) => {

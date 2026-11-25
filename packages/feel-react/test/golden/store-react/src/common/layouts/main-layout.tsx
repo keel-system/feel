@@ -1,7 +1,8 @@
 import { Link, Outlet } from '@tanstack/react-router';
 import { messages } from '../messages';
 import { APP_TITLE, NAVIGATION } from '../navigation.gen';
-import { useSessionStore } from '../stores/session.store';
+import { useSignOut } from '../hooks/use-sign-out';
+import { canAccess, useSessionStore } from '../stores/session.store';
 
 /**
  * Layout "main".
@@ -10,12 +11,8 @@ import { useSessionStore } from '../stores/session.store';
  */
 export function MainLayout() {
   const user = useSessionStore((state) => state.user);
-  const signOut = useSessionStore((state) => state.signOut);
-  const items = NAVIGATION.filter(
-    (item) =>
-      !item.authenticated ||
-      (user !== null && (item.roles.length === 0 || item.roles.some((role) => user.roles.includes(role)))),
-  );
+  const signOut = useSignOut();
+  const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));
   return (
     <div className="flex min-h-screen flex-col">
       <header className="navbar bg-base-100 shadow-sm">
@@ -25,7 +22,7 @@ export function MainLayout() {
           </Link>
         </div>
         {user ? (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
             {messages.signOut}
           </button>
         ) : null}

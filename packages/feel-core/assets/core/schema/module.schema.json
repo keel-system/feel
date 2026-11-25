@@ -12,7 +12,8 @@
     "basePath": { "$ref": "./common.schema.json#/definitions/route", "description": "Prefijo de las rutas de sus páginas." },
     "layout": { "$ref": "./common.schema.json#/definitions/name", "description": "Layout por defecto de sus páginas: del módulo o de la app." },
     "access": { "$ref": "./common.schema.json#/definitions/access" },
-    "roles": { "type": "array", "items": { "type": "string" }, "description": "Roles que pueden entrar." },
+    "roles": { "type": "array", "items": { "type": "string" }, "description": "Roles que pueden entrar: basta uno." },
+    "permissions": { "$ref": "./common.schema.json#/definitions/permissions" },
     "navigation": {
       "type": "object",
       "description": "Entrada del módulo en la navegación principal.",

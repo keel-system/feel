@@ -1,0 +1,67 @@
+# Contrato de identidad de los tests de autenticación (D1): login con token, logout, quién soy y renovación.
+openapi: 3.1.0
+info: { title: identity, version: 1.0.0 }
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Token" }
+              example: { accessToken: abc.def.ghi }
+        "401": { description: credenciales incorrectas }
+  /auth/logout:
+    post:
+      operationId: logout
+      responses:
+        "204": { description: sesión cerrada }
+  /auth/refresh:
+    post:
+      operationId: refresh
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Token" }
+              example: { accessToken: jkl.mno.pqr }
+        "401": { description: sin sesión }
+  /me:
+    get:
+      operationId: getMe
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+              example: { id: u-1, fullName: Ada Lovelace, roles: [admin], permissions: ["catalog:write"] }
+        "401": { description: sin sesión }
+components:
+  schemas:
+    Token:
+      type: object
+      required: [accessToken]
+      properties:
+        accessToken: { type: string }
+    Me:
+      type: object
+      required: [id, fullName, roles, permissions]
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }

@@ -22,6 +22,22 @@
       "state": "loaded"
     },
     {
+      "unit": "page auth/forbidden",
+      "module": "auth",
+      "screen": "accept/design-screens/auth/forbidden.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=7-2",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page auth/login",
+      "module": "auth",
+      "screen": "accept/design-screens/auth/login.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=7-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
       "unit": "page catalog/product-detail",
       "module": "catalog",
       "screen": "accept/design-screens/catalog/product-detail.png",
@@ -56,7 +72,7 @@
     {
       "unit": "layout app/main",
       "module": null,
-      "screen": "accept/design-screens/catalog/product-detail.png",
+      "screen": "accept/design-screens/auth/forbidden.png",
       "figma": "https://www.figma.com/design/fixture/store?node-id=1-1",
       "image": null
     },

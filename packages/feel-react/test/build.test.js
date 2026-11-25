@@ -28,7 +28,7 @@ test('build genera el proyecto y su manifiesto', () => {
 
 test('router: guardas por acceso y rol, páginas perezosas, layout en el shell', () => {
   const router = read(ws, 'src/app/router.gen.tsx');
-  assert.match(router, /path: '\/admin\/products\/new',[\s\S]*?requireAccess\(context, location, \{ authenticated: true, roles: \['admin'\] \}\)/);
+  assert.match(router, /path: '\/admin\/products\/new',[\s\S]*?requireAccess\(context, location, \{ authenticated: true, roles: \['admin'\], permissions: \[\] \}\)/);
   assert.match(router, /path: '\/catalog',[\s\S]*?authenticated: false/);
   assert.match(router, /lazyRouteComponent\(\(\) => import\('\.\.\/modules\/catalog\/pages\/product-list\/product-list-page'\), 'ProductListPage'\)/);
   assert.match(router, /import \{ MainLayout \} from '\.\.\/common\/layouts\/main-layout';/);

@@ -6,13 +6,29 @@ export interface SessionUser {
   id: string;
   name: string;
   roles: string[];
+  permissions: string[];
 }
 
 export interface SessionState {
   user: SessionUser | null;
+  /** Bearer token; null with a cookie session (httpOnly) or before signing in. */
   token: string | null;
-  signIn: (user: SessionUser, token: string) => void;
+  signIn: (user: SessionUser, token: string | null) => void;
+  setToken: (token: string | null) => void;
   signOut: () => void;
+}
+
+/** What a page, a navigation entry or an action asks for: one of the roles and all the permissions. */
+export interface Access {
+  roles: readonly string[];
+  permissions: readonly string[];
+}
+
+/** Whether the user may see something that needs these roles (any of them) and permissions (all of them). */
+export function canAccess(user: SessionUser | null, { roles, permissions }: Access): boolean {
+  if (!user) return roles.length === 0 && permissions.length === 0;
+  const hasRole = roles.length === 0 || roles.some((role) => user.roles.includes(role));
+  return hasRole && permissions.every((permission) => user.permissions.includes(permission));
 }
 
 /** Client session. Server data never lives here: it belongs to TanStack Query. */
@@ -22,6 +38,7 @@ export const useSessionStore = create<SessionState>()(
       user: null,
       token: null,
       signIn: (user, token) => set({ user, token }),
+      setToken: (token) => set({ token }),
       signOut: () => set({ user: null, token: null }),
     }),
     { name: 'store.session', storage: createJSONStorage(() => sessionStorage) },

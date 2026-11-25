@@ -14,8 +14,12 @@ export async function ready(page: Page) {
   await page.waitForLoadState('networkidle');
 }
 
-/** Enters with a session holding these roles (the persisted session store, before any script runs). */
-export async function signIn(page: Page, roles: string[]) {
-  const session = { state: { user: { id: 'acceptance', name: 'Acceptance', roles }, token: 'acceptance' }, version: 0 };
+/**
+ * Enters with a session holding these roles and permissions: the persisted session store, written before any
+ * script runs, and the same user in the session of the mock server.
+ */
+export async function signIn(page: Page, roles: string[], permissions: string[] = []) {
+  await fetch(`${MOCKS_URL}/__feel/session`, { method: 'POST', body: JSON.stringify({ roles, permissions, signedIn: true }) });
+  const session = { state: { user: { id: 'acceptance', name: 'Acceptance', roles, permissions }, token: 'acceptance' }, version: 0 };
   await page.addInitScript((value) => sessionStorage.setItem("store.session", value), JSON.stringify(session));
 }

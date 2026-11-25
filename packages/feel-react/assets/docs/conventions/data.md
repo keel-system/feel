@@ -7,7 +7,7 @@
 | File | What |
 |---|---|
 | `schema.gen.d.ts` | Types of the whole contract (openapi-typescript). |
-| `client.gen.ts` | `openapi-fetch` client over `src/common/lib/http.ts` (auth header, timeout, `ApiError`, 401). |
+| `client.gen.ts` | `openapi-fetch` client over `src/common/lib/http.ts` (auth header, timeout, `ApiError`, 401: token refresh or sign-out). |
 | `types.gen.ts` · `keys.gen.ts` | Params/body types and query keys of each operation the design uses. |
 | `queries.gen.ts` · `mutations.gen.ts` | `queryOptions` / `mutationOptions` per operation. |
 | `mocks.gen.ts` | MSW handlers from the contract examples (or derived from its schema). |

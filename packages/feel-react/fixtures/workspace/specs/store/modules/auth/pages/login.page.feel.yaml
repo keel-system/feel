@@ -1,0 +1,19 @@
+# Página. Describe qué hay y qué hace; nada de framework. Referencia: docs/dsl-reference.md
+page: login
+title: Entrar
+status: ready
+route: /login
+reference:
+  figma: https://www.figma.com/design/fixture/store?node-id=7-1
+sections:
+  - id: sign-in
+    type: form
+    operation: identity.login
+    fields:
+      - { name: email, label: Email, widget: input, type: email, required: true }
+      - { name: password, label: Contraseña, widget: input, type: password, required: true }
+    actions:
+      - { label: Entrar, kind: submit, style: btn-primary }
+    on:
+      success: { toast: Bienvenido, navigate: admin/dashboard }
+      error: { alert: Email o contraseña incorrectos }

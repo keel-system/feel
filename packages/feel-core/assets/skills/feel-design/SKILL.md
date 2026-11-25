@@ -48,7 +48,7 @@ Hay decisiones que **tú recomiendas y él decide**, porque cambian lo que ve el
 
 - qué pasa tras enviar un formulario (a dónde va, qué mensaje ve) y qué ve si falla;
 - qué se confirma antes de ejecutar (borrar, publicar, cobrar);
-- quién puede ver cada módulo o página (`access`, `roles`);
+- quién puede ver cada módulo o página (`access`, `roles`, `permissions`) y qué ve quien no puede (403 o 404);
 - qué muestra una colección vacía;
 - qué operación alimenta cada bloque cuando el contrato ofrece varias.
 
@@ -170,7 +170,9 @@ Por cada página, mirando su captura:
    sus `params` (`route.id`, `query.page`, `item.id`), o `needs` si el endpoint aún no existe. En formularios, los
    `fields` usan los nombres del cuerpo de la operación; en tablas, las `columns` usan los de la respuesta.
 3. Declara las **acciones** visibles: botones, enlaces, acciones por fila. Cada una con su `kind`.
-4. Cierra las decisiones del diseñador (`on.success`, `on.error`, `confirm`, `empty`, `access`) preguntando.
+4. Cierra las decisiones del diseñador (`on.success`, `on.error`, `confirm`, `empty`, `access`) preguntando. Si
+   hay páginas `authenticated` o la página es el login, lee `references/auth.md` antes de declarar `auth`, roles y
+   permisos.
 5. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
    una `description` precisa y `notes`: no fuerces el DSL.
 6. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),

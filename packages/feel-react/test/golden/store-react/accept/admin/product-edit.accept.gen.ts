@@ -10,7 +10,7 @@ test.describe("admin/product-edit", () => {
   });
 
   test("muestra sus secciones con los datos", async ({ page }) => {
-    await signIn(page, ["admin"]);
+    await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
     await ready(page);
     await expect(page.getByRole('heading', { level: 1, name: "Editar producto" })).toBeVisible();
@@ -25,11 +25,19 @@ test.describe("admin/product-edit", () => {
   test("un anónimo no entra", async ({ page }) => {
     await page.goto("/admin/products/1/edit");
     await ready(page);
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/login");
+    await expect.poll(() => new URL(page.url()).searchParams.has("redirect")).toBe(true);
+  });
+
+  test("sin el rol va a «auth/forbidden»", async ({ page }) => {
+    await signIn(page, []);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/forbidden");
   });
 
   test("«Cancelar» navega", async ({ page }) => {
-    await signIn(page, ["admin"]);
+    await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
     await ready(page);
     await action(page, "Cancelar").click();
@@ -37,7 +45,7 @@ test.describe("admin/product-edit", () => {
   });
 
   test("«product-form» se envía", async ({ page }) => {
-    await signIn(page, ["admin"]);
+    await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
     await ready(page);
     await field(page, "Nombre").fill("Prueba name");
@@ -51,7 +59,7 @@ test.describe("admin/product-edit", () => {
 
   test("«product-form» con error del servidor lo avisa", async ({ page }) => {
     await mocks.scenario({"operation":"PUT /products/{id}","status":500});
-    await signIn(page, ["admin"]);
+    await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
     await ready(page);
     await field(page, "Nombre").fill("Prueba name");
@@ -63,7 +71,7 @@ test.describe("admin/product-edit", () => {
   });
 
   test("«product-form» no se envía sin «Nombre»", async ({ page }) => {
-    await signIn(page, ["admin"]);
+    await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
     await ready(page);
     await action(page, "Guardar").click();

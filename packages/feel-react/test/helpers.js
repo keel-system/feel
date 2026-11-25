@@ -49,6 +49,8 @@ export function readyWorkspace() {
   }
   const app = path.join(ws, 'specs', 'shop');
   edit(path.join(app, 'app.feel.yaml'), (a) => {
+    // Un diseño 0.1: el login es una página cualquiera, sin auth (D1); la sesión de D1 la prueba la fixture store.
+    a.feel = '0.1';
     a.routing = { layout: 'main', home: 'catalog/product-list', login: 'catalog/product-list' };
   });
   write(path.join(app, 'layouts', 'main.layout.feel.yaml'), {

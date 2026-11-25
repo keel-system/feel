@@ -31,7 +31,7 @@ const layoutAppMainRoute = createRoute({
 const adminDashboardRoute = createRoute({
   getParentRoute: () => layoutAdminAdminShellRoute,
   path: '/admin',
-  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: true, roles: ['admin'] }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: true, roles: ['admin'], permissions: [] }),
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.prefetchQuery(getCatalogStatsQuery()),
@@ -44,8 +44,25 @@ const adminDashboardRoute = createRoute({
 const adminProductEditRoute = createRoute({
   getParentRoute: () => layoutAdminAdminShellRoute,
   path: '/admin/products/$id/edit',
-  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: true, roles: ['admin'] }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: true, roles: ['admin'], permissions: ['catalog:write'] }),
   component: lazyRouteComponent(() => import('../modules/admin/pages/product-edit/product-edit-page'), 'ProductEditPage'),
+});
+
+const authForbiddenRoute = createRoute({
+  getParentRoute: () => layoutAppMainRoute,
+  path: '/auth/forbidden',
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
+  component: lazyRouteComponent(() => import('../modules/auth/pages/forbidden/forbidden-page'), 'ForbiddenPage'),
+});
+
+const authLoginRoute = createRoute({
+  getParentRoute: () => layoutAppMainRoute,
+  path: '/auth/login',
+  validateSearch: z.object({
+    redirect: z.string().optional(),
+  }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
+  component: lazyRouteComponent(() => import('../modules/auth/pages/login/login-page'), 'LoginPage'),
 });
 
 const catalogProductDetailRoute = createRoute({
@@ -54,7 +71,7 @@ const catalogProductDetailRoute = createRoute({
   validateSearch: z.object({
     detailsTab: z.string().optional(),
   }),
-  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [] }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
   loader: async ({ context, params }) => {
     await Promise.all([
       context.queryClient.prefetchQuery(getProductQuery({ path: { id: params.id } })),
@@ -70,7 +87,7 @@ const catalogProductListRoute = createRoute({
   validateSearch: z.object({
     q: z.string().optional(),
   }),
-  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [] }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps: search }) => {
     await Promise.all([
@@ -86,7 +103,7 @@ const storefrontHomeRoute = createRoute({
   validateSearch: z.object({
     featuredPage: z.number().int().positive().optional().catch(undefined),
   }),
-  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [] }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps: search }) => {
     await Promise.all([
@@ -101,7 +118,7 @@ const storefrontHomeRoute = createRoute({
 /** Exported for tests, which mount it on a memory history. */
 export const routeTree = rootRoute.addChildren([
   layoutAdminAdminShellRoute.addChildren([adminDashboardRoute, adminProductEditRoute]),
-  layoutAppMainRoute.addChildren([catalogProductDetailRoute, catalogProductListRoute, storefrontHomeRoute]),
+  layoutAppMainRoute.addChildren([authForbiddenRoute, authLoginRoute, catalogProductDetailRoute, catalogProductListRoute, storefrontHomeRoute]),
 ]);
 
 export const router = createRouter({

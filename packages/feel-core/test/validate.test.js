@@ -38,6 +38,8 @@ const newPage = (ws, data) => writeYamlFile(pageFile(ws, 'catalog', data.page), 
 /** Lleva el workspace base a un estado listo para generar. */
 function makeReady(ws) {
   editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+    // Un diseño 0.1: el login es una página cualquiera, sin auth (D1), y no bloquea --ready.
+    app.feel = '0.1';
     app.routing = { layout: 'main', home: 'catalog/product-list', login: 'catalog/product-list' };
   });
   editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {

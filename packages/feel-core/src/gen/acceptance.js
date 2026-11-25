@@ -26,12 +26,30 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const ACCEPT_DIR = 'accept';
 export const MOCKS_PORT = 4318;
 
-/** Lo que necesita el servidor de mocks: cada operación usada con su respuesta de ejemplo. */
+/**
+ * Lo que necesita el servidor de mocks: cada operación usada con su respuesta de ejemplo y, si la app declara
+ * auth, qué operaciones abren, consultan, renuevan y cierran la sesión (el servidor la guarda).
+ */
 export function mockData(model) {
+  const key = (ref) => {
+    const op = ref ? model.operations.get(ref) : null;
+    return op ? opKey(op) : null;
+  };
+  const auth = model.auth?.signIn
+    ? {
+        signIn: key(model.auth.signIn),
+        signOut: key(model.auth.signOut),
+        me: key(model.auth.me),
+        refresh: key(model.auth.refresh),
+        token: model.auth.token.from,
+        user: model.auth.user
+      }
+    : null;
   return {
     operations: [...model.operations.values()]
       .map((op) => ({ method: op.method, path: op.path, success: op.success }))
-      .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
+      .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method)),
+    ...(auth ? { auth } : {})
   };
 }
 
@@ -147,10 +165,16 @@ function sectionSteps(model, state, section, values, scope) {
       break;
   }
   for (const { action, list } of sectionActions(section)) {
-    if (list === 'actions' && action.kind !== 'submit' && !action.access) steps.push({ action: action.label, scope });
+    if (list === 'actions' && action.kind !== 'submit' && !gated(action)) steps.push({ action: action.label, scope });
   }
   return steps;
 }
+
+/** Una acción que solo ven algunos roles o permisos: la aceptación no la pulsa. */
+const gated = (action) => Boolean(action.access?.length || action.permissions?.length);
+
+/** Con qué sesión se entra en una página: null si es pública; si no, un rol suyo y todos sus permisos. */
+const sessionFor = (page) => (page.access === 'public' ? null : { roles: page.roles.length ? [page.roles[0]] : [], permissions: page.permissions });
 
 /** Un valor válido para un campo según sus reglas, o null si no se puede inventar uno. */
 function validValue(field, rules) {
@@ -235,16 +259,21 @@ function navigatePath(model, action, row, values) {
 }
 
 /**
- * Casos de aceptación de cada página, como datos. Un caso: `{ title, signIn, mocks, steps }`; `signIn`
- * son los roles con los que entrar (null: anónimo), `mocks` los escenarios forzados en el servidor.
+ * Casos de aceptación de cada página, como datos. Un caso: `{ title, signIn, mocks, session, steps }`;
+ * `signIn` es la sesión con la que entrar (`{ roles, permissions }`; null: anónimo), `mocks` los escenarios
+ * forzados en el servidor y `session` el usuario que devolverá el login (null: el del ejemplo).
  */
 export function acceptancePlan(model) {
   const plans = [];
+  const login = model.routing.login ? model.page(model.routing.login) : null;
+  const forbidden = model.routing.forbidden ? model.page(model.routing.forbidden) : null;
+  // Tras cerrar la sesión se vuelve al login (o a la portada, si no hay).
+  const signedOut = login?.path ?? (model.routing.home ? model.page(model.routing.home)?.path : null) ?? '/';
   for (const page of model.pages) {
     const state = createMockState(mockData(model));
     const values = routeValues(model, state, page);
     const url = fill(page.path, values);
-    const signIn = page.access === 'public' ? null : page.roles.length ? [page.roles[0]] : [];
+    const signIn = sessionFor(page);
     const cases = [];
     const add = (title, steps, extra = {}) => cases.push({ title, signIn, mocks: [], ...extra, steps: [{ goto: url }, ...steps] });
     const rulesFor = (section) => {
@@ -262,15 +291,23 @@ export function acceptancePlan(model) {
     }, { tabs: 'first' });
     add('muestra sus secciones con los datos', load);
 
-    // Acceso: un anónimo no entra en una página autenticada.
+    // Acceso: un anónimo no entra en una página autenticada (va al login, con la vuelta en ?redirect); sin el rol
+    // o el permiso, va a routing.forbidden.
     if (page.access !== 'public') {
-      const login = model.routing.login ? model.page(model.routing.login) : null;
       cases.push({
         title: 'un anónimo no entra',
         signIn: null,
         mocks: [],
-        steps: [{ goto: url }, login ? { path: login.path } : { notPath: url }]
+        steps: [{ goto: url }, ...(login ? [{ path: login.path }, ...(model.auth ? [{ query: 'redirect' }] : [])] : [{ notPath: url }])]
       });
+      if (forbidden && (page.roles.length || page.permissions.length)) {
+        cases.push({
+          title: `sin ${page.roles.length ? 'el rol' : 'el permiso'} va a «${forbidden.id}»`,
+          signIn: { roles: [], permissions: [] },
+          mocks: [],
+          steps: [{ goto: url }, { path: forbidden.path }]
+        });
+      }
     }
 
     // Pestañas: cada pestaña que no es la primera muestra lo suyo al seleccionarla.
@@ -316,10 +353,28 @@ export function acceptancePlan(model) {
       const listed = collectionSections.find((s) => model.operations.get(s.operation)?.path === op.path && op.method === 'POST');
       const shown = listed ? rowLabel(listed, filled.values) : null;
       const success = outcomeSteps(model, section.on?.success, { scope, values, created: shown });
-      add(`«${section.id}» se envía`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...(success.length ? success : [{ toast: null }])]);
+      // El login (auth.signIn): entra con el usuario que pide su destino y, si llegó desde una página protegida,
+      // vuelve a ella (?redirect); unas credenciales malas son un 401.
+      const signsIn = Boolean(model.auth?.signIn) && section.operation === model.auth.signIn;
+      const destination = signsIn && section.on?.success?.navigate ? model.page(section.on.success.navigate) : null;
+      add(`«${section.id}» se envía`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...(success.length ? success : [{ toast: null }])], {
+        session: destination ? sessionFor(destination) : null
+      });
+      if (signsIn && page.login) {
+        const back = model.pages.find((p) => p.access !== 'public' && p.routeParams.length === 0 && p.id !== page.id);
+        if (back) {
+          cases.push({
+            title: `«${section.id}» vuelve a la página de ?redirect`,
+            signIn: null,
+            mocks: [],
+            session: sessionFor(back),
+            steps: [{ goto: `${url}?redirect=${encodeURIComponent(back.path)}` }, ...prefix, ...filled.steps, { press: submit.label, scope }, { path: back.path }]
+          });
+        }
+      }
       const error = section.on?.error ? outcomeSteps(model, section.on.error, { scope, values }) : [{ alert: null, scope }];
-      add(`«${section.id}» con error del servidor lo avisa`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...error], {
-        mocks: [{ operation: opKey(op), status: 500 }]
+      add(`«${section.id}» ${signsIn ? 'con credenciales incorrectas' : 'con error del servidor'} lo avisa`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...error], {
+        mocks: [{ operation: opKey(op), status: signsIn ? 401 : 500 }]
       });
       const required = (section.fields ?? []).find((f) => f.widget !== 'hidden' && rulesFor(section)(f.name).required);
       if (required) {
@@ -336,7 +391,7 @@ export function acceptancePlan(model) {
       const row = firstRow(model, state, section, values);
       const label = rowLabel(section, row);
       for (const { action, list } of sectionActions(section)) {
-        if (action.access) continue;
+        if (gated(action)) continue;
         const onRow = list === 'rowActions';
         if (onRow && !row) continue;
         const press = { press: action.label, scope: 'page', row: onRow };
@@ -358,6 +413,9 @@ export function acceptancePlan(model) {
           add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : [{ alert: null, scope: 'page' }];
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
+        } else if (action.kind === 'signOut') {
+          // Se entra con sesión (aunque la página sea pública) y se sale al login.
+          add(`«${action.label}» cierra la sesión`, [press, { path: signedOut }], { signIn: signIn ?? { roles: [], permissions: [] } });
         }
       }
       if (section.type === 'form') formCases(section, 'page', []);
@@ -418,10 +476,14 @@ function stepCode(step) {
   throw new Error(`paso de aceptación desconocido: ${JSON.stringify(step)}`);
 }
 
+/** Entrar con una sesión: los permisos solo si los hay (el adaptador los toma como opcionales). */
+const signInCode = (session) => `await signIn(page, ${q(session.roles)}${session.permissions.length ? `, ${q(session.permissions)}` : ''});`;
+
 function caseCode(c) {
   const setup = [
     ...c.mocks.map((m) => `await mocks.scenario(${q(m)});`),
-    ...(c.signIn ? [`await signIn(page, ${q(c.signIn)});`] : [])
+    ...(c.session ? [`await mocks.session(${q(c.session)});`] : []),
+    ...(c.signIn ? [signInCode(c.signIn)] : [])
   ];
   const body = [...setup, ...c.steps.map(stepCode)].map((line) => `    ${line}`).join('\n');
   return `  test(${q(c.title)}, async ({ page }) => {\n${body}\n  });`;
@@ -447,7 +509,14 @@ ${cases}
 `;
 }
 
-function supportFile(header) {
+function supportFile(header, { auth = false } = {}) {
+  const session = auth
+    ? `
+  /** The user the mock server answers for the session (sign-in and me), without signing in. */
+  async session(user: { roles: string[]; permissions: string[] }) {
+    await fetch(\`\${MOCKS_URL}/__feel/session\`, { method: 'POST', body: JSON.stringify(user) });
+  },`
+    : '';
   return `${header}// Helpers of the acceptance tests: roles and texts only, never the markup of a framework.
 import type { Locator, Page } from '@playwright/test';
 import { MOCKS_URL } from './adapter';
@@ -459,7 +528,7 @@ export const mocks = {
   },
   async scenario(scenario: { operation: string; status?: number; empty?: boolean }) {
     await fetch(\`\${MOCKS_URL}/__feel/scenario\`, { method: 'POST', body: JSON.stringify(scenario) });
-  },
+  },${session}
 };
 
 /** A button or a link with this exact text (the first one: row actions act on the first row). */
@@ -503,7 +572,7 @@ export function acceptanceFiles(model, { header = '' } = {}) {
   const server = fs.readFileSync(path.join(here, 'mock-server.js'), 'utf8');
   const screens = screensPlan(model, plans);
   return [
-    { path: `${ACCEPT_DIR}/feel.gen.ts`, content: supportFile(header) },
+    { path: `${ACCEPT_DIR}/feel.gen.ts`, content: supportFile(header, { auth: Boolean(model.auth?.signIn) }) },
     { path: `${ACCEPT_DIR}/mock-server.mjs`, content: `${header}${server}` },
     { path: `${ACCEPT_DIR}/mocks.gen.json`, content: `${JSON.stringify(mockData(model), null, 2)}\n` },
     ...plans.map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header) })),
@@ -526,12 +595,12 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
   const screens = [];
   for (const plan of plans) {
     const page = model.page(plan.page);
-    const signIn = page.access === 'public' ? null : page.roles.length ? [page.roles[0]] : [];
+    const signIn = sessionFor(page);
     screens.push({ id: plan.page, module: plan.module, unit: `page ${plan.page}`, url: plan.url, signIn, open: null, figma: page.spec.reference?.figma ?? null, image: page.spec.reference?.image ?? null, file: `${SCREENS_DIR}/${plan.module}/${plan.name}.png` });
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       for (const { action, list } of sectionActions(section)) {
-        if (action.kind !== 'open' || list !== 'actions' || action.access) continue;
+        if (action.kind !== 'open' || list !== 'actions' || gated(action)) continue;
         const modal = (page.spec.modals ?? []).find((m) => m.id === action.to);
         if (!modal || screens.some((s) => s.id === `${plan.page}#${modal.id}`)) continue;
         screens.push({
@@ -571,7 +640,7 @@ function screensIndex(model, screens) {
 function screensTest(screens, header) {
   const cases = screens.map((s) => {
     const lines = [
-      ...(s.signIn ? [`await signIn(page, ${q(s.signIn)});`] : []),
+      ...(s.signIn ? [signInCode(s.signIn)] : []),
       `await page.goto(${q(s.url)});`,
       'await ready(page);',
       ...(s.open

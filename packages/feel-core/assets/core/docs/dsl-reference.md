@@ -16,7 +16,7 @@ Los prototipos (`figma.com/proto/…`) y FigJam (`figma.com/board/…`) no son r
 ## Versión del DSL
 
 `feel` en `app.feel.yaml` dice con qué versión se escribió la app. 0.2 acepta los specs de 0.1 tal cual y añade
-los fragmentos y la gramática completa de expresiones. `feel migrate [app]` sube el manifiesto a la última versión
+los fragmentos, la gramática completa de expresiones y la autenticación (`auth`). `feel migrate [app]` sube el manifiesto a la última versión
 que entiende la CLI y reescribe lo que cambie de forma (de 0.1 a 0.2, nada más que la versión). Usar algo de 0.2
 con `feel: "0.1"` es el aviso `CHK-DSL-VERSION`.
 
@@ -43,7 +43,28 @@ routing:
   home: dashboard/overview     # página de '/'
   login: auth/login            # obligatorio si hay páginas authenticated
   notFound: errors/not-found
+  forbidden: errors/forbidden  # 403: con sesión, sin el rol o el permiso (sin ella, 404)
+auth:                          # DSL 0.2: quién abre, consulta, renueva y cierra la sesión
+  signIn: identity.login       # la que envía el formulario de routing.login
+  signOut: identity.logout     # opcional: sin ella, salir solo olvida la sesión en el cliente
+  me: identity.getMe           # opcional: quién soy, al arrancar y tras el login
+  refresh: identity.refresh    # opcional: renueva el token en un 401; sin ella, un 401 cierra la sesión
+  token: { from: accessToken, storage: session }   # session | local | cookie (httpOnly: sin token en el cliente)
+  user: { id: id, name: fullName, roles: roles, permissions: permissions }
 ```
+
+### Autenticación (`auth`)
+
+El formulario de la página de `routing.login` que envía `auth.signIn` abre la sesión: guarda el token
+(`token.from` en la respuesta de `signIn` y de `refresh`), pregunta `me` (o lee el usuario de la respuesta de
+`signIn`) y vuelve a la página protegida de la que venía (`?redirect`) o, si no, a su `on.success.navigate`.
+`user` dice dónde están el id, el nombre, los roles y los permisos en esa respuesta (por defecto `id`, `name` y
+`roles`; `permissions` hay que declararlo si algo los exige). Un usuario con sesión y sin el rol o los permisos de
+una página va a `routing.forbidden`; sin ella, la página no existe para él.
+
+Quién entra: `roles` (basta uno) y `permissions` (hacen falta todos) en el módulo, la página o la acción; la
+página tapa al módulo. Cerrar sesión es la acción `kind: signOut`. Una app 0.1 sin `auth` sigue funcionando
+como antes; en 0.2, páginas `authenticated` con `routing.login` y sin `auth` son `OBL-AUTH-SIGNIN`.
 
 ### Diseño por entregas
 
@@ -63,7 +84,8 @@ title: Catálogo
 basePath: /catalog             # prefijo de las rutas de sus páginas
 layout: main                   # opcional: el del módulo o el de la app
 access: authenticated          # public | authenticated
-roles: [admin, editor]
+roles: [admin, editor]           # basta uno
+permissions: [catalog:read]      # DSL 0.2: hacen falta todos (auth.user.permissions)
 navigation: { label: Catálogo, icon: box, order: 20, page: product-list }
 ```
 
@@ -177,6 +199,9 @@ backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las 
 | `open` | `to: <id de modal>` | Abre un modal de `modals` de la página |
 | `link` | `to: <url>` | Abre una URL externa |
 | `custom` | — | Lógica que escribe el agente (descríbela en `description`) |
+| `signOut` | — | Cierra la sesión (`auth.signOut`) y vuelve a `routing.login` (DSL 0.2) |
+
+`access` (roles, basta uno) y `permissions` (todos) limitan quién ve una acción.
 
 Cualquier acción admite `reference.figma`: el nodo de su botón o enlace en el frame, para que `feel preview --figma`
 pinte el call to action sobre él.
@@ -193,7 +218,8 @@ fuera de su sitio es `REF-EXPR`:
 | `query.<param>` | Un search param de la URL (se añade a los de la página) | En toda la página |
 | `item.<campo>` | La fila de una colección | En `rowActions` (y sus `on`) |
 | `form.<campo>` | Los valores del formulario que se envía | En el `params` y el `on` de una sección `form`, con un campo suyo |
-| `session.*` · `state.*` · `env.*` | Sesión, estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
+| `session.<id\|name\|roles\|permissions>` | El usuario de la sesión | En toda la página, si la app declara `auth` (`permissions`, con `auth.user.permissions`) |
+| `state.*` · `env.*` | Estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
 
 ## Fragmentos
 
@@ -315,6 +341,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
 | `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` no está en la respuesta de su operación. |
+| `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
@@ -328,12 +355,14 @@ Es un derivado: se regenera y no se edita.
 | `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
 | `REF-IMAGE` | error* | `reference.image` no existe. |
 | `REF-FRAGMENT` | error* | Un `use:` cita un fragmento que no existe, de otro tipo (campos en lugar de secciones) o que se usa a sí mismo. |
-| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera del envío de un formulario o con un campo que no tiene, o una raíz reservada (`session`, `state`, `env`). |
+| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera del envío de un formulario o con un campo que no tiene, `session.*` sin `auth` o con un campo que no es de la sesión, o una raíz reservada (`state`, `env`). |
+| `REF-AUTH-FIELD` | error* | `auth.token.from` o un campo de `auth.user` no está en la respuesta de su operación, falta `token.from` (salvo `storage: cookie`) o algo exige `permissions` sin `auth.user.permissions`. |
 | `RDY-STATUS` | pendiente | Página o layout sin `status: ready`. |
 | `RDY-REFERENCE` | pendiente | Página sin `reference.figma` ni `reference.image`. |
 | `RDY-PAGES` | pendiente | La app no tiene páginas. |
 | `OBL-HOME` | pendiente | Falta `routing.home`. |
 | `OBL-AUTH-LOGIN` | pendiente | Hay páginas `authenticated` y falta `routing.login`. |
+| `OBL-AUTH-SIGNIN` | pendiente | DSL 0.2: hay páginas `authenticated` y `routing.login`, y falta `auth.signIn` (nadie abre la sesión). |
 | `OBL-DATA-NEED` | pendiente | Una sección o acción declara `needs`: espera un contrato (`feel needs`). |
 | `OBL-FORM-OPERATION` | pendiente | Un formulario no dice qué envía (ni `operation` ni `needs`). |
 | `OBL-FORM-OUTCOME` | pendiente | Un formulario no declara `on.success` y `on.error`. |

@@ -25,16 +25,47 @@ export class ApiError extends Error {
   }
 }
 
+/** How a 401 renews the session (auth.refresh), registered by auth.gen.ts; `skip`: the session's own URLs. */
+interface Unauthorized {
+  skip: readonly string[];
+  refresh: () => Promise<boolean>;
+}
+
+let unauthorized: Unauthorized | null = null;
+let refreshing: Promise<boolean> | null = null;
+/** A copy of each request in flight, to repeat it once the token is renewed. */
+const pending = new Map<string, Request>();
+
+export function onUnauthorized(handler: Unauthorized): void {
+  unauthorized = handler;
+}
+
 const session: Middleware = {
   onRequest({ request, id }) {
     const { token } = useSessionStore.getState();
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
     request.headers.set('X-Request-Id', id);
+    if (unauthorized && !unauthorized.skip.includes(request.url.replace(/\?.*$/, ''))) pending.set(id, request.clone());
     return request;
   },
-  onResponse({ response }) {
+  async onResponse({ response, id }) {
+    const retry = pending.get(id);
+    pending.delete(id);
+    const { token, user } = useSessionStore.getState();
+    if (response.status !== 401 || (!token && !user)) return undefined;
+    if (unauthorized && retry) {
+      // Several requests can fail at once: they share one renewal.
+      refreshing ??= unauthorized.refresh().finally(() => {
+        refreshing = null;
+      });
+      if (await refreshing) {
+        const renewed = useSessionStore.getState().token;
+        if (renewed) retry.headers.set('Authorization', `Bearer ${renewed}`);
+        return globalThis.fetch(retry);
+      }
+    }
     // An expired or revoked session: drop it, so the guards send the user to the login page.
-    if (response.status === 401 && useSessionStore.getState().token) useSessionStore.getState().signOut();
+    useSessionStore.getState().signOut();
     return undefined;
   },
 };

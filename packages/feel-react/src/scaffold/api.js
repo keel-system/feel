@@ -7,6 +7,7 @@
 
 import openapiTS, { astToString } from 'openapi-typescript';
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
+import { authOf } from './auth.js';
 import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
 
 const CLIENT_METHODS = new Set(['GET', 'PUT', 'POST', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']);
@@ -212,12 +213,79 @@ ${handlers.join('\n')}
   );
 }
 
+/** El middleware de sesión: sin auth.refresh, un 401 cierra la sesión; con él, la renueva una vez y repite. */
+function sessionMiddleware(refresh) {
+  if (!refresh) {
+    return `const session: Middleware = {
+  onRequest({ request, id }) {
+    const { token } = useSessionStore.getState();
+    if (token) request.headers.set('Authorization', \`Bearer \${token}\`);
+    request.headers.set('X-Request-Id', id);
+    return request;
+  },
+  onResponse({ response }) {
+    // An expired or revoked session: drop it, so the guards send the user to the login page.
+    const { token, user } = useSessionStore.getState();
+    if (response.status === 401 && (token || user)) useSessionStore.getState().signOut();
+    return undefined;
+  },
+};`;
+  }
+  return `/** How a 401 renews the session (auth.refresh), registered by auth.gen.ts; \`skip\`: the session's own URLs. */
+interface Unauthorized {
+  skip: readonly string[];
+  refresh: () => Promise<boolean>;
+}
+
+let unauthorized: Unauthorized | null = null;
+let refreshing: Promise<boolean> | null = null;
+/** A copy of each request in flight, to repeat it once the token is renewed. */
+const pending = new Map<string, Request>();
+
+export function onUnauthorized(handler: Unauthorized): void {
+  unauthorized = handler;
+}
+
+const session: Middleware = {
+  onRequest({ request, id }) {
+    const { token } = useSessionStore.getState();
+    if (token) request.headers.set('Authorization', \`Bearer \${token}\`);
+    request.headers.set('X-Request-Id', id);
+    if (unauthorized && !unauthorized.skip.includes(request.url.replace(/\\?.*$/, ''))) pending.set(id, request.clone());
+    return request;
+  },
+  async onResponse({ response, id }) {
+    const retry = pending.get(id);
+    pending.delete(id);
+    const { token, user } = useSessionStore.getState();
+    if (response.status !== 401 || (!token && !user)) return undefined;
+    if (unauthorized && retry) {
+      // Several requests can fail at once: they share one renewal.
+      refreshing ??= unauthorized.refresh().finally(() => {
+        refreshing = null;
+      });
+      if (await refreshing) {
+        const renewed = useSessionStore.getState().token;
+        if (renewed) retry.headers.set('Authorization', \`Bearer \${renewed}\`);
+        return globalThis.fetch(retry);
+      }
+    }
+    // An expired or revoked session: drop it, so the guards send the user to the login page.
+    useSessionStore.getState().signOut();
+    return undefined;
+  },
+};`;
+}
+
 /**
  * src/common/lib/http.ts: lo que fetch no hace solo. Errores HTTP → ApiError lanzado (Query lo
  * necesita para su estado de error), timeout combinado con la señal de Query, sesión en cada
- * petición, id de correlación y cierre de sesión ante un 401.
+ * petición (cookie: credenciales), id de correlación y, ante un 401, renovación (auth.refresh) o
+ * cierre de sesión.
  */
 function httpFile(model) {
+  const auth = authOf(model);
+  const credentials = auth?.token.storage === 'cookie' ? ", credentials: 'include'" : '';
   return generated(
     'src/common/lib/http.ts',
     `${HEADER(model.name)}import createClient, { type Middleware } from 'openapi-fetch';
@@ -246,19 +314,7 @@ export class ApiError extends Error {
   }
 }
 
-const session: Middleware = {
-  onRequest({ request, id }) {
-    const { token } = useSessionStore.getState();
-    if (token) request.headers.set('Authorization', \`Bearer \${token}\`);
-    request.headers.set('X-Request-Id', id);
-    return request;
-  },
-  onResponse({ response }) {
-    // An expired or revoked session: drop it, so the guards send the user to the login page.
-    if (response.status === 401 && useSessionStore.getState().token) useSessionStore.getState().signOut();
-    return undefined;
-  },
-};
+${sessionMiddleware(Boolean(auth?.ops.refresh))}
 
 /**
  * Typed client of one contract. \`fetch\` is looked up on every call (mocks patch it after this
@@ -267,7 +323,7 @@ const session: Middleware = {
 export function createApiClient<Paths extends object>() {
   const client = createClient<Paths>({
     baseUrl: API_BASE_URL,
-    fetch: (input) => globalThis.fetch(input, { signal: AbortSignal.any([input.signal, AbortSignal.timeout(TIMEOUT_MS)]) }),
+    fetch: (input) => globalThis.fetch(input, { signal: AbortSignal.any([input.signal, AbortSignal.timeout(TIMEOUT_MS)])${credentials} }),
   });
   client.use(session);
   return client;

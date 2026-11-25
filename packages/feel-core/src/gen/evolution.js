@@ -40,13 +40,17 @@ function sectionsOf(spec) {
   return out;
 }
 
+/** Lo que D1 añadió, solo si se usa: una foto de antes no ve un cambio donde no lo hay. */
+const unlessEmpty = (value) => (value == null || (Array.isArray(value) && value.length === 0) ? undefined : value);
+
 /** Foto compacta y serializable del modelo de `buildAppModel`, para guardarla en el manifiesto. */
 export function designSnapshot(model) {
+  const routing = { ...model.routing, forbidden: unlessEmpty(model.routing.forbidden) };
   return {
-    app: hashOf({ app: model.app, theme: model.theme, routing: model.routing, services: model.services }),
-    navigation: hashOf(model.navigation),
+    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth) }),
+    navigation: hashOf(model.navigation.map((n) => ({ ...n, permissions: unlessEmpty(n.permissions) }))),
     modules: Object.fromEntries(
-      model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, title: m.title })])
+      model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, permissions: unlessEmpty(m.permissions), title: m.title })])
     ),
     layouts: Object.fromEntries(model.layouts.map((l) => [`${l.scope}/${l.name}`, hashOf({ title: l.title, regions: l.regions })])),
     // Por servicio: si es provisional y la huella de cada operación que el diseño usa (método, ruta, cuerpo,
@@ -71,6 +75,7 @@ export function designSnapshot(model) {
           path: p.path,
           access: p.access,
           roles: p.roles,
+          permissions: unlessEmpty(p.permissions),
           layout: p.layout ? `${p.layout.scope}/${p.layout.name}` : null,
           hash: hashOf(p.spec),
           sections: sectionsOf(p.spec)
@@ -92,7 +97,7 @@ function diffPage(before, after) {
   const describe = (snapshot) => (where) => ({ where, id: snapshot.sections[where].id, type: snapshot.sections[where].type });
   const change = {
     path: before.path === after.path ? null : { from: before.path, to: after.path },
-    access: before.access !== after.access || stable(before.roles) !== stable(after.roles),
+    access: before.access !== after.access || stable(before.roles) !== stable(after.roles) || stable(before.permissions) !== stable(after.permissions),
     layout: before.layout === after.layout ? null : { from: before.layout, to: after.layout },
     sections: {
       added: sections.added.map(describe(after)),

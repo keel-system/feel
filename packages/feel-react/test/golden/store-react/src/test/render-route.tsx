@@ -7,7 +7,7 @@ import { type SessionUser, useSessionStore } from '../common/stores/session.stor
 
 /**
  * Renders the real route tree at `path` with a fresh cache, against the mocked backend. Pass `user`
- * to enter authenticated pages (`{ id: '1', name: 'Ada', roles: ['admin'] }`).
+ * to enter authenticated pages (`{ id: '1', name: 'Ada', roles: ['admin'], permissions: [] }`).
  */
 export function renderAt(path: string, { user = null }: { user?: SessionUser | null } = {}) {
   if (user) useSessionStore.getState().signIn(user, 'test-token');

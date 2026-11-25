@@ -74,6 +74,7 @@ function ctaTarget(action) {
   if (action.kind === 'navigate' && action.to) return { href: pageHash(...action.to.split('/')), text: action.to };
   if (action.kind === 'link' && action.to) return { href: action.to, text: action.to, external: true };
   if (action.kind === 'open' && action.to) return { href: null, text: `modal ${action.to}`, node: `M:${action.to}` };
+  if (action.kind === 'signOut') return { href: null, text: 'cierra la sesión' };
   const next = action.on?.success?.navigate;
   if (next) return { href: pageHash(...next.split('/')), text: `${next} (al terminar)` };
   return null;

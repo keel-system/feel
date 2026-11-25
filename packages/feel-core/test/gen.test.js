@@ -36,6 +36,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 function readyWorkspace() {
   const ws = workspace();
   editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+    // Un diseño 0.1: el login es una página cualquiera, sin auth (D1), y no bloquea --ready.
+    app.feel = '0.1';
     app.routing = { layout: 'main', home: 'catalog/product-list', login: 'catalog/product-list' };
   });
   editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
@@ -365,7 +367,7 @@ test('aceptación: casos de cada página derivados del spec', () => {
   assert.deepEqual(delError.mocks, [{ operation: 'DELETE /products/{id}', status: 500 }]);
 
   assert.ok(titles(form).includes('un anónimo no entra'));
-  assert.ok(form.cases.filter((c) => c.title !== 'un anónimo no entra').every((c) => c.signIn?.[0] === 'admin'));
+  assert.ok(form.cases.filter((c) => c.title !== 'un anónimo no entra').every((c) => c.signIn?.roles[0] === 'admin'));
   const submit = form.cases.find((c) => c.title === '«product-form» se envía');
   assert.ok(submit.steps.some((s) => s.fill === 'Precio' && s.value === '1'));
   assert.ok(submit.steps.some((s) => s.toast === 'Guardado'));
@@ -381,7 +383,7 @@ test('aceptación: casos de cada página derivados del spec', () => {
   // Capturas para la verificación visual: una por página, con su frame de Figma, y el índice por unidad.
   const screens = screensPlan(model, plans);
   const shot = screens.find((s) => s.id === 'admin/product-new');
-  assert.deepEqual(shot.signIn, ['admin']);
+  assert.deepEqual(shot.signIn, { roles: ['admin'], permissions: [] });
   assert.equal(shot.figma, 'https://www.figma.com/design/x?node-id=3-4');
   assert.equal(shot.file, 'accept/design-screens/admin/product-new.png');
   const index = JSON.parse(acceptanceFiles(model).find((f) => f.path === 'accept/design-screens.gen.json').content);

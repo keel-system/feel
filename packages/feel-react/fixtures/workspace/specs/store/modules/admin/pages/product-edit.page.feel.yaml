@@ -3,6 +3,7 @@ title: Editar producto
 status: ready
 route: /products/:id/edit
 params: [{ name: id }]
+permissions: [catalog:write]
 reference: { figma: "https://www.figma.com/design/fixture/store?node-id=6-1" }
 sections:
   - id: product-form

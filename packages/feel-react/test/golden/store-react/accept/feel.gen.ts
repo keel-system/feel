@@ -11,6 +11,10 @@ export const mocks = {
   async scenario(scenario: { operation: string; status?: number; empty?: boolean }) {
     await fetch(`${MOCKS_URL}/__feel/scenario`, { method: 'POST', body: JSON.stringify(scenario) });
   },
+  /** The user the mock server answers for the session (sign-in and me), without signing in. */
+  async session(user: { roles: string[]; permissions: string[] }) {
+    await fetch(`${MOCKS_URL}/__feel/session`, { method: 'POST', body: JSON.stringify(user) });
+  },
 };
 
 /** A button or a link with this exact text (the first one: row actions act on the first row). */

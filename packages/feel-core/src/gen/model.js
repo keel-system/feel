@@ -15,8 +15,8 @@ import { successResponse } from './samples.js';
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
 
 /**
- * Raíces de la gramática de expresiones del DSL. Las cuatro primeras son de 0.1; `session`, `state` y
- * `env` las reserva 0.2 para la sesión, el estado de cliente y la configuración (aún sin declaración).
+ * Raíces de la gramática de expresiones del DSL. Las cuatro primeras son de 0.1; `session` lee el usuario de
+ * la sesión (D1) y `state` y `env` las reserva 0.2 para el estado de cliente y la configuración.
  */
 export const EXPRESSION_ROOTS = Object.freeze(['route', 'query', 'item', 'form', 'session', 'state', 'env']);
 const EXPRESSION = new RegExp(`^(${EXPRESSION_ROOTS.join('|')})\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)$`);
@@ -32,6 +32,9 @@ export function parseExpression(value) {
   }
   return { source: 'literal', value };
 }
+
+/** Lo que `session.*` puede leer: los campos del usuario de la sesión (auth.user). */
+export const SESSION_FIELDS = Object.freeze(['id', 'name', 'roles', 'permissions']);
 
 /** Expresión de un valor de `params` (el nombre de 0.1). */
 export const parseParam = parseExpression;
@@ -184,7 +187,7 @@ export function buildAppModel({ root, appDir }) {
       operations.set(ref, resolved);
     }
     const op = operations.get(ref);
-    if (!op.usedBy.includes(pageId)) op.usedBy.push(pageId);
+    if (pageId && !op.usedBy.includes(pageId)) op.usedBy.push(pageId);
     return ref;
   };
 
@@ -252,6 +255,9 @@ export function buildAppModel({ root, appDir }) {
             queryParams: params.filter((pp) => pp.in === 'query').map((pp) => pp.name),
             access: page.access ?? data.access ?? 'public',
             roles: page.roles ?? data.roles ?? [],
+            permissions: page.permissions ?? data.permissions ?? [],
+            // La página de routing.login: el formulario de auth.signIn vuelve a ?redirect.
+            login: Boolean(manifest.auth) && manifest.routing?.login === id,
             layout: resolveLayout(layoutRef.name, { name: m.name, layouts: m.layouts }, loaded.layouts),
             layoutSource: layoutRef.source,
             sections,
@@ -264,6 +270,7 @@ export function buildAppModel({ root, appDir }) {
         basePath: data.basePath,
         access: data.access ?? 'public',
         roles: data.roles ?? [],
+        permissions: data.permissions ?? [],
         navigation: data.navigation ?? null,
         layouts: moduleLayouts.map((l) => l.name),
         pages
@@ -284,11 +291,13 @@ export function buildAppModel({ root, appDir }) {
         page: target?.id ?? null,
         path: target?.path ?? m.basePath,
         access: m.access,
-        roles: m.roles
+        roles: m.roles,
+        permissions: m.permissions
       };
     })
     .sort((a, b) => a.order - b.order || a.module.localeCompare(b.module));
 
+  const auth = authModel(manifest, useOperation);
   const shared = [...usage.entries()].filter(([, set]) => set.size > 1).map(([key]) => key).sort();
 
   return {
@@ -308,8 +317,10 @@ export function buildAppModel({ root, appDir }) {
       layout: manifest.routing?.layout ?? null,
       home: manifest.routing?.home ?? null,
       login: manifest.routing?.login ?? null,
-      notFound: manifest.routing?.notFound ?? null
+      notFound: manifest.routing?.notFound ?? null,
+      forbidden: manifest.routing?.forbidden ?? null
     },
+    auth,
     services,
     contracts,
     // Servicios cuyo contrato es provisional (feel contract fake): el front se genera, pero contra una propuesta.
@@ -323,6 +334,32 @@ export function buildAppModel({ root, appDir }) {
     usage: Object.fromEntries([...usage.entries()].sort().map(([k, set]) => [k, [...set].sort()])),
     shared,
     relative: (file) => path.relative(root, file).split(path.sep).join('/')
+  };
+}
+
+/**
+ * La autenticación declarada (`auth`), o null: sus operaciones resueltas (cuentan como usadas por la página de
+ * login, para la evolución), el campo del token y dónde se guarda, y los campos del usuario con sus valores por
+ * defecto (id, name, roles; permissions solo si se declara).
+ */
+function authModel(manifest, useOperation) {
+  const auth = manifest.auth;
+  if (!auth?.signIn) return null;
+  const login = manifest.routing?.login ?? null;
+  const op = (ref) => (ref ? useOperation(ref, login) : null);
+  const storage = auth.token?.storage ?? 'session';
+  return {
+    signIn: op(auth.signIn),
+    signOut: op(auth.signOut),
+    me: op(auth.me),
+    refresh: op(auth.refresh),
+    token: { from: storage === 'cookie' ? null : (auth.token?.from ?? null), storage },
+    user: {
+      id: auth.user?.id ?? 'id',
+      name: auth.user?.name ?? 'name',
+      roles: auth.user?.roles ?? 'roles',
+      permissions: auth.user?.permissions ?? null
+    }
   };
 }
 

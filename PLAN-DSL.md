@@ -385,7 +385,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | Incremento | Estado | Notas |
 |---|---|---|
 | D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | hecho | `feel: "0.2"`, `feel migrate`, `feel add fragment`; ids `REF-EXPR`, `REF-FRAGMENT`, `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD`, `CHK-DSL-VERSION`. La fixture `store` usa el fragmento `product-fields`; el golden no cambia |
-| D1 — autenticación y sesión | pendiente | |
+| D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | pendiente | |
 | D3 — formularios avanzados | pendiente | |
 | D4 — colecciones avanzadas | pendiente | |
@@ -397,6 +397,40 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D1
+
+- **`OBL-AUTH-SIGNIN` solo en apps 0.2.** Un diseño 0.1 no tenía cómo declarar `auth` y sigue pasando `--ready`
+  como antes (principio *aditivo*); `feel migrate` lo sube y entonces se pide.
+- **`permissions` en módulo, página y acción, no en sección.** Ocultar una sección por permiso es una condición de
+  visibilidad: llega con D2 (`visible: { when: session.permissions, has: … }`). Roles: basta uno; permisos: todos.
+  La página tapa al módulo (como `roles`), no se suman.
+- **`session.*` lee `id`, `name`, `roles` y `permissions`**, solo con `auth` (`permissions` con
+  `auth.user.permissions`). En feel-react, un selector del store en el hook (`user?.id ?? ''`).
+- **El usuario, con valores por defecto** (`id`, `name`, `roles`); `REF-AUTH-FIELD` contrasta con el *schema* de
+  la respuesta de `me` (o de `signIn` si no hay `me`) lo declarado, `id` y `name`, y `roles` si alguna página
+  los exige. `token.from` es obligatorio salvo con `storage: cookie` (se comprueba en la validación, no en el schema,
+  para que el mensaje diga qué falta).
+- **Id nuevo fuera del plan: `CHK-AUTH-FORM`** (aviso): la página de `routing.login` sin un formulario que envíe
+  `auth.signIn`; sin él nadie abre la sesión.
+- **Las operaciones de la sesión cuentan como usadas por la página de login** (`usedBy`): un cambio de contrato en
+  `me` o `refresh` marca esa página en `EVOLUTION.md`. Las claves nuevas de la foto (`permissions`, `auth`,
+  `routing.forbidden`) solo entran si se usan, así que un proyecto de antes no ve cambios en su primer `--refresh`.
+- **El servidor de mocks guarda la sesión** (`mockData.auth`): el login la abre y pone `mock-token` en
+  `token.from`; `me` y `refresh` dan 401 sin ella; el logout la cierra. `POST /__feel/session { roles,
+  permissions, signedIn }` fija el usuario. CORS devuelve el origen con credenciales, para `storage: cookie`.
+- **Aceptación**: entrar en una página es `signIn(page, roles, permissions?)`: el adaptador abre la sesión en el
+  servidor de mocks y deja el store persistido, y la app la confirma con `me` al arrancar, como con el backend. El
+  login se prueba con el usuario que pide su destino (`mocks.session`), con vuelta a `?redirect` y con un 401; sin
+  el rol o el permiso, a `routing.forbidden`; `kind: signOut`, al login.
+- **feel-react**: el formulario de `auth.signIn` usa `useMutation({ mutationFn: signIn })` de `auth.gen.ts` en vez
+  de la mutación del contrato, así el token y el usuario nunca pasan por la vista. `restoreSession` (con `me`) se
+  espera en `main.tsx` antes de pintar; con solo `refresh`, `auth.gen.ts` se importa al arrancar para registrar
+  la renovación (`onUnauthorized` en `http.ts`, una renovación compartida y la petición repetida una vez; las URLs
+  de login y refresh no se reintentan). `canAccess` vive en `session.store.ts` (`common/`): lo usan las guardas,
+  la navegación y las acciones. Salir es `useSignOut()`, que además vacía la caché de Query.
+- **Fixture**: el antiguo `routing.login: storefront/home` (un login de mentira) pasa a `auth/login`. Las apps de
+  prueba de los tests que conservan ese login de mentira se declaran 0.1.
 
 ### D0
 

@@ -42,6 +42,15 @@
       ],
       "description": "public: cualquiera · authenticated: requiere sesión."
     },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Permisos que exige (DSL 0.2): hacen falta todos. Se leen de auth.user.permissions."
+    },
     "reference": {
       "type": "object",
       "description": "Referencias de diseño: de dónde sale lo que se describe.",
@@ -66,7 +75,7 @@
     },
     "params": {
       "type": "object",
-      "description": "Parámetros: nombre → valor. Un valor es un literal o una expresión <raíz>.<nombre>: route.<param> (ruta), query.<param> (search param), item.<campo> (fila de una colección: rowActions), form.<campo> (el formulario que se envía). session.*, state.* y env.* están reservadas (DSL 0.2).",
+      "description": "Parámetros: nombre → valor. Un valor es un literal o una expresión <raíz>.<nombre>: route.<param> (ruta), query.<param> (search param), item.<campo> (fila de una colección: rowActions), form.<campo> (el formulario que se envía), session.<id|name|roles|permissions> (el usuario de la sesión, DSL 0.2). state.* y env.* están reservadas.",
       "additionalProperties": {
         "type": [
           "string",
@@ -137,9 +146,10 @@
             "operation",
             "open",
             "link",
-            "custom"
+            "custom",
+            "signOut"
           ],
-          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente."
+          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login."
         },
         "style": {
           "type": "string",
@@ -170,7 +180,11 @@
           "items": {
             "type": "string"
           },
-          "description": "Roles que ven la acción."
+          "description": "Roles que ven la acción: basta uno."
+        },
+        "permissions": {
+          "$ref": "#/definitions/permissions",
+          "description": "Permisos que hacen falta para ver la acción: todos."
         },
         "description": {
           "type": "string"

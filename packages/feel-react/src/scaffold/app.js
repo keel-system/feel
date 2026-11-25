@@ -2,13 +2,23 @@
 // guardas de acceso y los stores globales (sesión y preferencias de interfaz). Es lo único que
 // carga la primera vista: el código de los módulos llega en sus propios chunks.
 
+import { authFiles, authOf } from './auth.js';
 import { generated, seed } from './render.js';
 
 export function appFiles(model, { header }) {
+  const auth = authOf(model);
+  // Con auth.me, la sesión guardada se confirma antes de pintar; con solo auth.refresh, auth.gen.ts se carga
+  // al arrancar para que el primer 401 ya sepa renovarla.
+  const authImport = auth?.ops.me
+    ? "\nimport { restoreSession } from './common/lib/auth.gen';"
+    : auth?.ops.refresh
+      ? "\nimport './common/lib/auth.gen';"
+      : '';
+  const restore = auth?.ops.me ? '\n// The stored session is confirmed (and its roles refreshed) before the guards read it.\nawait restoreSession();\n' : '';
   const main = `${header}import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Providers } from './app/providers';
-import './app/theme/theme.css';
+import './app/theme/theme.css';${authImport}
 import { env } from './common/lib/env';
 
 // The backend answers from MSW mocks (VITE_API_MOCKS=true): loaded on demand, never in the shell chunk.
@@ -18,7 +28,7 @@ if (env.apiMocks) {
   network.configure({ handlers: [...handlers], onUnhandledFrame: 'bypass' });
   await network.enable();
 }
-
+${restore}
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element in index.html');
 
@@ -99,35 +109,41 @@ export const env = {
 } as const;
 `;
 
-  const loginPath = model.routing.login ? (model.page(model.routing.login)?.path ?? null) : null;
+  const pathOf = (ref) => (ref ? (model.page(ref)?.path ?? null) : null);
+  const loginPath = pathOf(model.routing.login);
+  const forbiddenPath = pathOf(model.routing.forbidden);
   const guards = `${header}import { notFound, redirect, type ParsedLocation } from '@tanstack/react-router';
+import { type Access, canAccess } from '../common/stores/session.store';
 import type { RouterContext } from './router-context';
 
 /** Where an anonymous visitor of an authenticated page is sent (routing.login). */
 export const LOGIN_PATH: string | null = ${loginPath ? `'${loginPath}'` : 'null'};
 
-interface Access {
-  authenticated: boolean;
-  roles: readonly string[];
-}
+/** Where a signed-in user without the role or the permissions of a page is sent (routing.forbidden). */
+export const FORBIDDEN_PATH: string | null = ${forbiddenPath ? `'${forbiddenPath}'` : 'null'};
 
 /**
  * Route guard (beforeLoad). Anonymous users go to the login page with a return URL; signed-in users
- * without one of the required roles get a not-found, so the page does not reveal it exists.
+ * without one of the roles or all the permissions go to the forbidden page (403) or, without one, get a
+ * not-found, so the page does not reveal it exists.
  */
-export function requireAccess(context: RouterContext, location: ParsedLocation, access: Access): void {
+export function requireAccess(context: RouterContext, location: ParsedLocation, access: Access & { authenticated: boolean }): void {
   if (!access.authenticated) return;
   const { user } = context.session();
   if (!user) {
     if (!LOGIN_PATH) throw notFound();
     throw redirect({ href: \`\${LOGIN_PATH}?redirect=\${encodeURIComponent(location.href)}\` });
   }
-  if (access.roles.length > 0 && !access.roles.some((role) => user.roles.includes(role))) {
-    throw notFound();
+  if (!canAccess(user, access)) {
+    if (!FORBIDDEN_PATH) throw notFound();
+    throw redirect({ href: FORBIDDEN_PATH });
   }
 }
 `;
 
+  // auth.token.storage: local sobrevive a cerrar el navegador; session y cookie (solo el usuario: el token no
+  // llega al cliente), hasta cerrar la pestaña.
+  const storage = auth?.token.storage === 'local' ? 'localStorage' : 'sessionStorage';
   const sessionStore = `${header}import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -135,13 +151,29 @@ export interface SessionUser {
   id: string;
   name: string;
   roles: string[];
+  permissions: string[];
 }
 
 export interface SessionState {
   user: SessionUser | null;
+  /** Bearer token; null with a cookie session (httpOnly) or before signing in. */
   token: string | null;
-  signIn: (user: SessionUser, token: string) => void;
+  signIn: (user: SessionUser, token: string | null) => void;
+  setToken: (token: string | null) => void;
   signOut: () => void;
+}
+
+/** What a page, a navigation entry or an action asks for: one of the roles and all the permissions. */
+export interface Access {
+  roles: readonly string[];
+  permissions: readonly string[];
+}
+
+/** Whether the user may see something that needs these roles (any of them) and permissions (all of them). */
+export function canAccess(user: SessionUser | null, { roles, permissions }: Access): boolean {
+  if (!user) return roles.length === 0 && permissions.length === 0;
+  const hasRole = roles.length === 0 || roles.some((role) => user.roles.includes(role));
+  return hasRole && permissions.every((permission) => user.permissions.includes(permission));
 }
 
 /** Client session. Server data never lives here: it belongs to TanStack Query. */
@@ -151,9 +183,10 @@ export const useSessionStore = create<SessionState>()(
       user: null,
       token: null,
       signIn: (user, token) => set({ user, token }),
+      setToken: (token) => set({ token }),
       signOut: () => set({ user: null, token: null }),
     }),
-    { name: '${model.name}.session', storage: createJSONStorage(() => sessionStorage) },
+    { name: '${model.name}.session', storage: createJSONStorage(() => ${storage}) },
   ),
 );
 `;
@@ -294,6 +327,7 @@ window.scrollTo = () => {};
     generated('src/app/guards.ts', guards),
     generated('src/app/root-layout.tsx', rootLayout),
     generated('src/common/stores/session.store.ts', sessionStore),
+    ...authFiles(model),
     generated('src/common/stores/ui.store.ts', uiStore),
     generated('src/common/hooks/use-theme-sync.ts', themeSync),
     generated('src/common/lib/cn.ts', cn),

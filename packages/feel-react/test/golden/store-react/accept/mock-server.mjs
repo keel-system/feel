@@ -6,9 +6,15 @@
 //
 // Estado: cada GET de una colección (/products) siembra sus filas; POST a la colección añade, PUT/PATCH
 // a /products/{id} cambia, DELETE quita y GET /products/{id} devuelve la fila (sobre el ejemplo). El
-// resto de operaciones responde su ejemplo. Control, solo para las pruebas:
-//   POST /__feel/reset                                → estado inicial
-//   POST /__feel/scenario { operation, status|empty } → fuerza un estado ('GET /products/{id}')
+// resto de operaciones responde su ejemplo.
+//
+// Sesión (si los datos traen `auth`): el login la abre y devuelve un token; `me` y `refresh` responden 401 sin
+// ella; el logout la cierra. El usuario es el del ejemplo con los roles y permisos que fije la prueba.
+//
+// Control, solo para las pruebas:
+//   POST /__feel/reset                                  → estado inicial
+//   POST /__feel/scenario { operation, status|empty }   → fuerza un estado ('GET /products/{id}')
+//   POST /__feel/session { roles, permissions, signedIn } → el usuario de la sesión (y si ya está abierta)
 //
 //   node mock-server.mjs [puerto]       (o FEEL_MOCKS_PORT; por defecto 4318)
 
@@ -72,7 +78,31 @@ export function createMockState(data) {
     const rows = clone(at ? op.success.body[at] : op.success.body);
     collections.set(op.path, { rows, key: recordKey(rows[0]) ?? 'id', created: 0 });
   }
-  return { operations, collections, scenarios: new Map() };
+  return { operations, collections, scenarios: new Map(), auth: data.auth ?? null, session: { signedIn: false, user: {} } };
+}
+
+/** Escribe un valor en una ruta con puntos (profile.roles), creando los objetos que falten. */
+function setPath(target, field, value) {
+  const keys = String(field).split('.');
+  let at = target;
+  for (const key of keys.slice(0, -1)) {
+    if (!at[key] || typeof at[key] !== 'object') at[key] = {};
+    at = at[key];
+  }
+  at[keys.at(-1)] = value;
+}
+
+/** El cuerpo de una operación de la sesión: con el token y el usuario que fijó la prueba. */
+function withSession(state, body, { token = false, user = false }) {
+  const out = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const { auth, session } = state;
+  if (token && auth.token) setPath(out, auth.token, 'mock-token');
+  if (user) {
+    for (const key of ['roles', 'permissions']) {
+      if (session.user[key] && auth.user?.[key]) setPath(out, auth.user[key], clone(session.user[key]));
+    }
+  }
+  return out;
 }
 
 const json = (status, body) => ({ status, body });
@@ -97,6 +127,19 @@ export function mockRespond(state, { method, pathname, body = null }) {
 
   const sample = clone(op.success.body);
   const status = op.success.status;
+
+  const auth = state.auth;
+  if (auth) {
+    const key = `${op.method} ${op.path}`;
+    if (key === auth.signIn) {
+      state.session.signedIn = true;
+      return json(status, withSession(state, sample, { token: true, user: !auth.me }));
+    }
+    if ((key === auth.me || key === auth.refresh) && !state.session.signedIn) return json(401, { title: 'Sin sesión', status: 401 });
+    if (key === auth.me) return json(status, withSession(state, sample, { user: true }));
+    if (key === auth.refresh) return json(status, withSession(state, sample, { token: true }));
+    if (key === auth.signOut) state.session.signedIn = false;
+  }
   const own = state.collections.get(op.path);
   const parent = state.collections.get(`/${segments(op.path).slice(0, -1).join('/')}`);
   const last = segments(op.path).at(-1);
@@ -140,20 +183,24 @@ export function mockRespond(state, { method, pathname, body = null }) {
 /** Servidor HTTP sobre `data`, con CORS abierto (la app vive en otro puerto). */
 export function startMockServer(data, port) {
   let state = createMockState(data);
-  const cors = {
-    'access-control-allow-origin': '*',
+  // Con credenciales (sesión por cookie) el navegador no acepta comodines: se devuelve el origen y las cabeceras pedidas.
+  const corsOf = (req) => ({
+    'access-control-allow-origin': req.headers.origin ?? '*',
+    'access-control-allow-credentials': 'true',
     'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-    'access-control-allow-headers': '*',
-    'access-control-expose-headers': '*'
-  };
-  const send = (res, { status, body }) => {
-    if (body === null || body === undefined || status === 204) {
-      res.writeHead(status, cors).end();
-      return;
-    }
-    res.writeHead(status, { ...cors, 'content-type': 'application/json' }).end(JSON.stringify(body));
-  };
+    'access-control-allow-headers': req.headers['access-control-request-headers'] ?? '*',
+    'access-control-expose-headers': '*',
+    vary: 'Origin'
+  });
   const server = http.createServer(async (req, res) => {
+    const cors = corsOf(req);
+    const send = (res, { status, body }) => {
+      if (body === null || body === undefined || status === 204) {
+        res.writeHead(status, cors).end();
+        return;
+      }
+      res.writeHead(status, { ...cors, 'content-type': 'application/json' }).end(JSON.stringify(body));
+    };
     if (req.method === 'OPTIONS') {
       res.writeHead(204, cors).end();
       return;
@@ -175,6 +222,11 @@ export function startMockServer(data, port) {
     }
     if (req.method === 'POST' && pathname === '/__feel/scenario') {
       state.scenarios.set(body.operation, { status: body.status ?? null, empty: Boolean(body.empty) });
+      send(res, json(204, null));
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/__feel/session') {
+      state.session = { signedIn: Boolean(body?.signedIn), user: { roles: body?.roles ?? null, permissions: body?.permissions ?? null } };
       send(res, json(204, null));
       return;
     }

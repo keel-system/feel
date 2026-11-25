@@ -22,10 +22,22 @@ test.describe('design-screens', () => {
   });
 
   test("admin/product-edit", async ({ page }) => {
-    await signIn(page, ["admin"]);
+    await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
     await ready(page);
     await page.screenshot({ path: "accept/design-screens/admin/product-edit.png", fullPage: true, animations: 'disabled' });
+  });
+
+  test("auth/forbidden", async ({ page }) => {
+    await page.goto("/auth/forbidden");
+    await ready(page);
+    await page.screenshot({ path: "accept/design-screens/auth/forbidden.png", fullPage: true, animations: 'disabled' });
+  });
+
+  test("auth/login", async ({ page }) => {
+    await page.goto("/auth/login");
+    await ready(page);
+    await page.screenshot({ path: "accept/design-screens/auth/login.png", fullPage: true, animations: 'disabled' });
   });
 
   test("catalog/product-detail", async ({ page }) => {

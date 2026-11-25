@@ -162,7 +162,7 @@ test('REF-EXPR: cada raíz solo vale donde hay de dónde leerla', () => {
     /sections\.product-form\.params\.ref: «route\.slug» no está en la ruta \/catalog\/:id\/edit/,
     /actions\.Ver\.params\.q: «form\.name» solo vale al enviar un formulario/,
     /actions\.Ver\.params\.id: «item\.id» solo vale en rowActions/,
-    /on\.success\.params\.user: «session\.userId» usa la raíz session\.\*, reservada/,
+    /on\.success\.params\.user: «session\.userId» lee la sesión y la app no declara auth/,
     /on\.error\.params\.q: «form\.title» no es un campo del formulario/,
     /rowActions\.Abrir\.params\.theme: «env\.THEME» usa la raíz env\.\*/,
     /rowActions\.Abrir\.params\.cart: «state\.cart» usa la raíz state\.\*/

@@ -20,6 +20,14 @@ description: Where each piece of state lives in this project - TanStack Query fo
 
 Never copy state from one owner to another.
 
+## The session
+
+`src/common/stores/session.store.ts` holds the user (`id`, `name`, `roles`, `permissions`) and the token; where it
+persists (session or local storage) comes from `auth.token.storage` in the spec. It is written only by
+`src/common/lib/auth.gen.ts` (generated: sign-in, `me` at start-up, token refresh on a 401, sign-out) and read
+with a selector (`useSessionStore((s) => s.user)`). Never set it from a view, never keep a second copy of the
+user in another store or in Query, and sign out with `useSignOut()` (it also clears the Query cache).
+
 ## Rules
 
 - Zustand 5: create typed stores with `create<State>()((set) => ({ … }))`; select single values

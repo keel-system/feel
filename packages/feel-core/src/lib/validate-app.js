@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
 import { loadContract, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { collectionOf, parseExpression, pathParams } from '../gen/model.js';
+import { SESSION_FIELDS, collectionOf, parseExpression, pathParams } from '../gen/model.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
@@ -136,7 +136,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   };
 
   // Cada expresión de `params` frente a lo que hay en su sitio: la ruta de la página, la fila (solo en
-  // rowActions) o el formulario que se envía (su params y su on). session/state/env aún no tienen de dónde leer.
+  // rowActions), el formulario que se envía (su params y su on) o el usuario de la sesión (con auth).
+  // state y env aún no tienen de dónde leer.
   const checkExpressions = (params, scope, file, where) => {
     for (const [key, value] of Object.entries(params ?? {})) {
       const expr = parseExpression(value);
@@ -145,7 +146,10 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       else if (expr.source === 'item' && !scope.item) fail('solo vale en rowActions (la fila de una colección)');
       else if (expr.source === 'form' && !scope.form) fail('solo vale al enviar un formulario (su params y su on)');
       else if (expr.source === 'form' && !scope.form.has(expr.path[0])) fail('no es un campo del formulario');
-      else if (['session', 'state', 'env'].includes(expr.source)) fail(`usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`);
+      else if (expr.source === 'session' && !app.auth) fail('lee la sesión y la app no declara auth');
+      else if (expr.source === 'session' && (expr.path.length > 1 || !SESSION_FIELDS.includes(expr.name))) fail(`no es un campo de la sesión (${SESSION_FIELDS.join(', ')})`);
+      else if (expr.source === 'session' && expr.name === 'permissions' && !app.auth.user?.permissions) fail('lee los permisos y auth.user.permissions no dice dónde están');
+      else if (['state', 'env'].includes(expr.source)) fail(`usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`);
     }
   };
 
@@ -363,7 +367,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   }
 
   const routing = app.routing ?? {};
-  for (const key of ['home', 'login', 'notFound']) {
+  for (const key of ['home', 'login', 'notFound', 'forbidden']) {
     if (routing[key] && !pages.has(routing[key])) ref('REF-PAGE', model.manifest.file, `routing.${key}: la página «${routing[key]}» no existe`);
   }
   if (routing.layout && !model.layouts.some((l) => l.name === routing.layout)) {
@@ -377,6 +381,11 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   if (needsLogin && !routing.login) {
     add('pending', 'OBL-AUTH-LOGIN', model.manifest.file, 'hay páginas authenticated: declara routing.login');
   }
+  // Solo desde 0.2: un diseño 0.1 no tiene cómo declararlo y sigue pasando como antes (aditivo).
+  if (needsLogin && routing.login && !app.auth && app.feel !== '0.1') {
+    add('pending', 'OBL-AUTH-SIGNIN', model.manifest.file, 'hay páginas authenticated y routing.login: declara auth.signIn (la operación del formulario de login)');
+  }
+  checkAuth();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -384,6 +393,66 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     // Sin páginas todavía, un layout sin uso es lo normal: no se avisa.
     if (pages.size > 0 && !usedLayouts.has(layout)) {
       add('warnings', 'CHK-LAYOUT-UNUSED', layout.file, 'ninguna página usa este layout (ni por página, ni por módulo, ni por routing.layout)');
+    }
+  }
+
+  // La autenticación: sus operaciones existen, el token y el usuario están en sus respuestas, los permisos que
+  // se exigen tienen de dónde leerse y el login envía auth.signIn.
+  function checkAuth() {
+    const file = model.manifest.file;
+    const usesPermissions = [...pages.values()].some(({ doc, module }) => {
+      if ((doc.data.permissions ?? module.data.permissions ?? []).length) return true;
+      let found = false;
+      walkSections(doc.data, (section) => {
+        if (sectionActions(section).some(({ action }) => action.permissions?.length)) found = true;
+      });
+      return found;
+    });
+    const auth = app.auth;
+    if (!auth) {
+      if (usesPermissions) ref('REF-AUTH-FIELD', file, 'hay páginas, módulos o acciones con permissions y la app no declara auth (auth.user.permissions)');
+      return;
+    }
+    const resolved = {};
+    for (const key of ['signIn', 'signOut', 'me', 'refresh']) {
+      if (auth[key]) resolved[key] = resolveOperation(auth[key], file, `auth.${key}`);
+    }
+    // Un campo frente a la respuesta de una operación: solo se avisa de lo que el schema dice que no está.
+    const missingIn = (op, field) => {
+      if (!op) return false;
+      const schema = responseSchema(op.doc, op.operation);
+      return Boolean(schema) && schemaHasPath(op.doc, schema, String(field).split('.')) === false;
+    };
+    const storage = auth.token?.storage ?? 'session';
+    if (storage !== 'cookie' && !auth.token?.from) {
+      ref('REF-AUTH-FIELD', file, `auth.token.from: con storage ${storage} hace falta el campo del token en la respuesta de ${auth.signIn}`);
+    }
+    if (storage !== 'cookie' && auth.token?.from) {
+      for (const key of ['signIn', 'refresh']) {
+        if (missingIn(resolved[key], auth.token.from)) ref('REF-AUTH-FIELD', file, `auth.token.from: «${auth.token.from}» no está en la respuesta de ${auth[key]}`);
+      }
+    }
+    const userFrom = auth.me ? 'me' : 'signIn';
+    const rolesUsed = [...pages.values()].some(({ doc, module }) => (doc.data.roles ?? module.data.roles ?? []).length);
+    const user = { id: 'id', name: 'name', ...auth.user };
+    for (const [key, field] of Object.entries(user)) {
+      if (missingIn(resolved[userFrom], field)) {
+        ref('REF-AUTH-FIELD', file, `auth.user.${key}: «${field}»${auth.user?.[key] ? '' : ' (por defecto)'} no está en la respuesta de ${auth[userFrom]}`);
+      }
+    }
+    if (rolesUsed && !auth.user?.roles && missingIn(resolved[userFrom], 'roles')) {
+      ref('REF-AUTH-FIELD', file, `auth.user.roles: hay páginas con roles y «roles» (por defecto) no está en la respuesta de ${auth[userFrom]}`);
+    }
+    if (usesPermissions && !auth.user?.permissions) {
+      ref('REF-AUTH-FIELD', file, 'hay páginas, módulos o acciones con permissions: declara auth.user.permissions (dónde están en la respuesta)');
+    }
+    const login = routing.login ? pages.get(routing.login) : null;
+    if (login) {
+      let sends = false;
+      walkSections(login.doc.data, (section) => {
+        if (section.type === 'form' && section.operation === auth.signIn) sends = true;
+      });
+      if (!sends) add('warnings', 'CHK-AUTH-FORM', login.doc.file, `es routing.login y ningún formulario suyo envía ${auth.signIn} (auth.signIn): nadie abrirá la sesión`);
     }
   }
 

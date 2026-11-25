@@ -1,0 +1,6 @@
+# Módulo funcional. Sus páginas viven en pages/ y sus layouts propios en layouts/.
+module: auth
+title: Acceso
+description: Entrar y el aviso de quien no tiene permiso.
+basePath: /auth
+access: public

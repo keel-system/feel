@@ -2,14 +2,16 @@
 //   - use-<page>.gen.ts (generado): la lógica, un hook por sección. Lee la ruta y los search params,
 //     carga con useSuspenseQuery (las mismas queryOptions que el loader de la ruta: misma clave de
 //     caché), ejecuta las mutaciones con sus outcomes (toast, alert, reload, navigate, close), pide
-//     confirmación y valida los formularios con un schema Zod sacado de `fields` y del contrato.
+//     confirmación y valida los formularios con un schema Zod sacado de `fields` y del contrato. El
+//     formulario de auth.signIn abre la sesión (auth.gen.ts) y una acción signOut la cierra.
 //   - <page>-page.tsx (sembrada, del agente): la vista. Compone los renderers de common/sections con
 //     lo que devuelve cada hook; el agente la ajusta al diseño de Figma sin tocar la lógica.
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { camelCase, collectionOf, fieldRules, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, camelCase, collectionOf, fieldRules, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
+import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { styleToVariants } from './common.js';
 import {
   HEADER,
@@ -48,7 +50,8 @@ const COLLECTIONS = new Set(['table', 'list', 'cards']);
 const RECORDS = new Set(['detail', 'stats']);
 const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSection', 'CardsSection', 'DetailSection', 'StatsSection', 'ChartSection', 'HeroSection', 'ContentSection', 'TabsSection']);
 const PAGE_PARAMS = ['page', 'pageNumber'];
-const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common']);
+const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back']);
+const SESSION_STORE = 'src/common/stores/session.store.ts';
 
 /** Todas las secciones de una página, con dónde están (pestaña, modal). */
 function pageSections(page) {
@@ -98,7 +101,8 @@ function queryReferences(page) {
 
 /**
  * Search params de una página como [clave, schema Zod]: los `params` con `in: query`, los filtros
- * de sus colecciones, la página de cada colección paginada y la pestaña activa de cada `tabs`.
+ * de sus colecciones, la página de cada colección paginada, la pestaña activa de cada `tabs` y, en el
+ * login, la página a la que volver (`redirect`).
  * El router los valida (validateSearch) y los hooks los leen: la URL es compartible.
  */
 export function pageSearch(page) {
@@ -112,6 +116,7 @@ export function pageSearch(page) {
     }
     if (section.type === 'tabs') entries.set(tabKey(section), 'z.string().optional()');
   }
+  if (page.login) entries.set('redirect', 'z.string().optional()');
   return [...entries.entries()];
 }
 
@@ -135,7 +140,7 @@ function coerce(expr, kind, from) {
 
 /**
  * Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí: el llamante lo deja
- * como TODO(feel). session.*, state.* y env.* son raíces reservadas del DSL 0.2 sin generación todavía.
+ * como TODO(feel). session.* lee el usuario de la sesión; state.* y env.* son raíces reservadas sin generación.
  */
 function valueOf(raw, kind, scope, ctx) {
   const parsed = parseExpression(raw);
@@ -152,6 +157,9 @@ function valueOf(raw, kind, scope, ctx) {
     case 'form':
       return scope.values ? coerce(`${scope.values}.${parsed.name}`, kind, 'value') : null;
     case 'session':
+      if (!ctx.model.auth || parsed.path.length > 1 || !SESSION_FIELDS.includes(parsed.name)) return null;
+      ctx.uses.session = true;
+      return coerce(`(user?.${parsed.name} ?? ${['roles', 'permissions'].includes(parsed.name) ? '[]' : "''"})`, kind, 'value');
     case 'state':
     case 'env':
       return null;
@@ -281,6 +289,7 @@ function actionKeys(actions) {
       (action.kind === 'navigate' && action.to && camelCase(`go-${action.to.split('/').pop()}`)) ||
       (action.kind === 'open' && action.to && camelCase(`open-${action.to}`)) ||
       (action.kind === 'submit' && 'submit') ||
+      (action.kind === 'signOut' && 'signOut') ||
       `${action.kind}${index + 1}`;
     if (action.kind === 'operation' && RESERVED.has(key)) key = `${key}Action`;
     while (used.has(key)) key = `${key}${index + 1}`;
@@ -437,9 +446,11 @@ function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, i
   const fields = [`label: ${textRef}.label`];
   const i2 = `${indent}  `;
   const rowArg = list === 'rowActions' ? `row: ${scope.rowType}` : '';
-  if (action.access?.length) {
-    state.roles = true;
-    fields.push(`visible: roles.some((role) => [${action.access.map(str).join(', ')}].includes(role))`);
+  if (action.access?.length || action.permissions?.length) {
+    state.user = true;
+    imports.add(SESSION_STORE, 'canAccess');
+    const list = (values) => `[${(values ?? []).map(str).join(', ')}]`;
+    fields.push(`visible: canAccess(user, { roles: ${list(action.access)}, permissions: ${list(action.permissions)} })`);
   }
   switch (action.kind) {
     case 'operation': {
@@ -498,6 +509,10 @@ function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, i
       break;
     case 'open':
       fields.push(`modal: ${str(action.to)} as const`);
+      break;
+    case 'signOut':
+      state.signOut = true;
+      fields.push('run: signOut');
       break;
     default:
       break;
@@ -740,23 +755,44 @@ function sectionHook(ctx, entry, imports) {
     ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
 
     const submit = [];
+    // El formulario de auth.signIn no llama a la operación: abre la sesión (token, usuario) con auth.gen.ts.
+    const signsIn = Boolean(authOf(ctx.model)) && section.operation === ctx.model.auth.signIn;
     if (op && op.kind === 'mutation') {
-      state.mutations.push(`const mutation = useMutation(${imports.add(`src/api/${op.service}/mutations.gen.ts`, mutationName(op))}());`);
       const scope = { values: 'values' };
-      const args = operationArgs(ctx, op, section.params, scope);
-      const variables = [args.params ? `params: ${args.params}` : null, op.request ? 'body: values' : null].filter(Boolean);
+      const args = signsIn ? { params: null, todo: [] } : operationArgs(ctx, op, section.params, scope);
+      let variables;
+      if (signsIn) {
+        state.mutations.push(`const mutation = useMutation({ mutationFn: ${imports.add(AUTH_FILE, 'signIn')} });`);
+        variables = op.request ? 'values' : '';
+      } else {
+        state.mutations.push(`const mutation = useMutation(${imports.add(`src/api/${op.service}/mutations.gen.ts`, mutationName(op))}());`);
+        const parts = [args.params ? `params: ${args.params}` : null, op.request ? 'body: values' : null].filter(Boolean);
+        variables = parts.length ? `{ ${parts.join(', ')} }` : '';
+      }
       if (args.todo.length) submit.push(todoComment(args.todo, '').trimEnd());
       if (section.on?.success?.alert || section.on?.error?.alert) {
         state.alert = true;
         submit.push('setAlert(null);');
       }
       submit.push('try {');
-      submit.push(`  await mutation.mutateAsync(${variables.length ? `{ ${variables.join(', ')} }` : ''});`);
+      submit.push(`  await mutation.mutateAsync(${variables});`);
       submit.push('} catch {');
       submit.push(...outcomeLines(ctx, state, section.on?.error, { textRef: `${textBase}.on`, phase: 'error', scope, indent: '  ' }));
       submit.push('  return;');
       submit.push('}');
-      submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
+      if (signsIn && ctx.page.login) {
+        // Tras el login se vuelve a la página protegida de ?redirect; si no hay, al destino de on.success (o a /).
+        const { navigate: to, params, ...rest } = section.on?.success ?? {};
+        submit.push(...outcomeLines(ctx, state, rest, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
+        ctx.uses.search = true;
+        state.navigate = true;
+        submit.push(`const back = ${imports.add(AUTH_FILE, 'safeRedirect')}(search.redirect);`);
+        submit.push('if (back) {', '  await navigate({ href: back });', '  return;', '}');
+        const fallback = to ? outcomeLines(ctx, state, { navigate: to, params }, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }) : [];
+        submit.push(...(fallback.length ? fallback : ["await navigate({ to: '/' });"]));
+      } else {
+        submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
+      }
       ret.push('pending: mutation.isPending');
       const usesValues = submit.some((l) => /\bvalues\b/.test(l));
       ret.push(`submit: async (${usesValues ? `values: z.output<typeof ${schemaName}>` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
@@ -786,9 +822,13 @@ function sectionHook(ctx, entry, imports) {
     imports.add('@tanstack/react-query', 'useQueryClient');
     head.push('  const queryClient = useQueryClient();');
   }
-  if (state.roles) {
-    imports.add('src/common/stores/session.store.ts', 'useSessionStore');
-    head.push('  const roles = useSessionStore((state) => state.user?.roles) ?? [];');
+  if (state.user || ctx.uses.session) {
+    imports.add(SESSION_STORE, 'useSessionStore');
+    head.push('  const user = useSessionStore((state) => state.user);');
+  }
+  if (state.signOut) {
+    imports.add(SIGN_OUT_FILE, 'useSignOut');
+    head.push('  const signOut = useSignOut();');
   }
   if (state.alert) {
     imports.add('react', 'useState');
@@ -894,6 +934,9 @@ function actionJsx(ctx, action, key, { list, sectionVar, row, view, info }) {
     case 'open':
       lines.push(`<Button${jsxProps(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
       break;
+    case 'signOut':
+      lines.push(`<Button${jsxProps(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
+      break;
     case 'submit':
       lines.push(`<Button type="submit"${jsxProps(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
       break;
@@ -906,7 +949,7 @@ function actionJsx(ctx, action, key, { list, sectionVar, row, view, info }) {
   }
   if (action.kind !== 'navigate' && action.kind !== 'link' && action.kind !== 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
   if (action.kind === 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
-  if (action.access?.length) return [`{${ref}.visible ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
+  if (action.access?.length || action.permissions?.length) return [`{${ref}.visible ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
   return lines;
 }
 
@@ -1222,7 +1265,7 @@ import { type SessionUser, useSessionStore } from '../common/stores/session.stor
 
 /**
  * Renders the real route tree at \`path\` with a fresh cache, against the mocked backend. Pass \`user\`
- * to enter authenticated pages (\`{ id: '1', name: 'Ada', roles: ['admin'] }\`).
+ * to enter authenticated pages (\`{ id: '1', name: 'Ada', roles: ['admin'], permissions: [] }\`).
  */
 export function renderAt(path: string, { user = null }: { user?: SessionUser | null } = {}) {
   if (user) useSessionStore.getState().signIn(user, 'test-token');

@@ -140,6 +140,74 @@
         },
         "notFound": {
           "$ref": "./common.schema.json#/definitions/pageRef"
+        },
+        "forbidden": {
+          "$ref": "./common.schema.json#/definitions/pageRef",
+          "description": "A dónde va quien tiene sesión pero no el rol o el permiso de la página (403). Sin ella, la página no existe para él (404)."
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": [
+        "signIn"
+      ],
+      "additionalProperties": false,
+      "description": "Autenticación (DSL 0.2): qué operaciones abren, consultan, renuevan y cierran la sesión y qué campos de sus respuestas son el token y el usuario.",
+      "properties": {
+        "signIn": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "La operación que envía el formulario de login (el de routing.login)."
+        },
+        "signOut": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "La que cierra la sesión en el servidor. Sin ella, cerrar sesión solo la olvida en el cliente."
+        },
+        "me": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "Quién soy: al arrancar la app y tras el login. Sin ella, el usuario sale de la respuesta de signIn."
+        },
+        "refresh": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "Renueva el token cuando una petición responde 401. Sin ella, un 401 cierra la sesión."
+        },
+        "token": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "$ref": "./common.schema.json#/definitions/fieldName",
+              "description": "Campo de la respuesta de signIn (y de refresh) con el token. Obligatorio salvo con storage: cookie."
+            },
+            "storage": {
+              "enum": [
+                "session",
+                "local",
+                "cookie"
+              ],
+              "description": "session: hasta cerrar la pestaña (por defecto) · local: entre visitas · cookie: el servidor la pone (httpOnly) y el cliente no ve el token."
+            }
+          }
+        },
+        "user": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Campos del usuario en la respuesta de me (o de signIn si no hay me).",
+          "properties": {
+            "id": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "name": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "roles": {
+              "$ref": "./common.schema.json#/definitions/fieldName"
+            },
+            "permissions": {
+              "$ref": "./common.schema.json#/definitions/fieldName",
+              "description": "Obligatorio si alguna página, módulo o acción declara permissions."
+            }
+          }
         }
       }
     }

@@ -1,0 +1,13 @@
+# Página. Describe qué hay y qué hace; nada de framework. Referencia: docs/dsl-reference.md
+page: forbidden
+title: Sin permiso
+status: ready
+route: /forbidden
+reference:
+  figma: https://www.figma.com/design/fixture/store?node-id=7-2
+sections:
+  - id: notice
+    type: content
+    content: Tu cuenta no puede ver esa página.
+    actions:
+      - { label: Cambiar de cuenta, kind: signOut, style: btn-primary }

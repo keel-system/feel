@@ -37,7 +37,7 @@ generated hook is wrong, the fix belongs in the design (`specs/`), not in the ho
 ## Routing and loading
 
 - `src/app/router.gen.tsx` holds the whole route tree: paths, `validateSearch` (Zod), guards (`beforeLoad`
-  with access and roles) and loaders. Loaders call `queryClient.prefetchQuery(<sameQueryOptions>)` (a failing read
+  with access, roles and permissions: 403 to `routing.forbidden`) and loaders. Loaders call `queryClient.prefetchQuery(<sameQueryOptions>)` (a failing read
   never breaks the route: its section shows the error in its `AsyncBoundary`), the same expression as the section hook, so the cache key matches (render-as-you-fetch).
 - Each page component is loaded with `lazyRouteComponent(() => import(...))`: one chunk per page, and the
   entry chunk never contains code from `src/modules/`. Never import a page or module file statically from

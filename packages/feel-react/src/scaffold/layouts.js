@@ -2,6 +2,7 @@
 // los módulos (generada). Los de la app viven en src/common/layouts (los usa más de un módulo); los
 // de un módulo, en src/modules/<módulo>/layouts.
 
+import { SIGN_OUT_FILE } from './auth.js';
 import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
 
 const NAV_FILE = 'src/common/navigation.gen.ts';
@@ -11,7 +12,7 @@ function navigationFile(model) {
     .filter((n) => n.path && !n.path.includes(':'))
     .map(
       (n) =>
-        `  { module: ${str(n.module)}, label: ${str(n.label)}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}] },`
+        `  { module: ${str(n.module)}, label: ${str(n.label)}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}], permissions: [${n.permissions.map(str).join(', ')}] },`
     );
   return generated(
     NAV_FILE,
@@ -26,6 +27,7 @@ export interface NavigationItem {
   icon: string | null;
   authenticated: boolean;
   roles: readonly string[];
+  permissions: readonly string[];
 }
 
 /** Main navigation, in the order declared by the modules (navigation.order). */
@@ -66,7 +68,7 @@ ${pad}`);
             : ''
         }
         {user ? (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
             {messages.signOut}
           </button>
         ) : null}
@@ -119,18 +121,17 @@ function layoutView(model, layout) {
     hasNav || usesFooter
       ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
-    usesHeader || hasNav ? `import { useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};` : null
+    usesHeader ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
+    usesHeader || hasNav
+      ? `import { ${hasNav ? 'canAccess, ' : ''}useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};`
+      : null
   ].filter(Boolean);
 
   const hooks = [];
   if (usesHeader || hasNav) hooks.push('  const user = useSessionStore((state) => state.user);');
-  if (usesHeader) hooks.push('  const signOut = useSessionStore((state) => state.signOut);');
+  if (usesHeader) hooks.push('  const signOut = useSignOut();');
   if (hasNav) {
-    hooks.push(`  const items = NAVIGATION.filter(
-    (item) =>
-      !item.authenticated ||
-      (user !== null && (item.roles.length === 0 || item.roles.some((role) => user.roles.includes(role)))),
-  );`);
+    hooks.push('  const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));');
   }
 
   const body = `    <div className="flex min-h-screen flex-col">

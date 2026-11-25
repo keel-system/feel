@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Providers } from './app/providers';
 import './app/theme/theme.css';
+import { restoreSession } from './common/lib/auth.gen';
 import { env } from './common/lib/env';
 
 // The backend answers from MSW mocks (VITE_API_MOCKS=true): loaded on demand, never in the shell chunk.
@@ -12,6 +13,9 @@ if (env.apiMocks) {
   network.configure({ handlers: [...handlers], onUnhandledFrame: 'bypass' });
   await network.enable();
 }
+
+// The stored session is confirmed (and its roles refreshed) before the guards read it.
+await restoreSession();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element in index.html');

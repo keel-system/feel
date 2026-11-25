@@ -84,7 +84,7 @@ const indexRoute = createRoute({
     const search = entries.length
       ? `\n  validateSearch: z.object({\n${entries.map(([key, schema]) => `    ${key}: ${schema},`).join('\n')}\n  }),`
       : '';
-    const access = `{ authenticated: ${page.access === 'authenticated'}, roles: [${page.roles.map(str).join(', ')}] }`;
+    const access = `{ authenticated: ${page.access === 'authenticated'}, roles: [${page.roles.map(str).join(', ')}], permissions: [${page.permissions.map(str).join(', ')}] }`;
     const loader = pageLoader(model, page, apiImports);
     const load = loader ? `\n  ${[loader.deps, loader.loader].filter(Boolean).join('\n  ')}` : '';
     blocks.push(`const ${routeVar(page)} = createRoute({

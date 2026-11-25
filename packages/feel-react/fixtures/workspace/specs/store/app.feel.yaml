@@ -9,10 +9,19 @@ design:
 contracts:
   - catalog
   - reviews
+  - identity
 theme:
   default: feel-light
   dark: feel-dark
 routing:
   layout: main
   home: storefront/home
-  login: storefront/home
+  login: auth/login
+  forbidden: auth/forbidden
+auth:
+  signIn: identity.login
+  signOut: identity.logout
+  me: identity.getMe
+  refresh: identity.refresh
+  token: { from: accessToken, storage: session }
+  user: { id: id, name: fullName, roles: roles, permissions: permissions }

@@ -25,5 +25,12 @@ this version, and follow the shape of `src/app/router.gen.tsx`.
   `<Link className={buttonVariants({ variant: 'primary' })}>`, never a button with `onClick={navigate}`.
   Section hooks already give ready-made link props (`action.link(row)`): spread them.
 - Navigation after a submit is an outcome of the spec, wired in the hook: do not add your own.
+- Access is the guard's job (`src/app/guards.ts`, generated): anonymous users go to the login page with
+  `?redirect`, signed-in users without the role (any of `roles`) or the permissions (all of `permissions`) go to
+  `FORBIDDEN_PATH` (403) or get a not-found. Never check access in a view; to hide something by role or
+  permission, use `canAccess(user, { roles, permissions })` from `session.store.ts`, as the hooks do for actions
+  (`action.visible`).
+- The login form returns to `?redirect` by itself (`safeRedirect` in `common/lib/auth.gen.ts`); signing out is
+  `useSignOut()` from `common/hooks/use-sign-out.ts`, which also clears the cache and leaves the page.
 
 Full rules: the *Routing* section of `{{feel:docs}}/architecture.md` and `{{feel:docs}}/conventions/state.md`.
