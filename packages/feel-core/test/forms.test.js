@@ -1,0 +1,208 @@
+// DSL 0.2, formularios avanzados (D3): campos compuestos (group, repeater), combobox con búsqueda, multiselect,
+// daterange y el prellenado de una edición (defaults).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { loadApp } from '../src/lib/app.js';
+import { validateApp } from '../src/lib/validate-app.js';
+import { acceptancePlan, buildAppModel, fieldRules, formFields } from '../src/gen/index.js';
+import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
+
+const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
+const messages = (items, id) => items.filter((i) => i.id === id).map((i) => i.message);
+
+// El contrato de catalog con un cuerpo anidado, una lectura de un producto y una búsqueda.
+const CONTRACT = `openapi: 3.1.0
+info: { title: catalog, version: 1.0.0 }
+paths:
+  /products:
+    get: { operationId: listProducts, responses: { "200": { description: ok, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Product" } }, example: [{ id: p-1, name: Lamp }] } } } } }
+  /products/search:
+    get:
+      operationId: searchProducts
+      parameters: [{ name: q, in: query, schema: { type: string } }]
+      responses: { "200": { description: ok, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Product" } }, example: [{ id: p-1, name: Lamp }] } } } }
+  /categories:
+    get: { operationId: listCategories, responses: { "200": { description: ok, content: { application/json: { schema: { type: array }, example: [{ id: c-1, name: Lighting }] } } } } }
+  /products/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { operationId: getProduct, responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } } } }
+    put:
+      operationId: updateProduct
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ProductInput" } } } }
+      responses: { "200": { description: ok } }
+components:
+  schemas:
+    ProductInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        tags: { type: array, items: { type: string, enum: [new, sale] } }
+        size: { type: object, properties: { width: { type: number }, height: { type: number } } }
+        variants: { type: array, items: { type: object, properties: { sku: { type: string } } } }
+        period: { type: object, properties: { from: { type: string }, to: { type: string } } }
+        relatedId: { type: string }
+    Product:
+      allOf:
+        - { $ref: "#/components/schemas/ProductInput" }
+        - { type: object, properties: { id: { type: string } } }
+`;
+
+const EDIT = {
+  page: 'product-edit',
+  title: 'Editar producto',
+  status: 'ready',
+  route: '/:id/edit',
+  params: [{ name: 'id' }],
+  sections: [
+    {
+      id: 'product-form',
+      type: 'form',
+      operation: 'catalog.updateProduct',
+      params: { id: 'route.id' },
+      defaults: { operation: 'catalog.getProduct', params: { id: 'route.id' } },
+      fields: [
+        { name: 'name', label: 'Nombre', widget: 'input', required: true },
+        { name: 'tags', label: 'Etiquetas', widget: 'multiselect', options: [{ value: 'new', label: 'Novedad' }, { value: 'sale', label: 'Oferta' }] },
+        {
+          name: 'size',
+          label: 'Medidas',
+          widget: 'group',
+          visible: { when: 'form.name', empty: false },
+          fields: [
+            { name: 'width', label: 'Ancho', widget: 'input', type: 'number' },
+            { name: 'height', label: 'Alto', widget: 'input', type: 'number', visible: { when: 'form.size.width', empty: false } }
+          ]
+        },
+        { name: 'variants', label: 'Variantes', widget: 'repeater', validation: { min: 1, max: 5 }, fields: [{ name: 'sku', label: 'SKU', widget: 'input', required: true }] },
+        { name: 'period', label: 'Periodo', widget: 'daterange', required: true },
+        { name: 'relatedId', label: 'Relacionado', widget: 'combobox', required: true, options: { search: 'catalog.searchProducts', value: 'id', label: 'name' } }
+      ],
+      actions: [{ label: 'Guardar', kind: 'submit' }],
+      on: { success: { toast: 'Guardado' }, error: { alert: 'No se pudo guardar' } }
+    }
+  ]
+};
+
+function formsWorkspace(page = EDIT) {
+  const ws = workspace();
+  fs.writeFileSync(path.join(ws, 'contracts', 'catalog', 'openapi.yaml'), CONTRACT);
+  writeYamlFile(pageFile(ws, 'catalog', 'product-edit'), page);
+  return ws;
+}
+
+test('formFields: un group pone su nombre delante y hereda su visible; un repeater es un campo', () => {
+  const [, , width, height, variants] = formFields(EDIT.sections[0].fields);
+  assert.equal(width.name, 'size.width');
+  assert.deepEqual(width.visible, { when: 'form.name', empty: false });
+  assert.deepEqual(height.visible, { all: [{ when: 'form.name', empty: false }, { when: 'form.size.width', empty: false }] });
+  assert.equal(variants.name, 'variants');
+  assert.equal(formFields(EDIT.sections[0].fields).length, 7, 'el grupo no cuenta');
+});
+
+test('fieldRules: listas, filas y rangos', () => {
+  const [, tags, , , variants, period, related] = formFields(EDIT.sections[0].fields);
+  assert.equal(fieldRules(tags).valueType, 'list');
+  const rows = fieldRules(variants);
+  assert.deepEqual([rows.valueType, rows.min, rows.max], ['rows', 1, 5]);
+  assert.deepEqual(rows.rows.map((r) => [r.name, r.required]), [['sku', true]]);
+  assert.equal(fieldRules(period).valueType, 'daterange');
+  assert.equal(fieldRules(related).valueType, 'string');
+});
+
+test('un formulario con campos compuestos, búsqueda y defaults valida', () => {
+  const ws = formsWorkspace();
+  const report = run(ws);
+  assert.deepEqual(report.errors, []);
+  const ids = new Set(report.warnings.map((w) => w.id));
+  for (const id of ['CHK-FORM-FIELD', 'CHK-FORM-DEFAULTS', 'CHK-OPTIONS-SEARCH', 'CHK-CONDITION']) assert.ok(!ids.has(id), `${id}: ${messages(report.warnings, id).join('\n')}`);
+});
+
+test('schema: group y repeater piden fields; las filas llevan campos simples; search o operation', () => {
+  const page = structuredClone(EDIT);
+  const fields = page.sections[0].fields;
+  delete fields[2].fields;
+  fields[3].fields.push({ name: 'when', widget: 'daterange' });
+  fields[0].fields = [{ name: 'x' }];
+  fields[5].options = { value: 'id', label: 'name' };
+  const ws = formsWorkspace(page);
+  const schema = messages(run(ws).errors, 'SCHEMA');
+  assert.ok(schema.some((m) => /fields\.2: must have required property 'fields'/.test(m)), schema.join('\n'));
+  assert.ok(schema.some((m) => /fields\.3\.fields\.1\.widget: must be equal to one of the allowed values/.test(m)), schema.join('\n'));
+  assert.ok(schema.some((m) => /fields\.0/.test(m)), 'un input no lleva fields');
+  assert.ok(schema.some((m) => /fields\.5\.options/.test(m)), 'options sin operation ni search');
+});
+
+test('CHK-FORM-FIELD en campos anidados, CHK-OPTIONS-SEARCH, CHK-FORM-DEFAULTS y condiciones en filas', () => {
+  const page = structuredClone(EDIT);
+  const [form] = page.sections;
+  form.fields[2].fields.push({ name: 'depth', label: 'Fondo', widget: 'input' });
+  form.fields[3].fields.push({ name: 'color', label: 'Color', widget: 'input', visible: { when: 'form.name', eq: 'x' } });
+  form.fields[5].options.search = 'catalog.listCategories';
+  form.fields.push({ name: 'shelf', label: 'Estante', widget: 'select', options: { search: 'catalog.searchProducts', value: 'id', label: 'name' } });
+  form.defaults = { operation: 'catalog.updateProduct', params: { id: 'route.id' } };
+  const ws = formsWorkspace(page);
+  const report = run(ws);
+  const fields = messages(report.warnings, 'CHK-FORM-FIELD');
+  assert.ok(fields.some((m) => /fields\.size\.depth: no está en el cuerpo/.test(m)), fields.join('\n'));
+  assert.ok(fields.some((m) => /fields\.variants\.color: no está en el cuerpo/.test(m)), fields.join('\n'));
+  const search = messages(report.warnings, 'CHK-OPTIONS-SEARCH');
+  assert.ok(search.some((m) => /relatedId\.options\.search: catalog\.listCategories no tiene el parámetro de query q/.test(m)), search.join('\n'));
+  assert.ok(search.some((m) => /shelf\.options\.search: options\.search solo vale en un combobox \(es select\)/.test(m)), search.join('\n'));
+  assert.ok(messages(report.warnings, 'CHK-FORM-DEFAULTS').some((m) => /catalog\.updateProduct no es una lectura \(PUT\)/.test(m)));
+  assert.ok(messages(report.warnings, 'CHK-CONDITION').some((m) => /variants\.fields\.color\.visible: una condición no vale en la fila de un repeater/.test(m)));
+});
+
+test('CHK-FORM-DEFAULTS: un campo que la lectura no trae empieza vacío', () => {
+  const page = structuredClone(EDIT);
+  page.sections[0].fields.push({ name: 'notes', label: 'Notas', widget: 'textarea' });
+  const ws = formsWorkspace(page);
+  const defaults = messages(run(ws).warnings, 'CHK-FORM-DEFAULTS');
+  assert.ok(defaults.some((m) => /«notes» no está en la respuesta de catalog\.getProduct: empieza vacío/.test(m)), defaults.join('\n'));
+});
+
+test('el modelo usa las operaciones de búsqueda y de prellenado', () => {
+  const ws = formsWorkspace();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  assert.deepEqual(model.operations.get('catalog.searchProducts').usedBy, ['catalog/product-edit']);
+  assert.deepEqual(model.operations.get('catalog.getProduct').usedBy, ['catalog/product-edit']);
+  const rules = model.page('catalog/product-edit').sections[0].rules.map((r) => r.name);
+  assert.deepEqual(rules, ['name', 'tags', 'size.width', 'size.height', 'variants', 'period', 'relatedId']);
+});
+
+test('aceptación: prellenado, grupos, filas, búsqueda y rango', () => {
+  const ws = formsWorkspace();
+  const plan = acceptancePlan(buildAppModel({ root: ws, appDir: appDir(ws) })).find((p) => p.page === 'catalog/product-edit');
+  const find = (title) => plan.cases.find((c) => c.title === title);
+
+  // El nombre llega prellenado, así que el grupo se ve; las variantes del ejemplo son filas ya puestas.
+  const load = find('muestra sus secciones con los datos').steps;
+  assert.ok(load.some((s) => s.group === 'Medidas'));
+  assert.ok(load.some((s) => s.group === 'Variantes'));
+  assert.deepEqual(load.filter((s) => s.field).map((s) => s.field), ['Nombre', 'Etiquetas', 'Ancho', 'Alto', 'Periodo', 'Relacionado']);
+
+  const rows = find('«Variantes» añade y quita filas').steps.slice(1);
+  assert.deepEqual(rows.map((s) => Object.keys(s)[0]), ['addRow', 'group', 'removeRow', 'noGroup']);
+  assert.match(rows[1].group, /^Variantes \d$/);
+
+  // Enviar: los obligatorios prellenados no se tocan salvo el texto; el combobox ya trae valor.
+  const sent = find('«product-form» se envía').steps.filter((s) => s.fill || s.addRow);
+  assert.deepEqual(sent.map((s) => s.fill ?? `+${s.addRow}`), ['Nombre', 'Ancho', 'Alto']);
+
+  // Sin prellenar: el rango y la búsqueda se rellenan, y la fila obligatoria se añade y se rellena dentro de su grupo.
+  const blank = structuredClone(EDIT);
+  delete blank.sections[0].defaults;
+  const ws2 = formsWorkspace(blank);
+  const plan2 = acceptancePlan(buildAppModel({ root: ws2, appDir: appDir(ws2) })).find((p) => p.page === 'catalog/product-edit');
+  const steps = plan2.cases.find((c) => c.title === '«product-form» se envía').steps;
+  assert.deepEqual(steps.find((s) => s.fill === 'Periodo'), { fill: 'Periodo', kind: 'range', value: '2026-01-15', to: '2026-01-20', scope: 'page' });
+  assert.equal(steps.find((s) => s.fill === 'Relacionado').kind, 'search');
+  const add = steps.findIndex((s) => s.addRow === 'Variantes');
+  assert.deepEqual(steps[add + 1], { fill: 'SKU', kind: 'text', value: 'Prueba sku', within: 'Variantes 1', scope: 'page' });
+
+  // «No se envía sin Nombre»: prellenado, la prueba lo vacía antes.
+  const invalid = find('«product-form» no se envía sin «Nombre»').steps.slice(1);
+  assert.deepEqual(invalid.map((s) => Object.keys(s)[0]), ['clear', 'press', 'invalid']);
+});

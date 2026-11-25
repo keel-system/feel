@@ -13,13 +13,17 @@
 // página es el h1; un modal es role=dialog con nombre; un toast es role=status (éxito) o role=alert
 // (error); una tabla expone columnheader y cell; las pestañas son role=tab; un campo tiene label y,
 // si es inválido, aria-invalid="true"; acciones y navegación son button o link con su texto.
+// DSL 0.2: un group o un repeater es role=group con su etiqueta como nombre, y cada fila de un repeater
+// otro role=group «<etiqueta> <n>» con un botón `labels.remove`; el repeater añade filas con `labels.add`;
+// un combobox es role=combobox que ofrece role=option; un daterange son dos campos, el segundo
+// «<etiqueta> <labels.until>». `labels` los da el adaptador de cada generador (acceptanceLabels).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { collectionOf, parseExpression, parseParam, pathParams } from './model.js';
+import { allFields, collectionOf, formFields, parseExpression, parseParam, pathParams } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -91,7 +95,10 @@ function walkTop(container, visit, { tabs = 'all' } = {}) {
   walk(container.sections, null);
 }
 
-/** Respuesta de la operación de lectura de una sección, con los parámetros de ruta resueltos. */
+/**
+ * Respuesta de la operación de lectura de una sección (o de lo que prellena un formulario: `defaults`), con los
+ * parámetros de ruta resueltos.
+ */
 function sectionBody(model, state, section, values) {
   const op = section.operation ? model.operations.get(section.operation) : null;
   if (!op || op.kind !== 'query') return null;
@@ -102,6 +109,15 @@ function sectionBody(model, state, section, values) {
   }
   const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params) });
   return response.status < 400 ? response.body : null;
+}
+
+/** Lo que prellena un formulario (`defaults`), o null. */
+const prefillOf = (model, state, section, values) => (section.defaults ? sectionBody(model, state, section.defaults, values) : null);
+
+/** Los textos de los componentes compartidos que pulsan o leen las pruebas: el adaptador debe darlos. */
+export function acceptanceLabels(model) {
+  const widgets = new Set(model.pages.flatMap((page) => page.sections.flatMap((s) => s.rules.map((r) => r.valueType))));
+  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : [])];
 }
 
 function firstRow(model, state, section, values) {
@@ -157,13 +173,36 @@ const shows = (raw, read) => evaluateCondition(parseCondition(raw), read) === tr
 const mayHold = (raw, read) => raw !== undefined && evaluateCondition(parseCondition(raw), read) !== false;
 
 const BOOLEAN_WIDGETS = new Set(['checkbox', 'toggle']);
+const LIST_WIDGETS = new Set(['multiselect', 'repeater']);
+/** Widgets en los que la prueba escribe: los que se pueden vaciar. */
+const TEXT_WIDGETS = new Set(['input', 'textarea']);
 
-/** Valores iniciales de un formulario, como los ve el lector: `default`, false en las casillas y '' en el resto. */
-function formDefaults(section) {
+/** El valor vacío de un campo: false en las casillas, [] en las listas, { from, to } en un rango y '' en el resto. */
+const emptyOf = (field) => (BOOLEAN_WIDGETS.has(field.widget) ? false : LIST_WIDGETS.has(field.widget) ? [] : field.widget === 'daterange' ? { from: '', to: '' } : '');
+
+/**
+ * Valores iniciales de un formulario, como los ve el lector: lo que lo prellena (`defaults`), si trae el campo;
+ * si no, su `default` o su valor vacío. Los campos de un group, por su nombre completo.
+ */
+function formDefaults(section, prefill = null) {
   return Object.fromEntries(
-    (section.fields ?? []).map((f) => [f.name, { known: true, value: f.default ?? (BOOLEAN_WIDGETS.has(f.widget) ? false : '') }])
+    formFields(section.fields).map((f) => {
+      const filled = prefill ? get(prefill, f.name) : undefined;
+      return [f.name, { known: true, value: filled ?? f.default ?? emptyOf(f) }];
+    })
   );
 }
+
+/** Cuántas filas tiene al empezar un repeater. */
+const rowsAt = (form, field) => (Array.isArray(form[field.name]?.value) ? form[field.name].value.length : 0);
+
+/** ¿Tiene valor un campo al empezar? */
+const filledAt = (form, field) => {
+  const value = form[field.name]?.value;
+  if (Array.isArray(value)) return value.length > 0;
+  if (field.widget === 'daterange') return Boolean(value?.from || value?.to);
+  return value !== '' && value !== undefined && value !== null && value !== false;
+};
 
 /** Campos del formulario de los que dependen las opciones de un campo (`options.params` con form.*). */
 const dependsOn = (field) =>
@@ -207,8 +246,14 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
       break;
     }
     case 'form': {
-      const form = reader({ ...ctx, route: values, form: formDefaults(section) });
-      for (const field of section.fields ?? []) if (field.widget !== 'hidden' && shows(field.visible, form)) steps.push({ field: field.label ?? field.name, scope });
+      const form = reader({ ...ctx, route: values, form: formDefaults(section, prefillOf(model, state, section, values)) });
+      for (const group of (section.fields ?? []).filter((f) => f.widget === 'group')) {
+        if (shows(group.visible, form)) steps.push({ group: group.label ?? group.name, scope });
+      }
+      for (const field of formFields(section.fields)) {
+        if (field.widget === 'hidden' || !shows(field.visible, form)) continue;
+        steps.push(field.widget === 'repeater' ? { group: field.label ?? field.name, scope } : { field: field.label ?? field.name, scope });
+      }
       break;
     }
     case 'tabs':
@@ -217,7 +262,7 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
     default:
       break;
   }
-  const actionRead = section.type === 'form' ? reader({ ...ctx, route: values, form: formDefaults(section) }) : read;
+  const actionRead = section.type === 'form' ? reader({ ...ctx, route: values, form: formDefaults(section, prefillOf(model, state, section, values)) }) : read;
   for (const { action, list } of sectionActions(section)) {
     if (list === 'actions' && action.kind !== 'submit' && !gated(action, actionRead)) steps.push({ action: action.label, scope });
   }
@@ -236,9 +281,11 @@ const sessionFor = (page) => (page.access === 'public' ? null : { roles: page.ro
 
 /** Un valor válido para un campo según sus reglas, o null si no se puede inventar uno. */
 function validValue(field, rules) {
-  if (rules.pattern || rules.valueType === 'file') return null;
+  if (rules.pattern || rules.valueType === 'file' || rules.valueType === 'rows') return null;
   const widget = field.widget ?? 'input';
-  if (widget === 'select' || widget === 'radio') return { kind: 'select' };
+  if (widget === 'select' || widget === 'radio' || widget === 'multiselect') return { kind: 'select' };
+  if (widget === 'combobox') return { kind: 'search' };
+  if (widget === 'daterange') return { kind: 'range', value: '2026-01-15', to: '2026-01-20' };
   if (rules.valueType === 'boolean') return { kind: 'check' };
   if (widget === 'rating' || widget === 'range') return null;
   switch (rules.valueType) {
@@ -274,30 +321,58 @@ const firstOption = (field) => (Array.isArray(field.options) ? field.options.fin
  * rellenar. Sigue las condiciones con los valores que va poniendo: salta lo oculto, lo desactivado y lo que
  * espera a otro campo vacío, y un `required` condicional cuenta si puede cumplirse.
  */
-function fillForm(section, rulesOf, scope, ctx = {}) {
+function fillForm(section, rulesOf, scope, ctx = {}, initial = formDefaults(section)) {
   const steps = [];
   const values = {};
-  const form = formDefaults(section);
+  const form = { ...initial };
   const read = reader({ ...ctx, form });
-  for (const field of section.fields ?? []) {
+  for (const field of formFields(section.fields)) {
     if (field.widget === 'hidden' || !shows(field.visible, read)) continue;
     if (mayHold(field.disabled, read) || mayHold(field.readonly, read)) continue;
     if (dependsOn(field).some((name) => form[name]?.known && (form[name].value === '' || form[name].value === undefined))) continue;
     const rules = rulesOf(field.name);
     const required = rules.required || mayHold(rules.requiredWhen ?? undefined, read);
+    if (field.widget === 'repeater') {
+      // Las filas que falten hasta el mínimo (una si es obligatorio), cada una con sus campos.
+      const rows = rowsAt(form, field);
+      const wanted = Math.max(rules.min ?? 0, required ? 1 : 0);
+      for (let n = rows + 1; n <= wanted; n++) {
+        const row = fillRow(field, rules, `${field.label ?? field.name} ${n}`, scope);
+        if (!row) return null;
+        steps.push({ addRow: field.label ?? field.name, scope }, ...row);
+      }
+      continue;
+    }
     const value = rules.match ? { kind: 'text', value: values[rules.match] } : validValue(field, rules);
     if (!value || (rules.match && value.value === undefined)) {
       if (required) return null;
       continue;
     }
-    if (value.kind === 'select' && !required) continue;
+    if (['select', 'search', 'range'].includes(value.kind) && (!required || filledAt(form, field))) continue;
     if (value.kind === 'text') values[field.name] = value.value;
     form[field.name] =
       value.kind === 'text' ? { known: true, value: value.value } : value.kind === 'check' ? { known: true, value: true } : firstOption(field) !== undefined ? { known: true, value: firstOption(field) } : { known: false };
-    for (const name of field.reset ?? []) form[name] = formDefaults(section)[name];
-    steps.push({ fill: field.label ?? field.name, kind: value.kind, value: value.value ?? null, scope });
+    for (const name of field.reset ?? []) form[name] = initial[name];
+    steps.push({ fill: field.label ?? field.name, kind: value.kind, value: value.value ?? null, ...(value.to ? { to: value.to } : {}), scope });
   }
   return { steps, values };
+}
+
+/** Rellenar la fila nueva de un repeater (el grupo «<etiqueta> <n>»): sus pasos, o null si un campo obligatorio no se puede. */
+function fillRow(field, rules, within, scope) {
+  const steps = [];
+  for (const child of formFields(field.fields)) {
+    if (child.widget === 'hidden' || child.visible === false) continue;
+    const childRules = rules.rows.find((r) => r.name === child.name);
+    const value = validValue(child, childRules);
+    if (!value) {
+      if (childRules.required) return null;
+      continue;
+    }
+    if (value.kind === 'select' && !childRules.required) continue;
+    steps.push({ fill: child.label ?? child.name, kind: value.kind, value: value.value ?? null, within, scope });
+  }
+  return steps;
 }
 
 /**
@@ -305,10 +380,10 @@ function fillForm(section, rulesOf, scope, ctx = {}) {
  * `when: form.X, eq`), «Y espera a X» (opciones que dependen de X) y «Y se vacía al cambiar X» (`reset`).
  * Cada caso es [título, pasos].
  */
-function behaviorCases(section, rulesOf, scope, ctx = {}) {
-  const fields = section.fields ?? [];
+function behaviorCases(section, rulesOf, scope, ctx = {}, initial = formDefaults(section)) {
+  const fields = formFields(section.fields);
   const byName = new Map(fields.map((f) => [f.name, f]));
-  const read = reader({ ...ctx, form: formDefaults(section) });
+  const read = reader({ ...ctx, form: initial });
   const label = (f) => f.label ?? f.name;
   const visible = (f) => f.widget !== 'hidden' && shows(f.visible, read);
   const usable = (f) => f && visible(f) && !mayHold(f.disabled, read) && !mayHold(f.readonly, read) && dependsOn(f).length === 0;
@@ -338,7 +413,7 @@ function behaviorCases(section, rulesOf, scope, ctx = {}) {
   for (const target of fields) {
     const [first, ...rest] = dependsOn(target);
     const source = byName.get(first);
-    if (!first || rest.length || !visible(target) || !usable(source)) continue;
+    if (!first || rest.length || !visible(target) || !usable(source) || filledAt(initial, source)) continue;
     const step = set(source);
     if (step) cases.push([`«${label(target)}» espera a «${label(source)}»`, [{ disabledField: label(target), scope }, step, { enabledField: label(target), scope }]]);
   }
@@ -363,6 +438,19 @@ function behaviorCases(section, rulesOf, scope, ctx = {}) {
       if (prepare.includes(null) || !fillTarget || !['select', 'text'].includes(fillTarget.kind) || !change) continue;
       cases.push([`«${label(target)}» se vacía al cambiar «${label(source)}»`, [...prepare, fillTarget, change, { emptyField: label(target), scope }]]);
     }
+  }
+
+  // Un repeater (D3) añade una fila y la quita.
+  for (const field of fields) {
+    if (field.widget !== 'repeater' || !visible(field) || mayHold(field.disabled, read) || mayHold(field.readonly, read)) continue;
+    const rows = rowsAt(initial, field);
+    const max = rulesOf(field.name).max;
+    if (max !== null && max !== undefined && rows >= max) continue;
+    const row = `${label(field)} ${rows + 1}`;
+    cases.push([
+      `«${label(field)}» añade y quita filas`,
+      [{ addRow: label(field), scope }, { group: row, scope }, { removeRow: row, scope }, { noGroup: row, scope }]
+    ]);
   }
   return cases;
 }
@@ -492,8 +580,9 @@ export function acceptancePlan(model) {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
       if (!op || !submit) return;
-      for (const [title, steps] of behaviorCases(section, rulesFor(section), scope, { ...ctx, route: values })) add(title, [...prefix, ...steps]);
-      const filled = fillForm(section, rulesFor(section), scope, { ...ctx, route: values });
+      const initial = formDefaults(section, prefillOf(model, state, section, values));
+      for (const [title, steps] of behaviorCases(section, rulesFor(section), scope, { ...ctx, route: values }, initial)) add(title, [...prefix, ...steps]);
+      const filled = fillForm(section, rulesFor(section), scope, { ...ctx, route: values }, initial);
       if (!filled) return;
       const listed = collectionSections.find((s) => model.operations.get(s.operation)?.path === op.path && op.method === 'POST');
       const shown = listed ? rowLabel(listed, filled.values) : null;
@@ -521,15 +610,25 @@ export function acceptancePlan(model) {
       add(`«${section.id}» ${signsIn ? 'con credenciales incorrectas' : 'con error del servidor'} lo avisa`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...error], {
         mocks: [{ operation: opKey(op), status: signsIn ? 401 : 500 }]
       });
-      const initial = reader({ ...ctx, route: values, form: formDefaults(section) });
-      const required = (section.fields ?? []).find(
-        (f) => f.widget !== 'hidden' && rulesFor(section)(f.name).required && shows(f.visible, initial) && !mayHold(f.disabled, initial) && dependsOn(f).length === 0
+      // Un campo obligatorio vacío (o que la prueba puede vaciar, si viene prellenado) impide el envío.
+      const start = reader({ ...ctx, route: values, form: initial });
+      const required = formFields(section.fields).find(
+        (f) =>
+          !['hidden', 'repeater'].includes(f.widget) &&
+          rulesFor(section)(f.name).required &&
+          shows(f.visible, start) &&
+          !mayHold(f.disabled, start) &&
+          !mayHold(f.readonly, start) &&
+          dependsOn(f).length === 0 &&
+          (!filledAt(initial, f) || TEXT_WIDGETS.has(f.widget ?? 'input'))
       );
       if (required) {
-        add(`«${section.id}» no se envía sin «${required.label ?? required.name}»`, [
+        const label = required.label ?? required.name;
+        add(`«${section.id}» no se envía sin «${label}»`, [
           ...prefix,
+          ...(filledAt(initial, required) ? [{ clear: label, scope }] : []),
           { press: submit.label, scope },
-          { invalid: required.label ?? required.name, scope }
+          { invalid: label, scope }
         ]);
       }
     };
@@ -541,7 +640,7 @@ export function acceptancePlan(model) {
       for (const { action, list } of sectionActions(section)) {
         const onRow = list === 'rowActions';
         if (onRow && !row) continue;
-        const read = reader({ ...ctx, route: values, row: onRow ? row : null, form: section.type === 'form' ? formDefaults(section) : null });
+        const read = reader({ ...ctx, route: values, row: onRow ? row : null, form: section.type === 'form' ? formDefaults(section, prefillOf(model, state, section, values)) : null });
         if (gated(action, read)) continue;
         const press = { press: action.label, scope: 'page', row: onRow };
         if (action.kind === 'navigate') {
@@ -578,7 +677,11 @@ export function acceptancePlan(model) {
 // ── Emisión: Playwright ─────────────────────────────────────────────────────────────────────
 
 const q = (text) => JSON.stringify(text);
-const scopeOf = (step) => (step.scope === 'dialog' ? 'dialog(page)' : 'page');
+/** Dónde se busca: la página o el diálogo y, dentro, la fila de un repeater (`within`). */
+const scopeOf = (step) => {
+  const base = step.scope === 'dialog' ? 'dialog(page)' : 'page';
+  return step.within ? `group(${base}, ${q(step.within)})` : base;
+};
 
 function stepCode(step) {
   if (step.goto) return `await page.goto(${q(step.goto)});\n    await ready(page);`;
@@ -599,8 +702,15 @@ function stepCode(step) {
     if (step.kind === 'next') return `await chooseNext(${field});`;
     if (step.kind === 'option') return `await ${field}.selectOption(${q(step.value)});`;
     if (step.kind === 'check') return `await ${field}.check();`;
+    if (step.kind === 'search') return `await pickOption(${field});`;
+    if (step.kind === 'range') return `await ${field}.fill(${q(step.value)});\n    await field(${scopeOf(step)}, \`\${${q(step.fill)}} \${labels.until}\`).fill(${q(step.to)});`;
     return `await ${field}.fill(${q(step.value)});${step.submit ? `\n    await ${field}.press('Enter');` : ''}`;
   }
+  if (step.clear) return `await field(${scopeOf(step)}, ${q(step.clear)}).fill('');`;
+  if (step.addRow) return `await group(${scopeOf(step)}, ${q(step.addRow)}).getByRole('button', { name: labels.add, exact: true }).click();`;
+  if (step.removeRow) return `await group(${scopeOf(step)}, ${q(step.removeRow)}).getByRole('button', { name: labels.remove, exact: true }).click();`;
+  if (step.group) return `await expect(group(${scopeOf(step)}, ${q(step.group)})).toBeVisible();`;
+  if (step.noGroup) return `await expect(group(${scopeOf(step)}, ${q(step.noGroup)})).toHaveCount(0);`;
   if (step.text !== undefined) return `await expect(${scopeOf(step)}.getByText(${q(step.text)}, { exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.path) return `await expect.poll(() => new URL(page.url()).pathname).toBe(${q(step.path)});`;
   if (step.notPath) return `await expect.poll(() => new URL(page.url()).pathname).not.toBe(${q(step.notPath)});`;
@@ -649,7 +759,7 @@ function pageTest(plan, header) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['labels', 'ready', 'signIn']);
-  const helpers = ['mocks', ...used(['action', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'toast'])].sort();
+  const helpers = ['mocks', ...used(['action', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'group', 'pickOption', 'toast'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -694,12 +804,23 @@ export const action = (scope: Page | Locator, name: string) =>
     .filter({ visible: true })
     .first();
 
-/** The visible control labelled with this text; a trailing required mark (" *") is not part of it. */
-export const field = (scope: Page | Locator, label: string) =>
-  scope
-    .getByLabel(new RegExp(\`^\${label.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')}\\\\s*\\\\*?$\`))
-    .filter({ visible: true })
-    .first();
+/** This text as a name, without the trailing required mark (" *"). */
+const named = (label: string) => new RegExp(\`^\${label.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')}\\\\s*\\\\*?$\`);
+
+/** The visible control labelled with this text. */
+export const field = (scope: Page | Locator, label: string) => scope.getByLabel(named(label)).filter({ visible: true }).first();
+
+/** The visible group (fieldset) with this name: a group or repeater field, or a row of a repeater ("Variants 1"). */
+export const group = (scope: Page | Locator, label: string) =>
+  scope.getByRole('group', { name: named(label) }).filter({ visible: true }).first();
+
+/** Picks the first option of a combobox: the ones it lists when focused or, if it searches, those it finds for a letter. */
+export async function pickOption(combobox: Locator) {
+  const option = combobox.page().getByRole('option').filter({ visible: true }).first();
+  await combobox.click();
+  if (!(await option.isVisible())) await combobox.fill('a');
+  await option.click();
+}
 
 /** The open dialog. */
 export const dialog = (page: Page) => page.getByRole('dialog').last();

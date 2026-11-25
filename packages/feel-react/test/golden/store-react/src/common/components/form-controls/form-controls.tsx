@@ -1,10 +1,13 @@
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { cn } from '../../lib/cn';
+import { messages } from '../../messages';
 import type { Option } from '../../sections/section-types';
 import {
   checkboxVariants,
+  comboboxVariants,
   fileInputVariants,
   inputVariants,
+  multiSelectVariants,
   radioVariants,
   rangeVariants,
   ratingVariants,
@@ -47,6 +50,125 @@ export function Select({
         </option>
       ))}
     </select>
+  );
+}
+
+/** Several values of a list (multiselect): register(name) of React Hook Form reads them as an array. */
+export function MultiSelect({
+  size,
+  invalid,
+  className,
+  options,
+  ...props
+}: Omit<ComponentProps<'select'>, 'size' | 'multiple'> & ControlState & { options: readonly Option[] }) {
+  return (
+    <select multiple className={cn(multiSelectVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export interface ComboboxProps extends ControlState {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+  options: readonly Option[];
+  /** The options come from a search: called with what is typed (the section hook debounces it). Without it, the options are filtered here. */
+  onSearch?: ((term: string) => void) | undefined;
+  disabled?: boolean | undefined;
+  placeholder?: string | undefined;
+  className?: string;
+  'aria-describedby'?: string | undefined;
+}
+
+/** A select you type into (combobox): an input with role=combobox and a listbox of role=option. */
+export function Combobox({ id, value, onChange, onBlur, options, onSearch, size, invalid, disabled, placeholder, className, 'aria-describedby': describedBy }: ComboboxProps) {
+  // What is being typed (null: show the label of the value) and the last option picked (searches replace the options).
+  const [text, setText] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Option | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const listId = `${id}-options`;
+  const shown = onSearch || !text ? options : options.filter((option) => option.label.toLowerCase().includes(text.toLowerCase()));
+  const label = picked?.value === value ? picked.label : (options.find((option) => option.value === value)?.label ?? value);
+  const pick = (option: Option) => {
+    setPicked(option);
+    onChange(option.value);
+    setText(null);
+    setOpen(false);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const current = shown[active];
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpen(true);
+      setActive((index) => Math.max(0, Math.min(shown.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+    } else if (event.key === 'Enter' && open && current) {
+      event.preventDefault();
+      pick(current);
+    } else if (event.key === 'Escape') setOpen(false);
+  };
+  return (
+    <div className="relative w-full">
+      <input
+        id={id}
+        type="text"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && shown[active] ? `${listId}-${active}` : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        className={cn(comboboxVariants({ size, invalid }), className)}
+        value={text ?? label}
+        placeholder={placeholder}
+        disabled={disabled}
+        onChange={(event) => {
+          setText(event.target.value);
+          setOpen(true);
+          setActive(0);
+          onSearch?.(event.target.value);
+          if (event.target.value === '') onChange('');
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          setOpen(false);
+          setText(null);
+          onBlur?.();
+        }}
+        onKeyDown={onKeyDown}
+      />
+      {open && (shown.length > 0 || text) ? (
+        <ul id={listId} role="listbox" className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-box bg-base-100 p-1 shadow-md">
+          {shown.length ? (
+            shown.map((option, index) => (
+              <li
+                key={option.value}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={option.value === value}
+                className={cn('cursor-pointer rounded-field px-3 py-2', index === active && 'bg-base-200')}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pick(option);
+                }}
+              >
+                {option.label}
+              </li>
+            ))
+          ) : (
+            <li className="px-3 py-2 text-base-content/60">{messages.noOptions}</li>
+          )}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

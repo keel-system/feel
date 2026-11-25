@@ -56,6 +56,42 @@ export const messages = {
             description: {
               label: 'Descripción',
             },
+            tags: {
+              label: 'Etiquetas',
+              options: {
+                new: 'Novedad',
+                sale: 'Oferta',
+                eco: 'Ecológico',
+              },
+            },
+            dimensions: {
+              label: 'Medidas',
+              fields: {
+                width: {
+                  label: 'Ancho',
+                },
+                height: {
+                  label: 'Alto',
+                },
+              },
+            },
+            variants: {
+              label: 'Variantes',
+              fields: {
+                sku: {
+                  label: 'SKU',
+                },
+                stock: {
+                  label: 'Existencias',
+                },
+              },
+            },
+            availability: {
+              label: 'Disponibilidad',
+            },
+            relatedId: {
+              label: 'Producto relacionado',
+            },
           },
           actions: {
             submit: {

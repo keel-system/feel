@@ -262,6 +262,49 @@ actions:
 campo espera desactivado mientras falte. `reset: [campos]` vacía esos campos cuando este cambia (el select
 dependiente no se queda con una opción que ya no existe). Un campo obligatorio que está oculto no bloquea el envío.
 
+### Formularios avanzados
+
+DSL 0.2: campos compuestos, búsqueda y el prellenado de una edición.
+
+```yaml
+- id: product-form
+  type: form
+  operation: catalog.updateProduct
+  params: { id: route.id }
+  defaults: { operation: catalog.getProduct, params: { id: route.id } }   # prellena: cada campo, de la respuesta
+  fields:
+    - { name: tags, label: Etiquetas, widget: multiselect, options: [{ value: new, label: Novedad }] }
+    - name: dimensions                 # group: un objeto → dimensions.width, dimensions.height
+      label: Medidas
+      widget: group
+      fields:
+        - { name: width, label: Ancho, widget: input, type: number }
+        - { name: height, label: Alto, widget: input, type: number }
+    - name: variants                   # repeater: una lista de objetos, una fila por elemento
+      label: Variantes
+      widget: repeater
+      validation: { min: 1, max: 5 }   # cuántas filas
+      fields:
+        - { name: sku, label: SKU, widget: input, required: true }
+    - { name: availability, label: Disponibilidad, widget: daterange }   # { from, to }
+    - name: relatedId
+      label: Producto relacionado
+      widget: combobox
+      options: { search: catalog.searchProducts, value: id, label: name }   # lo escrito va en ?q=
+```
+
+| Widget | Valor | Notas |
+|---|---|---|
+| `group` | un objeto | Sus `fields` llevan el nombre relativo (`width` → `dimensions.width`) y heredan su `visible`, `disabled` y `readonly`. Admite fragmentos (`use:`). |
+| `repeater` | una lista de objetos | Sus `fields` son los de cada fila: campos simples (`input`, `textarea`, `select`, `checkbox`, `toggle`, `hidden`), sin condiciones ni `reset`. `validation.min`/`max` cuentan filas; `required` es al menos una. |
+| `multiselect` | una lista de valores | `options` fijas o de una operación; `validation.min`/`max` cuentan valores. |
+| `daterange` | `{ from, to }` | `to` no puede ser anterior a `from`; `required` pide los dos. |
+| `combobox` | un valor | Un select en el que se escribe: con `options` fijas o de una operación filtra lo que hay; con `options.search` busca en el servidor (parámetro de query `q`). |
+
+**`defaults`** (en un `form`): la lectura que prellena el formulario antes de pintarlo. Cada campo toma el valor de su
+ruta en la respuesta (`dimensions.width`); el que no está empieza vacío. Sus `params` leen `route.*`, `query.*` y
+`session.*`.
+
 ## Fragmentos
 
 Un grupo de campos o de secciones que varias páginas repiten (una dirección, un resumen) se escribe una vez en
@@ -378,11 +421,13 @@ Es un derivado: se regenera y no se edita.
 | `CHK-ROUTE-DUP` | error | Dos páginas resuelven a la misma ruta. |
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
 | `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
-| `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación, o falta uno obligatorio. |
+| `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación (también los de un `group`, las filas de un `repeater` y el `from`/`to` de un `daterange`), o falta uno obligatorio. |
+| `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
+| `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
 | `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` no está en la respuesta de su operación. |
-| `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro). |
+| `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro), o una condición, un `reset` u opciones que dependen del formulario en la fila de un `repeater`. |
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |

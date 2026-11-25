@@ -101,12 +101,14 @@ export const COMPONENTS = [
   {
     name: 'form-controls',
     base: '',
-    description: 'Input, Textarea, Select, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).',
-    aliases: ['input', 'textarea', 'select', 'checkbox', 'toggle', 'radio', 'range', 'rating', 'file-input', 'fileinput'],
+    description: 'Input, Textarea, Select, MultiSelect, Combobox, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).',
+    aliases: ['input', 'textarea', 'select', 'checkbox', 'toggle', 'radio', 'range', 'rating', 'file-input', 'fileinput', 'combobox', 'multiselect', 'autocomplete'],
     controls: {
       input: { base: 'input w-full', variants: { size: SIZES('input'), invalid: INVALID('input') } },
       textarea: { base: 'textarea w-full', variants: { size: SIZES('textarea'), invalid: INVALID('textarea') } },
       select: { base: 'select w-full', variants: { size: SIZES('select'), invalid: INVALID('select') } },
+      multiSelect: { base: 'select h-auto w-full py-2', variants: { size: SIZES('select'), invalid: INVALID('select') } },
+      combobox: { base: 'input w-full', variants: { size: SIZES('input'), invalid: INVALID('input') } },
       checkbox: { base: 'checkbox', variants: { size: SIZES('checkbox'), invalid: INVALID('checkbox') } },
       toggle: { base: 'toggle', variants: { size: SIZES('toggle'), invalid: INVALID('toggle') } },
       radio: { base: 'radio', variants: { size: SIZES('radio'), invalid: INVALID('radio') } },
@@ -462,13 +464,16 @@ export function Modal({ open, onClose, title, children, actions, position }: Mod
   );
 }
 `,
-  'form-controls': `import type { ComponentProps } from 'react';
+  'form-controls': `import { useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { cn } from '../../lib/cn';
+import { messages } from '../../messages';
 import type { Option } from '../../sections/section-types';
 import {
   checkboxVariants,
+  comboboxVariants,
   fileInputVariants,
   inputVariants,
+  multiSelectVariants,
   radioVariants,
   rangeVariants,
   ratingVariants,
@@ -511,6 +516,125 @@ export function Select({
         </option>
       ))}
     </select>
+  );
+}
+
+/** Several values of a list (multiselect): register(name) of React Hook Form reads them as an array. */
+export function MultiSelect({
+  size,
+  invalid,
+  className,
+  options,
+  ...props
+}: Omit<ComponentProps<'select'>, 'size' | 'multiple'> & ControlState & { options: readonly Option[] }) {
+  return (
+    <select multiple className={cn(multiSelectVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export interface ComboboxProps extends ControlState {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+  options: readonly Option[];
+  /** The options come from a search: called with what is typed (the section hook debounces it). Without it, the options are filtered here. */
+  onSearch?: ((term: string) => void) | undefined;
+  disabled?: boolean | undefined;
+  placeholder?: string | undefined;
+  className?: string;
+  'aria-describedby'?: string | undefined;
+}
+
+/** A select you type into (combobox): an input with role=combobox and a listbox of role=option. */
+export function Combobox({ id, value, onChange, onBlur, options, onSearch, size, invalid, disabled, placeholder, className, 'aria-describedby': describedBy }: ComboboxProps) {
+  // What is being typed (null: show the label of the value) and the last option picked (searches replace the options).
+  const [text, setText] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Option | null>(null);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const listId = \`\${id}-options\`;
+  const shown = onSearch || !text ? options : options.filter((option) => option.label.toLowerCase().includes(text.toLowerCase()));
+  const label = picked?.value === value ? picked.label : (options.find((option) => option.value === value)?.label ?? value);
+  const pick = (option: Option) => {
+    setPicked(option);
+    onChange(option.value);
+    setText(null);
+    setOpen(false);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const current = shown[active];
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpen(true);
+      setActive((index) => Math.max(0, Math.min(shown.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+    } else if (event.key === 'Enter' && open && current) {
+      event.preventDefault();
+      pick(current);
+    } else if (event.key === 'Escape') setOpen(false);
+  };
+  return (
+    <div className="relative w-full">
+      <input
+        id={id}
+        type="text"
+        role="combobox"
+        autoComplete="off"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && shown[active] ? \`\${listId}-\${active}\` : undefined}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        className={cn(comboboxVariants({ size, invalid }), className)}
+        value={text ?? label}
+        placeholder={placeholder}
+        disabled={disabled}
+        onChange={(event) => {
+          setText(event.target.value);
+          setOpen(true);
+          setActive(0);
+          onSearch?.(event.target.value);
+          if (event.target.value === '') onChange('');
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          setOpen(false);
+          setText(null);
+          onBlur?.();
+        }}
+        onKeyDown={onKeyDown}
+      />
+      {open && (shown.length > 0 || text) ? (
+        <ul id={listId} role="listbox" className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-box bg-base-100 p-1 shadow-md">
+          {shown.length ? (
+            shown.map((option, index) => (
+              <li
+                key={option.value}
+                id={\`\${listId}-\${index}\`}
+                role="option"
+                aria-selected={option.value === value}
+                className={cn('cursor-pointer rounded-field px-3 py-2', index === active && 'bg-base-200')}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pick(option);
+                }}
+              >
+                {option.label}
+              </li>
+            ))
+          ) : (
+            <li className="px-3 py-2 text-base-content/60">{messages.noOptions}</li>
+          )}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
@@ -1110,6 +1234,18 @@ export function fieldValue(record: object, path: string): unknown {
 /** Plain text of a value for slots that are not formatted (titles, subtitles). */
 export const textOf = (value: unknown): string =>
   value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
+/**
+ * The value at a field path of a record, to prefill a form field whose empty value is \`fallback\`: a list for a
+ * list, text for text (an input holds numbers as text), the same type otherwise; if not, the fallback.
+ */
+export function valueOr<T>(record: object | null | undefined, path: string, fallback: T): T {
+  const value = record ? fieldValue(record, path) : undefined;
+  if (value === undefined || value === null) return fallback;
+  if (Array.isArray(fallback)) return (Array.isArray(value) ? value : fallback) as T;
+  if (typeof fallback === 'string') return (typeof value === 'object' ? fallback : String(value)) as T;
+  return (typeof value === typeof fallback && Array.isArray(value) === Array.isArray(fallback) ? value : fallback) as T;
+}
 `;
 
   const sectionTypes = `${header}/** An option of a select or radio field (fixed, or mapped from an operation). */
@@ -1121,7 +1257,23 @@ export interface Option {
 /** Display formats of the design (column.format, field.format). */
 export type Format = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'badge' | 'boolean' | 'image' | 'link' | 'email';
 
-export type Widget = 'input' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'toggle' | 'file' | 'range' | 'rating' | 'hidden' | 'text';
+export type Widget =
+  | 'input'
+  | 'textarea'
+  | 'select'
+  | 'checkbox'
+  | 'radio'
+  | 'toggle'
+  | 'file'
+  | 'range'
+  | 'rating'
+  | 'hidden'
+  | 'text'
+  | 'group'
+  | 'repeater'
+  | 'combobox'
+  | 'multiselect'
+  | 'daterange';
 
 export type InputType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search' | 'date' | 'datetime' | 'time' | 'color';
 
@@ -1139,6 +1291,14 @@ export interface FieldConfig<Name extends string = string> {
   /** Seen and sent, not editable. */
   readOnly?: boolean;
   options?: readonly Option[];
+  /** combobox whose options come from a search: what is typed. */
+  onSearch?: (term: string) => void;
+  /** group: its fields (full names, address.street) · repeater: the fields of each row (names within the row). */
+  fields?: readonly FieldConfig[];
+  /** repeater: the values of a new row, and how many rows it takes. */
+  row?: Readonly<Record<string, unknown>>;
+  min?: number;
+  max?: number;
 }
 
 /** A field shown by detail and stats sections. */

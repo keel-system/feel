@@ -18,3 +18,12 @@ export const choice = <const T extends readonly [string, ...string[]]>(values: T
 
 /** An optional value: an empty input is sent as undefined, never as ''. */
 export const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (blank(value) ? undefined : value), schema.optional());
+
+const range = (required: boolean) =>
+  z
+    .object({ from: required ? text().min(1, messages.required) : text(), to: required ? text().min(1, messages.required) : text() })
+    .refine((value) => !value.from || !value.to || value.from <= value.to, { path: ['to'], message: messages.invalid });
+
+/** A date range { from, to } (daterange): "to" is not before "from". Required, both; if not, an empty one is sent as undefined. */
+export const dateRange = (required = false) =>
+  required ? range(true) : range(false).transform((value) => (value.from || value.to ? value : undefined));

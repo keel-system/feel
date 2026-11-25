@@ -144,8 +144,25 @@ export interface components {
             description?: string;
             categoryId?: string;
             subcategoryId?: string;
+            /** @example false */
             featured?: boolean;
             promoText?: string;
+            tags?: ("new" | "sale" | "eco")[];
+            dimensions?: {
+                width?: number;
+                height?: number;
+            };
+            variants?: {
+                sku: string;
+                stock?: number;
+            }[];
+            availability?: {
+                /** Format: date */
+                from?: string;
+                /** Format: date */
+                to?: string;
+            };
+            relatedId?: string;
         };
         Product: components["schemas"]["ProductInput"] & {
             id: string;

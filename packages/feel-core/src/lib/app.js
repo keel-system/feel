@@ -120,7 +120,8 @@ function expandPage(data, file, fragments) {
     const out = [];
     for (const item of list) {
       if (!isUse(item)) {
-        out.push(item);
+        // Un group o un repeater lleva sus propios campos, que también pueden usar fragmentos.
+        out.push(item && Array.isArray(item.fields) ? { ...item, fields: expandFields(item.fields, stack, `${where}${item.name}.`) } : item);
         continue;
       }
       const fragment = resolve(item, 'fields', stack, where);
@@ -281,6 +282,11 @@ export function sectionActions(section) {
   ];
 }
 
+/** Los campos de una lista y los de sus grupos y filas (DSL 0.2), en orden. */
+export function nestedFields(fields) {
+  return (fields ?? []).flatMap((field) => (field && typeof field === 'object' ? [field, ...nestedFields(field.fields)] : []));
+}
+
 /**
  * Qué páginas usa cada operación (`<servicio>.<operationId>` → ['<módulo>/<página>', …]): secciones,
  * acciones y opciones de campos y filtros. Sirve para decir a quién afecta un cambio de contrato.
@@ -298,7 +304,11 @@ export function operationUsage(model) {
       const id = `${module.name}/${page.name}`;
       walkSections(page.data, (section) => {
         use(section.operation, id);
-        for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) use(field.options?.operation, id);
+        use(section.defaults?.operation, id);
+        for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
+          use(field.options?.operation, id);
+          use(field.options?.search, id);
+        }
         for (const { action } of sectionActions(section)) use(action.operation, id);
       });
     }

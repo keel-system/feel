@@ -23,6 +23,13 @@ the types under `node_modules/<package>` or the docs of exactly that version; ne
   when it changes); actions carry `visible`/`disabled` (functions of the row in row actions). The view renders
   what it gets and never re-checks a condition (`values.type === 'business' && …`). The operators live in
   `src/common/lib/conditions.ts` (generated).
+- **Composite fields come from the hook too.** A `group` config carries its `fields` (full names,
+  `dimensions.width`); a `repeater` carries the fields of one row, the values of a new row (`row`) and `min`/`max`;
+  a `combobox` with a server search carries `onSearch` (the hook debounces it and runs the query); a prefilled
+  form (`defaults`) has its initial values in `useForm` already. `FormSection` renders all of them: restyle its
+  pieces, but keep a group and each repeater row as a `fieldset` named by its label («Variants 2»), the add /
+  remove buttons with the common `add` / `remove` texts and the combobox as `role="combobox"` with `role="option"`
+  items — the acceptance finds them by those roles.
 
 ## Rules
 

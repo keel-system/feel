@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-list", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, dialog, field, mocks, toast } from '../feel.gen';
+import { action, dialog, field, mocks, pickOption, toast } from '../feel.gen';
 
 test.describe("catalog/product-list", () => {
   test.beforeEach(async () => {
@@ -55,6 +55,10 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
     await field(dialog(page), "Nombre").fill("Prueba name");
     await field(dialog(page), "Precio").fill("1");
+    await pickOption(field(dialog(page), "Categoría"));
+    await field(dialog(page), "Disponibilidad").fill("2026-01-15");
+    await field(dialog(page), `${"Disponibilidad"} ${labels.until}`).fill("2026-01-20");
+    await pickOption(field(dialog(page), "Producto relacionado"));
     await action(dialog(page), "Crear").click();
     await expect(toast(page, "Producto creado")).toBeVisible();
     await expect(page.getByRole('dialog')).toBeHidden();
@@ -69,6 +73,10 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
     await field(dialog(page), "Nombre").fill("Prueba name");
     await field(dialog(page), "Precio").fill("1");
+    await pickOption(field(dialog(page), "Categoría"));
+    await field(dialog(page), "Disponibilidad").fill("2026-01-15");
+    await field(dialog(page), `${"Disponibilidad"} ${labels.until}`).fill("2026-01-20");
+    await pickOption(field(dialog(page), "Producto relacionado"));
     await action(dialog(page), "Crear").click();
     await expect(dialog(page).getByRole('alert').filter({ hasText: "No se pudo crear el producto" }).filter({ visible: true }).first()).toBeVisible();
   });

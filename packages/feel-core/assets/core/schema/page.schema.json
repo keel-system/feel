@@ -209,6 +209,22 @@
           },
           "description": "form: campos a capturar · detail: campos a mostrar."
         },
+        "defaults": {
+          "type": "object",
+          "description": "form (DSL 0.2): la lectura que prellena el formulario (una edición): cada campo toma su valor de la respuesta.",
+          "required": [
+            "operation"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "$ref": "./common.schema.json#/definitions/operationRef"
+            },
+            "params": {
+              "$ref": "./common.schema.json#/definitions/params"
+            }
+          }
+        },
         "columns": {
           "type": "array",
           "items": {
@@ -397,9 +413,22 @@
             "range",
             "rating",
             "hidden",
-            "text"
+            "text",
+            "group",
+            "repeater",
+            "combobox",
+            "multiselect",
+            "daterange"
           ],
-          "description": "Control de @feel-system/ui. text: solo lectura (detail)."
+          "description": "Control de @feel-system/ui. text: solo lectura (detail). DSL 0.2: group (objeto: sus fields), repeater (lista de objetos: sus fields por fila), combobox (select con búsqueda), multiselect (lista de valores), daterange ({ from, to })."
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/fieldOrUse"
+          },
+          "description": "group y repeater: sus campos, con el nombre relativo (street → address.street)."
         },
         "type": {
           "enum": [
@@ -444,7 +473,7 @@
         },
         "default": {},
         "options": {
-          "description": "select/radio: lista fija u opciones que vienen de una operación.",
+          "description": "select/radio/combobox/multiselect: lista fija u opciones que vienen de una operación; combobox: search, una operación que busca con el texto escrito (parámetro q).",
           "oneOf": [
             {
               "type": "array",
@@ -466,14 +495,29 @@
             {
               "type": "object",
               "required": [
-                "operation",
                 "value",
                 "label"
+              ],
+              "oneOf": [
+                {
+                  "required": [
+                    "operation"
+                  ]
+                },
+                {
+                  "required": [
+                    "search"
+                  ]
+                }
               ],
               "additionalProperties": false,
               "properties": {
                 "operation": {
                   "$ref": "./common.schema.json#/definitions/operationRef"
+                },
+                "search": {
+                  "$ref": "./common.schema.json#/definitions/operationRef",
+                  "description": "combobox (DSL 0.2): la operación que busca opciones; recibe lo escrito en el parámetro de query q."
                 },
                 "params": {
                   "$ref": "./common.schema.json#/definitions/params"
@@ -501,10 +545,12 @@
           "additionalProperties": false,
           "properties": {
             "min": {
-              "type": "number"
+              "type": "number",
+              "description": "Valor mínimo; en repeater y multiselect, número mínimo de elementos."
             },
             "max": {
-              "type": "number"
+              "type": "number",
+              "description": "Valor máximo; en repeater y multiselect, número máximo de elementos."
             },
             "minLength": {
               "type": "integer"
@@ -523,6 +569,59 @@
               "type": "string"
             }
           }
+        }
+      },
+      "if": {
+        "required": [
+          "widget"
+        ],
+        "properties": {
+          "widget": {
+            "enum": [
+              "group",
+              "repeater"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "fields"
+        ],
+        "if": {
+          "properties": {
+            "widget": {
+              "const": "repeater"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "fields": {
+              "items": {
+                "properties": {
+                  "widget": {
+                    "enum": [
+                      "input",
+                      "textarea",
+                      "select",
+                      "checkbox",
+                      "toggle",
+                      "hidden"
+                    ],
+                    "description": "Una fila de un repeater lleva campos simples."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "fields"
+          ]
         }
       }
     },

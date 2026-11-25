@@ -6,10 +6,11 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { updateProductMutation } from '../../../../api/catalog/mutations.gen';
-import { listCategoriesQuery, listSubcategoriesQuery } from '../../../../api/catalog/queries.gen';
+import { getProductQuery, listCategoriesQuery, listSubcategoriesQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
+import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value';
 import { isEmpty, same } from '../../../../common/lib/conditions';
-import { number, optional, text } from '../../../../common/lib/form-schema';
-import { fieldValue, textOf } from '../../../../common/lib/record';
+import { dateRange, number, optional, text } from '../../../../common/lib/form-schema';
+import { fieldValue, textOf, valueOr } from '../../../../common/lib/record';
 import { messages as common } from '../../../../common/messages';
 import { useToastStore } from '../../../../common/stores/toast.store';
 import { messages } from '../../messages.gen';
@@ -27,16 +28,28 @@ export const productFormSchema = z.object({
   featured: z.boolean(),
   promoText: optional(text()),
   description: optional(text()),
+  tags: z.array(z.enum(['new', 'sale', 'eco'])),
+  dimensions: z.object({
+    width: optional(number((n) => n.min(0))),
+    height: optional(number((n) => n.min(0))),
+  }),
+  variants: z.array(z.object({
+    sku: text().min(1, common.required),
+    stock: optional(number((n) => n.min(0))),
+  })).max(5),
+  availability: dateRange(),
+  relatedId: optional(text()),
 }).refine((values) => !(same(fieldValue(values, 'featured'), true) && isEmpty(fieldValue(values, 'promoText'))), { path: ['promoText'], message: common.required }).refine((values) => !(same(fieldValue(values, 'featured'), true) && isEmpty(fieldValue(values, 'description'))), { path: ['description'], message: common.required });
 
-/** Section "product-form" (form ← catalog.updateProduct). */
+/** Section "product-form" (form ← catalog.updateProduct (prefilled from catalog.getProduct)). */
 export function useProductFormSection() {
   const params = route.useParams();
   const navigate = useNavigate();
   const [alert, setAlert] = useState<string | null>(null);
+  const { data: initial } = useSuspenseQuery(getProductQuery({ path: { id: params.id } }));
   const form = useForm({
     resolver: zodResolver(productFormSchema),
-    defaultValues: { name: '', price: '', categoryId: '', subcategoryId: '', featured: false, promoText: '', description: '' },
+    defaultValues: { name: valueOr(initial, 'name', ''), price: valueOr(initial, 'price', ''), categoryId: valueOr(initial, 'categoryId', ''), subcategoryId: valueOr(initial, 'subcategoryId', ''), featured: valueOr(initial, 'featured', false), promoText: valueOr(initial, 'promoText', ''), description: valueOr(initial, 'description', ''), tags: valueOr(initial, 'tags', []), dimensions: { width: valueOr(initial, 'dimensions.width', ''), height: valueOr(initial, 'dimensions.height', '') }, variants: valueOr(initial, 'variants', []), availability: valueOr(initial, 'availability', { from: '', to: '' }), relatedId: valueOr(initial, 'relatedId', '') },
   });
   const values = useWatch({ control: form.control });
   // reset: changing a field empties the ones that depend on it.
@@ -50,6 +63,9 @@ export function useProductFormSection() {
   }, [form]);
   const { data: categoryIdOptions } = useSuspenseQuery(listCategoriesQuery());
   const { data: subcategoryIdOptions } = useQuery({ ...listSubcategoriesQuery({ query: { category: String(fieldValue(values, 'categoryId')) } }), enabled: !isEmpty(fieldValue(values, 'categoryId')) });
+  const [relatedIdSearch, setRelatedIdSearch] = useState('');
+  const relatedIdTerm = useDebouncedValue(relatedIdSearch);
+  const { data: relatedIdOptions } = useQuery({ ...searchProductsQuery({ query: { q: relatedIdTerm } }), enabled: relatedIdTerm !== '' });
   const mutation = useMutation(updateProductMutation());
   return {
     text: texts.productForm,
@@ -62,6 +78,11 @@ export function useProductFormSection() {
       { name: 'featured', label: texts.productForm.fields.featured.label, widget: 'checkbox' },
       ...(same(fieldValue(values, 'featured'), true) ? ([{ name: 'promoText', label: texts.productForm.fields.promoText.label, widget: 'input', required: true }] as const) : []),
       { name: 'description', label: texts.productForm.fields.description.label, widget: 'textarea', required: same(fieldValue(values, 'featured'), true) },
+      { name: 'tags', label: texts.productForm.fields.tags.label, widget: 'multiselect', options: [{ value: 'new', label: texts.productForm.fields.tags.options.new }, { value: 'sale', label: texts.productForm.fields.tags.options.sale }, { value: 'eco', label: texts.productForm.fields.tags.options.eco }] },
+      { name: 'dimensions', label: texts.productForm.fields.dimensions.label, widget: 'group', fields: [{ name: 'dimensions.width', label: texts.productForm.fields.dimensions.fields.width.label, widget: 'input', type: 'number' }, { name: 'dimensions.height', label: texts.productForm.fields.dimensions.fields.height.label, widget: 'input', type: 'number' }] },
+      { name: 'variants', label: texts.productForm.fields.variants.label, widget: 'repeater', fields: [{ name: 'sku', label: texts.productForm.fields.variants.fields.sku.label, widget: 'input', required: true }, { name: 'stock', label: texts.productForm.fields.variants.fields.stock.label, widget: 'input', type: 'number' }], row: { sku: '', stock: '' }, max: 5 },
+      { name: 'availability', label: texts.productForm.fields.availability.label, widget: 'daterange' },
+      { name: 'relatedId', label: texts.productForm.fields.relatedId.label, widget: 'combobox', options: (relatedIdOptions?.items ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })), onSearch: setRelatedIdSearch },
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof productFormSchema>) => {

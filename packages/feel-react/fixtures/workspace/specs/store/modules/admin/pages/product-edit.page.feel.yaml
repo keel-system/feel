@@ -10,6 +10,7 @@ sections:
     type: form
     operation: catalog.updateProduct
     params: { id: route.id }
+    defaults: { operation: catalog.getProduct, params: { id: route.id } }
     fields:
       - use: product-fields
       - name: categoryId
@@ -31,6 +32,28 @@ sections:
         label: Descripción
         widget: textarea
         required: { when: form.featured, eq: true }
+      - name: tags
+        label: Etiquetas
+        widget: multiselect
+        options: [{ value: new, label: Novedad }, { value: sale, label: Oferta }, { value: eco, label: Ecológico }]
+      - name: dimensions
+        label: Medidas
+        widget: group
+        fields:
+          - { name: width, label: Ancho, widget: input, type: number, validation: { min: 0 } }
+          - { name: height, label: Alto, widget: input, type: number, validation: { min: 0 } }
+      - name: variants
+        label: Variantes
+        widget: repeater
+        validation: { max: 5 }
+        fields:
+          - { name: sku, label: SKU, widget: input, required: true }
+          - { name: stock, label: Existencias, widget: input, type: number, validation: { min: 0 } }
+      - { name: availability, label: Disponibilidad, widget: daterange }
+      - name: relatedId
+        label: Producto relacionado
+        widget: combobox
+        options: { search: catalog.searchProducts, value: id, label: name }
     actions:
       - { label: Guardar, kind: submit, style: btn-primary }
       - { label: Cancelar, kind: navigate, to: admin/dashboard, style: btn-ghost }

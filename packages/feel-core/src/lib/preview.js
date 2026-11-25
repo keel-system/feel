@@ -13,7 +13,7 @@
 // de commands/preview.js.
 
 import path from 'node:path';
-import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
+import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { designFiles } from './coverage.js';
 import { parseFigmaUrl } from './figma.js';
 
@@ -61,7 +61,11 @@ function pageData(page) {
       if (action.on?.success?.navigate) links.add(action.on.success.navigate);
     }
     if (section.on?.success?.navigate) links.add(section.on.success.navigate);
-    for (const field of section.fields ?? []) if (field.options?.operation) operations.add(field.options.operation);
+    if (section.defaults?.operation) operations.add(section.defaults.operation);
+    for (const field of nestedFields(section.fields)) {
+      if (field.options?.operation) operations.add(field.options.operation);
+      if (field.options?.search) operations.add(field.options.search);
+    }
   });
   return { operations: [...operations], needs, links: [...links] };
 }

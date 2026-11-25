@@ -2,15 +2,15 @@
 // único traductor condición → expresión booleana de TypeScript, que usan los hooks de las páginas para
 // campos, acciones, columnas, pestañas y secciones.
 
-import { parseCondition, parseExpression } from '@feel-system/feel-core/gen';
+import { allFields, parseCondition, parseExpression } from '@feel-system/feel-core/gen';
 import { HEADER, generated, str } from './render.js';
 
 export const CONDITIONS_FILE = 'src/common/lib/conditions.ts';
 
-/** Las condiciones de una sección: las suyas, las de sus campos, columnas, pestañas y acciones. */
+/** Las condiciones de una sección: las suyas, las de sus campos (también en grupos), columnas, pestañas y acciones. */
 export function sectionConditions(section) {
   const out = [section.visible];
-  for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) out.push(field.visible, field.disabled, field.readonly, field.required);
+  for (const field of allFields([...(section.fields ?? []), ...(section.filters ?? [])])) out.push(field.visible, field.disabled, field.readonly, field.required);
   for (const column of section.columns ?? []) out.push(column.visible);
   for (const tab of section.tabs ?? []) out.push(tab.visible);
   for (const action of [...(section.actions ?? []), ...(section.rowActions ?? [])]) out.push(action.visible, action.disabled);
@@ -30,7 +30,7 @@ export function usesConditions(model) {
     (sections ?? []).some(
       (section) =>
         sectionConditions(section).length > 0 ||
-        (section.fields ?? []).some((f) => f.reset?.length || dependsOn(f).length) ||
+        allFields(section.fields).some((f) => f.reset?.length || dependsOn(f).length) ||
         (section.tabs ?? []).some((tab) => walk(tab.sections))
     );
   return model.pages.some((page) => walk(page.spec.sections) || (page.spec.modals ?? []).some((m) => walk(m.sections)));

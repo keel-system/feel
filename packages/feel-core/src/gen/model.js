@@ -7,7 +7,7 @@
 // (test/gen-neutral.test.js).
 
 import path from 'node:path';
-import { effectiveLayout, fullRoute, loadApp, sectionActions, walkSections } from '../lib/app.js';
+import { effectiveLayout, fullRoute, loadApp, nestedFields, sectionActions, walkSections } from '../lib/app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
 import { isProvisional } from '../lib/provisional.js';
 import { successResponse } from './samples.js';
@@ -100,7 +100,9 @@ export function valueKind(doc, schema) {
   const declared = Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type;
   const enumValues = Array.isArray(s.enum) ? s.enum.filter((v) => v !== null) : null;
   const type = declared ?? (enumValues?.length ? typeof enumValues[0] : s.properties ? 'object' : s.items ? 'array' : 'unknown');
-  return { type, enum: enumValues?.length ? enumValues : null, format: s.format ?? null };
+  // Una lista de valores cerrados (tags: [new, sale]) lleva el tipo de sus elementos: un multiselect los valida.
+  const items = type === 'array' && s.items ? valueKind(doc, s.items) : null;
+  return { type, enum: enumValues?.length ? enumValues : null, format: s.format ?? null, ...(items?.enum ? { items } : {}) };
 }
 
 /** Tipo de cada propiedad de primer nivel del cuerpo (allOf aplanado), o {} si no se puede saber. */
@@ -123,6 +125,40 @@ function requestBodyOf(doc, operation) {
   return media ? { media, required: Boolean(deref(doc, operation.requestBody)?.required) } : null;
 }
 
+/** Une la condición de un grupo con la de un campo suyo: `visible` se cumplen las dos; `disabled` y `readonly`, una. */
+function inherit(group, own, combine) {
+  if (group === undefined || group === (combine === 'all' ? true : false)) return own;
+  if (own === undefined) return group;
+  return { [combine]: [group, own] };
+}
+
+/**
+ * Los campos de un formulario como los ve el valor que se envía (DSL 0.2): los de un `group` llevan delante
+ * el nombre del grupo (address → address.street) y heredan su `visible`, `disabled` y `readonly`; el grupo no
+ * cuenta. Un `repeater` es un campo (una lista) cuyos `fields` van por fila, con su nombre relativo.
+ */
+export function formFields(fields, prefix = '', group = {}) {
+  const out = [];
+  for (const field of fields ?? []) {
+    if (!field || typeof field !== 'object') continue;
+    const name = prefix ? `${prefix}.${field.name}` : field.name;
+    const own = {
+      visible: inherit(group.visible, field.visible, 'all'),
+      disabled: inherit(group.disabled, field.disabled, 'any'),
+      readonly: inherit(group.readonly, field.readonly, 'any')
+    };
+    if (field.widget === 'group') out.push(...formFields(field.fields, name, own));
+    else out.push(prefix ? { ...field, name, ...Object.fromEntries(Object.entries(own).filter(([, v]) => v !== undefined)) } : field);
+  }
+  return out;
+}
+
+/** Todos los campos declarados, también los de grupos y filas (para contar widgets y operaciones). */
+export const allFields = nestedFields;
+
+/** Tipo del valor de los widgets que no dependen de `type`. */
+const WIDGET_VALUES = { checkbox: 'boolean', toggle: 'boolean', file: 'file', multiselect: 'list', repeater: 'rows', daterange: 'daterange' };
+
 const INPUT_TYPES = {
   number: 'number',
   date: 'date',
@@ -137,20 +173,18 @@ const INPUT_TYPES = {
  * del input y lo que el contrato exige (`body.required`). Cada generador las escribe con su
  * librería de validación. Un `required` condicional (D2) no es `required`: va en `requiredWhen` (la
  * condición, sin normalizar), y entonces manda sobre lo que diga el contrato.
+ *
+ * DSL 0.2: `list` (multiselect) y `rows` (repeater) son listas, y su min/max cuentan elementos; un repeater
+ * lleva las reglas de los campos de cada fila en `rows`. `daterange` es `{ from, to }`.
  */
 export function fieldRules(field, body = null) {
   const widget = field.widget ?? 'input';
   const valueType =
-    widget === 'checkbox' || widget === 'toggle'
-      ? 'boolean'
-      : widget === 'range' || widget === 'rating'
-        ? 'number'
-        : widget === 'file'
-          ? 'file'
-          : (INPUT_TYPES[field.type] ?? 'string');
+    WIDGET_VALUES[widget] ?? (widget === 'range' || widget === 'rating' ? 'number' : (INPUT_TYPES[field.type] ?? 'string'));
   const v = field.validation ?? {};
   return {
     valueType,
+    ...(widget === 'repeater' ? { rows: formFields(field.fields).map((f) => ({ name: f.name, ...fieldRules(f) })) } : {}),
     required: field.required === true || (typeof field.required !== 'object' && Boolean(body?.required.includes(field.name))),
     requiredWhen: field.required && typeof field.required === 'object' ? field.required : null,
     min: v.min ?? null,
@@ -218,9 +252,11 @@ export function buildAppModel({ root, appDir }) {
             if (section.component) use(`component:${section.component}`, m.name);
             const op = useOperation(section.operation, id);
             const body = op && operations.get(op).body;
-            for (const field of section.fields ?? []) {
+            useOperation(section.defaults?.operation, id);
+            for (const field of allFields(section.fields)) {
               use(`widget:${field.widget ?? 'input'}`, m.name);
               if (field.options?.operation) useOperation(field.options.operation, id);
+              if (field.options?.search) useOperation(field.options.search, id);
             }
             for (const filter of section.filters ?? []) {
               use(`widget:${filter.widget ?? 'input'}`, m.name);
@@ -238,7 +274,7 @@ export function buildAppModel({ root, appDir }) {
               id: section.id,
               type: section.type,
               operation: op,
-              rules: (section.fields ?? []).map((f) => ({ name: f.name, ...fieldRules(f, body) }))
+              rules: formFields(section.fields).map((f) => ({ name: f.name, ...fieldRules(f, body) }))
             });
           });
           for (const modal of page.modals ?? []) use('modal', m.name);
@@ -378,19 +414,21 @@ const COLLECTION_KEYS = ['items', 'data', 'results', 'content', 'records', 'rows
 /**
  * Dónde está la colección en la respuesta de ejemplo de una operación: el cuerpo entero si es un
  * array (`path: null`) o la propiedad array de un sobre paginado (`{ items, total }` → 'items').
- * `row` es un elemento de ejemplo; `found` es false si la respuesta no trae ninguna colección.
+ * `row` es un elemento de ejemplo; `found` es false si la respuesta no trae ninguna colección. `envelope` dice
+ * si es una colección seguro (un array o un sobre con items, data…): un registro con una lista dentro
+ * (tags, variants) también tiene una propiedad array, y para quien espera un registro sigue siéndolo.
  */
 export function collectionOf(body) {
-  if (Array.isArray(body)) return { found: true, path: null, row: body[0] ?? null, total: null };
+  if (Array.isArray(body)) return { found: true, path: null, row: body[0] ?? null, total: null, envelope: true };
   if (body && typeof body === 'object') {
     const arrays = Object.keys(body).filter((k) => Array.isArray(body[k]));
     const key = COLLECTION_KEYS.find((k) => arrays.includes(k)) ?? arrays[0];
     if (key) {
       const total = ['totalPages', 'pageCount', 'pages'].find((k) => typeof body[k] === 'number') ?? null;
-      return { found: true, path: key, row: body[key][0] ?? null, total };
+      return { found: true, path: key, row: body[key][0] ?? null, total, envelope: COLLECTION_KEYS.includes(key) };
     }
   }
-  return { found: false, path: null, row: null, total: null };
+  return { found: false, path: null, row: null, total: null, envelope: false };
 }
 
 /** Campo que identifica un registro de ejemplo (id, uuid, key, …Id), o null. */

@@ -207,7 +207,7 @@
     {
       "name": "form-controls",
       "import": "src/common/components/form-controls/form-controls",
-      "description": "Input, Textarea, Select, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).",
+      "description": "Input, Textarea, Select, MultiSelect, Combobox, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).",
       "aliases": [
         "input",
         "textarea",
@@ -218,7 +218,10 @@
         "range",
         "rating",
         "file-input",
-        "fileinput"
+        "fileinput",
+        "combobox",
+        "multiselect",
+        "autocomplete"
       ],
       "variants": {
         "input": {
@@ -248,6 +251,32 @@
           ]
         },
         "select": {
+          "size": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "multiSelect": {
+          "size": [
+            "xs",
+            "sm",
+            "md",
+            "lg",
+            "xl"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "combobox": {
           "size": [
             "xs",
             "sm",

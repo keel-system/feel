@@ -79,6 +79,15 @@ export const messages = {
             price: {
               label: 'Precio',
             },
+            categoryId: {
+              label: 'Categoría',
+            },
+            availability: {
+              label: 'Disponibilidad',
+            },
+            relatedId: {
+              label: 'Producto relacionado',
+            },
           },
           actions: {
             submit: {

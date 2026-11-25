@@ -298,6 +298,10 @@ export const messages = {
   required: 'Required',
   invalid: 'Invalid value',
   mismatch: 'The values do not match',
+  add: 'Add',
+  remove: 'Remove',
+  until: 'to',
+  noOptions: 'No matches',
 } as const;
 `;
 

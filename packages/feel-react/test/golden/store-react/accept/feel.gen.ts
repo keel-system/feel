@@ -25,12 +25,23 @@ export const action = (scope: Page | Locator, name: string) =>
     .filter({ visible: true })
     .first();
 
-/** The visible control labelled with this text; a trailing required mark (" *") is not part of it. */
-export const field = (scope: Page | Locator, label: string) =>
-  scope
-    .getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?$`))
-    .filter({ visible: true })
-    .first();
+/** This text as a name, without the trailing required mark (" *"). */
+const named = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?$`);
+
+/** The visible control labelled with this text. */
+export const field = (scope: Page | Locator, label: string) => scope.getByLabel(named(label)).filter({ visible: true }).first();
+
+/** The visible group (fieldset) with this name: a group or repeater field, or a row of a repeater ("Variants 1"). */
+export const group = (scope: Page | Locator, label: string) =>
+  scope.getByRole('group', { name: named(label) }).filter({ visible: true }).first();
+
+/** Picks the first option of a combobox: the ones it lists when focused or, if it searches, those it finds for a letter. */
+export async function pickOption(combobox: Locator) {
+  const option = combobox.page().getByRole('option').filter({ visible: true }).first();
+  await combobox.click();
+  if (!(await option.isVisible())) await combobox.fill('a');
+  await option.click();
+}
 
 /** The open dialog. */
 export const dialog = (page: Page) => page.getByRole('dialog').last();

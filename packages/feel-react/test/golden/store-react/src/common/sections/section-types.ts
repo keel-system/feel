@@ -8,7 +8,23 @@ export interface Option {
 /** Display formats of the design (column.format, field.format). */
 export type Format = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'badge' | 'boolean' | 'image' | 'link' | 'email';
 
-export type Widget = 'input' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'toggle' | 'file' | 'range' | 'rating' | 'hidden' | 'text';
+export type Widget =
+  | 'input'
+  | 'textarea'
+  | 'select'
+  | 'checkbox'
+  | 'radio'
+  | 'toggle'
+  | 'file'
+  | 'range'
+  | 'rating'
+  | 'hidden'
+  | 'text'
+  | 'group'
+  | 'repeater'
+  | 'combobox'
+  | 'multiselect'
+  | 'daterange';
 
 export type InputType = 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search' | 'date' | 'datetime' | 'time' | 'color';
 
@@ -26,6 +42,14 @@ export interface FieldConfig<Name extends string = string> {
   /** Seen and sent, not editable. */
   readOnly?: boolean;
   options?: readonly Option[];
+  /** combobox whose options come from a search: what is typed. */
+  onSearch?: (term: string) => void;
+  /** group: its fields (full names, address.street) · repeater: the fields of each row (names within the row). */
+  fields?: readonly FieldConfig[];
+  /** repeater: the values of a new row, and how many rows it takes. */
+  row?: Readonly<Record<string, unknown>>;
+  min?: number;
+  max?: number;
 }
 
 /** A field shown by detail and stats sections. */

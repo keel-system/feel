@@ -387,7 +387,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | hecho | `feel: "0.2"`, `feel migrate`, `feel add fragment`; ids `REF-EXPR`, `REF-FRAGMENT`, `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD`, `CHK-DSL-VERSION`. La fixture `store` usa el fragmento `product-fields`; el golden no cambia |
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
-| D3 — formularios avanzados | pendiente | |
+| D3 — formularios avanzados | en curso | Se cierra en tres partes. **D3a hecha**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH` y `CHK-FORM-FIELD` en campos anidados. feel-react: `FormSection` con grupos, filas (`useFieldArray`), `Combobox`, `MultiSelect` y rango; `valueOr`, `dateRange`, `useDebouncedValue`. La fixture `store` prellena la edición de productos y usa los cinco widgets (y el alta rápida, combobox y rango). Pendientes: D3b (`steps`, `unsaved`) y D3c (`upload`, `validation.remote`) |
 | D4 — colecciones avanzadas | pendiente | |
 | D5 — navegación, overlays y documento | pendiente | |
 | D6 — datos vivos y caché | pendiente | |
@@ -397,6 +397,45 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D3
+
+- **Tres partes, un commit cada una** con `react-check` en verde: D3a (campos compuestos, búsqueda y `defaults`),
+  D3b (`steps`, `unsaved`) y D3c (`upload`, `validation.remote`).
+- **Los campos de un `group` llevan el nombre relativo** (`width` → `dimensions.width`) y se aplanan con
+  `formFields` (`gen/model.js`): con su nombre completo y heredando el `visible` (`all`), `disabled` y `readonly`
+  (`any`) del grupo. Así validación, reglas, aceptación y schema trabajan sobre las hojas; solo la configuración de
+  la vista conserva el árbol. `allFields` (= `nestedFields` de `lib/app.js`) recorre todo lo declarado (widgets,
+  operaciones). Los fragmentos se expanden también dentro de grupos y filas.
+- **Un `repeater` es una hoja** (una lista) y sus `fields`, los de cada fila con nombre relativo. Las filas solo
+  llevan campos simples (el schema lo exige) y ni condiciones, ni `reset`, ni opciones que dependan del formulario
+  (`CHK-CONDITION`): una fila con lógica propia es otra página o un modal (`references/forms.md`).
+- **`validation.min`/`max` cuentan elementos** en `repeater` y `multiselect`; `required` es «al menos uno».
+  `daterange` es `{ from, to }` con `to >= from`; opcional y vacío se envía `undefined`.
+- **`combobox`** filtra en el cliente con `options` fijas o de una operación; con `options.search` busca en el
+  servidor con el parámetro de query `q` (`CHK-OPTIONS-SEARCH` si no lo tiene o no es una lectura, o si `search`
+  está en otro widget). Sin texto no busca. Con un valor prellenado y sin buscar, enseña el valor (no hay etiqueta).
+- **`defaults`** es la lectura que prellena: `useSuspenseQuery` antes de `useForm` y `valueOr(initial, ruta,
+  vacío)` por campo, que vuelve al vacío si el dato falta o no tiene el tipo del control (un número en un input va
+  como texto). El loader de la ruta lo precarga. `CHK-FORM-DEFAULTS` avisa de lo que no trae la respuesta.
+- **Aceptación**: los valores iniciales salen de la respuesta del mock de `defaults`, así que «aparece», «espera» y
+  «no se envía sin» siguen al prellenado (el obligatorio prellenado se vacía antes de enviar; los casos que el
+  prellenado hace imposibles no se emiten). Contrato de accesibilidad nuevo: un `group` y cada fila son `role=group`
+  con nombre («Variantes 4»), los botones de fila usan `labels.add`/`labels.remove`, el combobox ofrece
+  `role=option` y el segundo campo de un rango es «<etiqueta> <labels.until>». `acceptanceLabels(model)` dice qué
+  textos debe exportar el adaptador. Caso nuevo: «añade y quita filas».
+- **`collectionOf` distingue un sobre de colección (`envelope`)** de un registro con listas dentro: el detalle de
+  un producto con `tags` y `variants` sigue siendo un registro. `valueKind` lleva el tipo de los elementos de una
+  lista con enum (`items`), para validar un `multiselect` con los valores del contrato.
+- **`FormSection` y `form-controls` son sembrados**: un proyecto anterior a D3 sigue compilando (su
+  `FormSection` ignora `fields` anidados) pero no pinta los widgets nuevos hasta que su agente copie las piezas.
+  Los textos comunes nuevos (`add`, `remove`, `until`, `noOptions`) van en `src/common/messages.ts` (sembrado).
+- **Fixture**: la edición de productos se prellena con `catalog.getProduct` y gana etiquetas (multiselect),
+  medidas (group), variantes (repeater, máx. 5), disponibilidad (daterange) y producto relacionado (combobox que
+  busca con `searchProducts`); el alta rápida, una categoría (combobox que filtra en el cliente), una disponibilidad y un
+  producto relacionado obligatorios, para que la aceptación los rellene en el navegador. `ProductInput` gana esos campos y `featured` con `example: false` (el ejemplo del mock no
+  lo marca y el caso «aparece» sigue; un `default` lo volvería obligatorio en los tipos generados). El caso «Subcategoría espera a Categoría» ya no se emite en esta página: la
+  categoría llega prellenada (lo sigue cubriendo `conditions.test.js`).
 
 ### D2
 

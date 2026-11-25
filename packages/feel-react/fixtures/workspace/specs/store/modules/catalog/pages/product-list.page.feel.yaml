@@ -35,6 +35,17 @@ modals:
         operation: catalog.createProduct
         fields:
           - use: product-fields
+          - name: categoryId
+            label: Categoría
+            widget: combobox
+            required: true
+            options: { operation: catalog.listCategories, value: id, label: name }
+          - { name: availability, label: Disponibilidad, widget: daterange, required: true }
+          - name: relatedId
+            label: Producto relacionado
+            widget: combobox
+            required: true
+            options: { search: catalog.searchProducts, value: id, label: name }
         actions:
           - { label: Crear, kind: submit, style: btn-primary }
         on:

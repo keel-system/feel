@@ -31,7 +31,9 @@ export function ProductListPage() {
       <Modal open={modal === 'quick-create'} onClose={() => setModal(null)} title={messages.pages.productList.modals.quickCreate.title}>
         {modal === 'quick-create' ? (
           <>
-          <QuickFormSection close={() => setModal(null)} />
+          <AsyncBoundary>
+            <QuickFormSection close={() => setModal(null)} />
+          </AsyncBoundary>
           </>
         ) : null}
       </Modal>

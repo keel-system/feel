@@ -12,3 +12,15 @@ export function fieldValue(record: object, path: string): unknown {
 /** Plain text of a value for slots that are not formatted (titles, subtitles). */
 export const textOf = (value: unknown): string =>
   value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
+/**
+ * The value at a field path of a record, to prefill a form field whose empty value is `fallback`: a list for a
+ * list, text for text (an input holds numbers as text), the same type otherwise; if not, the fallback.
+ */
+export function valueOr<T>(record: object | null | undefined, path: string, fallback: T): T {
+  const value = record ? fieldValue(record, path) : undefined;
+  if (value === undefined || value === null) return fallback;
+  if (Array.isArray(fallback)) return (Array.isArray(value) ? value : fallback) as T;
+  if (typeof fallback === 'string') return (typeof value === 'object' ? fallback : String(value)) as T;
+  return (typeof value === typeof fallback && Array.isArray(value) === Array.isArray(fallback) ? value : fallback) as T;
+}

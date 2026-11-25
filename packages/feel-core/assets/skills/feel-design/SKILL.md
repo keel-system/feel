@@ -176,12 +176,14 @@ Por cada página, mirando su captura:
 5. Si algo **aparece, se exige o se desactiva según otra cosa** (un campo por lo elegido en otro, un select que
    depende de otro, un botón según el permiso o el estado de la fila), lee `references/behavior.md` antes de
    escribir la condición.
-6. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
+6. Si un formulario **edita** un registro, captura **objetos o listas** (una dirección, líneas, etiquetas, un
+   periodo) o elige entre **muchas** opciones, lee `references/forms.md` antes de elegir widget y `defaults`.
+7. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
    una `description` precisa y `notes`: no fuerces el DSL.
-7. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
+8. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
    lee `references/fragments.md` antes de decidir si va a un fragmento (`feel add fragment <nombre>`) o se queda
    en cada página.
-8. `feel validate <app> --wip` y corrige.
+9. `feel validate <app> --wip` y corrige.
 
 Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 

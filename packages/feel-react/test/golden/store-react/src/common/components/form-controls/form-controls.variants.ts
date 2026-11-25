@@ -1,7 +1,7 @@
 import { cva } from 'class-variance-authority';
 
 /**
- * Variants of form-controls: Input, Textarea, Select, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).
+ * Variants of form-controls: Input, Textarea, Select, MultiSelect, Combobox, Checkbox, Toggle, RadioGroup, Range, Rating and FileInput (field widgets).
  * A new case is a new variant (a new key below), never a new component. Classes are literal
  * @feel-system/ui classes: never build them (`btn-${tone}`), Tailwind would not see them.
  */
@@ -56,6 +56,46 @@ export const selectVariants = cva('select w-full', {
     },
     invalid: {
       true: 'select-error',
+      false: '',
+    },
+  },
+  defaultVariants: {
+    size: 'md',
+    invalid: false,
+  },
+});
+
+export const multiSelectVariants = cva('select h-auto w-full py-2', {
+  variants: {
+    size: {
+      xs: 'select-xs',
+      sm: 'select-sm',
+      md: 'select-md',
+      lg: 'select-lg',
+      xl: 'select-xl',
+    },
+    invalid: {
+      true: 'select-error',
+      false: '',
+    },
+  },
+  defaultVariants: {
+    size: 'md',
+    invalid: false,
+  },
+});
+
+export const comboboxVariants = cva('input w-full', {
+  variants: {
+    size: {
+      xs: 'input-xs',
+      sm: 'input-sm',
+      md: 'input-md',
+      lg: 'input-lg',
+      xl: 'input-xl',
+    },
+    invalid: {
+      true: 'input-error',
       false: '',
     },
   },

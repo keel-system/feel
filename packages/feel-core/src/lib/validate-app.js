@@ -12,9 +12,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
-import { effectiveLayout, fullRoute, sectionActions, walkSections } from './app.js';
+import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, collectionOf, parseExpression, pathParams, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, collectionOf, formFields, parseExpression, pathParams, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -229,6 +229,40 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     }
   };
 
+  // CHK-OPTIONS-SEARCH: la búsqueda de un combobox es una lectura con el parámetro q.
+  const checkSearch = (field, file, where) => {
+    if (field.widget !== 'combobox') add('warnings', 'CHK-OPTIONS-SEARCH', file, `${where}: options.search solo vale en un combobox (es ${field.widget ?? 'input'})`);
+    const found = resolveOperation(field.options.search, file, where);
+    if (!found) return;
+    const query = [...(found.doc.paths?.[found.path]?.parameters ?? []), ...(found.operation.parameters ?? [])].map((p) => deref(found.doc, p));
+    if (found.method !== 'GET') add('warnings', 'CHK-OPTIONS-SEARCH', file, `${where}: ${field.options.search} no es una lectura (${found.method})`);
+    else if (!query.some((p) => p?.in === 'query' && p.name === 'q')) add('warnings', 'CHK-OPTIONS-SEARCH', file, `${where}: ${field.options.search} no tiene el parámetro de query q (lo escrito)`);
+  };
+
+  // CHK-FORM-DEFAULTS: lo que prellena un formulario es una lectura y trae sus campos.
+  const checkDefaults = (section, leaves, isForm, base, file, where) => {
+    const at = `${where}.defaults`;
+    if (!isForm) {
+      add('warnings', 'CHK-FORM-DEFAULTS', file, `${at}: solo vale en un formulario`);
+      return;
+    }
+    checkExpressions(section.defaults.params, { ...base, only: ['route', 'query', 'session'] }, file, at);
+    const found = resolveOperation(section.defaults.operation, file, `${at}.operation`);
+    if (!found) return;
+    if (found.method !== 'GET') {
+      add('warnings', 'CHK-FORM-DEFAULTS', file, `${at}: ${section.defaults.operation} no es una lectura (${found.method})`);
+      return;
+    }
+    const schema = responseSchema(found.doc, found.operation);
+    if (!schema) return;
+    for (const field of leaves) {
+      if (field.widget === 'hidden' || field.validation?.match) continue;
+      if (schemaHasPath(found.doc, schema, String(field.name).split('.')) === false) {
+        add('warnings', 'CHK-FORM-DEFAULTS', file, `${at}: «${field.name}» no está en la respuesta de ${section.defaults.operation}: empieza vacío`);
+      }
+    }
+  };
+
   // ── 4. Páginas, rutas, layouts y navegación ─────────────────────────────────
   const modules = model.modules.filter((m) => valid.has(m));
   const pages = new Map(); // "<módulo>/<página>" → { doc, module }
@@ -334,8 +368,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
 
       let resolved = null;
       if (section.operation) resolved = resolveOperation(section.operation, file, `${where}.operation`);
-      for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) {
+      for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
         if (field.options?.operation) resolveOperation(field.options.operation, file, `${where}.fields.${field.name}.options`);
+        if (field.options?.search) checkSearch(field, file, `${where}.fields.${field.name}.options.search`);
       }
       if (resolved) checkResponseFields(section, resolved, file, where);
 
@@ -343,18 +378,33 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       // sus campos; la fila, en las rowActions.
       const base = { route: routeParams, path: route };
       const isForm = section.type === 'form';
-      const formFields = isForm ? (section.fields ?? []) : [];
-      const sending = isForm ? { ...base, form: new Set(formFields.map((f) => String(f.name).split('.')[0])) } : base;
+      // Los campos como se envían: los de un group con su nombre completo (address.street).
+      const leaves = isForm ? formFields(section.fields) : (section.fields ?? []);
+      const formFieldList = isForm ? leaves : [];
+      const sending = isForm ? { ...base, form: new Set(formFieldList.map((f) => String(f.name).split('.')[0])) } : base;
       checkExpressions(section.params, sending, file, where);
       for (const outcome of ['success', 'error']) checkExpressions(section.on?.[outcome]?.params, sending, file, `${where}.on.${outcome}`);
-      for (const field of section.fields ?? []) {
+      if (section.defaults) checkDefaults(section, leaves, isForm, base, file, where);
+      for (const field of leaves.filter((f) => f.widget === 'repeater')) {
+        // Las filas de un repeater no se generan con condiciones, opciones que dependen del formulario ni reset.
+        for (const row of formFields(field.fields)) {
+          const at = `${where}.fields.${field.name}.fields.${row.name}`;
+          for (const key of ['visible', 'disabled', 'readonly', 'required']) {
+            if (row[key] !== undefined && typeof row[key] !== 'boolean') add('warnings', 'CHK-CONDITION', file, `${at}.${key}: una condición no vale en la fila de un repeater`);
+          }
+          if (row.reset?.length || Object.values(row.options?.params ?? {}).some((v) => parseExpression(v).source === 'form')) {
+            add('warnings', 'CHK-CONDITION', file, `${at}: reset y opciones que dependen del formulario no valen en la fila de un repeater`);
+          }
+        }
+      }
+      for (const field of leaves) {
         const at = `${where}.fields.${field.name}`;
         const own = isForm ? { ...sending, self: String(field.name) } : base;
         checkExpressions(field.options?.params, own, file, `${at}.options`);
         for (const key of ['visible', 'disabled', 'readonly', 'required']) {
           if (field[key] === undefined || typeof field[key] === 'boolean') continue;
           const scope = key === 'required' ? { ...own, only: ['form', 'session'] } : own;
-          checkComparisons(checkCondition(field[key], scope, file, `${at}.${key}`), formFields, resolved, file, `${at}.${key}`);
+          checkComparisons(checkCondition(field[key], scope, file, `${at}.${key}`), formFieldList, resolved, file, `${at}.${key}`);
         }
         if (!isForm) {
           for (const key of ['disabled', 'readonly', 'required']) {
@@ -363,7 +413,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
         for (const name of field.reset ?? []) {
           if (!isForm) add('warnings', 'CHK-CONDITION', file, `${at}.reset: solo vale en un formulario`);
-          else if (!formFields.some((f) => f.name === name) || name === field.name) ref('REF-EXPR', file, `${at}.reset: «${name}» no es otro campo del formulario`);
+          else if (!formFieldList.some((f) => f.name === name) || name === field.name) ref('REF-EXPR', file, `${at}.reset: «${name}» no es otro campo del formulario`);
         }
       }
       for (const field of section.filters ?? []) {
@@ -388,23 +438,35 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         const conditionScope = list === 'actions' && isForm ? { ...sending } : scope;
         for (const key of ['visible', 'disabled']) {
           if (action[key] === undefined) continue;
-          checkComparisons(checkCondition(action[key], conditionScope, file, `${at}.${key}`), formFields, resolved, file, `${at}.${key}`);
+          checkComparisons(checkCondition(action[key], conditionScope, file, `${at}.${key}`), formFieldList, resolved, file, `${at}.${key}`);
         }
       }
 
-      // Los campos de un formulario frente al cuerpo de la operación que lo envía.
+      // Los campos de un formulario frente al cuerpo de la operación que lo envía: los de un group por su ruta
+      // (address.street) y los de las filas de un repeater dentro de los elementos de la lista.
       if (section.type === 'form' && resolved) {
         const shape = requestBodyShape(resolved.doc, resolved.operation);
         if (shape) {
-          const names = new Set(section.fields.map((f) => f.name.split('.')[0]));
+          const names = new Set(leaves.map((f) => f.name.split('.')[0]));
           for (const name of names) {
-            const field = section.fields.find((f) => f.name.split('.')[0] === name);
+            const field = leaves.find((f) => f.name.split('.')[0] === name);
             if (!shape.properties.has(name) && !field.validation?.match) {
               add('warnings', 'CHK-FORM-FIELD', file, `${where}.fields.${name}: no está en el cuerpo de ${section.operation}`);
             }
           }
           for (const name of shape.required) {
             if (!names.has(name)) add('warnings', 'CHK-FORM-FIELD', file, `${where}: falta el campo obligatorio «${name}» de ${section.operation}`);
+          }
+          const body = deref(resolved.doc, resolved.operation.requestBody)?.content?.[requestBodyMedia(resolved.doc, resolved.operation)]?.schema;
+          const nested = leaves.flatMap((f) => [
+            ...(f.name.includes('.') && !f.validation?.match ? [f.name] : []),
+            ...(f.widget === 'repeater' ? formFields(f.fields).map((row) => `${f.name}.${row.name}`) : []),
+            ...(f.widget === 'daterange' ? [`${f.name}.from`, `${f.name}.to`] : [])
+          ]);
+          for (const name of nested) {
+            if (shape.properties.has(name.split('.')[0]) && schemaHasPath(resolved.doc, body, name.split('.')) === false) {
+              add('warnings', 'CHK-FORM-FIELD', file, `${where}.fields.${name}: no está en el cuerpo de ${section.operation}`);
+            }
           }
         }
       }

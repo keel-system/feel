@@ -14,9 +14,18 @@ For each `form` section the hook `use<Section>Section` in `use-<page>.gen.ts` de
   left out of `fields`; a conditional `required` (or a required field that may be hidden) as a `refine` that
   only fires when the condition holds; `disabled`/`readOnly` on the field config; options that depend on another
   field as a `useQuery` keyed by its value and `enabled` once it has one; `reset` as a `form.watch` subscription.
+- composite fields (DSL 0.2): a `group` is a nested `z.object` (its field configs carry full names); a
+  `repeater` is `z.array(z.object(…))` with `min`/`max` rows, rendered with `useFieldArray`; a `multiselect` is
+  `z.array(…)` (the contract's enum, if any); a `daterange` is `dateRange()` (`{ from, to }`, `to` not before
+  `from`); a `combobox` with `options.search` keeps what is typed in state, debounces it
+  (`src/common/hooks/use-debounced-value.ts`) and queries with it as `q`.
+- `defaults`: the read that prefills the form, with `useSuspenseQuery` before `useForm`; each default value is
+  `valueOr(initial, '<path>', <empty value>)` (`src/common/lib/record.ts`), so a missing or mistyped value falls
+  back to empty. The route loader prefetches it.
 
-The helpers in `src/common/lib/form-schema.ts`: `text()`, `number(rules)`, `choice(enum)`, `optional(schema)`. An
-empty input is `undefined`, never `''`, so optional fields stay out of the request body.
+The helpers in `src/common/lib/form-schema.ts`: `text()`, `number(rules)`, `choice(enum)`, `optional(schema)` and,
+when the app uses one, `dateRange(required)`. An empty input is `undefined`, never `''`, so optional fields stay
+out of the request body.
 
 ## In the view
 

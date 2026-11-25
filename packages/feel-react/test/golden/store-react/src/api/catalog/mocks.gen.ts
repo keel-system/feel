@@ -15,8 +15,36 @@ export const catalogHandlers = [
       description: 'Description 1',
       categoryId: '1',
       subcategoryId: '1',
-      featured: true,
+      featured: false,
       promoText: 'Promo Text 1',
+      tags: [
+        'new',
+        'sale',
+        'eco',
+      ],
+      dimensions: {
+        width: 10.5,
+        height: 10.5,
+      },
+      variants: [
+        {
+          sku: 'Sku 1',
+          stock: 10,
+        },
+        {
+          sku: 'Sku 2',
+          stock: 20,
+        },
+        {
+          sku: 'Sku 3',
+          stock: 30,
+        },
+      ],
+      availability: {
+        from: '2026-01-11',
+        to: '2026-01-11',
+      },
+      relatedId: '1',
       id: '1',
     }, { status: 201 }),
   ),
@@ -79,8 +107,36 @@ export const catalogHandlers = [
       description: 'Description 1',
       categoryId: '1',
       subcategoryId: '1',
-      featured: true,
+      featured: false,
       promoText: 'Promo Text 1',
+      tags: [
+        'new',
+        'sale',
+        'eco',
+      ],
+      dimensions: {
+        width: 10.5,
+        height: 10.5,
+      },
+      variants: [
+        {
+          sku: 'Sku 1',
+          stock: 10,
+        },
+        {
+          sku: 'Sku 2',
+          stock: 20,
+        },
+        {
+          sku: 'Sku 3',
+          stock: 30,
+        },
+      ],
+      availability: {
+        from: '2026-01-11',
+        to: '2026-01-11',
+      },
+      relatedId: '1',
       id: '1',
     }, { status: 200 }),
   ),
@@ -151,8 +207,36 @@ export const catalogHandlers = [
       description: 'Description 1',
       categoryId: '1',
       subcategoryId: '1',
-      featured: true,
+      featured: false,
       promoText: 'Promo Text 1',
+      tags: [
+        'new',
+        'sale',
+        'eco',
+      ],
+      dimensions: {
+        width: 10.5,
+        height: 10.5,
+      },
+      variants: [
+        {
+          sku: 'Sku 1',
+          stock: 10,
+        },
+        {
+          sku: 'Sku 2',
+          stock: 20,
+        },
+        {
+          sku: 'Sku 3',
+          stock: 30,
+        },
+      ],
+      availability: {
+        from: '2026-01-11',
+        to: '2026-01-11',
+      },
+      relatedId: '1',
       id: '1',
     }, { status: 200 }),
   ),

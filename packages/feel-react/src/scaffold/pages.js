@@ -9,7 +9,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, camelCase, collectionOf, conditionExpressions, parseCondition, fieldRules, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, camelCase, collectionOf, conditionExpressions, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -96,7 +96,8 @@ function queryReferences(page) {
   };
   for (const { section } of pageSections(page)) {
     scan(section.params);
-    for (const field of [...(section.fields ?? []), ...(section.filters ?? [])]) scan(field.options?.params);
+    scan(section.defaults?.params);
+    for (const field of allFields([...(section.fields ?? []), ...(section.filters ?? [])])) scan(field.options?.params);
     for (const action of [...(section.actions ?? []), ...(section.rowActions ?? [])]) {
       scan(action.params);
       scan(action.on?.success?.params);
@@ -216,6 +217,7 @@ function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null } = {
     const kind = op.kinds?.query?.[param.name];
     let expr = null;
     if (given[param.name] !== undefined) expr = valueOf(given[param.name], kind, scope, ctx);
+    else if (scope.term && param.name === 'q') expr = scope.term;
     else if (ctx.search.has(param.name)) expr = valueOf(`query.${param.name}`, kind, scope, ctx);
     else if (pageParam && PAGE_PARAMS.includes(param.name)) {
       ctx.uses.search = true;
@@ -348,6 +350,7 @@ function fieldTexts(fields, { display = false } = {}) {
       if (!display && field.placeholder) out.placeholder = field.placeholder;
       if (field.help) out.help = field.help;
       if (Array.isArray(field.options)) out.options = Object.fromEntries(field.options.map((o) => [String(o.value), o.label]));
+      if (field.fields?.length) out.fields = fieldTexts(field.fields, { display });
       return [field.name, out];
     })
   );
@@ -390,11 +393,18 @@ export const messages = ${literal({ title: module.title ?? humanize(module.name)
 // Lógica: use-<page>.gen.ts
 // ---------------------------------------------------------------------------------------------
 
-/** Qué carga una sección: su operación de lectura resuelta, dónde está la colección y una fila. */
+/**
+ * Qué carga una sección: su operación de lectura resuelta, sus params, dónde está la colección y una fila. Un
+ * formulario carga lo que lo prellena (`defaults`).
+ */
 function readOf(ctx, section) {
+  if (section.type === 'form') {
+    const op = section.defaults?.operation ? ctx.model.operations.get(section.defaults.operation) : null;
+    return op?.kind === 'query' ? { op, params: section.defaults.params, collection: collectionOf(op.success.body) } : null;
+  }
   const op = section.operation ? ctx.model.operations.get(section.operation) : null;
-  if (!op || op.kind !== 'query' || ['form', 'hero', 'content', 'tabs', 'custom'].includes(section.type)) return null;
-  return { op, collection: collectionOf(op.success.body) };
+  if (!op || op.kind !== 'query' || ['hero', 'content', 'tabs', 'custom'].includes(section.type)) return null;
+  return { op, params: section.params, collection: collectionOf(op.success.body) };
 }
 
 /** Las queries que la página carga al entrar (para el loader y para reload). */
@@ -408,7 +418,7 @@ function pageReads(ctx) {
 /** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
 function readCall(ctx, section, read, imports) {
   const pageParam = COLLECTIONS.has(section.type) && section.pagination && section.pagination !== 'none' ? pageKey(section) : null;
-  const args = operationArgs(ctx, read.op, section.params, {}, { pageParam });
+  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam });
   const name = imports.add(`src/api/${read.op.service}/queries.gen.ts`, queryName(read.op));
   return { call: `${name}(${args.params ?? ''})`, todo: args.todo };
 }
@@ -580,6 +590,27 @@ function fieldSchema(field, rules, kind, state) {
   let schema;
   let optionalWrap = !v.required;
   if (rules.valueType === 'file') return `z.any() /* TODO(feel): file input → the body type of the contract */`;
+  if (rules.valueType === 'list' || rules.valueType === 'rows') {
+    // Una lista (multiselect) o las filas de un repeater: min y max cuentan elementos; obligatoria, al menos uno.
+    const item =
+      rules.valueType === 'rows'
+        ? zodObject(formFields(field.fields).map((child) => [child.name, fieldSchema(child, rules.rows.find((r) => r.name === child.name), undefined, state)]), '  ')
+        : kind?.items?.enum && kind.items.type === 'string'
+          ? `z.enum([${kind.items.enum.map((e) => str(e)).join(', ')}])`
+          : 'z.string()';
+    schema = `z.array(${item})`;
+    if (v.min !== null) schema += withMessage('min', v.min);
+    else if (v.required) {
+      state.common = true;
+      schema += `.min(1, ${custom ?? 'common.required'})`;
+    }
+    if (v.max !== null) schema += withMessage('max', v.max);
+    return schema;
+  }
+  if (rules.valueType === 'daterange') {
+    state.helpers.add('dateRange');
+    return `dateRange(${v.required ? 'true' : ''})`;
+  }
   if (kind?.enum && kind.type === 'string' && field.widget !== 'text') {
     state.helpers.add('choice');
     schema = `choice([${kind.enum.map((e) => str(e)).join(', ')}])`;
@@ -620,23 +651,76 @@ function defaultValue(field, rules) {
   if (field.default !== undefined) return literal(field.default);
   if (rules.valueType === 'boolean') return 'false';
   if (rules.valueType === 'file') return null;
+  if (rules.valueType === 'list' || rules.valueType === 'rows') return '[]';
+  if (rules.valueType === 'daterange') return "{ from: '', to: '' }";
   return "''";
 }
 
-function optionsFrom(ctx, state, field, imports, indent, textBase) {
+/** Árbol de nombres con punto (address.street) → { address: { street } }: el valor anidado que se envía. */
+function nest(entries) {
+  const tree = new Map();
+  for (const [name, value] of entries) {
+    const keys = String(name).split('.');
+    let node = tree;
+    for (const key of keys.slice(0, -1)) {
+      if (!(node.get(key) instanceof Map)) node.set(key, new Map());
+      node = node.get(key);
+    }
+    node.set(keys.at(-1), value);
+  }
+  return tree;
+}
+
+/** z.object({ … }) de [nombre, schema], con los nombres con punto anidados. */
+function zodObject(entries, indent = '') {
+  const render = (tree, pad) =>
+    `z.object({\n${[...tree].map(([key, value]) => `${pad}  ${objKey(key)}: ${value instanceof Map ? render(value, `${pad}  `) : value},`).join('\n')}\n${pad}})`;
+  return render(nest(entries), indent);
+}
+
+/** Objeto literal en una línea de [nombre, expresión], con los nombres con punto anidados. */
+function nestedLiteral(entries) {
+  const render = (tree) => `{ ${[...tree].map(([key, value]) => `${objKey(key)}: ${value instanceof Map ? render(value) : value}`).join(', ')} }`;
+  return render(nest(entries));
+}
+
+/** Hook de un respiro para lo que se escribe en una búsqueda (combobox con options.search). */
+const DEBOUNCE_FILE = 'src/common/hooks/use-debounced-value.ts';
+
+/**
+ * Opciones de un campo: `{ options, onSearch }`. `textRef` son sus textos (las opciones fijas) y `key` lo nombra
+ * en el hook (su nombre completo). Un combobox con `options.search` busca lo que se escribe (`onSearch`).
+ */
+function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.name) {
   if (Array.isArray(field.options)) {
-    return `[${field.options.map((o) => `{ value: ${str(String(o.value))}, label: ${textBase}.fields${prop(field.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
+    return { options: `[${field.options.map((o) => `{ value: ${str(String(o.value))}, label: ${textRef}.options${prop(String(o.value))} }`).join(', ')}]`, onSearch: null };
   }
   const source = field.options;
-  if (!source?.operation) return null;
-  const op = ctx.model.operations.get(source.operation);
-  if (!op || op.kind !== 'query') return '[] /* TODO(feel): options from ' + source.operation + ' */';
+  const opRef = source?.operation ?? source?.search;
+  if (!opRef) return { options: null, onSearch: null };
+  const op = ctx.model.operations.get(opRef);
+  if (!op || op.kind !== 'query') return { options: `[] /* TODO(feel): options from ${opRef} */`, onSearch: null };
   const collection = collectionOf(op.success.body);
-  const dataVar = `${camelCase(field.name)}Options`;
+  const dataVar = `${camelCase(key)}Options`;
   const query = imports.add(`src/api/${op.service}/queries.gen.ts`, queryName(op));
   const deps = dependsOn(field);
   let rows;
-  if (deps.length) {
+  let onSearch = null;
+  if (source.search) {
+    // Opciones de una búsqueda (D3): lo escrito, tras un respiro, va en q; sin texto no se busca.
+    const typed = `${camelCase(key)}Search`;
+    const term = `${camelCase(key)}Term`;
+    onSearch = `set${pascalCase(key)}Search`;
+    const args = operationArgs(ctx, op, source.params, { term });
+    imports.add('react', 'useState');
+    imports.add(DEBOUNCE_FILE, 'useDebouncedValue');
+    imports.add('@tanstack/react-query', 'useQuery');
+    state.queries.push(`${indent}const [${typed}, ${onSearch}] = useState('');`);
+    state.queries.push(`${indent}const ${term} = useDebouncedValue(${typed});`);
+    state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useQuery({ ...${query}(${args.params ?? ''}), enabled: ${term} !== '' });`);
+    if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch };
+    rows = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
+  } else if (deps.length) {
     // Opciones que dependen de otros campos (D2): su valor va en la clave de la query, que espera mientras falte.
     const args = operationArgs(ctx, op, source.params, { values: 'values', watch: true });
     state.cond.roots.add('form');
@@ -645,19 +729,19 @@ function optionsFrom(ctx, state, field, imports, indent, textBase) {
     const enabled = deps.map((name) => `!isEmpty(fieldValue(values, ${str(name)}))`).join(' && ');
     imports.add('@tanstack/react-query', 'useQuery');
     state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useQuery({ ...${query}(${args.params ?? ''}), enabled: ${enabled} });`);
-    if (!collection.found) return `[] /* TODO(feel): ${source.operation} returns no collection */`;
+    if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch };
     rows = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
   } else {
     const args = operationArgs(ctx, op, source.params, {});
     imports.add('@tanstack/react-query', 'useSuspenseQuery');
     state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useSuspenseQuery(${query}(${args.params ?? ''}));`);
     state.suspense = true;
-    if (!collection.found) return `[] /* TODO(feel): ${source.operation} returns no collection */`;
+    if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch };
     rows = collection.path ? `${dataVar}${prop(collection.path)}` : dataVar;
   }
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
-  return `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})) }))`;
+  return { options: `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})) }))`, onSearch };
 }
 
 function sectionHook(ctx, entry, imports) {
@@ -680,7 +764,7 @@ function sectionHook(ctx, entry, imports) {
     if (section.tabs.some((tab) => conditional(tab.visible))) {
       ret.push(`visibleTabs: [${section.tabs.map((tab) => shownIf(tab.visible, str(tab.id), { asConst: false })).join(', ')}] as string[]`);
     }
-  } else if (read) {
+  } else if (read && section.type !== 'form') {
     const { call, todo } = readCall(ctx, section, read, imports);
     imports.add('@tanstack/react-query', 'useSuspenseQuery');
     state.suspense = true;
@@ -695,7 +779,8 @@ function sectionHook(ctx, entry, imports) {
         body.push('  const rows: readonly Record<string, unknown>[] = [];');
       }
     } else {
-      const isRecord = collection.found ? false : read.op.success.body && typeof read.op.success.body === 'object';
+      // Un registro con listas dentro (tags, variants) sigue siendo un registro: solo un sobre de colección no lo es.
+      const isRecord = collection.envelope ? false : read.op.success.body && typeof read.op.success.body === 'object';
       if (isRecord) body.push(`${todoComment(todo, '  ')}  const { data: record } = useSuspenseQuery(${call});`);
       else {
         body.push(`${todoComment(todo, '  ')}  useSuspenseQuery(${call});`);
@@ -790,22 +875,27 @@ function sectionHook(ctx, entry, imports) {
   if (section.type === 'form') {
     const op = section.operation ? ctx.model.operations.get(section.operation) : null;
     const schemaName = `${key}Schema`;
-    const fields = section.fields ?? [];
+    // Los campos como se envían: los de un group con su nombre completo (address.street) y su condición heredada.
+    const leaves = formFields(section.fields);
     // Un campo obligatorio solo si se ve, o con un required condicional: el schema lo deja opcional y un
     // refine lo exige cuando se cumple su condición (que lee los valores y la sesión).
-    const entries = fields.map((f) => {
+    const entries = leaves.map((f) => {
       const rules = fieldRules(f, op?.body ?? null);
       const when = Boolean(rules.requiredWhen) || (rules.required && conditional(f.visible));
       return { field: f, rules, when, schema: fieldSchema(f, when ? { ...rules, required: false } : rules, op?.kinds?.body?.[f.name], state) };
     });
+    const rulesOf = new Map(entries.map((e) => [e.field.name, e.rules]));
     imports.add('zod', 'z');
-    const matches = entries.filter((e) => e.rules.match);
-    let schemaExpr = `z.object({\n${entries.map((e) => `  ${objKey(e.field.name)}: ${e.schema},`).join('\n')}\n})`;
-    for (const e of matches) {
-      schemaExpr += `.refine((values) => values${prop(e.field.name)} === values${prop(e.rules.match)}, { path: [${str(e.field.name)}], message: ${e.rules.message ? str(e.rules.message) : 'common.mismatch'} })`;
+    const schemaUses = conditionUses();
+    const pathOf = (name) => String(name).split('.').map(str).join(', ');
+    let schemaExpr = zodObject(entries.map((e) => [e.field.name, e.schema]));
+    for (const e of entries.filter((x) => x.rules.match)) {
+      const nested = e.field.name.includes('.') || e.rules.match.includes('.');
+      const read = (name) => (nested ? `fieldValue(values, ${str(name)})` : `values${prop(name)}`);
+      if (nested) schemaUses.record = true;
+      schemaExpr += `.refine((values) => ${read(e.field.name)} === ${read(e.rules.match)}, { path: [${pathOf(e.field.name)}], message: ${e.rules.message ? str(e.rules.message) : 'common.mismatch'} })`;
       if (!e.rules.message) state.common = true;
     }
-    const schemaUses = conditionUses();
     const schemaRoots = { form: 'values', session: 'useSessionStore.getState().user' };
     for (const e of entries.filter((x) => x.when)) {
       const parts = [
@@ -815,8 +905,7 @@ function sectionHook(ctx, entry, imports) {
       schemaUses.helpers.add('isEmpty');
       schemaUses.record = true;
       state.common = true;
-      const path = String(e.field.name).split('.').map(str).join(', ');
-      schemaExpr += `.refine((values) => !(${parts.join(' && ')} && isEmpty(fieldValue(values, ${str(e.field.name)}))), { path: [${path}], message: common.required })`;
+      schemaExpr += `.refine((values) => !(${parts.join(' && ')} && isEmpty(fieldValue(values, ${str(e.field.name)}))), { path: [${pathOf(e.field.name)}], message: common.required })`;
     }
     importConditionHelpers(imports, schemaUses);
     if (schemaUses.roots.has('session')) imports.add(SESSION_STORE, 'useSessionStore');
@@ -824,10 +913,24 @@ function sectionHook(ctx, entry, imports) {
     if (state.common) imports.add('src/common/messages.ts', 'messages as common');
     schemaBlock = `/** Validation of the "${section.id}" form: rules of the spec and types of the contract. */\nexport const ${schemaName} = ${schemaExpr};\n\n`;
 
+    // defaults (D3): lo que prellena el formulario se lee antes de crearlo; cada campo toma su valor, si lo trae.
+    let prefill = null;
+    if (read) {
+      const { call, todo } = readCall(ctx, section, read, imports);
+      imports.add('@tanstack/react-query', 'useSuspenseQuery');
+      imports.add('src/common/lib/record.ts', 'valueOr');
+      state.suspense = true;
+      body.push(`${todoComment(todo, '  ')}  const { data: initial } = useSuspenseQuery(${call});`);
+      prefill = 'initial';
+      summary += ` (prefilled from ${section.defaults.operation})`;
+    }
     imports.add('react-hook-form', 'useForm');
     imports.add('@hookform/resolvers/zod', 'zodResolver');
-    const defaults = entries.map((e) => [e.field.name, defaultValue(e.field, e.rules)]).filter(([, v]) => v !== null);
-    body.push(`  const form = useForm({\n    resolver: zodResolver(${schemaName}),\n    defaultValues: { ${defaults.map(([n, v]) => `${objKey(n)}: ${v}`).join(', ')} },\n  });`);
+    const defaults = entries
+      .map((e) => [e.field.name, defaultValue(e.field, e.rules)])
+      .filter(([, v]) => v !== null)
+      .map(([name, value]) => [name, prefill ? `valueOr(${prefill}, ${str(name)}, ${value})` : value]);
+    body.push(`  const form = useForm({\n    resolver: zodResolver(${schemaName}),\n    defaultValues: ${nestedLiteral(defaults)},\n  });`);
     // Los valores mientras se editan, si alguna condición o alguna opción los lee (se decide al final).
     body.push(WATCH_MARK);
     const resets = entries.filter((e) => e.field.reset?.length);
@@ -844,28 +947,48 @@ function sectionHook(ctx, entry, imports) {
     }
     const formRoots = { ...HOOK_ROOTS, form: 'values' };
     const code = (raw) => (raw === undefined ? null : typeof raw === 'boolean' ? String(raw) : (conditionCode(raw, formRoots, state.cond) ?? 'true'));
-    const configs = entries.map(({ field, rules }) => {
-      const parts = [`name: ${str(field.name)}`, `label: ${textBase}.fields${prop(field.name)}.label`, `widget: ${str(field.widget ?? 'input')}`];
+    // La configuración de cada campo, como en el diseño: un group lleva la de sus campos (nombres completos) y un
+    // repeater la de los campos de cada fila (nombres dentro de la fila, sin condiciones).
+    const configOf = (field, { prefix, texts, row }) => {
+      const name = prefix ? `${prefix}.${field.name}` : field.name;
+      const textRef = `${texts}${prop(field.name)}`;
+      const rules = row ? fieldRules(field) : (rulesOf.get(name) ?? fieldRules(field));
+      const parts = [`name: ${str(row ? field.name : name)}`, `label: ${textRef}.label`, `widget: ${str(field.widget ?? 'input')}`];
       if (field.type) parts.push(`type: ${str(field.type)}`);
-      if (field.placeholder) parts.push(`placeholder: ${textBase}.fields${prop(field.name)}.placeholder`);
-      if (field.help) parts.push(`help: ${textBase}.fields${prop(field.name)}.help`);
-      if (rules.requiredWhen) parts.push(`required: ${code(rules.requiredWhen)}`);
-      else if (rules.required) parts.push('required: true');
+      if (field.placeholder) parts.push(`placeholder: ${textRef}.placeholder`);
+      if (field.help) parts.push(`help: ${textRef}.help`);
+      if (rules.requiredWhen && !row) parts.push(`required: ${code(rules.requiredWhen)}`);
+      else if (rules.required || (field.widget === 'repeater' && rules.min > 0)) parts.push('required: true');
+      const own = (raw) => (row && typeof raw === 'object' ? undefined : raw);
       // disabled: el declarado, y mientras falte un campo del que dependen sus opciones.
-      const disabled = [code(field.disabled), ...dependsOn(field).map((name) => `isEmpty(fieldValue(values, ${str(name)}))`)].filter((c) => c && c !== 'false');
-      if (dependsOn(field).length) {
+      const deps = row ? [] : dependsOn(field);
+      const disabled = [code(own(field.disabled)), ...deps.map((dep) => `isEmpty(fieldValue(values, ${str(dep)}))`)].filter((c) => c && c !== 'false');
+      if (deps.length) {
         state.cond.roots.add('form');
         state.cond.helpers.add('isEmpty');
         state.cond.record = true;
       }
       if (disabled.length) parts.push(`disabled: ${disabled.join(' || ')}`);
-      const readOnly = code(field.readonly);
+      const readOnly = code(own(field.readonly));
       if (readOnly && readOnly !== 'false') parts.push(`readOnly: ${readOnly}`);
-      const options = optionsFrom(ctx, state, { ...field }, imports, '  ', textBase);
+      const { options, onSearch } = optionsFrom(ctx, state, { ...field }, imports, '  ', textRef, name);
       if (options) parts.push(`options: ${options}`);
+      if (onSearch) parts.push(`onSearch: ${onSearch}`);
+      if (field.widget === 'group') {
+        parts.push(`fields: [${(field.fields ?? []).map((child) => configOf(child, { prefix: name, texts: `${textRef}.fields`, row })).join(', ')}]`);
+      }
+      if (field.widget === 'repeater') {
+        const children = formFields(field.fields);
+        parts.push(`fields: [${children.map((child) => configOf(child, { prefix: name, texts: `${textRef}.fields`, row: true })).join(', ')}]`);
+        parts.push(`row: ${nestedLiteral(children.map((child) => [child.name, defaultValue(child, fieldRules(child))]).filter(([, v]) => v !== null))}`);
+        if (rules.min !== null) parts.push(`min: ${rules.min}`);
+        if (rules.max !== null) parts.push(`max: ${rules.max}`);
+      }
       const config = `{ ${parts.join(', ')} }`;
-      return `${I}  ${conditional(field.visible) ? `...(${code(field.visible)} ? ([${config}] as const) : [])` : config},`;
-    });
+      const visible = own(field.visible);
+      return conditional(visible) ? `...(${code(visible)} ? ([${config}] as const) : [])` : config;
+    };
+    const configs = (section.fields ?? []).map((field) => `${I}  ${configOf(field, { prefix: '', texts: `${textBase}.fields`, row: false })},`);
     ret.push('form');
     ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
 
@@ -1426,6 +1549,42 @@ export const choice = <const T extends readonly [string, ...string[]]>(values: T
 
 /** An optional value: an empty input is sent as undefined, never as ''. */
 export const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (blank(value) ? undefined : value), schema.optional());
+${
+  usesWidget(model, 'daterange')
+    ? `
+const range = (required: boolean) =>
+  z
+    .object({ from: required ? text().min(1, messages.required) : text(), to: required ? text().min(1, messages.required) : text() })
+    .refine((value) => !value.from || !value.to || value.from <= value.to, { path: ['to'], message: messages.invalid });
+
+/** A date range { from, to } (daterange): "to" is not before "from". Required, both; if not, an empty one is sent as undefined. */
+export const dateRange = (required = false) =>
+  required ? range(true) : range(false).transform((value) => (value.from || value.to ? value : undefined));
+`
+    : ''
+}`
+  );
+}
+
+/** ¿Usa algún formulario de la app este widget (también dentro de un group o un repeater)? */
+const usesWidget = (model, widget) =>
+  model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.widget === widget)));
+
+/** src/common/hooks/use-debounced-value.ts: lo que se escribe en una búsqueda llega a la API tras un respiro. */
+function debounceFile(model) {
+  return generated(
+    DEBOUNCE_FILE,
+    `${HEADER(model.name)}import { useEffect, useState } from 'react';
+
+/** The value once it has not changed for "ms" (what is typed in a search, before it reaches the API). */
+export function useDebouncedValue<T>(value: T, ms = 250): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
 `
   );
 }
@@ -1472,6 +1631,7 @@ export function pageFiles(model) {
     for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
+  if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.options?.search)))) files.push(debounceFile(model));
   const test = pagesTest(model);
   if (test) files.push(test);
   return files;

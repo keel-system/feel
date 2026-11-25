@@ -45,6 +45,11 @@ const adminProductEditRoute = createRoute({
   getParentRoute: () => layoutAdminAdminShellRoute,
   path: '/admin/products/$id/edit',
   beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: true, roles: ['admin'], permissions: ['catalog:write'] }),
+  loader: async ({ context, params }) => {
+    await Promise.all([
+      context.queryClient.prefetchQuery(getProductQuery({ path: { id: params.id } })),
+    ]);
+  },
   component: lazyRouteComponent(() => import('../modules/admin/pages/product-edit/product-edit-page'), 'ProductEditPage'),
 });
 

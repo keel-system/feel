@@ -3,7 +3,7 @@
 // cómo se entra con una sesión, el texto del botón de confirmar) y la configuración de Playwright, que
 // construye la app contra el servidor de mocks (sin MSW) y la sirve con `vite preview`.
 
-import { ACCEPT_DIR, MOCKS_PORT, acceptanceFiles } from '@feel-system/feel-core/gen';
+import { ACCEPT_DIR, MOCKS_PORT, acceptanceFiles, acceptanceLabels } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
 import { HEADER, generated } from './render.js';
 
@@ -28,7 +28,7 @@ import { messages } from '../src/common/messages';
 export const MOCKS_URL = 'http://localhost:${MOCKS_PORT}';
 
 /** Texts of the shared components the tests press. */
-export const labels = { confirm: messages.confirm };
+export const labels = { ${acceptanceLabels(model).map((key) => `${key}: messages.${key}`).join(', ')} };
 
 /** The page has loaded its route and its data. */
 export async function ready(page: Page) {
