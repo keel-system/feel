@@ -18,6 +18,7 @@ sections:
       - { name: categories, label: Categorías, widget: text, format: number }
       - { name: revenue, label: Ventas, widget: text, format: currency, visible: { when: session.roles, has: admin } }
   - id: featured
+    track: featured_seen
     type: cards
     title: Destacados
     operation: catalog.searchProducts
@@ -28,6 +29,7 @@ sections:
     rowActions:
       - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }
   - id: latest-reviews
+    feature: reviews
     type: list
     title: Opiniones recientes
     item: { title: author, subtitle: comment }

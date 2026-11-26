@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-list", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, badged, dialog, field, mocks, pickOption, toast } from '../feel.gen';
+import { action, badged, dialog, field, mocks, pickOption, recordTracking, toast, tracked } from '../feel.gen';
 
 test.describe("catalog/product-list", () => {
   test.beforeEach(async () => {
@@ -253,5 +253,13 @@ test.describe("catalog/product-list", () => {
     await page.reload();
     await ready(page);
     await expect(badged(page, "Carrito", 1)).toBeVisible();
+  });
+
+  test("«Añadir al carrito» registra «cart_added»", async ({ page }) => {
+    await recordTracking(page);
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Añadir al carrito").click();
+    await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "cart_added", props: expect.objectContaining({"productId":"p-1","from":"list"}) }));
   });
 });

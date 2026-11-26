@@ -1,4 +1,6 @@
+import { Link } from '@tanstack/react-router';
 import { Button } from '../../../../common/components/button/button';
+import { buttonVariants } from '../../../../common/components/button/button.variants';
 import { TableSection } from '../../../../common/sections/table-section';
 import { messages } from '../../messages.gen';
 import { useCartHead, useLinesSection } from './use-cart.gen';
@@ -41,6 +43,11 @@ function LinesSection() {
             <Button variant="ghost" onClick={() => void section.actions.setCartItems.run()}>
               {section.actions.setCartItems.label}
             </Button>
+          ) : null}
+          {section.actions.goHome.visible ? (
+            <Link onClick={() => section.actions.goHome.track()} {...section.actions.goHome.link} className={buttonVariants({ variant: 'primary' })}>
+              {section.actions.goHome.label}
+            </Link>
           ) : null}
         </>
       }

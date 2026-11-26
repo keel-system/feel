@@ -4,6 +4,7 @@
 
 import { authFiles, authOf } from './auth.js';
 import { OFFLINE_BANNER_FILE, notificationsRegion, offlineBanner, reportsErrors } from './errors.js';
+import { usesFeatures } from './features.js';
 import { commonMessagesContent, i18nFiles } from './i18n.js';
 import { generated, seed } from './render.js';
 
@@ -100,6 +101,8 @@ export const queryClient = new QueryClient({${reads ? `
 });
 `;
 
+  // features (D10): VITE_FEATURES, las flags encendidas en este build (sin declarar, las de por defecto).
+  const flags = usesFeatures(model);
   const env = `${header}import { z } from 'zod';
 
 const schema = z.object({
@@ -107,7 +110,9 @@ const schema = z.object({
   VITE_API_MOCKS: z
     .enum(['true', 'false'])
     .default('true')
-    .transform((value) => value === 'true'),
+    .transform((value) => value === 'true'),${flags ? `
+  /** Feature flags on in this build, comma-separated ids; unset: the defaults of the spec. */
+  VITE_FEATURES: z.string().optional(),` : ''}
 });
 
 const parsed = schema.parse(import.meta.env);
@@ -115,7 +120,13 @@ const parsed = schema.parse(import.meta.env);
 /** Typed, validated environment. Never read import.meta.env elsewhere. */
 export const env = {
   apiBaseUrl: parsed.VITE_API_BASE_URL,
-  apiMocks: parsed.VITE_API_MOCKS,
+  apiMocks: parsed.VITE_API_MOCKS,${flags ? `
+  features:
+    parsed.VITE_FEATURES === undefined
+      ? null
+      : parsed.VITE_FEATURES.split(',')
+          .map((feature) => feature.trim())
+          .filter(Boolean),` : ''}
 } as const;
 `;
 

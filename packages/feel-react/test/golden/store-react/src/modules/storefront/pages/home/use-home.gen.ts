@@ -3,8 +3,10 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { getCatalogStatsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { listLatestReviewsQuery } from '../../../../api/reviews/queries.gen';
+import { useTrackOnce } from '../../../../common/lib/analytics.gen';
 import { has } from '../../../../common/lib/conditions';
 import { usePageHead } from '../../../../common/lib/document';
+import { isOn } from '../../../../common/lib/features.gen';
 import type { DisplayField } from '../../../../common/sections/section-types';
 import { useSessionStore } from '../../../../common/stores/session.store';
 import { messages } from '../../messages.gen';
@@ -52,6 +54,7 @@ export function useFeaturedSection() {
   const navigateSearch = route.useNavigate();
   const { data } = useSuspenseQuery(searchProductsQuery({ query: { page: search.featuredPage ?? 1 } }));
   const rows = data.items;
+  useTrackOnce('featured_seen');
   return {
     text: texts.featured,
     item: {
@@ -80,6 +83,11 @@ export function useFeaturedSection() {
       },
     },
   };
+}
+
+/** Whether section "latest-reviews" shows (its feature flag): hidden, it loads nothing. */
+export function useLatestReviewsVisible(): boolean {
+  return isOn('reviews');
 }
 
 /** Section "latest-reviews" (list ← reviews.listLatestReviews). */

@@ -29,6 +29,9 @@ state:
     description: Lo que el cliente va a comprar; sigue ahí al volver.
     persist: local
     shape: { items: [{ productId: string, name: string, price: number, quantity: number }] }
+features:
+  - { id: reviews, description: Las opiniones recientes de la portada, default: true }
+  - { id: new-checkout, description: El pago nuevo desde el carrito }
 errors:
   401: { toast: Tu sesión ha caducado; vuelve a entrar. }
   403: forbidden

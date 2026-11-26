@@ -5,6 +5,7 @@
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
 import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
+import { FEATURES_FILE, featureCode } from './features.js';
 import { I18N_FILE, LOCALE_SELECT_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
 
@@ -20,18 +21,22 @@ function navigationLabel(model, item, texts) {
 
 function navigationFile(model) {
   const visible = model.navigation.filter((n) => n.path && !n.path.includes(':'));
+  // D10: la entrada de una página con flag solo sale con ella como pide la página.
+  const flagOf = (n) => (n.page ? featureCode(model.page(n.page)?.spec) : null);
+  const gated = visible.some(flagOf);
   const items = (texts, pad) =>
-    visible.map(
-      (n) =>
-        `${pad}{ module: ${str(n.module)}, label: ${str(navigationLabel(model, n, texts))}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}], permissions: [${n.permissions.map(str).join(', ')}] },`
-    );
+    visible.map((n) => {
+      const item = `{ module: ${str(n.module)}, label: ${str(navigationLabel(model, n, texts))}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}], permissions: [${n.permissions.map(str).join(', ')}] }`;
+      const flag = flagOf(n);
+      return flag ? `${pad}...(${flag} ? [${item}] : []),` : `${pad}${item},`;
+    });
   const multi = multiLocale(model);
   const navigation = multi
     ? `localized({\n${model.i18n.locales.map((l) => `  ${/^[a-z]+$/.test(l) ? l : str(l)}: [\n${items(model.textsIn(l), '    ').join('\n')}\n  ],`).join('\n')}\n})`
     : `[\n${items(model.texts, '  ').join('\n')}\n]`;
   return generated(
     NAV_FILE,
-    `${HEADER(model.name)}import type { LinkProps } from '@tanstack/react-router';${multi ? `\nimport { localized } from ${str(relativeImport(NAV_FILE, I18N_FILE))};` : ''}
+    `${HEADER(model.name)}import type { LinkProps } from '@tanstack/react-router';${gated ? `\nimport { isOn } from ${str(relativeImport(NAV_FILE, FEATURES_FILE))};` : ''}${multi ? `\nimport { localized } from ${str(relativeImport(NAV_FILE, I18N_FILE))};` : ''}
 
 export const APP_TITLE = ${localizedLiteral(model, (texts) => texts.app.title)};
 

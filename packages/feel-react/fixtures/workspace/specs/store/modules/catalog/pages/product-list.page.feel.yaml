@@ -37,6 +37,7 @@ sections:
         to: state.cart.items
         key: productId
         value: { productId: item.id, name: item.name, price: item.price, quantity: 1 }
+        track: { event: cart_added, props: { productId: item.id, from: list } }
         style: btn-ghost
       - label: Borrar
         kind: operation

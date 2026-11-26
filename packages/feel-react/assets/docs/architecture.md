@@ -69,6 +69,18 @@ catalog picks its texts with `localized({ es: …, en: … })`, formats use its 
 changing the language reloads the app. Translations live in the design workspace
 (`specs/<app>/i18n/<locale>.yaml`), never in the generated catalogs.
 
+## Feature flags and analytics
+
+Flags (`features` in the spec) are read once per load in `src/common/lib/features.gen.ts`: the JSON list in
+`localStorage['<app>.features']` if there is one (to try a flag), else `VITE_FEATURES` (comma-separated ids), else
+the spec's defaults. A page whose flag is off is a not-found and leaves the navigation; sections and actions hide.
+Never test a flag in a view: the generated hooks already do (`isOn`).
+
+Events (`track` in the spec) go through `src/common/lib/analytics.gen.ts`: a page tracks on entering its route, a
+section when it shows, an action when pressed. Each event is a `feel:track` CustomEvent on `window` and a call to
+`sendEvent` in `src/common/lib/analytics.ts` (yours): **connect your analytics provider there**, and nowhere else.
+It must not throw; it receives the event name and its props as the spec declares them.
+
 ## Evolution
 
 `feel-react build --refresh` rewrites generated files and appends to `EVOLUTION.md` what changed in the

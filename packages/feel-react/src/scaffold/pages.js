@@ -17,6 +17,7 @@ import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
 import { ERRORS_FILE, reportsErrors } from './errors.js';
+import { ANALYTICS_GEN_FILE, FEATURES_FILE, featureCode, trackCall } from './features.js';
 import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { CLIENT_STATE_FILE, stateHookName, stateIn, stateRead, stateStoreFile, stateVar } from './state.js';
 import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
@@ -600,6 +601,12 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
     visibleParts.push(`canAccess(user, { roles: ${list(action.access)}, permissions: ${list(action.permissions)} })`);
   }
   if (conditional(action.visible)) visibleParts.push(action.visible);
+  // D10: con su flag como pide la acción.
+  const flagCode = featureCode(action);
+  if (flagCode) {
+    imports.add(FEATURES_FILE, 'isOn');
+    visibleParts.unshift(flagCode);
+  }
   flag('visible', visibleParts);
   if (action.disabled !== undefined && action.disabled !== false) flag('disabled', [action.disabled]);
   state.actionFlags.set(`${list}.${key}`, flags);
@@ -739,6 +746,20 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
     }
     default:
       break;
+  }
+  // track (D10): el evento de la acción al pulsarla. Con cuerpo propio (run), su primera línea; si no (enlaces,
+  // modales, cerrar sesión, custom), una función `track` que llama la vista.
+  const trackArgs = trackCall(action, (raw) => valueOf(raw, null, scope, ctx));
+  if (trackArgs && action.kind !== 'submit') {
+    const call = `${imports.add(ANALYTICS_GEN_FILE, 'track')}(${trackArgs});`;
+    const at = fields.findIndex((f) => /^run: (async )?\(.*?\) => \{\n/.test(f));
+    if (at >= 0) fields[at] = fields[at].replace(/\{\n/, `{\n${i2}  ${call}\n`);
+    else {
+      const usesRow = rowArg && /\brow\b/.test(call);
+      if (usesRow) flags.trackRow = true;
+      flags.track = true;
+      fields.push(`track: (${usesRow ? rowArg : ''}) => ${call.slice(0, -1)}`);
+    }
   }
   // badge (D8): un número del estado de cliente junto a la etiqueta.
   const badge = action.badge ? stateRead(ctx.model, ctx.page, action.badge, (ctx.uses.state ??= new Set())) : null;
@@ -1551,6 +1572,10 @@ function sectionHook(ctx, entry, imports) {
         variables = parts.length ? `{ ${parts.join(', ')} }` : '';
       }
       if (args.todo.length) submit.push(todoComment(args.todo, '').trimEnd());
+      // track (D10) del submit: al enviar (ya validado), con los valores del formulario.
+      const sends = (section.actions ?? []).find((a) => a.kind === 'submit');
+      const sent = sends ? trackCall(sends, (raw) => valueOf(raw, null, { values: 'values' }, ctx)) : null;
+      if (sent) submit.push(`${imports.add(ANALYTICS_GEN_FILE, 'track')}(${sent});`);
       if (section.on?.success?.alert || section.on?.error?.alert) {
         state.alert = true;
         submit.push('setAlert(null);');
@@ -1609,6 +1634,10 @@ function sectionHook(ctx, entry, imports) {
     else body.splice(markAt, 1);
   }
 
+  // track (D10): el evento de la sección cuando se ve (tras cargar lo que lee).
+  const seen = trackCall(section, (raw) => valueOf(raw, null, {}, ctx));
+  if (seen) state.queries.push(`  ${imports.add(ANALYTICS_GEN_FILE, 'useTrackOnce')}(${seen});`);
+
   // Estado y hooks, en el orden de las reglas de React (todos arriba, sin condiciones).
   const head = [];
   if (ctx.uses.params) head.push(`  const params = ${routeApi}.useParams();`);
@@ -1660,9 +1689,12 @@ function sectionHook(ctx, entry, imports) {
   const signature = state.close ? 'options: { close: () => void }' : '';
   const returned = ret.map((r) => (r.endsWith(',') ? `${I}${r}` : `${I}${r},`)).join('\n');
   let visibleHook = '';
-  if (conditional(section.visible)) {
+  const sectionFlag = featureCode(section);
+  if (conditional(section.visible) || sectionFlag) {
     const uses = conditionUses();
-    const code = conditionCode(section.visible, HOOK_ROOTS, uses) ?? 'true';
+    // D10: su flag, además de su condición.
+    if (sectionFlag) imports.add(FEATURES_FILE, 'isOn');
+    const code = [sectionFlag, conditional(section.visible) ? (conditionCode(section.visible, HOOK_ROOTS, uses) ?? 'true') : null].filter(Boolean).join(' && ');
     importConditionHelpers(imports, uses);
     const lines = [];
     if (uses.roots.has('session')) {
@@ -1673,7 +1705,7 @@ function sectionHook(ctx, entry, imports) {
     if (uses.roots.has('query')) lines.push('  const search = route.useSearch();');
     if (uses.roots.has('route') || uses.roots.has('query')) ctx.needsRoute = true;
     lines.push(...storeHooks(ctx, uses.states, imports));
-    visibleHook =`/** Whether section "${section.id}" shows (its visible condition): hidden, it loads nothing. */
+    visibleHook =`/** Whether section "${section.id}" shows (its ${sectionFlag ? 'feature flag' : 'visible condition'}${sectionFlag && conditional(section.visible) ? ' and its visible condition' : ''}): hidden, it loads nothing. */
 export function ${visibleHookName(section)}(): boolean {
 ${lines.join('\n')}${lines.length ? '\n' : ''}  return ${code};
 }
@@ -1925,6 +1957,16 @@ function actionJsx(ctx, action, key, opts) {
       if (lines[i].trim() !== `{${ref}.label}`) continue;
       const pad = lines[i].slice(0, lines[i].indexOf('{'));
       lines.splice(i + 1, 0, `${pad}{${ref}.badge ? <Badge size="sm">{${ref}.badge}</Badge> : null}`);
+    }
+  }
+  if (flags.track) {
+    // track (D10): el evento al pulsar un enlace, abrir un modal, cerrar sesión o una acción custom.
+    const call = `${ref}.track(${flags.trackRow ? 'row' : ''})`;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*<(Link|a) /.test(line)) lines[i] = line.replace(/<(Link|a) /, `<$1 onClick={() => ${call}} `);
+      else if (/onClick=\{\(\) => undefined /.test(line)) lines[i] = line.replace('onClick={() => undefined ', `onClick={() => ${call} `);
+      else if (/onClick=\{\(\) => .*\}>$/.test(line)) lines[i] = line.replace(/onClick=\{\(\) => (.*)\}>$/, `onClick={() => { ${call}; $1; }}>`);
     }
   }
   if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];

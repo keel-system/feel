@@ -11,6 +11,7 @@ import { effectiveLayout, fullRoute, loadApp, nestedFields, sectionActions, walk
 import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
 import { isProvisional } from '../lib/provisional.js';
 import { errorPolicy } from './errors.js';
+import { declaredFeatures } from './features.js';
 import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
 import { declaredStates, readState, stateReferences } from './state.js';
@@ -644,6 +645,8 @@ export function buildAppModel({ root, appDir }) {
     document: manifest.document?.title ? { title: manifest.document.title } : null,
     // La política global de errores (D9, gen/errors.js): null si no se declara.
     errors: errorPolicy(manifest.errors, manifest.routing),
+    // Las feature flags (D10, gen/features.js): `{ id, description, default }`.
+    features: declaredFeatures(manifest),
     auth,
     // El estado de cliente declarado (D8): `{ id, scope, module, persist, shape }` (gen/state.js).
     state: states,

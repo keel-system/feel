@@ -21,6 +21,9 @@ export const messages = localized({
                 label: 'Vaciar',
                 confirm: '¿Vaciar el carrito?',
               },
+              goHome: {
+                label: 'Pagar ahora',
+              },
             },
             rowActions: {
               removeCartItems: {
@@ -106,6 +109,9 @@ export const messages = localized({
               setCartItems: {
                 label: 'Empty',
                 confirm: 'Empty the cart?',
+              },
+              goHome: {
+                label: 'Pay now',
               },
             },
             rowActions: {

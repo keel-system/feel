@@ -7,6 +7,8 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((value) => value === 'true'),
+  /** Feature flags on in this build, comma-separated ids; unset: the defaults of the spec. */
+  VITE_FEATURES: z.string().optional(),
 });
 
 const parsed = schema.parse(import.meta.env);
@@ -15,4 +17,10 @@ const parsed = schema.parse(import.meta.env);
 export const env = {
   apiBaseUrl: parsed.VITE_API_BASE_URL,
   apiMocks: parsed.VITE_API_MOCKS,
+  features:
+    parsed.VITE_FEATURES === undefined
+      ? null
+      : parsed.VITE_FEATURES.split(',')
+          .map((feature) => feature.trim())
+          .filter(Boolean),
 } as const;

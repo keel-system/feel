@@ -28,6 +28,8 @@
 // él, `<html lang>` lo dice y la elección se recuerda al recargar. El resto de pruebas, en el idioma por defecto.
 // Estado de cliente (D8): una acción con `badge` es un button o link cuyo nombre es su etiqueta seguida del número
 // (si no es 0); una colección con `source` empieza vacía.
+// Flags y analítica (D10): las flags encendidas se fijan antes de cargar (localStorage['<app>.features']); cada evento
+// registrado es un CustomEvent `feel:track` en window con `{ event, props }`.
 // Errores (D9): el diálogo de confirmar se llama como su `title` (si lo tiene) y su botón es `confirmLabel` (o
 // `labels.confirm`); el aviso sin conexión es role=alert con su texto (o `labels.offline`), y se va al volver la red.
 
@@ -38,6 +40,7 @@ import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { confirmOf, failurePolicy } from './errors.js';
+import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 import { createMockState, mockRespond } from './mock-server.js';
 import { emptyValue, readState, stateChange, stateValue, statesIn } from './state.js';
 
@@ -781,7 +784,18 @@ export function acceptancePlan(model) {
   let expiredDone = false;
   const offline = model.errors?.offline ?? null;
   const offlinePage = offline ? (model.routing.home ? model.page(model.routing.home) : null) ?? model.pages[0] : null;
-  for (const page of model.pages) {
+  // Flags (D10): cada página se prueba como se ve con las de por defecto y, si la suya está apagada, encendiéndola.
+  const defaults = defaultFeatures(model.features);
+  const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+  for (const declared of model.pages) {
+    const own = featureOf(declared.spec);
+    const enabled = new Set(defaults);
+    if (own) {
+      if (own.on) enabled.add(own.id);
+      else enabled.delete(own.id);
+    }
+    const pageFeatures = sameSet(enabled, defaults) ? null : [...enabled].sort();
+    const page = { ...declared, spec: withFeatures(declared.spec, enabled) };
     const state = createMockState(mockData(model));
     const values = routeValues(model, state, page);
     const url = fill(page.path, values);
@@ -1263,6 +1277,74 @@ export function acceptancePlan(model) {
       }
     });
 
+    // Flags (D10): con la flag al revés, la página no existe y lo que la lleva aparece o desaparece.
+    const flipped = (id) => {
+      const out = new Set(enabled);
+      if (out.has(id)) out.delete(id);
+      else out.add(id);
+      return [...out].sort();
+    };
+    const state_ = (id) => (enabled.has(id) ? 'apagada' : 'encendida');
+    if (own && declared.spec.title) {
+      cases.push({ title: `con «${own.id}» ${state_(own.id)} la página no existe`, signIn, mocks: [], features: flipped(own.id), steps: [{ goto: url }, { noHeading: declared.spec.title }] });
+    }
+    walkTop(declared.spec, (section, tab) => {
+      if (tab || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      const feature = featureOf(section);
+      const visible = featureShows(section, enabled);
+      if (feature && section.title) {
+        cases.push({
+          title: `con «${feature.id}» ${state_(feature.id)} «${section.id}» ${visible ? 'no se ve' : 'se ve'}`,
+          signIn,
+          mocks: [],
+          features: flipped(feature.id),
+          steps: [{ goto: url }, visible ? { gone: section.title } : { text: section.title, scope: 'page' }]
+        });
+      }
+      if (!visible) return;
+      for (const { action, list } of sectionActions(section)) {
+        const flag = featureOf(action);
+        if (!flag || list === 'bulkActions' || gated(action, reader({ ...ctx, route: values }))) continue;
+        const shown = !featureShows(action, enabled);
+        if (list === 'rowActions' && !firstRow(model, state, section, values)) continue;
+        cases.push({
+          title: `con «${flag.id}» ${state_(flag.id)} «${action.label}» ${shown ? 'se ve' : 'no se ve'}`,
+          signIn,
+          mocks: [],
+          features: flipped(flag.id),
+          steps: [{ goto: url }, shown ? { text: action.label, scope: 'page' } : { gone: action.label }]
+        });
+      }
+    }, { tabs: 'first' });
+
+    // Analítica (D10): entrar registra el evento de la página y el de cada sección visible; pulsar una acción, el suyo.
+    const literals = (track, row) => {
+      const out = {};
+      for (const [key, raw] of Object.entries(track.props)) {
+        const expr = parseExpression(raw);
+        if (expr.source === 'literal') out[key] = expr.value;
+        else if (expr.source === 'route' && values[expr.name] !== undefined) out[key] = values[expr.name];
+        else if (expr.source === 'item' && row?.[expr.name] != null && typeof row[expr.name] !== 'object') out[key] = row[expr.name];
+      }
+      return out;
+    };
+    const pageTrack = trackOf(page.spec);
+    if (pageTrack) add(`entrar registra «${pageTrack.event}»`, [{ tracked: pageTrack.event, props: literals(pageTrack, null) }]);
+    walkTop(page.spec, (section, tab) => {
+      if (tab || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      const sectionTrack = trackOf(section);
+      if (sectionTrack) add(`«${section.id}» registra «${sectionTrack.event}» al verse`, [{ tracked: sectionTrack.event, props: literals(sectionTrack, null) }]);
+      const row = firstRow(model, state, section, values);
+      for (const { action, list } of sectionActions(section)) {
+        const track = trackOf(action);
+        const onRow = list === 'rowActions';
+        if (!track || list === 'bulkActions' || ['link', 'submit'].includes(action.kind) || (onRow && !row)) continue;
+        if (gated(action, reader({ ...ctx, route: values, row: onRow ? row : null }))) continue;
+        add(`«${action.label}» registra «${track.event}»`, [{ press: action.label, scope: 'page', row: onRow }, { tracked: track.event, props: literals(track, onRow ? row : null) }]);
+      }
+    }, { tabs: 'first' });
+
+    if (pageFeatures) for (const c of cases) c.features ??= pageFeatures;
     plans.push({ page: page.id, module: page.module, name: page.name, url, cases });
   }
   return plans;
@@ -1279,6 +1361,11 @@ const scopeOf = (step) => {
 
 function stepCode(step) {
   if (step.goto) return `await page.goto(${q(step.goto)});\n    await ready(page);`;
+  if (step.noHeading) return `await expect(page.getByRole('heading', { level: 1, name: ${q(step.noHeading)} })).toHaveCount(0);`;
+  if (step.tracked) {
+    const props = Object.keys(step.props ?? {}).length ? `, props: expect.objectContaining(${q(step.props)})` : '';
+    return `await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: ${q(step.tracked)}${props} }));`;
+  }
   if (step.heading) return `await expect(page.getByRole('heading', { level: 1, name: ${q(step.heading)} })).toBeVisible();`;
   if (step.columnheader) return `await expect(page.getByRole('columnheader', { name: ${q(step.columnheader)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.cell) return `await expect(page.getByRole('cell', { name: ${q(step.cell)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
@@ -1395,6 +1482,8 @@ const signInCode = (session) => `await signIn(page, ${q(session.roles)}${session
 
 function caseCode(c) {
   const setup = [
+    ...(c.features ? [`await features(page, ${q(c.features)});`] : []),
+    ...(c.steps.some((s) => s.tracked) ? ['await recordTracking(page);'] : []),
     ...c.mocks.map((m) => `await mocks.scenario(${q(m)});`),
     ...(c.session ? [`await mocks.session(${q(c.session)});`] : []),
     ...(c.signIn ? [signInCode(c.signIn)] : [])
@@ -1408,7 +1497,7 @@ function pageTest(plan, header) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn']);
-  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'group', 'pickOption', 'toast'])].sort();
+  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'pickOption', 'recordTracking', 'toast', 'tracked'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -1423,7 +1512,30 @@ ${cases}
 `;
 }
 
-function supportFile(header, { auth = false } = {}) {
+function supportFile(header, { auth = false, app = null, features = false, tracking = false } = {}) {
+  const flags = features
+    ? `
+
+/** The feature flags on for this test, set before the app loads (they win over the build's). */
+export async function features(page: Page, ids: string[]) {
+  await page.addInitScript((value) => localStorage.setItem(${q(featuresStorageKey(app))}, value), JSON.stringify(ids));
+}`
+    : '';
+  const events = tracking
+    ? `
+
+/** Records what the app tracks (each event is a ${TRACK_EVENT} CustomEvent on window), from before it loads. */
+export async function recordTracking(page: Page) {
+  await page.addInitScript((name) => {
+    const store = window as unknown as { __feelTracked: unknown[] };
+    store.__feelTracked = [];
+    window.addEventListener(name, (event) => store.__feelTracked.push((event as CustomEvent).detail));
+  }, ${q(TRACK_EVENT)});
+}
+
+/** The events tracked so far: { event, props }. */
+export const tracked = (page: Page) => page.evaluate(() => (window as unknown as { __feelTracked?: unknown[] }).__feelTracked ?? []);`
+    : '';
   const session = auth
     ? `
   /** The user the mock server answers for the session (sign-in and me), without signing in. */
@@ -1511,7 +1623,7 @@ export async function chooseNext(select: Locator) {
   const current = await select.inputValue();
   const next = (await realOptions(select, 2)).find((value) => value !== current);
   if (next !== undefined) await select.selectOption(next);
-}
+}${flags}${events}
 `;
 }
 
@@ -1524,7 +1636,15 @@ export function acceptanceFiles(model, { header = '' } = {}) {
   const server = fs.readFileSync(path.join(here, 'mock-server.js'), 'utf8');
   const screens = screensPlan(model, plans);
   return [
-    { path: `${ACCEPT_DIR}/feel.gen.ts`, content: supportFile(header, { auth: Boolean(model.auth?.signIn) }) },
+    {
+      path: `${ACCEPT_DIR}/feel.gen.ts`,
+      content: supportFile(header, {
+        auth: Boolean(model.auth?.signIn),
+        app: model.name,
+        features: plans.some((plan) => plan.cases.some((c) => c.features)),
+        tracking: plans.some((plan) => plan.cases.some((c) => c.steps.some((s) => s.tracked)))
+      })
+    },
     { path: `${ACCEPT_DIR}/mock-server.mjs`, content: `${header}${server}` },
     { path: `${ACCEPT_DIR}/mocks.gen.json`, content: `${JSON.stringify(mockData(model), null, 2)}\n` },
     ...plans.map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header) })),

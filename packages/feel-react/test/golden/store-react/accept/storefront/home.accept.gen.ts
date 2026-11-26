@@ -2,7 +2,7 @@
 // Acceptance of page "storefront/home", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { chooseLocale, labels, ready } from '../adapter';
-import { action, mocks } from '../feel.gen';
+import { action, features, mocks, recordTracking, tracked } from '../feel.gen';
 
 test.describe("storefront/home", () => {
   test.beforeEach(async () => {
@@ -117,5 +117,19 @@ test.describe("storefront/home", () => {
     await ready(page);
     await action(page, "Ver").click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1");
+  });
+
+  test("con «reviews» apagada «latest-reviews» no se ve", async ({ page }) => {
+    await features(page, []);
+    await page.goto("/");
+    await ready(page);
+    await expect(page.getByText("Opiniones recientes", { exact: true })).toHaveCount(0);
+  });
+
+  test("«featured» registra «featured_seen» al verse", async ({ page }) => {
+    await recordTracking(page);
+    await page.goto("/");
+    await ready(page);
+    await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "featured_seen" }));
   });
 });

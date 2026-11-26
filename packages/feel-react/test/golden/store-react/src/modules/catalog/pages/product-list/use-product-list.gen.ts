@@ -9,6 +9,7 @@ import { catalogKeys } from '../../../../api/catalog/keys.gen';
 import { archiveProductsMutation, createProductMutation, deleteProductMutation } from '../../../../api/catalog/mutations.gen';
 import { getProductQuery, listCategoriesQuery, listProductsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value';
+import { track } from '../../../../common/lib/analytics.gen';
 import { addTo } from '../../../../common/lib/client-state';
 import { columnChoices, shownColumns, toggleColumn } from '../../../../common/lib/columns';
 import { same } from '../../../../common/lib/conditions';
@@ -134,6 +135,7 @@ export function useProductsSection() {
       addCartItems: {
         label: texts.products.rowActions.addCartItems.label,
         run: (row: (typeof rows)[number]) => {
+          track('cart_added', { productId: row.id, from: 'list' });
           useCartStore.getState().update((state) => ({ items: addTo(state.items, { productId: String(row.id), name: String(row.name), price: Number(row.price), quantity: 1 }, 'productId') }));
         },
       },

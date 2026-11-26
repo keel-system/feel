@@ -3,7 +3,8 @@
 // y sus textos viajan en chunks propios. Los layouts de la app van en el shell (se importan
 // estáticamente); los de un módulo, perezosos como sus páginas.
 
-import { childRoutes, pascalCase } from '@feel-system/feel-core/gen';
+import { childRoutes, parseExpression, pascalCase, trackOf } from '@feel-system/feel-core/gen';
+import { featureCode, trackCall } from './features.js';
 import { Imports, pageLoader, pageSearch } from './pages.js';
 import { HEADER } from './render.js';
 import {
@@ -11,6 +12,7 @@ import {
   layoutFile,
   layoutRouteId,
   layoutRouteVar,
+  literal,
   pageComponent,
   pageFile,
   relativeImport,
@@ -32,13 +34,18 @@ export function routerFiles(model) {
   const layouts = [...layoutsUsed.values()].sort((a, b) => `${a.scope}/${a.name}`.localeCompare(`${b.scope}/${b.name}`));
   const appLayouts = layouts.filter((l) => l.scope === 'app');
 
+  // D10: una página con su flag apagada no existe (notFound); la que registra un evento lo hace al entrar (onEnter).
+  const gatesPages = model.pages.some((p) => featureCode(p.spec));
+  const tracksPages = model.pages.some((p) => trackOf(p.spec));
   const imports = [
-    `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${model.pages.some((p) => p.path === '/') && !model.routing.redirects.length ? '' : ', redirect'} } from '@tanstack/react-router';`,
+    `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${gatesPages ? ', notFound' : ''}${model.pages.some((p) => p.path === '/') && !model.routing.redirects.length ? '' : ', redirect'} } from '@tanstack/react-router';`,
     `import { z } from 'zod';`,
     `import { ${[model.routing.error ? null : 'ErrorView', 'NotFoundView', 'PendingView'].filter(Boolean).join(', ')} } from '../common/components/route-fallbacks';`,
     `import { useSessionStore } from '../common/stores/session.store';`,
     ...appLayouts.map((l) => `import { ${layoutComponent(l)} } from ${str(importFrom(layoutFile(l)))};`),
     model.errors ? `import { routeErrorsWith } from '../common/lib/errors.gen';` : null,
+    tracksPages ? `import { track } from '../common/lib/analytics.gen';` : null,
+    gatesPages ? `import { isOn } from '../common/lib/features.gen';` : null,
     `import { requireAccess } from './guards';`,
     `import { queryClient } from './query-client';`,
     `import { RootLayout } from './root-layout';`,
@@ -91,10 +98,24 @@ const indexRoute = createRoute({
     const access = `{ authenticated: ${page.access === 'authenticated'}, roles: [${page.roles.map(str).join(', ')}], permissions: [${page.permissions.map(str).join(', ')}] }`;
     const loader = pageLoader(model, page, apiImports);
     const load = loader ? `\n  ${[loader.deps, loader.loader].filter(Boolean).join('\n  ')}` : '';
+    const flag = featureCode(page.spec);
+    const guard = flag
+      ? `beforeLoad: ({ context, location }) => {\n    // Its feature flag is off: the page does not exist.\n    if (${flag.startsWith('!') ? flag.slice(1) : `!${flag}`}) throw notFound();\n    requireAccess(context, location, ${access});\n  },`
+      : `beforeLoad: ({ context, location }) => requireAccess(context, location, ${access}),`;
+    const searchKeys = new Set(entries.map(([key]) => key));
+    const call = trackCall(page.spec, (raw) => {
+      const expr = parseExpression(raw);
+      if (expr.source === 'literal') return literal(expr.value);
+      if (expr.source === 'route' && page.routeParams.includes(expr.name)) return `match.params.${expr.name}`;
+      if (expr.source === 'query' && searchKeys.has(expr.name)) return `match.search.${expr.name}`;
+      if (expr.source === 'session' && expr.path.length === 1) return `useSessionStore.getState().user?.${expr.name}`;
+      return null;
+    });
+    const enter = call ? `\n  onEnter: (${call.includes('match.') ? 'match' : ''}) => track(${call}),` : '';
     blocks.push(`const ${routeVar(page)} = createRoute({
   getParentRoute: () => ${parent},
   path: ${str(routerPath(page.path))},${search}
-  beforeLoad: ({ context, location }) => requireAccess(context, location, ${access}),${load}
+  ${guard}${load}${enter}
   component: ${lazy(pageFile(page), pageComponent(page))},
 });`);
     // Subrutas (D5): un modal con route o una pestaña routed. Sin componente: la página ve si coinciden y pinta el

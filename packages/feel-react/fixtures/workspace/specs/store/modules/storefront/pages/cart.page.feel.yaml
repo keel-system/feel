@@ -19,5 +19,6 @@ sections:
         visible: { when: state.cart.items, empty: false }
         confirm: ¿Vaciar el carrito?
         style: btn-ghost
+      - { label: Pagar ahora, kind: navigate, to: storefront/home, feature: new-checkout, track: checkout_started, style: btn-primary }
     rowActions:
       - { label: Quitar, kind: remove, to: state.cart.items, key: productId, value: item.productId, style: btn-ghost }

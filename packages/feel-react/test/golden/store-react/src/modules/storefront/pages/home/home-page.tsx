@@ -7,7 +7,7 @@ import { HeroSection } from '../../../../common/sections/hero-section';
 import { ListSection } from '../../../../common/sections/list-section';
 import { StatsSection } from '../../../../common/sections/stats-section';
 import { messages } from '../../messages.gen';
-import { useAboutSection, useFeaturedSection, useHighlightsSection, useHomeHead, useLatestReviewsSection, useWelcomeSection } from './use-home.gen';
+import { useAboutSection, useFeaturedSection, useHighlightsSection, useHomeHead, useLatestReviewsSection, useLatestReviewsVisible, useWelcomeSection } from './use-home.gen';
 
 /**
  * Page storefront/home — /
@@ -90,6 +90,11 @@ function FeaturedSection() {
 }
 
 function LatestReviewsSection() {
+  const visible = useLatestReviewsVisible();
+  return visible ? <LatestReviewsSectionContent /> : null;
+}
+
+function LatestReviewsSectionContent() {
   const section = useLatestReviewsSection();
   return (
     <ListSection

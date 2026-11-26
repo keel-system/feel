@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-detail", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { ready } from '../adapter';
-import { action, mocks } from '../feel.gen';
+import { action, mocks, recordTracking, tracked } from '../feel.gen';
 
 test.describe("catalog/product-detail", () => {
   test.beforeEach(async () => {
@@ -87,5 +87,12 @@ test.describe("catalog/product-detail", () => {
     await ready(page);
     await action(page, "Volver").click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+  });
+
+  test("entrar registra «product_viewed»", async ({ page }) => {
+    await recordTracking(page);
+    await page.goto("/catalog/p-1");
+    await ready(page);
+    await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "product_viewed", props: expect.objectContaining({"id":"p-1"}) }));
   });
 });

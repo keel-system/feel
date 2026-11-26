@@ -262,6 +262,8 @@ modules:
               set-cart-items:
                 label: Empty
                 confirm: Empty the cart?
+              go-home:
+                label: Pay now
             rowActions:
               remove-cart-items:
                 label: Remove

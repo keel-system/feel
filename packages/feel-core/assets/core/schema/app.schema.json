@@ -217,6 +217,36 @@
         }
       }
     },
+    "features": {
+      "type": "array",
+      "description": "DSL 0.2: las feature flags de la app. Encendidas: las de localStorage['<app>.features'] (lista JSON) si existe; si no, las de la configuración del build (en feel-react, VITE_FEATURES); si no, las de default: true.",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "./common.schema.json#/definitions/name"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "./common.schema.json#/definitions/name"
+              },
+              "description": {
+                "type": "string"
+              },
+              "default": {
+                "type": "boolean",
+                "description": "Encendida si nada dice otra cosa. Por defecto, false."
+              }
+            }
+          }
+        ]
+      }
+    },
     "errors": {
       "type": "object",
       "additionalProperties": false,

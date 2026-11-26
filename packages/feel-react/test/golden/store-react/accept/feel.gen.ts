@@ -84,3 +84,20 @@ export async function chooseNext(select: Locator) {
   const next = (await realOptions(select, 2)).find((value) => value !== current);
   if (next !== undefined) await select.selectOption(next);
 }
+
+/** The feature flags on for this test, set before the app loads (they win over the build's). */
+export async function features(page: Page, ids: string[]) {
+  await page.addInitScript((value) => localStorage.setItem("store.features", value), JSON.stringify(ids));
+}
+
+/** Records what the app tracks (each event is a feel:track CustomEvent on window), from before it loads. */
+export async function recordTracking(page: Page) {
+  await page.addInitScript((name) => {
+    const store = window as unknown as { __feelTracked: unknown[] };
+    store.__feelTracked = [];
+    window.addEventListener(name, (event) => store.__feelTracked.push((event as CustomEvent).detail));
+  }, "feel:track");
+}
+
+/** The events tracked so far: { event, props }. */
+export const tracked = (page: Page) => page.evaluate(() => (window as unknown as { __feelTracked?: unknown[] }).__feelTracked ?? []);

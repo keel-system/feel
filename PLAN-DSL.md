@@ -394,9 +394,34 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D7 — i18n y formato | hecho | `i18n` (`default`, `locales`, `currency`, `timeZone`) y traducciones en `specs/<app>/i18n/<locale>.yaml` con las claves del árbol de textos (`gen/texts.js`); `feel i18n extract`; ids `OBL-I18N-MISSING`, `OBL-I18N-CURRENCY` y `CHK-I18N`. feel-react: `i18n.ts` (idioma fijo por carga, `localized`, `setLocale` recarga), catálogos, navegación, migas y título por idioma, `format.ts` con moneda y zona, `LocaleSelect` en la cabecera de los layouts, textos comunes en seis idiomas, skill `feel-react-i18n` y aviso de texto literal en `feel:check`. La fixture `store`: `es` y `en` (EUR, Europe/Madrid) con la portada en inglés |
 | D8 — estado de cliente declarado | hecho | `state` en la app o en un módulo (`persist`: none, session, local; `shape`), acciones `set`, `add` (con `key`, sin repetir) y `remove`, `badge` en las acciones, `source` en `table`/`list`/`cards` y `state.*` en condiciones, `params` y `value`; ids `REF-STATE`, `CHK-STATE` y `CHK-STATE-SERVER`. feel-react: un store Zustand por estado (`update`, `reset`, persist), `client-state.ts` (`addTo`, `removeFrom`, `removeBy`), hooks suscritos y `Badge` en el botón o enlace. La fixture `store`: el carrito (`storefront/cart`), «Añadir al carrito» y «Carrito» con su número en el listado |
 | D9 — política global de errores | hecho | `errors` en la app (`401`: signOut o `{ toast }`; `403` y `5xx`: forbidden/error, toast, `{ toast }` o `{ navigate }`; `offline`: banner o toast), región de layout `source: notifications` y `confirm` como objeto (`title`, `message`, `tone`, `confirmLabel`, `cancelLabel`); id `CHK-ERRORS`. feel-core: `gen/errors.js` (`errorPolicy`, `failurePolicy`, `confirmOf`). feel-react: `errors.gen.ts` (`reportError` en las acciones sin `on.error`, `reportReadError` en la `QueryCache`, sesión caducada que revalida las guardas, toast sin red), `onSessionExpired` en `http.ts`, `useOnline` y `OfflineBanner` (sembrado; en la región o en los providers), `ConfirmDialog` con título, botones y tono `warning`. La fixture `store`: 401 con aviso, 403 a `auth/forbidden`, 5xx con su toast, aviso sin red en sus dos layouts y el borrado del listado con su título y su botón |
-| D10 — analítica y feature flags | pendiente | |
+| D10 — analítica y feature flags | hecho | `features` en la app (ids o `{ id, description, default }`), `feature` (`<id>` o `{ not: <id> }`) y `track` (`<evento>` o `{ event, props }`) en páginas, secciones y acciones; ids `REF-FEATURE`, `CHK-FEATURE` y `CHK-TRACK-DUP`. feel-core: `gen/features.js` (`withFeatures`, `featureShows`, `trackOf`, el contrato de `localStorage['<app>.features']` y del `CustomEvent` `feel:track`). feel-react: `features.gen.ts` (`isOn`, `VITE_FEATURES` en `env.ts`), `notFound` en la guarda y fuera de la navegación, `visible` derivado en secciones y acciones; `analytics.gen.ts` (`track`, `useTrackOnce`) y `analytics.ts` (del agente: `sendEvent`), eventos en `onEnter` de la ruta, al verse la sección y al pulsar la acción o enviar el formulario; sección en `docs/feel/architecture.md`. La fixture `store`: las opiniones de la portada tras `reviews` (encendida), «Pagar ahora» del carrito tras `new-checkout` (apagada), y eventos al ver un producto, al añadir al carrito y al verse los destacados |
 
 ## Decisiones tomadas durante la implementación
+
+### D10
+
+- **Flags sin proveedor, con un contrato de lectura**: las encendidas son la lista JSON de
+  `localStorage['<app>.features']` si existe; si no, las del build (`VITE_FEATURES`); si no, las de `default: true`.
+  Se leen una vez por carga (cambiar una pide recargar, como el idioma en D7). localStorage manda para poder probar
+  una flag en un navegador y en la aceptación sin otro build; una flag no es seguridad (para eso, roles y permisos).
+- **`{ not: <id> }` además del plan**: lo viejo que convive con lo nuevo (la vista clásica mientras la nueva está
+  apagada). No hay `features.*` en las condiciones: una flag decide si algo existe, no cómo se comporta.
+- **Una página apagada no existe** (notFound en su guarda, antes del acceso) y su entrada de la navegación no sale;
+  una sección apagada, como una con `visible` falso, no carga nada; una acción, se oculta (su `visible` la incluye).
+- **Cuándo se registra un evento**: la página al entrar en su ruta (`onEnter`: props de `route.*`, `query.*`,
+  `session.*`), la sección cuando se ve (tras cargar lo que lee, una vez por montaje), la acción al pulsarla (antes de
+  confirmar) y el submit al enviar ya validado (con `form.*`). Las props son como `params` (`REF-EXPR`).
+- **El evento es un `CustomEvent` `feel:track` en window** además de `sendEvent` (`analytics.ts`, del agente): así la
+  aceptación lo ve sin código del generador y las herramientas de desarrollo también. Un proveedor que falla no rompe
+  la página.
+- **Fuera del plan, `CHK-FEATURE`**: una flag declarada dos veces (error) o que nada usa (aviso). `CHK-TRACK-DUP`
+  compara el conjunto de claves de las props: el mismo evento con otras claves mide otra cosa.
+- **Aceptación**: cada página se prueba con las flags por defecto (la suya encendida si la tiene, para probarla
+  entera) y, con la flag al revés, la página no existe y la sección o la acción aparecen o desaparecen. Los eventos
+  se comprueban por nombre y por las props que se saben de antemano (literales, `route.*`, `item.*` de la primera
+  fila). Un `link` externo y un `submit` no tienen caso propio: el primero abre otra pestaña y el segundo pide
+  rellenar el formulario.
+- **Evolución**: las flags entran en la foto de la app; `feature` y `track` son parte del spec de la página.
 
 ### D9
 

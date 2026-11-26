@@ -18,6 +18,7 @@ import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuer
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { declaredStates, readState, stateChange, valueType } from '../gen/state.js';
 import { errorPolicy } from '../gen/errors.js';
+import { declaredFeatures, featureOf, trackOf } from '../gen/features.js';
 import { successResponse } from '../gen/samples.js';
 import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
 import { isProvisional } from './provisional.js';
@@ -178,11 +179,32 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     return why ? { id: 'REF-EXPR', why } : null;
   };
 
-  const checkExpressions = (params, scope, file, where) => {
+  const checkExpressions = (params, scope, file, where, label = 'params') => {
     for (const [key, value] of Object.entries(params ?? {})) {
       const issue = expressionIssue(parseExpression(value), scope);
-      if (issue) ref(issue.id, file, `${where}.params.${key}: «${value}» ${issue.why}`);
+      if (issue) ref(issue.id, file, `${where}.${label}.${key}: «${value}» ${issue.why}`);
     }
+  };
+
+  // Flags y eventos (D10): la flag está declarada en la app (REF-FEATURE) y las props del evento leen lo que hay en
+  // su sitio (como los params). Cada evento se anota con sus props para CHK-TRACK-DUP.
+  const features = declaredFeatures(app);
+  const usedFeatures = new Set();
+  const tracked = new Map();
+  const checkFeature = (node, file, where) => {
+    const feature = featureOf(node);
+    if (!feature) return;
+    usedFeatures.add(feature.id);
+    if (!features.some((f) => f.id === feature.id)) ref('REF-FEATURE', file, `${where ? `${where}.` : ''}feature: «${feature.id}» no está en features de la app`);
+  };
+  const checkTrack = (node, scope, file, where) => {
+    const track = trackOf(node);
+    if (!track) return;
+    const at = `${where ? `${where}.` : ''}track`;
+    checkExpressions(track.props, scope, file, at, 'props');
+    const keys = Object.keys(track.props).sort().join(', ');
+    if (!tracked.has(track.event)) tracked.set(track.event, []);
+    tracked.get(track.event).push({ keys, file, at });
   };
 
   // Una condición (D2): cada expresión que lee, en su sitio.
@@ -549,6 +571,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     }
 
     checkReference(data.reference, file, '');
+    checkFeature(data, file, '');
+    checkTrack(data, { module: module.name, route: routeParams, path: route, only: ['route', 'query', 'session'] }, file, '');
     for (const modal of data.modals ?? []) checkReference(modal.reference, file, `modals.${modal.id}.`);
 
     // D5: las subrutas (modales con route, pestañas routed) no chocan con otra ruta; la de un modal da sus
@@ -682,6 +706,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
       }
       if (section.visible !== undefined) checkCondition(section.visible, { ...base, only: ['session', 'route', 'query', 'state'] }, file, `${where}.visible`);
+      checkFeature(section, file, where);
+      checkTrack(section, { ...base, only: ['session', 'route', 'query', 'state'] }, file, where);
       for (const column of section.columns ?? []) {
         if (column.visible !== undefined) checkCondition(column.visible, { ...base, only: ['session', 'route', 'query', 'state'] }, file, `${where}.columns.${column.field}.visible`);
       }
@@ -702,6 +728,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
         // D8: lo que cambian en el estado de cliente y lo que cuentan en su badge.
         checkStateChange(action, conditionScope, file, at);
+        checkFeature(action, file, at);
+        checkTrack(action, conditionScope, file, at);
         if (action.badge) checkBadge(action.badge, module.name, file, `${at}.badge`);
       }
 
@@ -880,6 +908,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   checkI18n();
   checkStates();
   checkErrors();
+  checkFeatures();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -985,6 +1014,26 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         for (const [name, field] of Object.entries(type.fields)) walk(field, `${at}.${name}`);
       };
       walk(state.shape, `state.${state.id}`);
+    }
+  }
+
+  // Las flags (D10): una por id, cada una usada en algún sitio (CHK-FEATURE), y un evento con las mismas props en
+  // todos los sitios que lo registran (CHK-TRACK-DUP: si no, el mismo nombre mide dos cosas).
+  function checkFeatures() {
+    const file = model.manifest.file;
+    const seen = new Set();
+    for (const feature of features) {
+      if (seen.has(feature.id)) add('errors', 'CHK-FEATURE', file, `features: «${feature.id}» está dos veces`);
+      seen.add(feature.id);
+      if (!usedFeatures.has(feature.id)) add('warnings', 'CHK-FEATURE', file, `features: «${feature.id}» no la usa ninguna página, sección ni acción`);
+    }
+    if ((features.length || tracked.size) && app.feel === '0.1') add('warnings', 'CHK-DSL-VERSION', file, 'declara features o track, del DSL 0.2, y la app declara feel 0.1: feel migrate');
+    for (const [event, uses] of tracked) {
+      const shapes = [...new Set(uses.map((u) => u.keys))];
+      if (shapes.length < 2) continue;
+      for (const use of uses.filter((u) => u.keys !== uses[0].keys)) {
+        add('warnings', 'CHK-TRACK-DUP', use.file, `${use.at}: «${event}» lleva props (${use.keys || 'ninguna'}) y en ${uses[0].at} (${uses[0].keys || 'ninguna'}): un evento, una forma`);
+      }
     }
   }
 

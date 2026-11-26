@@ -96,6 +96,29 @@ vuelta (`?redirect`); `{ toast }` además lo dice. `offline`: `banner` es un avi
 declarar deja lo de siempre: la acción avisa con el texto común y la página que no carga enseña su error.
 Atajos sin su página en `routing`, destinos con parámetros y un `401` sin `auth` son `CHK-ERRORS`.
 
+### Feature flags y analítica (`features`, `feature`, `track`)
+
+```yaml
+# app.feel.yaml
+features:
+  - new-checkout                                        # apagada por defecto
+  - { id: promo, description: Banner de rebajas, default: true }
+# página, sección o acción
+feature: new-checkout                                   # se ve solo con ella encendida
+feature: { not: new-checkout }                          # solo con ella apagada
+track: { event: checkout_started, props: { total: form.total, from: cart } }   # o track: checkout_started
+```
+
+Una página con su flag apagada no existe (404) y no sale en la navegación; una sección o una acción, no se ve. Las
+flags encendidas son la lista JSON de `localStorage['<app>.features']` si existe (para probar), si no las de la
+configuración del build (en feel-react, `VITE_FEATURES=a,b`), si no las de `default: true`; se leen al cargar.
+
+`track` registra un evento al entrar en la página, al verse la sección o al pulsar la acción; `props` son como
+`params` (literales o expresiones de lo que hay en su sitio: `item.*` en una fila, `form.*` en un formulario). El DSL
+no nombra proveedor: el proyecto conecta el suyo, y cada evento es además un `CustomEvent('feel:track')` en `window`
+con `{ event, props }`. Una flag que no existe es `REF-FEATURE`; un evento con props distintas en dos sitios,
+`CHK-TRACK-DUP`.
+
 ### Idiomas (`i18n`)
 
 Los textos del spec (títulos, etiquetas, estados vacíos, confirmaciones, toasts, navegación, migas y plantillas de
@@ -710,6 +733,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-PAGINATION` | aviso | DSL 0.2: la operación de una colección paginada no tiene el parámetro de query de la página (o del cursor, o el `sizeParam` declarado); `cursor` sin `mode: infinite`, o `cursor.next` no está en su respuesta. |
 | `CHK-MODAL-ROUTE` | error / aviso | DSL 0.2: la subruta de un modal o de una pestaña `routed` choca con otra ruta (error); una acción abre un modal con `route` sin dar sus parámetros, o `routed` fuera de una `tabs` de primer nivel o en dos (aviso). |
 | `CHK-SELECTION` | aviso | DSL 0.2: `bulkActions` sin `selection` (o al revés), o una acción masiva que no es `operation`, `download` ni `custom`. |
+| `CHK-FEATURE` | error / aviso | DSL 0.2: una flag declarada dos veces (error) o que nada usa (aviso). |
+| `CHK-TRACK-DUP` | aviso | DSL 0.2: el mismo evento de `track` con props distintas en dos sitios: un nombre que mide dos cosas. |
 | `CHK-ERRORS` | error / aviso | DSL 0.2: `errors` lleva a `routing.forbidden` o `routing.error` sin declararlos, a una página con parámetros de ruta, o un layout tiene dos regiones `notifications` (error); `401` sin `auth` o sin `routing.login`, una región `notifications` sin `offline: banner`, o un layout sin ella cuando otros la tienen (aviso). |
 | `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
 | `CHK-LIVE-DATA` | aviso | DSL 0.2: `refresh`, `cache` o `realtime` en una sección sin operación o cuya operación no es una lectura; `refresh` sin `every` ni `onFocus`; una operación de `realtime.invalidates` que no es una lectura. |
@@ -739,6 +764,7 @@ Es un derivado: se regenera y no se edita.
 | `REF-FRAGMENT` | error* | Un `use:` cita un fragmento que no existe, de otro tipo (campos en lugar de secciones) o que se usa a sí mismo. |
 | `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera de un formulario o con un campo que no tiene, una raíz que no vale en esa condición, un `reset` a algo que no es otro campo, `session.*` sin `auth` o con un campo que no es de la sesión, `state.*` en los `params` de una lectura, o la raíz reservada `env`. |
 | `REF-STATE` | error* | DSL 0.2: una lectura, un `to`, un `badge` o un `source` cita un estado que no está declarado (o es de otro módulo) o un campo que no tiene; `add`/`remove` sobre algo que no es una lista, `remove` en una lista de objetos sin `key`, un `key` o un campo de `value` que no es de sus elementos, o un `source` que no es una lista. |
+| `REF-FEATURE` | error* | DSL 0.2: `feature` cita una flag que no está en `features` de la app. |
 | `REF-AUTH-FIELD` | error* | `auth.token.from` o un campo de `auth.user` no está en la respuesta de su operación, falta `token.from` (salvo `storage: cookie`) o algo exige `permissions` sin `auth.user.permissions`. |
 | `RDY-STATUS` | pendiente | Página o layout sin `status: ready`. |
 | `RDY-REFERENCE` | pendiente | Página sin `reference.figma` ni `reference.image`. |

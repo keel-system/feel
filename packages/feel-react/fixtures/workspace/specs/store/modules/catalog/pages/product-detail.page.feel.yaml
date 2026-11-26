@@ -3,6 +3,7 @@ title: Producto
 status: ready
 route: /:id
 params: [{ name: id }]
+track: { event: product_viewed, props: { id: route.id } }
 reference: { figma: "https://www.figma.com/design/fixture/store?node-id=4-1" }
 sections:
   - id: details

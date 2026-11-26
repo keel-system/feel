@@ -7,6 +7,7 @@ import { NotFoundView, PendingView } from '../common/components/route-fallbacks'
 import { useSessionStore } from '../common/stores/session.store';
 import { MainLayout } from '../common/layouts/main-layout';
 import { routeErrorsWith } from '../common/lib/errors.gen';
+import { track } from '../common/lib/analytics.gen';
 import { requireAccess } from './guards';
 import { queryClient } from './query-client';
 import { RootLayout } from './root-layout';
@@ -91,6 +92,7 @@ const catalogProductDetailRoute = createRoute({
       context.queryClient.prefetchInfiniteQuery(listProductReviewsInfiniteQuery({ path: { id: params.id } }, { param: 'cursor', first: null, pageSize: 1, sizeParam: 'limit', next: 'nextCursor', items: 'items' })),
     ]);
   },
+  onEnter: (match) => track('product_viewed', { id: match.params.id }),
   component: lazyRouteComponent(() => import('../modules/catalog/pages/product-detail/product-detail-page'), 'ProductDetailPage'),
 });
 

@@ -18,6 +18,12 @@
       "type": "string",
       "description": "Título visible (y del documento)."
     },
+    "feature": {
+      "$ref": "./common.schema.json#/definitions/feature"
+    },
+    "track": {
+      "$ref": "./common.schema.json#/definitions/track"
+    },
     "document": {
       "type": "object",
       "additionalProperties": false,
@@ -203,6 +209,12 @@
       "properties": {
         "id": {
           "$ref": "./common.schema.json#/definitions/name"
+        },
+        "feature": {
+          "$ref": "./common.schema.json#/definitions/feature"
+        },
+        "track": {
+          "$ref": "./common.schema.json#/definitions/track"
         },
         "type": {
           "enum": [

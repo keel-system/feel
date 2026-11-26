@@ -2,7 +2,7 @@
 // Acceptance of page "storefront/cart", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, badged, dialog, mocks } from '../feel.gen';
+import { action, badged, dialog, features, mocks } from '../feel.gen';
 
 test.describe("storefront/cart", () => {
   test.beforeEach(async () => {
@@ -49,5 +49,12 @@ test.describe("storefront/cart", () => {
     await expect(page.getByRole('cell', { name: "Desk lamp", exact: true }).filter({ visible: true }).first()).toBeVisible();
     await action(page, "Quitar").click();
     await expect(page.getByText("Tu carrito está vacío", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("con «new-checkout» encendida «Pagar ahora» se ve", async ({ page }) => {
+    await features(page, ["new-checkout","reviews"]);
+    await page.goto("/cart");
+    await ready(page);
+    await expect(page.getByText("Pagar ahora", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 });

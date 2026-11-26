@@ -145,6 +145,54 @@
         }
       }
     },
+    "feature": {
+      "description": "DSL 0.2: la flag (de features en la app) con la que se ve: encendida (su id) o apagada ({ not: id }).",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/name"
+        },
+        {
+          "type": "object",
+          "required": [
+            "not"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "not": {
+              "$ref": "#/definitions/name"
+            }
+          }
+        }
+      ]
+    },
+    "track": {
+      "description": "DSL 0.2: el evento de analítica que se registra (al entrar en la página, al verse la sección, al pulsar la acción): su nombre o { event, props }, con props como params (literales o expresiones).",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/eventName"
+        },
+        {
+          "type": "object",
+          "required": [
+            "event"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "event": {
+              "$ref": "#/definitions/eventName"
+            },
+            "props": {
+              "$ref": "#/definitions/params"
+            }
+          }
+        }
+      ]
+    },
+    "eventName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.:-]*$",
+      "description": "Nombre del evento: checkout_started, product.viewed."
+    },
     "params": {
       "type": "object",
       "description": "Parámetros: nombre → valor. Un valor es un literal o una expresión <raíz>.<nombre>: route.<param> (ruta), query.<param> (search param), item.<campo> (fila de una colección: rowActions), form.<campo> (el formulario que se envía), session.<id|name|roles|permissions> (el usuario de la sesión, DSL 0.2), state.<estado>.<campo> (el estado de cliente declarado, DSL 0.2). env.* está reservada.",
@@ -429,6 +477,12 @@
         "key": {
           "$ref": "#/definitions/fieldName",
           "description": "add, remove en una lista de objetos (DSL 0.2): el campo que identifica un elemento. add reemplaza el que tenga el mismo; remove quita el que lo tenga igual a value."
+        },
+        "feature": {
+          "$ref": "#/definitions/feature"
+        },
+        "track": {
+          "$ref": "#/definitions/track"
         },
         "badge": {
           "$ref": "#/definitions/stateRead",
