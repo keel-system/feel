@@ -71,6 +71,7 @@ feel contract list                               # operaciones referenciables
 feel needs [app]                                 # demandas sin contrato → specs/<app>/API-NEEDS.md
 feel validate [app] [--wip | --ready]
 feel migrate [app]                               # sube app.feel.yaml a la última versión del DSL
+feel i18n extract [app] [--locale <idioma>]      # traducciones al día → specs/<app>/i18n/<locale>.yaml
 feel describe [app] [--frames]                   # --frames: lo que ya cita el spec, por archivo de Figma
 feel design add <url-del-archivo> [--scope …]    # otro archivo de Figma (entregas)
 feel preview [app] [--figma] [--open]            # jerarquía por página (sobre Figma) → specs/<app>/.preview/

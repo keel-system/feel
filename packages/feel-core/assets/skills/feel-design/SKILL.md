@@ -188,7 +188,9 @@ Por cada página, mirando su captura:
 9. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
    lee `references/fragments.md` antes de decidir si va a un fragmento (`feel add fragment <nombre>`) o se queda
    en cada página.
-10. `feel validate <app> --wip` y corrige.
+10. Si la app se ofrece en **más de un idioma**, muestra **importes** o **fechas** que dependen de un país o de una
+    zona horaria, lee `references/i18n.md` antes de declarar `i18n` y de traducir.
+11. `feel validate <app> --wip` y corrige.
 
 Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 

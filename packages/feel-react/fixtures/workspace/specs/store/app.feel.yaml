@@ -23,6 +23,7 @@ routing:
     - { from: /products, to: catalog/product-list }
 document:
   title: "{page} · Store"
+i18n: { default: es, locales: [es, en], currency: EUR, timeZone: Europe/Madrid }
 auth:
   signIn: identity.login
   signOut: identity.logout

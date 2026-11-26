@@ -4,11 +4,23 @@
 // (`breadcrumbTrail`) y se pintan en el layout con `useBreadcrumbs()`.
 
 import { breadcrumbOf, breadcrumbTrail } from '@feel-system/feel-core/gen';
-import { HEADER, generated, literal, routerPath, str } from './render.js';
+import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
+import { HEADER, generated, relativeImport, routerPath, str } from './render.js';
 
 export const HEAD_STORE = 'src/common/stores/head.store.ts';
 export const DOCUMENT_FILE = 'src/common/lib/document.ts';
 export const BREADCRUMBS_FILE = 'src/common/breadcrumbs.gen.ts';
+
+/** `import { localized } …` si la app ofrece varios idiomas (los textos de abajo son `localized({ … })`). */
+const localizedImport = (model, file) => (multiLocale(model) ? `\nimport { localized } from ${str(relativeImport(file, I18N_FILE))};` : '');
+
+/** El texto de la miga de una página en un idioma: su breadcrumb, si no su título (como breadcrumbOf). */
+function crumbLabel(page, texts) {
+  const own = texts.modules[page.module].pages[page.name];
+  const raw = page.spec.breadcrumb;
+  if (typeof raw === 'string' || raw?.label) return own.breadcrumb;
+  return page.spec.title ? own.title : breadcrumbOf(page.spec).label;
+}
 
 /** ¿Lleva la página un hook de cabecera? Si la app tiene plantilla de título, o la página título propio o miga con valor. */
 export const needsHead = (model, page) => Boolean(model.document || page.spec.document?.title || breadcrumbOf(page.spec).from);
@@ -37,11 +49,11 @@ export const useHeadStore = create<HeadState>()(() => ({ crumb: null }));
 function documentFile(model) {
   return generated(
     DOCUMENT_FILE,
-    `${HEADER(model.name)}import { useEffect } from 'react';
+    `${HEADER(model.name)}import { useEffect } from 'react';${localizedImport(model, DOCUMENT_FILE)}
 import { useHeadStore } from '../stores/head.store';
 
 /** The title template of the app (document.title): {page} is the title of the page. */
-export const DOCUMENT_TITLE = ${str(model.document?.title ?? '{page}')};
+export const DOCUMENT_TITLE = ${localizedLiteral(model, (texts) => texts.app.document ?? '{page}')};
 
 /** A template of the spec with its values: fillTemplate('Order {item.number}', { 'item.number': '42' }). */
 export function fillTemplate(template: string, values: Readonly<Record<string, string>>): string {
@@ -63,14 +75,17 @@ export function usePageHead(title: string, crumb: string | null = null): void {
 }
 
 function breadcrumbsFile(model, routeIdOf) {
-  const trails = {};
-  for (const page of model.pages) {
-    const trail = breadcrumbTrail(model, page);
-    if (trail.length) trails[routeIdOf(page)] = trail.map((crumb) => ({ label: crumb.label, to: routerPath(crumb.page.path) }));
-  }
+  const trails = (texts) => {
+    const out = {};
+    for (const page of model.pages) {
+      const trail = breadcrumbTrail(model, page);
+      if (trail.length) out[routeIdOf(page)] = trail.map((crumb) => ({ label: crumbLabel(crumb.page, texts), to: routerPath(crumb.page.path) }));
+    }
+    return out;
+  };
   return generated(
     BREADCRUMBS_FILE,
-    `${HEADER(model.name)}import { type LinkProps, useMatches } from '@tanstack/react-router';
+    `${HEADER(model.name)}import { type LinkProps, useMatches } from '@tanstack/react-router';${localizedImport(model, BREADCRUMBS_FILE)}
 import { useHeadStore } from './stores/head.store';
 
 interface Crumb {
@@ -86,7 +101,7 @@ export interface BreadcrumbItem extends Crumb {
 }
 
 /** The pages above each page (the ones whose route is a prefix of its own), by route id. */
-const TRAILS: Record<string, readonly Crumb[]> = ${literal(trails)};
+const TRAILS: Record<string, readonly Crumb[]> = ${localizedLiteral(model, trails)};
 
 /** The breadcrumbs of the route shown; the last one, with the text the page gives it (breadcrumb.from). */
 export function useBreadcrumbs(): BreadcrumbItem[] {

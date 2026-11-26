@@ -1,6 +1,7 @@
 import { Link, Outlet } from '@tanstack/react-router';
 import { messages } from '../messages';
 import { APP_TITLE, NAVIGATION } from '../navigation.gen';
+import { LocaleSelect } from '../components/locale-select/locale-select';
 import { useSignOut } from '../hooks/use-sign-out';
 import { canAccess, useSessionStore } from '../stores/session.store';
 
@@ -21,6 +22,7 @@ export function MainLayout() {
             {APP_TITLE}
           </Link>
         </div>
+        <LocaleSelect />
         {user ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
             {messages.signOut}

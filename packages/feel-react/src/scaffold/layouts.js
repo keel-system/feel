@@ -4,22 +4,35 @@
 
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
+import { I18N_FILE, LOCALE_SELECT_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
 
 const NAV_FILE = 'src/common/navigation.gen.ts';
 
+/** El texto de una entrada de la navegación en un idioma: su navigation.label, si no el título del módulo, si no su nombre. */
+function navigationLabel(model, item, texts) {
+  const module = model.modules.find((m) => m.name === item.module);
+  const own = texts.modules[item.module];
+  if (module?.navigation?.label) return own.navigation;
+  return module?.title ? own.title : item.label;
+}
+
 function navigationFile(model) {
-  const items = model.navigation
-    .filter((n) => n.path && !n.path.includes(':'))
-    .map(
+  const visible = model.navigation.filter((n) => n.path && !n.path.includes(':'));
+  const items = (texts, pad) =>
+    visible.map(
       (n) =>
-        `  { module: ${str(n.module)}, label: ${str(n.label)}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}], permissions: [${n.permissions.map(str).join(', ')}] },`
+        `${pad}{ module: ${str(n.module)}, label: ${str(navigationLabel(model, n, texts))}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}], permissions: [${n.permissions.map(str).join(', ')}] },`
     );
+  const multi = multiLocale(model);
+  const navigation = multi
+    ? `localized({\n${model.i18n.locales.map((l) => `  ${/^[a-z]+$/.test(l) ? l : str(l)}: [\n${items(model.textsIn(l), '    ').join('\n')}\n  ],`).join('\n')}\n})`
+    : `[\n${items(model.texts, '  ').join('\n')}\n]`;
   return generated(
     NAV_FILE,
-    `${HEADER(model.name)}import type { LinkProps } from '@tanstack/react-router';
+    `${HEADER(model.name)}import type { LinkProps } from '@tanstack/react-router';${multi ? `\nimport { localized } from ${str(relativeImport(NAV_FILE, I18N_FILE))};` : ''}
 
-export const APP_TITLE = ${str(model.app.title)};
+export const APP_TITLE = ${localizedLiteral(model, (texts) => texts.app.title)};
 
 export interface NavigationItem {
   module: string;
@@ -32,9 +45,7 @@ export interface NavigationItem {
 }
 
 /** Main navigation, in the order declared by the modules (navigation.order). */
-export const NAVIGATION: readonly NavigationItem[] = [
-${items.join('\n')}
-];
+export const NAVIGATION: readonly NavigationItem[] = ${navigation};
 `
   );
 }
@@ -67,7 +78,8 @@ ${pad}`);
           ${navList('menu menu-horizontal px-1', '          ')}
         </nav>`
             : ''
-        }
+        }${nav.locales ? `
+        <LocaleSelect />` : ''}
         {user ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
             {messages.signOut}
@@ -118,7 +130,7 @@ function layoutView(model, layout) {
   const file = layoutFile(layout);
   const regions = layout.regions;
   const hasNav = regions.some((r) => r.type === 'header' || r.source === 'navigation');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation') };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model) };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const before = regions.slice(0, outletIndex).filter((r) => r.type !== 'sidebar');
   const after = regions.slice(outletIndex + 1).filter((r) => r.type !== 'sidebar');
@@ -136,6 +148,7 @@ function layoutView(model, layout) {
     hasNav || usesFooter
       ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
+    usesHeader && nav.locales ? `import { LocaleSelect } from ${str(relativeImport(file, LOCALE_SELECT_FILE))};` : null,
     usesHeader ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
     usesHeader || hasNav
       ? `import { ${hasNav ? 'canAccess, ' : ''}useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};`

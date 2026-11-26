@@ -14,6 +14,8 @@
 //   catalog        src/common/components/catalog.json lists every component and its real variants
 //   generated      files with the @generated header are not edited by hand (feel-generated.json)
 //   evolution      EVOLUTION.md is resolved and deleted
+//   texts          (a warning) no literal text in JSX: texts come from the catalogs (messages), so they can be
+//                  translated and the spec stays their only source
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -235,6 +237,18 @@ if (exists('feel-generated.json')) {
 
 // ── evolution ───────────────────────────────────────────────────────────────────────────────
 if (exists('EVOLUTION.md')) fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
+
+// ── texts (a warning, never a failure) ──────────────────────────────────────────────────────
+// Text written between a tag and its closing tag (<h2>Orders</h2>). Attributes and symbols (·, —) pass.
+const literals = sources
+  .filter((file) => file.endsWith('.tsx') && !file.startsWith('src/test/'))
+  .flatMap((file) => {
+    const text = stripComments(read(file));
+    return [...text.matchAll(/>\s*(\p{L}[^<>{}]*?)\s*<\//gu)].map((match) => `${file}:${lineOf(text, match.index)} "${match[1]}"`);
+  });
+if (literals.length) {
+  console.warn(`! literal text in JSX (${literals.length}): take it from the messages of the module or src/common/messages.ts — ${literals.slice(0, 5).join(', ')}${literals.length > 5 ? ', …' : ''}`);
+}
 
 // ── provisional contracts (a warning, never a failure) ──────────────────────────────────────
 if (exists('feel-generated.json')) {

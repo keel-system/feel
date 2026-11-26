@@ -17,6 +17,7 @@ import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema
 import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
+import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
 import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
 
@@ -772,6 +773,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     add('pending', 'OBL-AUTH-SIGNIN', model.manifest.file, 'hay páginas authenticated y routing.login: declara auth.signIn (la operación del formulario de login)');
   }
   checkAuth();
+  checkI18n();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -839,6 +841,46 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (section.type === 'form' && section.operation === auth.signIn) sends = true;
       });
       if (!sends) add('warnings', 'CHK-AUTH-FORM', login.doc.file, `es routing.login y ningún formulario suyo envía ${auth.signIn} (auth.signIn): nadie abrirá la sesión`);
+    }
+  }
+
+  // Los idiomas (D7): el de por defecto es uno de los que se ofrecen; cada otro tiene su traducción completa
+  // (OBL-I18N-MISSING), sin claves que el diseño ya no tiene ni marcadores que su original no lleva (CHK-I18N).
+  function checkI18n() {
+    const file = model.manifest.file;
+    const i18n = app.i18n;
+    const translations = model.translations ?? [];
+    if (!i18n) {
+      for (const t of translations) add('warnings', 'CHK-I18N', t.file, 'la app no declara i18n: nadie usa esta traducción');
+      return;
+    }
+    const locales = i18n.locales ?? [i18n.default];
+    if (!locales.includes(i18n.default)) add('errors', 'CHK-I18N', file, `i18n.default: «${i18n.default}» no está en i18n.locales`);
+    if (!i18n.currency && usesCurrency(model)) {
+      add('pending', 'OBL-I18N-CURRENCY', file, 'hay valores con format: currency: declara i18n.currency (la moneda en que se muestran)');
+    }
+    const texts = appTexts(model);
+    const byLocale = new Map(translations.map((t) => [t.locale, t]));
+    const sample = (paths) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ', …' : ''}`;
+    for (const t of translations) {
+      if (t.locale === i18n.default) add('warnings', 'CHK-I18N', t.file, `«${t.locale}» es el idioma por defecto: sus textos son los del spec y esta traducción no se usa`);
+      else if (!locales.includes(t.locale)) add('warnings', 'CHK-I18N', t.file, `«${t.locale}» no está en i18n.locales: nadie usa esta traducción`);
+    }
+    for (const locale of locales.filter((l) => l !== i18n.default)) {
+      const t = byLocale.get(locale);
+      const where = `specs/${model.name}/i18n/${locale}.yaml`;
+      if (!t) {
+        add('pending', 'OBL-I18N-MISSING', file, `«${locale}» no tiene traducción: crea ${where} con \`feel i18n extract\` y tradúcelo`);
+        continue;
+      }
+      if (t.error) {
+        add('errors', 'CHK-I18N', t.file, t.error);
+        continue;
+      }
+      const gaps = translationGaps(texts, t.data);
+      if (gaps.missing.length) add('pending', 'OBL-I18N-MISSING', t.file, `faltan ${gaps.missing.length} textos por traducir (${sample(gaps.missing)})`);
+      if (gaps.extra.length) add('warnings', 'CHK-I18N', t.file, `${gaps.extra.length} claves que el diseño ya no tiene (${sample(gaps.extra)}): \`feel i18n extract\` las quita`);
+      for (const at of gaps.placeholders) add('errors', 'CHK-I18N', t.file, `${at}: usa un {marcador} que el texto original no tiene`);
     }
   }
 

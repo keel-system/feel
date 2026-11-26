@@ -7,7 +7,7 @@ import { messages } from '../src/common/messages';
 export const MOCKS_URL = 'http://localhost:4318';
 
 /** Texts of the shared components the tests press. */
-export const labels = { confirm: messages.confirm, breadcrumbs: messages.breadcrumbs, add: messages.add, remove: messages.remove, until: messages.until, next: messages.next, columns: messages.columns };
+export const labels = { confirm: messages.confirm, breadcrumbs: messages.breadcrumbs, add: messages.add, remove: messages.remove, until: messages.until, next: messages.next, columns: messages.columns, language: messages.language };
 
 /** The page has loaded its route and its data. */
 export async function ready(page: Page) {
@@ -22,4 +22,10 @@ export async function signIn(page: Page, roles: string[], permissions: string[] 
   await fetch(`${MOCKS_URL}/__feel/session`, { method: 'POST', body: JSON.stringify({ roles, permissions, signedIn: true }) });
   const session = { state: { user: { id: 'acceptance', name: 'Acceptance', roles, permissions }, token: 'acceptance' }, version: 0 };
   await page.addInitScript((value) => sessionStorage.setItem("store.session", value), JSON.stringify(session));
+}
+
+/** Switches the language with the selector of the layout: the app reloads in it. */
+export async function chooseLocale(page: Page, locale: string) {
+  await Promise.all([page.waitForEvent('load'), page.getByRole('combobox', { name: labels.language, exact: true }).first().selectOption(locale)]);
+  await ready(page);
 }

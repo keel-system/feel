@@ -3,6 +3,7 @@
 // carga la primera vista: el código de los módulos llega en sus propios chunks.
 
 import { authFiles, authOf } from './auth.js';
+import { commonMessagesContent, i18nFiles } from './i18n.js';
 import { generated, seed } from './render.js';
 
 export function appFiles(model, { header }) {
@@ -283,42 +284,7 @@ export function NotFoundView() {
 }
 `;
 
-  const commonMessages = `/** Texts shared by every module. Translate them to the language of the app. */
-export const messages = {
-  loading: 'Loading…',
-  error: 'Something went wrong.',
-  retry: 'Retry',
-  notFound: 'Page not found',
-  signOut: 'Sign out',
-  empty: 'Nothing here yet.',
-  actions: 'Actions',
-  close: 'Close',
-  cancel: 'Cancel',
-  confirm: 'Confirm',
-  confirmTitle: 'Are you sure?',
-  pagination: 'Pagination',
-  previous: 'Previous',
-  next: 'Next',
-  search: 'Search',
-  required: 'Required',
-  invalid: 'Invalid value',
-  mismatch: 'The values do not match',
-  add: 'Add',
-  remove: 'Remove',
-  until: 'to',
-  noOptions: 'No matches',
-  unsaved: 'You have changes that were not saved. Leave anyway?',
-  tooLarge: 'The file is too large',
-  uploadFailed: 'The file could not be uploaded',
-  loadMore: 'Load more',
-  selectRow: 'Select',
-  selectAll: 'Select all',
-  selected: 'selected',
-  clearSelection: 'Clear selection',
-  columns: 'Columns',
-  breadcrumbs: 'Breadcrumbs',
-} as const;
-`;
+  const commonMessages = commonMessagesContent(model);
 
   const testSetup = `${header}import '@testing-library/jest-dom/vitest';
 import { configure } from '@testing-library/react';
@@ -352,6 +318,7 @@ window.scrollTo = () => {};
     generated('src/common/lib/cn.ts', cn),
     generated('src/common/components/route-fallbacks.tsx', fallbacks),
     seed('src/common/messages.ts', commonMessages),
+    ...i18nFiles(model),
     generated('src/test/setup.ts', testSetup)
   ];
 }

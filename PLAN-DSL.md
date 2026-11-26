@@ -391,12 +391,47 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D4 — colecciones avanzadas | hecho | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c** (hecha): `selection`, `bulkActions` (expresión `selection.ids`), `kind: download` y columnas `hidden`/`toggleable`; ids `OBL-BULK-CONFIRM`, `CHK-SELECTION`, `CHK-DOWNLOAD`. feel-react: casillas en `DataTable`, `BulkBar`, `ColumnToggle` (elección en `ui.store`), `columns.ts` y `download.ts`. La fixture: el listado archiva en bloque, exporta a CSV y muestra la descripción a petición |
 | D5 — navegación, overlays y documento | hecho | En dos partes. **D5a** (hecha): `document.title` (plantilla de la app y de la página), `breadcrumb` (`label`, `from`), `routing.redirects` y `routing.error`; ids nuevos ninguno (`REF-EXPR`, `REF-PAGE`, `CHK-ROUTE-DUP`, `CHK-DETAIL-FIELD` amplían su alcance). feel-react: hook de cabecera por página (`usePageHead`), `head.store.ts`, `breadcrumbs.gen.ts` en la región `breadcrumbs` del layout (desaparece su TODO), redirecciones y `defaultErrorComponent`. La fixture: título en la app, la edición de productos con su nombre en el título y en las migas, `/products` → el listado y `storefront/server-error`. **D5b** (hecha): `modals[].kind` (`modal`, `drawer`, `sheet`), `modals[].route` y `routed` en una sección `tabs`; id `CHK-MODAL-ROUTE`. feel-react: rutas hijas de la página, `use<Modal>Modal()` (abierto mientras coincide; cerrar vuelve), la acción `open` como enlace, pestañas por `useMatch`, componente `Drawer`. La fixture: el alta rápida es un drawer, una vista rápida con dirección (`preview/:id`) y las pestañas del detalle con subruta |
 | D6 — datos vivos y caché | hecho | `refresh` (`every`, `onFocus`), `cache.fresh` y `realtime` (`sse`, `event`, `invalidates`) en las secciones que leen; `optimistic` (`true`, `remove`, `set`) en las `rowActions` `operation`; ids `CHK-LIVE-DATA` y `CHK-OPTIMISTIC`. feel-react: opciones de la query de la sección, `realtime.ts` (`useRealtime`) y `optimistic.ts` (`changeRows`, `withoutRow`, `patchRow`). Mocks: flujos SSE (`/__feel/emit`) y `delay` en los escenarios. La fixture: el listado escucha `/events/products` y borra al momento; el panel refresca sus indicadores cada minuto y al volver |
-| D7 — i18n y formato | pendiente | |
+| D7 — i18n y formato | hecho | `i18n` (`default`, `locales`, `currency`, `timeZone`) y traducciones en `specs/<app>/i18n/<locale>.yaml` con las claves del árbol de textos (`gen/texts.js`); `feel i18n extract`; ids `OBL-I18N-MISSING`, `OBL-I18N-CURRENCY` y `CHK-I18N`. feel-react: `i18n.ts` (idioma fijo por carga, `localized`, `setLocale` recarga), catálogos, navegación, migas y título por idioma, `format.ts` con moneda y zona, `LocaleSelect` en la cabecera de los layouts, textos comunes en seis idiomas, skill `feel-react-i18n` y aviso de texto literal en `feel:check`. La fixture `store`: `es` y `en` (EUR, Europe/Madrid) con la portada en inglés |
 | D8 — estado de cliente declarado | pendiente | |
 | D9 — política global de errores | pendiente | |
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D7
+
+- **Una sola parte.** El núcleo es neutral: `gen/texts.js` saca del spec un árbol de textos con las claves del diseño
+  (`app`, `modules.<m>.pages.<p>.sections.<s>.fields.<campo>.label`…; las acciones, por su `id` o por la clave que
+  se deduce: `delete-product`, `go-product-detail`, `submit`, `sign-out`). Es la fuente de `feel i18n extract`, de la
+  validación y de los catálogos de feel-react, que lo traduce (`model.textsIn`) y le da la forma de su código
+  (claves camelCase y `actionKeys`). Sin `i18n`, lo emitido es idéntico a lo de antes.
+- **Traducciones anidadas, no planas** (el plan decía `<módulo>.<página>.<sección>.<campo>.label`): un campo
+  `category.name` no rompe la ruta y quien traduce ve la estructura. `feel i18n extract` deja vacío lo nuevo con su
+  original como comentario, conserva lo traducido y quita lo que sobra. Un texto vacío sale en el idioma por
+  defecto. Ids nuevos fuera del plan: `CHK-I18N` (idioma por defecto fuera de `locales`, traducciones sin uso, claves
+  de más, un `{marcador}` que el original no tiene) y `OBL-I18N-CURRENCY` (valores `format: currency` sin
+  `i18n.currency`: es una decisión).
+- **Un idioma por carga.** El plan decía «contexto + Intl» y el idioma en `ui.store`. Pero los textos se leen en
+  constantes de módulo (catálogos, `texts` de los hooks, schemas de Zod, formateadores): cambiar de idioma en
+  caliente obligaba a reescribir cada vista. `i18n.ts` fija `LOCALE` al cargar (lo elegido, guardado en
+  `<app>.locale`; si no, el navegador; si no, `default`) y `setLocale` lo guarda y recarga: textos, formatos y
+  mensajes de validación salen en él sin suscribirse a nada y las vistas no cambian. Por eso no va en `ui.store`.
+  Cada catálogo lleva todos los idiomas (`localized({ es, en })`); partirlos por idioma es una optimización
+  posterior.
+- **Qué se traduce**: los catálogos de módulo, `APP_TITLE` y la navegación, las migas, la plantilla del título
+  del documento y los textos comunes (`common/messages.ts`, del agente: se siembra con los de `en`, `es`, `fr`,
+  `de`, `pt` e `it`; otro idioma, en inglés con un `TODO(feel)`). `format.ts` toma de `i18n.ts` el idioma, la moneda
+  y la zona; `locale.ts` ya no se siembra con `i18n`. `<html lang>` es el del idioma.
+- **Selector**: `LocaleSelect` (generado, fuera de `COMPONENTS`: no tiene variantes) en la cabecera de los layouts
+  sembrados cuando hay más de un idioma. La skill `feel-react-i18n` y el `src/test/locale.ts` de Vitest (jsdom dice
+  en-US) también solo entonces.
+- **Aceptación**: un caso por app, en la portada (o la primera página con título cuyo layout tiene cabecera): el
+  adaptador elige el idioma (`chooseLocale`, por la etiqueta del selector), `<html lang>` cambia, el h1 sale
+  traducido y sigue así al recargar. Playwright navega con `locale` = el idioma por defecto, así el resto de casos
+  no cambia.
+- **Evolución**: los idiomas, la moneda y la zona entran en la foto de la app; las traducciones no (no cambian nada
+  que escriba el agente). El preview sigue en el idioma por defecto.
+- **`feel:check`** avisa (no falla) de texto escrito entre una etiqueta y su cierre en las vistas.
 
 ### D6
 

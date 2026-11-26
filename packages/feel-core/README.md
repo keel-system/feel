@@ -26,6 +26,7 @@ Guía de uso de punta a punta en el [README del repo](../../README.md).
 | `feel contract fake <servicio> [--unassigned]` | Deriva de las demandas (`needs`) de un servicio un contrato **provisional** (`x-feel-provisional`) y cambia cada `needs` por su `operation`: el front se genera sin esperar al backend. |
 | `feel needs [app]` | Demandas de datos (`needs`) que ningún contrato cubre aún, agrupadas por servicio en `specs/<app>/API-NEEDS.md`. |
 | `feel migrate [app]` | Sube `app.feel.yaml` a la última versión del DSL que entiende la CLI y reescribe lo que cambie de forma. |
+| `feel i18n extract [app] [--locale <idioma>]` | Deja `specs/<app>/i18n/<locale>.yaml` de cada idioma de `i18n.locales` con las claves de los textos del diseño: conserva lo traducido, deja vacío lo nuevo (con su original como comentario) y quita lo que sobra. |
 | `feel validate [app] [--wip \| --ready]` | Schema + referencias cruzadas + obligaciones de cierre, con ids estables (`docs/dsl-reference.md`). |
 | `feel describe [app] [--frames]` | Módulos, páginas, rutas, estado, referencias de diseño y operaciones. Con `--frames`, los frames de Figma que el spec ya cita, por archivo. |
 | `feel design add <url> [--scope …]` | Registra un archivo de Figma de la app (`design.figma` el primero, `design.files` los demás), cuando el diseño llega por entregas. |

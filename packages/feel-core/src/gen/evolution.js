@@ -43,6 +43,9 @@ function sectionsOf(spec) {
 /** Lo que D1 y D5 añadieron, solo si se usa: una foto de antes no ve un cambio donde no lo hay. */
 const unlessEmpty = (value) => (value == null || (Array.isArray(value) && value.length === 0) ? undefined : value);
 
+/** Los idiomas de la app (D7) sin sus traducciones: traducir un texto no cambia nada que el agente escriba. */
+const i18nOf = (model) => (model.i18n ? { default: model.i18n.default, locales: model.i18n.locales, currency: model.i18n.currency, timeZone: model.i18n.timeZone } : undefined);
+
 /** Foto compacta y serializable del modelo de `buildAppModel`, para guardarla en el manifiesto. */
 export function designSnapshot(model) {
   const routing = {
@@ -52,7 +55,7 @@ export function designSnapshot(model) {
     redirects: unlessEmpty(model.routing.redirects)
   };
   return {
-    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document) }),
+    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), i18n: i18nOf(model) }),
     navigation: hashOf(model.navigation.map((n) => ({ ...n, permissions: unlessEmpty(n.permissions) }))),
     modules: Object.fromEntries(
       model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, permissions: unlessEmpty(m.permissions), title: m.title })])

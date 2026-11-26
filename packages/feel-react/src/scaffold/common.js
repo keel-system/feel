@@ -1569,15 +1569,19 @@ export function ConfirmDialog() {
 // Infraestructura (generada).
 // ---------------------------------------------------------------------------------------------
 
-function infrastructure(header) {
+function infrastructure(header, model) {
+  // Con i18n (D7), el idioma de la carga, la moneda y la zona horaria salen del spec (i18n.ts); sin él, de
+  // locale.ts, que es del agente.
+  const i18n = Boolean(model.i18n);
+  const zone = i18n ? ', timeZone: TIME_ZONE' : '';
   const format = `${header}import type { Format } from '../sections/section-types';
-import { CURRENCY, LOCALE } from './locale';
+${i18n ? "import { CURRENCY, LOCALE, TIME_ZONE } from './i18n';" : "import { CURRENCY, LOCALE } from './locale';"}
 
 const number = new Intl.NumberFormat(LOCALE);
 const currency = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: CURRENCY });
 const percent = new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 });
-const date = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' });
-const dateTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
+const date = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium'${zone} });
+const dateTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short'${zone} });
 
 const asDate = (value: unknown): Date | null => {
   const parsed = value instanceof Date ? value : new Date(String(value));
@@ -1885,7 +1889,7 @@ export function AsyncBoundary({ loading = 'spinner', children }: AsyncBoundaryPr
 
   return [
     generated('src/common/lib/format.ts', format),
-    seed('src/common/lib/locale.ts', locale),
+    ...(i18n ? [] : [seed('src/common/lib/locale.ts', locale)]),
     generated('src/common/lib/record.ts', record),
     generated('src/common/sections/section-types.ts', sectionTypes),
     generated('src/common/stores/toast.store.ts', toastStore),
@@ -2009,7 +2013,7 @@ export function commonFiles(model, { header = HEADER(model.name) } = {}) {
     files.push(seed(`${componentDir(component.name)}/${component.name}.tsx`, VIEWS[component.name]));
   }
   for (const [path, content] of Object.entries(EXTRA_VIEWS)) files.push(seed(path, content));
-  files.push(...infrastructure(header));
+  files.push(...infrastructure(header, model));
   // Del agente: `npm run feel:catalog` lo mantiene al día con los *.variants.ts reales.
   files.push(seed('src/common/components/catalog.json',`${JSON.stringify(catalog(), null, 2)}\n`));
   files.push(commonTest(header));

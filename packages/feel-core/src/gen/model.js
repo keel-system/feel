@@ -12,6 +12,7 @@ import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/
 import { isProvisional } from '../lib/provisional.js';
 import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
+import { appTexts, localizeTexts } from './texts.js';
 
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
 
@@ -607,6 +608,8 @@ export function buildAppModel({ root, appDir }) {
     .sort((a, b) => a.order - b.order || a.module.localeCompare(b.module));
 
   const auth = authModel(manifest, useOperation);
+  const i18n = i18nModel(manifest, loaded);
+  const texts = appTexts(loaded);
   const shared = [...usage.entries()].filter(([, set]) => set.size > 1).map(([key]) => key).sort();
 
   return {
@@ -634,6 +637,11 @@ export function buildAppModel({ root, appDir }) {
     // La plantilla del título del documento (D5): «{page} · Tienda».
     document: manifest.document?.title ? { title: manifest.document.title } : null,
     auth,
+    // Idiomas (D7): el de los textos del spec, los que se ofrecen, la moneda y la zona horaria; null si no se declaran.
+    i18n,
+    // Los textos visibles (gen/texts.js) en el idioma por defecto y, con `textsIn(locale)`, en otro.
+    texts,
+    textsIn: (locale) => (i18n && locale !== i18n.default ? localizeTexts(texts, i18n.translations[locale]) : texts),
     services,
     contracts,
     // Servicios cuyo contrato es provisional (feel contract fake): el front se genera, pero contra una propuesta.
@@ -647,6 +655,25 @@ export function buildAppModel({ root, appDir }) {
     usage: Object.fromEntries([...usage.entries()].sort().map(([k, set]) => [k, [...set].sort()])),
     shared,
     relative: (file) => path.relative(root, file).split(path.sep).join('/')
+  };
+}
+
+/**
+ * Los idiomas declarados (`i18n`), o null: el de los textos del spec (`default`), los que se ofrecen (con él
+ * primero), la moneda y la zona horaria de los valores con formato, y la traducción de cada otro idioma
+ * (`i18n/<locale>.yaml`; null si no existe o no se puede leer).
+ */
+function i18nModel(manifest, loaded) {
+  const i18n = manifest.i18n;
+  if (!i18n?.default) return null;
+  const locales = [i18n.default, ...(i18n.locales ?? []).filter((l) => l !== i18n.default)];
+  const files = new Map((loaded.translations ?? []).map((t) => [t.locale, t]));
+  return {
+    default: i18n.default,
+    locales,
+    currency: i18n.currency ?? null,
+    timeZone: i18n.timeZone ?? null,
+    translations: Object.fromEntries(locales.slice(1).map((l) => [l, files.get(l)?.data ?? null]))
   };
 }
 

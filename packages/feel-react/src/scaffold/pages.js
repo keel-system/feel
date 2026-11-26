@@ -9,13 +9,14 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, templateParts, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
+import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
 import {
   HEADER,
@@ -352,79 +353,44 @@ function actionKeys(actions) {
   });
 }
 
-function outcomeTexts(on) {
-  const pick = (outcome) => {
-    if (!outcome) return null;
-    const out = {};
-    if (outcome.toast) out.toast = outcome.toast;
-    if (outcome.alert) out.alert = outcome.alert;
-    return Object.keys(out).length ? out : null;
-  };
-  const out = {};
-  const success = pick(on?.success);
-  const error = pick(on?.error);
-  if (success) out.success = success;
-  if (error) out.error = error;
+/** Las acciones de una sección con las claves del hook (`actionKeys`) en lugar de las neutrales del árbol de textos. */
+function codeKeys(texts, section) {
+  const out = { ...texts };
+  for (const list of ['actions', 'rowActions', 'bulkActions']) {
+    if (!texts[list]) continue;
+    const keys = actionKeys(section[list]);
+    out[list] = Object.fromEntries(Object.values(texts[list]).map((value, i) => [keys[i], value]));
+  }
   return out;
 }
 
-function actionTexts(actions) {
-  const keys = actionKeys(actions);
-  return Object.fromEntries(
-    actions.map((action, i) => [keys[i], { label: action.label, ...(action.confirm ? { confirm: action.confirm } : {}), ...outcomeTexts(action.on) }])
-  );
-}
-
-function fieldTexts(fields, { display = false } = {}) {
-  return Object.fromEntries(
-    fields.map((field) => {
-      const out = { label: field.label ?? humanize(field.name) };
-      if (!display && field.placeholder) out.placeholder = field.placeholder;
-      if (field.help) out.help = field.help;
-      if (Array.isArray(field.options)) out.options = Object.fromEntries(field.options.map((o) => [String(o.value), o.label]));
-      if (field.fields?.length) out.fields = fieldTexts(field.fields, { display });
-      return [field.name, out];
+/** El catálogo de un módulo con la forma del código a partir del árbol de textos de un idioma (gen/texts.js). */
+function moduleMessages(module, texts) {
+  const own = texts.modules[module.name];
+  const pages = Object.fromEntries(
+    module.pages.map((page) => {
+      const t = own.pages[page.name];
+      const sections = Object.fromEntries(pageSections(page).map(({ section }) => [sectionKey(section), codeKeys(t.sections[section.id], section)]));
+      const modals = Object.fromEntries(Object.entries(t.modals ?? {}).map(([id, modal]) => [camelCase(id), modal]));
+      return [camelCase(page.name), { title: t.title, ...(t.document ? { document: t.document } : {}), sections, ...(Object.keys(modals).length ? { modals } : {}) }];
     })
   );
-}
-
-function sectionTexts(section) {
-  const out = {};
-  if (section.title) out.title = section.title;
-  if (section.description) out.description = section.description;
-  if (section.type === 'chart') out.label = section.title ?? humanize(section.id);
-  if (section.content) out.content = section.content;
-  if (section.empty) out.empty = section.empty;
-  if (section.columns?.length) out.columns = Object.fromEntries(section.columns.map((c) => [c.field, c.label ?? humanize(c.field)]));
-  if (section.fields?.length) out.fields = fieldTexts(section.fields, { display: section.type !== 'form' });
-  if (section.filters?.length) out.filters = fieldTexts(section.filters);
-  if (section.search?.label || section.search?.placeholder) {
-    out.search = Object.fromEntries(['label', 'placeholder'].filter((k) => section.search[k]).map((k) => [k, section.search[k]]));
-  }
-  if (section.tabs?.length) out.tabs = Object.fromEntries(section.tabs.map((t) => [t.id, t.label]));
-  if (section.steps?.length) out.steps = Object.fromEntries(section.steps.map((s) => [s.id, s.title]));
-  if (section.actions?.length) out.actions = actionTexts(section.actions);
-  if (section.rowActions?.length) out.rowActions = actionTexts(section.rowActions);
-  if (section.bulkActions?.length) out.bulkActions = actionTexts(section.bulkActions);
-  if (section.type === 'form') Object.assign(out, { on: outcomeTexts(section.on) });
-  return out;
+  return { title: own.title, pages };
 }
 
 function messagesFor(model, module) {
-  const pages = Object.fromEntries(
-    module.pages.map((page) => {
-      const sections = Object.fromEntries(pageSections(page).map(({ section }) => [sectionKey(section), sectionTexts(section)]));
-      const modals = Object.fromEntries((page.spec.modals ?? []).map((m) => [camelCase(m.id), { title: m.title ?? humanize(m.id) }]));
-      const head = page.spec.document?.title ? { document: page.spec.document.title } : {};
-      return [camelCase(page.name), { title: page.title ?? humanize(page.name), ...head, sections, ...(Object.keys(modals).length ? { modals } : {}) }];
-    })
-  );
-  return generated(
-    messagesFile(module.name),
-    `${HEADER(model.name)}/** Visible texts of the "${module.name}" module, taken from its spec. */
-export const messages = ${literal({ title: module.title ?? humanize(module.name), pages })} as const;
+  const file = messagesFile(module.name);
+  const value = localizedLiteral(model, (texts) => moduleMessages(module, texts));
+  const content = multiLocale(model)
+    ? `import { localized } from ${str(relativeImport(file, I18N_FILE))};
+
+/** Visible texts of the "${module.name}" module, taken from its spec and its translations (specs/${model.name}/i18n). */
+export const messages = ${value};
 `
-  );
+    : `/** Visible texts of the "${module.name}" module, taken from its spec. */
+export const messages = ${value} as const;
+`;
+  return generated(file, `${HEADER(model.name)}${content}`);
 }
 
 // ---------------------------------------------------------------------------------------------

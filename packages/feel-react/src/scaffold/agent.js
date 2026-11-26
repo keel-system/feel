@@ -23,6 +23,7 @@ import { SKILL, assetsDir } from '../lib/assets.js';
 import { DEPENDENCIES, DEV_DEPENDENCIES } from '../lib/stack-catalog.js';
 import { locateUi } from '../lib/ui-source.js';
 import { uiClassesDoc } from './ui-classes.js';
+import { multiLocale } from './i18n.js';
 import { HEADER, generated, layoutFile, pageFile, provisionalNote } from './render.js';
 import { pageHookFile } from './pages.js';
 
@@ -269,7 +270,8 @@ function harnessArtifacts(model, harness, skills) {
 }
 
 export function agentFiles(model, stack) {
-  const skills = stackSkills(stack);
+  // feel-react-i18n solo si la app ofrece varios idiomas (D7): toca cada vista y no cabe en otra skill.
+  const skills = [...stackSkills(stack), ...(multiLocale(model) ? ['feel-react-i18n'] : [])];
   const files = [generated(`${DOCS_DIR}/architecture.md`, docContent('architecture.md')), generated(`${DOCS_DIR}/ui-classes.md`, uiClassesDoc())];
   for (const name of CONVENTIONS) files.push(generated(`${DOCS_DIR}/conventions/${name}`, docContent(`conventions/${name}`)));
   for (const harness of HARNESSES) files.push(...harnessArtifacts(model, harness, skills));

@@ -7,6 +7,7 @@
 //     modules/<módulo>/layouts/<layout>.layout.feel.yaml
 //     modules/<módulo>/pages/<página>.page.feel.yaml
 //     fragments/<fragmento>.fragment.feel.yaml       (campos o secciones reutilizables, DSL 0.2)
+//     i18n/<locale>.yaml                             (traducciones de los textos, DSL 0.2)
 //
 // loadApp() no valida nada: lee lo que hay y anota los errores de lectura. Validar es
 // asunto de validate-app.js, que trabaja sobre este modelo.
@@ -207,8 +208,12 @@ export function loadApp(appDir) {
     };
   });
 
+  // Las traducciones (D7) no son documentos del DSL: su forma es la del árbol de textos (gen/texts.js).
+  const i18nDir = path.join(appDir, 'i18n');
+  const translations = listFiles(i18nDir, '.yaml').map((f) => ({ locale: f.slice(0, -'.yaml'.length), ...loadDoc(path.join(i18nDir, f), 'translation', f.slice(0, -'.yaml'.length)) }));
+
   const docs = [manifest, ...layouts, ...fragments, ...modules.flatMap((m) => [m, ...m.layouts, ...m.pages])];
-  return { dir: appDir, name, manifest, layouts, fragments, modules, docs };
+  return { dir: appDir, name, manifest, layouts, fragments, modules, translations, docs };
 }
 
 /** Las apps del workspace: carpetas de specs/ con manifiesto, en orden alfabético. */

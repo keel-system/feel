@@ -28,7 +28,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
+    setupFiles: ['./src/test/locale.ts', './src/test/setup.ts'],
     css: false,
     // Route tests import page chunks on demand: leave room for a cold transform.
     testTimeout: 15_000,

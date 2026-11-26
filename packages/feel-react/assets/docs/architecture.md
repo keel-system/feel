@@ -61,7 +61,13 @@ generated hook is wrong, the fix belongs in the design (`specs/`), not in the ho
 Every visible text of the spec is in `src/modules/<module>/messages.gen.ts` (generated from the spec: fix
 the text in the design). Shared texts (`required`, generic errors, confirm buttons) are in
 `src/common/messages.ts` (yours). Never write user-visible text directly in JSX; if the design lacks one, add
-it to a `messages.ts` of the module (yours) and tell the designer.
+it to a `messages.ts` of the module (yours) and tell the designer. `npm run feel:check` warns about literal text
+in JSX.
+
+With `i18n` in the spec, the language is fixed when the app loads (`src/common/lib/i18n.ts`, generated): every
+catalog picks its texts with `localized({ es: …, en: … })`, formats use its locale, currency and time zone, and
+changing the language reloads the app. Translations live in the design workspace
+(`specs/<app>/i18n/<locale>.yaml`), never in the generated catalogs.
 
 ## Evolution
 

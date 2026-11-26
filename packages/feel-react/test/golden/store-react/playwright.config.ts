@@ -11,7 +11,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:4317', trace: 'retain-on-failure' },
+  use: { baseURL: 'http://localhost:4317', trace: 'retain-on-failure', locale: 'es' },
   projects: [
     { name: 'acceptance', testMatch: '**/*.accept.gen.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'design-screens', testMatch: 'design-screens.gen.ts', use: { ...devices['Desktop Chrome'] } },

@@ -1,6 +1,7 @@
 // Archivos raíz del proyecto: package.json, TypeScript, Vite, ESLint, index.html.
 
 import { DEPENDENCIES, DEV_DEPENDENCIES, versionsOf } from '../lib/stack-catalog.js';
+import { multiLocale } from './i18n.js';
 import { generated } from './render.js';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -99,7 +100,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
+    setupFiles: [${multiLocale(model) ? "'./src/test/locale.ts', " : ''}'./src/test/setup.ts'],
     css: false,
     // Route tests import page chunks on demand: leave room for a cold transform.
     testTimeout: 15_000,
@@ -165,7 +166,7 @@ export default tseslint.config(
 `;
 
   const indexHtml = `<!doctype html>
-<html lang="en">
+<html lang="${model.i18n?.default ?? 'en'}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

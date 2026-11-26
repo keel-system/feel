@@ -188,6 +188,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 |---|---|---|
 | workspace | `feel init [--force] [--check]` | Sembrar o actualizar el workspace |
 | workspace | `feel new <app>` · `feel add module\|page\|layout\|fragment` · `feel migrate` | Esqueleto del diseño y versión del DSL |
+| workspace | `feel i18n extract` | Traducciones de los textos (`specs/<app>/i18n/`) |
 | workspace | `/feel-design` | Diseñar con el agente a partir de Figma |
 | workspace | `feel validate [--wip\|--ready]` · `feel describe` · `feel preview [--figma]` | Validar y ver el diseño |
 | workspace | `feel contract add\|list\|fake` · `feel needs` | Contratos y demandas al backend |

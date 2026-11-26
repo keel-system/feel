@@ -49,6 +49,11 @@ routing:
     - { from: /orders, to: sales/order-list }
 document:                      # DSL 0.2: la pestaña del navegador
   title: "{page} · Backoffice" # {page}: el título de la página (o su document.title)
+i18n:                          # DSL 0.2: idiomas
+  default: es                  # el de los textos del spec
+  locales: [es, en]            # los que ofrece la app (sin declarar, solo default)
+  currency: EUR                # moneda de format: currency (ISO 4217)
+  timeZone: Europe/Madrid      # zona de las fechas con formato (sin declarar, la del navegador)
 auth:                          # DSL 0.2: quién abre, consulta, renueva y cierra la sesión
   signIn: identity.login       # la que envía el formulario de routing.login
   signOut: identity.logout     # opcional: sin ella, salir solo olvida la sesión en el cliente
@@ -70,6 +75,44 @@ una página va a `routing.forbidden`; sin ella, la página no existe para él.
 Quién entra: `roles` (basta uno) y `permissions` (hacen falta todos) en el módulo, la página o la acción; la
 página tapa al módulo. Cerrar sesión es la acción `kind: signOut`. Una app 0.1 sin `auth` sigue funcionando
 como antes; en 0.2, páginas `authenticated` con `routing.login` y sin `auth` son `OBL-AUTH-SIGNIN`.
+
+### Idiomas (`i18n`)
+
+Los textos del spec (títulos, etiquetas, estados vacíos, confirmaciones, toasts, navegación, migas y plantillas de
+`document.title`) están en `i18n.default`. Los de cada otro idioma de `locales` van en
+`specs/<app>/i18n/<locale>.yaml`, con la misma forma que el diseño:
+
+```yaml
+# specs/backoffice/i18n/en.yaml
+app:
+  title: Backoffice
+  document: "{page} · Backoffice"
+modules:
+  sales:
+    title: Sales
+    navigation: Sales                    # navigation.label del módulo
+    pages:
+      order-list:
+        title: Orders
+        document: "Orders {query.q}"     # los mismos {marcadores} que el original
+        sections:
+          orders:
+            columns: { number: Number, total: Total }
+            empty: No orders yet
+            rowActions:
+              cancel-order: { label: Cancel, confirm: Cancel the order?, success: { toast: Order cancelled } }
+```
+
+Las claves son los ids del spec: módulo, página, sección, campo (`fields.<campo>.label`, `placeholder`, `help`,
+`options.<valor>`) y acción (su `id` o, sin él, la que se deduce: `delete-product` para `catalog.deleteProduct`,
+`go-<página>`, `open-<modal>`, `submit`, `sign-out`, `download-<operación>`). No se escriben a mano:
+`feel i18n extract [app] [--locale en]` deja cada archivo al día — conserva lo traducido, deja vacío lo nuevo con
+su original como comentario y quita lo que el diseño ya no tiene. Un texto sin traducir es `OBL-I18N-MISSING`;
+mientras tanto, la app lo muestra en el idioma por defecto.
+
+La app elige el idioma al cargar (el que el usuario eligió, si no el del navegador, si no `default`) y ofrece un
+selector en la cabecera de sus layouts. `currency` y `timeZone` valen para todos los idiomas; con valores
+`format: currency` y sin `currency`, `OBL-I18N-CURRENCY`.
 
 ### Diseño por entregas
 
@@ -599,6 +642,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
 | `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` (o el `item.*` de `document.title` o `breadcrumb.from`) no está en la respuesta de su operación. |
 | `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro), o una condición, un `reset` u opciones que dependen del formulario en la fila de un `repeater`. |
+| `CHK-I18N` | error / aviso | DSL 0.2: `i18n.default` no está en `locales`, o una traducción usa un `{marcador}` que su original no tiene (error); una traducción de un idioma que la app no ofrece (o sin `i18n`), del de por defecto o con claves que el diseño ya no tiene (aviso: `feel i18n extract` las quita). |
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
@@ -628,6 +672,8 @@ Es un derivado: se regenera y no se edita.
 | `OBL-ACTION-OUTCOME` | pendiente | Una acción `operation` no declara `on.success`. |
 | `OBL-DELETE-CONFIRM` | pendiente | Una acción que llama a un `DELETE` no pide confirmación. |
 | `OBL-BULK-CONFIRM` | pendiente | DSL 0.2: una acción masiva (`bulkActions`) que llama a un `DELETE` no pide confirmación. |
+| `OBL-I18N-MISSING` | pendiente | DSL 0.2: un idioma de `i18n.locales` no tiene `specs/<app>/i18n/<locale>.yaml` o le faltan textos (`feel i18n extract`). |
+| `OBL-I18N-CURRENCY` | pendiente | DSL 0.2: la app declara `i18n` y muestra valores `format: currency` sin decir en qué moneda (`i18n.currency`). |
 | `OBL-UPLOAD-LIMITS` | pendiente | DSL 0.2: un campo `file` no dice qué archivos admite ni de qué tamaño (`upload.accept`, `upload.maxSize`). |
 
 \* Con `--wip` son avisos. Los **pendientes** no fallan `feel validate`, pero con `--ready` son errores: son

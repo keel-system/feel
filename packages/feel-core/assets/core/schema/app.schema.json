@@ -184,6 +184,39 @@
         }
       }
     },
+    "i18n": {
+      "type": "object",
+      "required": [
+        "default"
+      ],
+      "additionalProperties": false,
+      "description": "DSL 0.2: idiomas. Los textos del spec están en `default`; los de cada otro idioma de `locales`, en specs/<app>/i18n/<locale>.yaml (feel i18n extract).",
+      "properties": {
+        "default": {
+          "$ref": "#/definitions/locale",
+          "description": "El idioma en que están escritos los textos del spec (es, en, pt-BR)."
+        },
+        "locales": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/locale"
+          },
+          "description": "Los idiomas que ofrece la app, con el de por defecto. Sin declarar, solo ese."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "Moneda ISO 4217 de los valores con format: currency (EUR, USD)."
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Zona horaria IANA de las fechas con formato (Europe/Madrid). Sin declarar, la del navegador."
+        }
+      }
+    },
     "auth": {
       "type": "object",
       "required": [
@@ -247,6 +280,13 @@
           }
         }
       }
+    }
+  },
+  "definitions": {
+    "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+      "description": "Etiqueta de idioma BCP 47: es, en, pt-BR, zh-Hant."
     }
   }
 }

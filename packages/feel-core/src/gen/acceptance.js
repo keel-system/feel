@@ -24,6 +24,8 @@
 // Documento (D5): el título de la pestaña es el de `document.title`; las migas son role=navigation con nombre
 // `labels.breadcrumbs`, un enlace por página antecesora y la actual como texto. Un modal con `route` o una pestaña
 // `routed` cambian la dirección; el botón atrás del navegador cierra el modal.
+// Idiomas (D7): el adaptador cambia de idioma con `chooseLocale` (el selector del layout); la app vuelve a cargar en
+// él, `<html lang>` lo dice y la elección se recuerda al recargar. El resto de pruebas, en el idioma por defecto.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -175,8 +177,23 @@ function sectionBody(model, state, section, values, query = {}) {
 const prefillOf = (model, state, section, values) => (section.defaults ? sectionBody(model, state, section.defaults, values) : null);
 
 /** ¿Pinta migas el layout de una página? */
-const hasBreadcrumbs = (model, page) =>
-  Boolean(page.layout) && (model.layouts.find((l) => l.name === page.layout.name && l.scope === page.layout.scope)?.regions ?? []).some((r) => r.type === 'breadcrumbs');
+const layoutHas = (model, page, type) =>
+  Boolean(page.layout) && (model.layouts.find((l) => l.name === page.layout.name && l.scope === page.layout.scope)?.regions ?? []).some((r) => r.type === type);
+const hasBreadcrumbs = (model, page) => layoutHas(model, page, 'breadcrumbs');
+
+/**
+ * Dónde se prueba el cambio de idioma (D7): la portada o, si no, la primera página con título cuyo layout tiene
+ * cabecera (donde va el selector), en el primer idioma que no es el de por defecto. Null si solo hay uno.
+ */
+function localeCheck(model) {
+  const other = model.i18n?.locales[1];
+  if (!other) return null;
+  const home = model.routing.home ? model.page(model.routing.home) : null;
+  const candidates = [home, ...model.pages].filter(Boolean);
+  const page = candidates.find((p) => p.spec.title && layoutHas(model, p, 'header'));
+  if (!page) return null;
+  return { page: page.id, locale: other, heading: model.textsIn(other).modules[page.module].pages[page.name].title };
+}
 
 /** El texto de una plantilla con lo que sabe la prueba: la ruta, el registro de la página (del mock) y la query vacía. */
 function fillTemplate(template, { values, record, title }) {
@@ -650,6 +667,7 @@ export function acceptancePlan(model) {
   const forbidden = model.routing.forbidden ? model.page(model.routing.forbidden) : null;
   // Tras cerrar la sesión se vuelve al login (o a la portada, si no hay).
   const signedOut = login?.path ?? (model.routing.home ? model.page(model.routing.home)?.path : null) ?? '/';
+  const locale = localeCheck(model);
   for (const page of model.pages) {
     const state = createMockState(mockData(model));
     const values = routeValues(model, state, page);
@@ -680,6 +698,17 @@ export function acceptancePlan(model) {
       load.push({ title: model.document ? fillTemplate(model.document.title, { values, record, title }) : title });
     }
     add('muestra sus secciones con los datos', load);
+
+    // Idiomas (D7): elegido otro, la página se ve en él y lo recuerda al recargar.
+    if (locale?.page === page.id) {
+      add(`en «${locale.locale}» se ve traducida y lo recuerda`, [
+        { chooseLocale: locale.locale },
+        { lang: locale.locale },
+        { heading: locale.heading },
+        { reload: true },
+        { heading: locale.heading }
+      ]);
+    }
 
     // Migas (D5): las de su ruta, y la primera lleva a su página.
     const trail = hasBreadcrumbs(model, page) ? breadcrumbTrail(model, page) : [];
@@ -1081,6 +1110,10 @@ function stepCode(step) {
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
   if (step.back) return `await page.goBack();`;
+  if (step.chooseLocale) return `await chooseLocale(page, ${q(step.chooseLocale)});`;
+  if (step.lang) return `await expect(page.locator('html')).toHaveAttribute('lang', ${q(step.lang)});`;
+  if (step.reload) return `await page.reload();
+    await ready(page);`;
   if (step.clock) return `await page.clock.install();`;
   if (step.refetch) {
     // La lectura otra vez: tras el intervalo (el reloj salta) o tras un evento del servidor.
@@ -1162,7 +1195,7 @@ function pageTest(plan, header) {
   const cases = plan.cases.map(caseCode).join('\n\n');
   // Solo lo que se usa: el lint del proyecto no admite imports muertos.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
-  const adapter = used(['labels', 'ready', 'signIn']);
+  const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn']);
   const helpers = ['mocks', ...used(['action', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'group', 'pickOption', 'toast'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';

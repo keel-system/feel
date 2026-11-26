@@ -2,6 +2,7 @@ import { Link, Outlet } from '@tanstack/react-router';
 import { useBreadcrumbs } from '../../../common/breadcrumbs.gen';
 import { messages } from '../../../common/messages';
 import { APP_TITLE, NAVIGATION } from '../../../common/navigation.gen';
+import { LocaleSelect } from '../../../common/components/locale-select/locale-select';
 import { useSignOut } from '../../../common/hooks/use-sign-out';
 import { canAccess, useSessionStore } from '../../../common/stores/session.store';
 
@@ -34,6 +35,7 @@ export function AdminShellLayout() {
             ))}
           </ul>
         </nav>
+        <LocaleSelect />
         {user ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
             {messages.signOut}

@@ -1,0 +1,276 @@
+# Textos de store en «en». Los vacíos están por traducir: su original va al lado.
+# Las claves salen del diseño; `feel i18n extract` las pone al día.
+
+app:
+  title: Store
+  document: "{page} · Store"
+modules:
+  admin:
+    title: Administration
+    navigation: Administration
+    pages:
+      dashboard:
+        title: Dashboard
+        sections:
+          kpis:
+            fields:
+              products:
+                label: Products
+              revenue:
+                label: Revenue
+          sales:
+            title: Sales by month
+            label: Sales by month
+            fields:
+              month:
+                label: Month
+              total:
+                label: Sales
+      product-edit:
+        title: Edit product
+        document: Edit {item.name}
+        breadcrumb: Edit product
+        sections:
+          product-form:
+            fields:
+              name:
+                label: Name
+              price:
+                label: Price
+              categoryId:
+                label: Category
+              subcategoryId:
+                label: Subcategory
+              featured:
+                label: Featured
+              promoText:
+                label: Promotion text
+              description:
+                label: Description
+              tags:
+                label: Tags
+                options:
+                  new: New
+                  sale: Sale
+                  eco: Eco
+              dimensions:
+                label: Dimensions
+                fields:
+                  width:
+                    label: Width
+                  height:
+                    label: Height
+              variants:
+                label: Variants
+                fields:
+                  sku:
+                    label: SKU
+                  stock:
+                    label: Stock
+              availability:
+                label: Availability
+              relatedId:
+                label: Related product
+            actions:
+              submit:
+                label: Save
+              go-dashboard:
+                label: Cancel
+            on:
+              success:
+                toast: Product saved
+              error:
+                alert: The product could not be saved
+      product-new:
+        title: New product
+        sections:
+          new-product:
+            fields:
+              name:
+                label: Name
+              price:
+                label: Price
+              categoryId:
+                label: Category
+              description:
+                label: Description
+              tags:
+                label: Tags
+                options:
+                  new: New
+                  sale: Sale
+                  eco: Eco
+              imageId:
+                label: Image
+            steps:
+              basics: Details
+              details: Details
+            actions:
+              submit:
+                label: Create
+              go-dashboard:
+                label: Cancel
+            on:
+              success:
+                toast: Product created
+              error:
+                alert: The product could not be created
+  auth:
+    title: Sign in
+    pages:
+      forbidden:
+        title: Not allowed
+        sections:
+          notice:
+            content: Your account cannot see that page.
+            actions:
+              sign-out:
+                label: Switch account
+      login:
+        title: Sign in
+        sections:
+          sign-in:
+            fields:
+              email:
+                label: Email
+              password:
+                label: Password
+            actions:
+              submit:
+                label: Sign in
+            on:
+              success:
+                toast: Welcome
+              error:
+                alert: Wrong email or password
+  catalog:
+    title: Catalog
+    navigation: Catalog
+    pages:
+      product-detail:
+        title: Product
+        sections:
+          details:
+            tabs:
+              general: General
+              reviews: Reviews
+          product:
+            fields:
+              name:
+                label: Name
+              price:
+                label: Price
+              description:
+                label: Description
+            actions:
+              go-product-list:
+                label: Back
+          review-list:
+            empty: No reviews yet
+          viewer:
+            title: 3D view
+            description: 3D viewer of the product that turns with the mouse.
+      product-list:
+        title: Products
+        sections:
+          products:
+            empty: No products yet
+            columns:
+              name: Name
+              price: Price
+              description: Description
+            search:
+              label: Search
+            actions:
+              open-quick-create:
+                label: Quick add
+              download-export-products:
+                label: Export
+            rowActions:
+              go-product-detail:
+                label: View
+              open-preview:
+                label: Quick view
+              delete-product:
+                label: Delete
+                confirm: Delete the product?
+                success:
+                  toast: Product deleted
+            bulkActions:
+              archive-products:
+                label: Archive
+                confirm: Archive the selected products?
+                success:
+                  toast: Products archived
+          quick-form:
+            fields:
+              name:
+                label: Name
+              price:
+                label: Price
+              categoryId:
+                label: Category
+              availability:
+                label: Availability
+              relatedId:
+                label: Related product
+            actions:
+              submit:
+                label: Create
+            on:
+              success:
+                toast: Product created
+              error:
+                alert: The product could not be created
+          preview-detail:
+            fields:
+              name:
+                label: Name
+              price:
+                label: Price
+        modals:
+          quick-create:
+            title: Quick add
+          preview:
+            title: Quick view
+  storefront:
+    title: Shop
+    navigation: Home
+    pages:
+      home:
+        title: Welcome
+        sections:
+          welcome:
+            content: Everything you need for your desk.
+            actions:
+              go-product-list:
+                label: Browse the catalog
+          highlights:
+            title: In numbers
+            fields:
+              products:
+                label: Products
+              categories:
+                label: Categories
+              revenue:
+                label: Sales
+          featured:
+            title: Featured
+            empty: No featured products
+            rowActions:
+              go-product-detail:
+                label: View
+          latest-reviews:
+            title: Recent reviews
+            empty: No reviews yet
+          about:
+            title: About us
+            content: A test shop for the generator.
+      server-error:
+        title: Something went wrong
+        sections:
+          main:
+            content: Try again in a few minutes.
+            actions:
+              go-home:
+                label: Go home

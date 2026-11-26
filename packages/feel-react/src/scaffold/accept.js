@@ -5,7 +5,8 @@
 
 import { ACCEPT_DIR, MOCKS_PORT, acceptanceFiles, acceptanceLabels } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
-import { HEADER, generated } from './render.js';
+import { multiLocale } from './i18n.js';
+import { HEADER, generated, str } from './render.js';
 
 export const ACCEPT_PORT = 4317;
 
@@ -18,6 +19,18 @@ function adapterFile(model) {
   await fetch(\`\${MOCKS_URL}/__feel/session\`, { method: 'POST', body: JSON.stringify({ roles, permissions, signedIn: true }) });`
     : '';
   const token = auth?.token.storage === 'cookie' ? 'null' : "'acceptance'";
+  // Varios idiomas (D7): el selector del layout; elegir uno recarga la app en él.
+  const locales = multiLocale(model);
+  const labelKeys = [...acceptanceLabels(model), ...(locales ? ['language'] : [])];
+  const chooseLocale = locales
+    ? `
+
+/** Switches the language with the selector of the layout: the app reloads in it. */
+export async function chooseLocale(page: Page, locale: string) {
+  await Promise.all([page.waitForEvent('load'), page.getByRole('combobox', { name: labels.language, exact: true }).first().selectOption(locale)]);
+  await ready(page);
+}`
+    : '';
   return generated(
     `${ACCEPT_DIR}/adapter.ts`,
     `${HEADER(model.name)}// What the acceptance tests need to know about this React app; the tests themselves are neutral.
@@ -28,7 +41,7 @@ import { messages } from '../src/common/messages';
 export const MOCKS_URL = 'http://localhost:${MOCKS_PORT}';
 
 /** Texts of the shared components the tests press. */
-export const labels = { ${acceptanceLabels(model).map((key) => `${key}: messages.${key}`).join(', ')} };
+export const labels = { ${labelKeys.map((key) => `${key}: messages.${key}`).join(', ')} };
 
 /** The page has loaded its route and its data. */
 export async function ready(page: Page) {
@@ -42,7 +55,7 @@ export async function ready(page: Page) {
 export async function signIn(page: Page, roles: string[], permissions: string[] = []) {${serverSession}
   const session = { state: { user: { id: 'acceptance', name: 'Acceptance', roles, permissions }, token: ${token} }, version: 0 };
   await page.addInitScript((value) => ${storage}.setItem(${JSON.stringify(`${model.name}.session`)}, value), JSON.stringify(session));
-}
+}${chooseLocale}
 `
   );
 }
@@ -62,7 +75,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 10_000 },
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:${ACCEPT_PORT}', trace: 'retain-on-failure' },
+  use: { baseURL: 'http://localhost:${ACCEPT_PORT}', trace: 'retain-on-failure'${model.i18n ? `, locale: ${str(model.i18n.default)}` : ''} },
   projects: [
     { name: 'acceptance', testMatch: '**/*.accept.gen.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'design-screens', testMatch: 'design-screens.gen.ts', use: { ...devices['Desktop Chrome'] } },

@@ -8,6 +8,7 @@ import { addFragment, addLayout, addModule, addPage } from './commands/add.js';
 import { addContract, fakeContract, listContracts } from './commands/contract.js';
 import { addDesignFile } from './commands/design.js';
 import { migrate } from './commands/migrate.js';
+import { extractTranslations } from './commands/i18n.js';
 import { validate } from './commands/validate.js';
 import { describe } from './commands/describe.js';
 import { list } from './commands/list.js';
@@ -123,6 +124,15 @@ program
   .description('Sube app.feel.yaml a la última versión del DSL y reescribe lo que cambie de forma')
   .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
   .action(run((app) => migrate(app)));
+
+const i18n = program.command('i18n').description('Traducciones de los textos de una app (i18n del app.feel.yaml)');
+
+i18n
+  .command('extract')
+  .description('Deja specs/<app>/i18n/<locale>.yaml de cada idioma con las claves de los textos del diseño: conserva lo traducido, deja vacío lo nuevo y quita lo que sobra')
+  .argument('[app]', 'nombre de la app o ruta (por defecto, la única de specs/)')
+  .option('--locale <idioma>', 'solo ese idioma')
+  .action(run((app, options) => extractTranslations(app, options)));
 
 program
   .command('needs')
