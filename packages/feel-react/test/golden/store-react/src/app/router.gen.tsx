@@ -6,6 +6,7 @@ import { listLatestReviewsQuery } from '../api/reviews/queries.gen';
 import { NotFoundView, PendingView } from '../common/components/route-fallbacks';
 import { useSessionStore } from '../common/stores/session.store';
 import { MainLayout } from '../common/layouts/main-layout';
+import { routeErrorsWith } from '../common/lib/errors.gen';
 import { requireAccess } from './guards';
 import { queryClient } from './query-client';
 import { RootLayout } from './root-layout';
@@ -177,6 +178,12 @@ export const router = createRouter({
   defaultPendingComponent: PendingView,
   defaultErrorComponent: lazyRouteComponent(() => import('../modules/storefront/pages/server-error/server-error-page'), 'ServerErrorPage'),
   scrollRestoration: true,
+});
+
+// The error policy (errors) leaves for its pages and runs the guards again with this router.
+routeErrorsWith({
+  navigate: (href) => router.navigate({ href, replace: true }),
+  invalidate: () => router.invalidate(),
 });
 
 declare module '@tanstack/react-router' {

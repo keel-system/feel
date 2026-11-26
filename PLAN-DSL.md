@@ -393,10 +393,42 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D6 — datos vivos y caché | hecho | `refresh` (`every`, `onFocus`), `cache.fresh` y `realtime` (`sse`, `event`, `invalidates`) en las secciones que leen; `optimistic` (`true`, `remove`, `set`) en las `rowActions` `operation`; ids `CHK-LIVE-DATA` y `CHK-OPTIMISTIC`. feel-react: opciones de la query de la sección, `realtime.ts` (`useRealtime`) y `optimistic.ts` (`changeRows`, `withoutRow`, `patchRow`). Mocks: flujos SSE (`/__feel/emit`) y `delay` en los escenarios. La fixture: el listado escucha `/events/products` y borra al momento; el panel refresca sus indicadores cada minuto y al volver |
 | D7 — i18n y formato | hecho | `i18n` (`default`, `locales`, `currency`, `timeZone`) y traducciones en `specs/<app>/i18n/<locale>.yaml` con las claves del árbol de textos (`gen/texts.js`); `feel i18n extract`; ids `OBL-I18N-MISSING`, `OBL-I18N-CURRENCY` y `CHK-I18N`. feel-react: `i18n.ts` (idioma fijo por carga, `localized`, `setLocale` recarga), catálogos, navegación, migas y título por idioma, `format.ts` con moneda y zona, `LocaleSelect` en la cabecera de los layouts, textos comunes en seis idiomas, skill `feel-react-i18n` y aviso de texto literal en `feel:check`. La fixture `store`: `es` y `en` (EUR, Europe/Madrid) con la portada en inglés |
 | D8 — estado de cliente declarado | hecho | `state` en la app o en un módulo (`persist`: none, session, local; `shape`), acciones `set`, `add` (con `key`, sin repetir) y `remove`, `badge` en las acciones, `source` en `table`/`list`/`cards` y `state.*` en condiciones, `params` y `value`; ids `REF-STATE`, `CHK-STATE` y `CHK-STATE-SERVER`. feel-react: un store Zustand por estado (`update`, `reset`, persist), `client-state.ts` (`addTo`, `removeFrom`, `removeBy`), hooks suscritos y `Badge` en el botón o enlace. La fixture `store`: el carrito (`storefront/cart`), «Añadir al carrito» y «Carrito» con su número en el listado |
-| D9 — política global de errores | pendiente | |
+| D9 — política global de errores | hecho | `errors` en la app (`401`: signOut o `{ toast }`; `403` y `5xx`: forbidden/error, toast, `{ toast }` o `{ navigate }`; `offline`: banner o toast), región de layout `source: notifications` y `confirm` como objeto (`title`, `message`, `tone`, `confirmLabel`, `cancelLabel`); id `CHK-ERRORS`. feel-core: `gen/errors.js` (`errorPolicy`, `failurePolicy`, `confirmOf`). feel-react: `errors.gen.ts` (`reportError` en las acciones sin `on.error`, `reportReadError` en la `QueryCache`, sesión caducada que revalida las guardas, toast sin red), `onSessionExpired` en `http.ts`, `useOnline` y `OfflineBanner` (sembrado; en la región o en los providers), `ConfirmDialog` con título, botones y tono `warning`. La fixture `store`: 401 con aviso, 403 a `auth/forbidden`, 5xx con su toast, aviso sin red en sus dos layouts y el borrado del listado con su título y su botón |
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D9
+
+- **El `on.error` de la acción manda; la política cubre lo que nadie recoge**: una acción sin `on.error` (operación,
+  formulario, descarga, acción masiva) y las lecturas. Una clave sin declarar deja lo de siempre (el texto común en
+  la acción, el error de la ruta en la lectura); sin `errors`, lo emitido es idéntico a lo de antes.
+- **Lecturas: navegar siempre, avisar solo al refrescar.** Una lectura que falla al cargar ya enseña su error (la
+  sección o `routing.error`): un toast encima repetiría el aviso. `toast` en una lectura es para la que falla con
+  datos en pantalla (refresco, `refresh.every`). Los 5xx de una lectura se reintentan antes (como antes de D9).
+- **Forma única en `gen/errors.js`**: los atajos (`forbidden`, `error`, `signOut`, `toast`, `banner`) se resuelven
+  contra `routing` en el modelo (`model.errors`: `unauthorized`, `forbidden`, `server`, `offline`); un texto null es
+  el común de cada generador. Los textos del spec van al árbol (`app.errors.<clave>.toast|banner`) y se traducen.
+- **401 más que el ejemplo del plan**: `signOut` ya era lo que pasaba; con `errors.401`, la sesión que caduca y no se
+  renueva además **revalida las guardas** (`router.invalidate`): una página autenticada lleva al login con la vuelta
+  (`?redirect`) y una pública se queda. `{ toast }` lo dice. `http.ts` cierra la sesión una sola vez aunque fallen
+  varias peticiones (`endSession`) y lo cuenta con `onSessionExpired`.
+- **El router se registra, no se importa**: `errors.gen.ts` lo usa la `QueryCache` (`query-client.ts`), que importa
+  el router; `router.gen.tsx` le pasa `navigate` e `invalidate` con `routeErrorsWith` y así no hay ciclo.
+- **Sin conexión**: `banner` es `OfflineBanner` (del agente, sembrado; `useOnline` con `useSyncExternalStore`) en la
+  región `source: notifications` de los layouts que la tienen o, si ninguno la tiene, en los providers; `toast`
+  avisa al perder la red. Las peticiones que fallan sin red siguen la regla de siempre (no hay un tercer aviso).
+- **`confirm` como objeto**: el texto suelto sigue valiendo (es el mensaje; `feel migrate` no lo reescribe). `tone`
+  por defecto: `error` en un `DELETE`. `confirm()` acepta el texto o el objeto del catálogo de mensajes.
+- **Fuera del plan, `CHK-ERRORS`**: atajos sin su página en `routing`, destinos con parámetros de ruta y dos regiones
+  `notifications` en un layout (error); `401` sin `auth` o sin `routing.login`, una región `notifications` sin
+  `offline: banner` y un layout sin ella cuando otros la tienen (aviso). Los destinos que no existen, `REF-PAGE`.
+- **Aceptación**: confirmar busca el diálogo por su `title` y pulsa su `confirmLabel` (o los comunes); el fallo 500
+  de una acción sin `on.error` espera lo de la política; por página, la primera lectura visible con 403 lleva a su
+  destino y con 500 a `routing.error` si la política lo dice; una vez por app, una sesión caducada (la lectura y
+  `auth.refresh` con 401) vuelve al login con la vuelta; en la portada, sin red (`context.setOffline`) aparece el
+  aviso y se va al volver. El aviso es role=alert. El toast de refresco fallido no se prueba en el navegador (pide
+  reloj y reintentos): lo cubre la forma del código (test de feel-react).
 
 ### D8
 

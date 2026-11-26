@@ -9,13 +9,14 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, emptyValue, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, readState, sectionTexts, stateChange, templateParts, valueType, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, confirmOf, downloadName, emptyValue, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, readState, sectionTexts, stateChange, templateParts, valueType, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
+import { ERRORS_FILE, reportsErrors } from './errors.js';
 import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { CLIENT_STATE_FILE, stateHookName, stateIn, stateRead, stateStoreFile, stateVar } from './state.js';
 import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
@@ -486,11 +487,18 @@ function todoComment(todo, indent) {
   return todo.length ? `${indent}// TODO(feel): resolve ${todo.join(', ')} (not derivable from the spec).\n` : '';
 }
 
+/** El `catch` de una llamada y lo que hace al fallar: nombra el error si la política lo necesita (D9). */
+const catchLines = (lines) => [lines.some((l) => /\breportError\(error\)/.test(l)) ? '} catch (error) {' : '} catch {', ...lines];
+
 /** Código de un outcome (`on.success` / `on.error`) dentro de una función async. */
 function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
   const lines = [];
   if (!outcome) {
-    if (phase === 'error') {
+    if (phase === 'error' && reportsErrors(ctx.model)) {
+      // D9: lo que la acción no recoge lo decide la política de errores de la app (errors.gen.ts).
+      state.reportError = true;
+      lines.push('reportError(error);');
+    } else if (phase === 'error') {
       state.toast = true;
       state.common = true;
       lines.push(`useToastStore.getState().show(common.error, 'error');`);
@@ -555,6 +563,12 @@ function optimisticChange(ctx, state, section, action, op, args, imports) {
   return { key: operationPrefix(read.op, imports), items: read.collection.path ?? '', change };
 }
 
+/** El tono del diálogo de confirmar (D9): el de `confirm.tone` o, en un DELETE, error; sin argumento, el normal. */
+function confirmTone(action, op) {
+  const tone = confirmOf(action)?.tone ?? (op?.method === 'DELETE' ? 'error' : null);
+  return tone && tone !== 'default' ? `, ${str(tone)}` : '';
+}
+
 /** Entrada de una acción en lo que devuelve el hook. */
 function actionEntry(ctx, state, action, key, { list, section, textRef, scope, imports, indent }) {
   const fields = [`label: ${textRef}.label`];
@@ -613,7 +627,7 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
       const body = [];
       if (action.confirm) {
         state.confirm = true;
-        body.push(`if (!(await confirm(${textRef}.confirm${op.method === 'DELETE' ? ", 'error'" : ''}))) return;`);
+        body.push(`if (!(await confirm(${textRef}.confirm${confirmTone(action, op)}))) return;`);
       }
       if (todoComment(args.todo, '')) body.push(todoComment(args.todo, '').trimEnd());
       const alertBefore = action.on?.success?.alert || action.on?.error?.alert;
@@ -623,9 +637,7 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
       if (optimistic?.change) body.push(`const undo = await ${imports.add(OPTIMISTIC_FILE, 'changeRows')}(queryClient, ${optimistic.key}, ${str(optimistic.items)}, ${optimistic.change});`);
       body.push('try {');
       body.push(`  await ${mutationVar}.mutateAsync(${variables.length ? `{ ${variables.join(', ')} }` : ''});`);
-      body.push('} catch {');
-      if (optimistic?.change) body.push('  undo();');
-      body.push(...outcomeLines(ctx, state, action.on?.error, { textRef, phase: 'error', scope, indent: '  ' }));
+      body.push(...catchLines([...(optimistic?.change ? ['  undo();'] : []), ...outcomeLines(ctx, state, action.on?.error, { textRef, phase: 'error', scope, indent: '  ' })]));
       body.push('  return;');
       body.push('}');
       if (list === 'bulkActions') body.push('setSelected([]);');
@@ -688,7 +700,7 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
       const body = [];
       if (action.confirm) {
         state.confirm = true;
-        body.push(`if (!(await confirm(${textRef}.confirm))) return;`);
+        body.push(`if (!(await confirm(${textRef}.confirm${confirmTone(action, null)}))) return;`);
       }
       const update = stateUpdate(ctx, change, action, scope, imports, todo);
       if (todo.length) body.push(todoComment(todo, '').trimEnd());
@@ -713,14 +725,11 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
         break;
       }
       const args = operationArgs(ctx, op, action.params, scope);
-      state.toast = true;
-      state.common = true;
       const body = [
         ...(args.todo.length ? [todoComment(args.todo, '').trimEnd()] : []),
         'try {',
         `  await ${imports.add(DOWNLOAD_FILE, 'downloadFile')}(${str(op.path)}, ${args.params ?? '{}'}, ${str(downloadName(action, section, op))});`,
-        '} catch {',
-        "  useToastStore.getState().show(common.error, 'error');",
+        ...catchLines(outcomeLines(ctx, state, undefined, { textRef: '', phase: 'error', scope, indent: '  ' })),
         '}'
       ];
       const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
@@ -1548,8 +1557,7 @@ function sectionHook(ctx, entry, imports) {
       }
       submit.push('try {');
       submit.push(`  await mutation.mutateAsync(${variables});`);
-      submit.push('} catch {');
-      submit.push(...outcomeLines(ctx, state, section.on?.error, { textRef: `${textBase}.on`, phase: 'error', scope, indent: '  ' }));
+      submit.push(...catchLines(outcomeLines(ctx, state, section.on?.error, { textRef: `${textBase}.on`, phase: 'error', scope, indent: '  ' })));
       submit.push('  return;');
       submit.push('}');
       // unsaved: lo enviado ya no está pendiente: la navegación de on.success no se bloquea y, si se queda en la
@@ -1635,6 +1643,7 @@ function sectionHook(ctx, entry, imports) {
   }
   if (state.mutations.length) imports.add('@tanstack/react-query', 'useMutation');
   if (state.toast) imports.add('src/common/stores/toast.store.ts', 'useToastStore');
+  if (state.reportError) imports.add(ERRORS_FILE, 'reportError');
   if (state.confirm) imports.add('src/common/stores/confirm.store.ts', 'confirm');
   if (state.common) imports.add('src/common/messages.ts', 'messages as common');
   if (state.reload) ctx.needsReload = true;

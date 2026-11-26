@@ -10,6 +10,7 @@ import path from 'node:path';
 import { effectiveLayout, fullRoute, loadApp, nestedFields, sectionActions, walkSections } from '../lib/app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
 import { isProvisional } from '../lib/provisional.js';
+import { errorPolicy } from './errors.js';
 import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
 import { declaredStates, readState, stateReferences } from './state.js';
@@ -641,6 +642,8 @@ export function buildAppModel({ root, appDir }) {
     },
     // La plantilla del título del documento (D5): «{page} · Tienda».
     document: manifest.document?.title ? { title: manifest.document.title } : null,
+    // La política global de errores (D9, gen/errors.js): null si no se declara.
+    errors: errorPolicy(manifest.errors, manifest.routing),
     auth,
     // El estado de cliente declarado (D8): `{ id, scope, module, persist, shape }` (gen/state.js).
     state: states,

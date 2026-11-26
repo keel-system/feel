@@ -17,6 +17,7 @@ import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema
 import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { declaredStates, readState, stateChange, valueType } from '../gen/state.js';
+import { errorPolicy } from '../gen/errors.js';
 import { successResponse } from '../gen/samples.js';
 import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
 import { isProvisional } from './provisional.js';
@@ -878,6 +879,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   checkAuth();
   checkI18n();
   checkStates();
+  checkErrors();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -983,6 +985,55 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         for (const [name, field] of Object.entries(type.fields)) walk(field, `${at}.${name}`);
       };
       walk(state.shape, `state.${state.id}`);
+    }
+  }
+
+  // La política global de errores (D9): sus destinos son páginas sin parámetros, los atajos tienen su página en
+  // routing, el 401 tiene una sesión que cerrar y el aviso sin conexión tiene dónde verse (CHK-ERRORS).
+  function checkErrors() {
+    const file = model.manifest.file;
+    const errors = app.errors;
+    const regions = (layout) => layout.data.regions.filter((r) => r.source === 'notifications');
+    const layouts = [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l));
+    for (const layout of layouts) {
+      if (regions(layout).length > 1) add('errors', 'CHK-ERRORS', layout.file, 'tiene más de una región notifications: el aviso sin conexión va en una');
+    }
+    if (!errors) {
+      for (const layout of layouts.filter((l) => regions(l).length)) {
+        add('warnings', 'CHK-ERRORS', layout.file, `regions.${regions(layout)[0].id}: la app no declara errors.offline: banner y la región notifications queda vacía`);
+      }
+      return;
+    }
+    if (app.feel === '0.1') add('warnings', 'CHK-DSL-VERSION', file, 'declara errors, del DSL 0.2, y la app declara feel 0.1: feel migrate');
+    const policy = errorPolicy(errors, routing);
+    const routeOf = new Map([...routes.entries()].map(([route, key]) => [key, route]));
+    const shorthand = { forbidden: ['403', 'forbidden'], server: ['5xx', 'error'] };
+    for (const key of ['forbidden', 'server']) {
+      const [at, name] = shorthand[key];
+      const outcome = policy[key];
+      if (!outcome || !('navigate' in outcome)) continue;
+      if (outcome.navigate === null) {
+        add('errors', 'CHK-ERRORS', file, `errors.${at}: ${name} lleva a routing.${name} y la app no lo declara`);
+        continue;
+      }
+      if (!pages.has(outcome.navigate)) {
+        ref('REF-PAGE', file, `errors.${at}.navigate: la página «${outcome.navigate}» no existe`);
+        continue;
+      }
+      const params = pathParams(routeOf.get(outcome.navigate) ?? '');
+      if (params.length) add('errors', 'CHK-ERRORS', file, `errors.${at}: «${outcome.navigate}» pide parámetros de ruta (${params.join(', ')}) y un fallo no los tiene`);
+    }
+    if (policy.unauthorized && !app.auth) add('warnings', 'CHK-ERRORS', file, 'errors.401: la app no declara auth y no hay sesión que cerrar');
+    if (policy.unauthorized && !routing.login) add('warnings', 'CHK-ERRORS', file, 'errors.401: sin routing.login, cerrar la sesión no lleva a ninguna parte');
+    const banner = Boolean(policy.offline && 'banner' in policy.offline);
+    for (const layout of layouts.filter((l) => regions(l).length && !banner)) {
+      add('warnings', 'CHK-ERRORS', layout.file, `regions.${regions(layout)[0].id}: la región notifications queda vacía sin errors.offline: banner`);
+    }
+    // Con alguna región notifications, el aviso va en ellas: las páginas de un layout sin ella no lo ven.
+    if (banner && layouts.some((l) => regions(l).length)) {
+      for (const layout of layouts.filter((l) => usedLayouts.has(l) && !regions(l).length)) {
+        add('warnings', 'CHK-ERRORS', layout.file, 'otros layouts tienen la región notifications y este no: sus páginas no verán el aviso sin conexión');
+      }
     }
   }
 

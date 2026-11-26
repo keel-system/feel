@@ -4,6 +4,11 @@
 app:
   title: Store
   document: "{page} · Store"
+  errors:
+    unauthorized:
+      toast: Your session expired; sign in again.
+    server:
+      toast: Something failed, please try again.
 modules:
   admin:
     title: Administration
@@ -197,7 +202,10 @@ modules:
                 label: Add to cart
               delete-product:
                 label: Delete
-                confirm: Delete the product?
+                confirm:
+                  title: Delete product
+                  message: Delete the product? This cannot be undone.
+                  confirmLabel: Yes, delete
                 success:
                   toast: Product deleted
             bulkActions:

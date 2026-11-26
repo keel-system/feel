@@ -76,6 +76,26 @@ Quién entra: `roles` (basta uno) y `permissions` (hacen falta todos) en el mód
 página tapa al módulo. Cerrar sesión es la acción `kind: signOut`. Una app 0.1 sin `auth` sigue funcionando
 como antes; en 0.2, páginas `authenticated` con `routing.login` y sin `auth` son `OBL-AUTH-SIGNIN`.
 
+### Errores y avisos (`errors`)
+
+```yaml
+errors:
+  401: signOut                                   # o { toast: Tu sesión ha caducado }
+  403: forbidden                                 # forbidden | toast | { toast } | { navigate: <módulo>/<página> }
+  5xx: { toast: Algo falló, inténtalo de nuevo }  # error | toast | { toast } | { navigate }
+  offline: banner                                # banner | toast | { banner } | { toast }
+```
+
+Qué hace la app con un fallo que **ninguna acción recoge** (DSL 0.2): una acción sin `on.error` (su `on.error`
+manda) y las lecturas. `403` y `5xx`: `forbidden` lleva a `routing.forbidden`, `error` a `routing.error`,
+`{ navigate }` a esa página (sin parámetros de ruta) y `toast` avisa (con el texto común o el suyo). Una lectura que
+falla al cargar ya enseña su error: en ella el toast es para lo que falla después (al refrescar); una navegación,
+siempre. `401`: la sesión caducó y no se pudo renovar (`auth.refresh`): se cierra y se va a `routing.login` con la
+vuelta (`?redirect`); `{ toast }` además lo dice. `offline`: `banner` es un aviso mientras no hay red (en la región
+`source: notifications` del layout, si la hay; si no, encima de todo) y `toast`, uno al perderla. Una clave sin
+declarar deja lo de siempre: la acción avisa con el texto común y la página que no carga enseña su error.
+Atajos sin su página en `routing`, destinos con parámetros y un `401` sin `auth` son `CHK-ERRORS`.
+
 ### Idiomas (`i18n`)
 
 Los textos del spec (títulos, etiquetas, estados vacíos, confirmaciones, toasts, navegación, migas y plantillas de
@@ -149,7 +169,9 @@ regions:
   - { id: content, type: outlet }   # exactamente una
 ```
 
-Tipos de región: `header`, `sidebar`, `footer`, `outlet`, `breadcrumbs`, `custom`.
+Tipos de región: `header`, `sidebar`, `footer`, `outlet`, `breadcrumbs`, `custom`. `source: navigation` la llena
+con la navegación de los módulos; `source: notifications` (DSL 0.2) es donde va el aviso sin conexión
+(`errors.offline: banner`).
 
 **Qué layout usa una página**: el suyo (`layout` de la página, o `none`), si no el de su módulo (`layout` de
 `module.feel.yaml`), si no el de la app (`routing.layout`). El nombre se busca primero entre los layouts del
@@ -289,6 +311,15 @@ backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las 
 | `download` | `operation` (una lectura) | Guarda lo que devuelve como archivo: `filename` (por defecto, el id de la sección) y `format` (por defecto, la extensión del tipo de la respuesta); manda el nombre del servidor (`Content-Disposition`) (DSL 0.2) |
 
 `access` (roles, basta uno) y `permissions` (todos) limitan quién ve una acción.
+
+`confirm` pregunta antes de ejecutar: un texto (el mensaje) o, en DSL 0.2, un objeto:
+
+```yaml
+confirm: { title: Borrar producto, message: No se puede deshacer, tone: error, confirmLabel: Borrar, cancelLabel: Volver }
+```
+
+`message` es obligatorio; `title`, `confirmLabel` y `cancelLabel`, por defecto los comunes; `tone` (`default`,
+`warning`, `error`), por defecto `error` en un `DELETE`. Sin `on.error`, un fallo sigue la política `errors` de la app.
 
 Cualquier acción admite `reference.figma`: el nodo de su botón o enlace en el frame, para que `feel preview --figma`
 pinte el call to action sobre él.
@@ -679,6 +710,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-PAGINATION` | aviso | DSL 0.2: la operación de una colección paginada no tiene el parámetro de query de la página (o del cursor, o el `sizeParam` declarado); `cursor` sin `mode: infinite`, o `cursor.next` no está en su respuesta. |
 | `CHK-MODAL-ROUTE` | error / aviso | DSL 0.2: la subruta de un modal o de una pestaña `routed` choca con otra ruta (error); una acción abre un modal con `route` sin dar sus parámetros, o `routed` fuera de una `tabs` de primer nivel o en dos (aviso). |
 | `CHK-SELECTION` | aviso | DSL 0.2: `bulkActions` sin `selection` (o al revés), o una acción masiva que no es `operation`, `download` ni `custom`. |
+| `CHK-ERRORS` | error / aviso | DSL 0.2: `errors` lleva a `routing.forbidden` o `routing.error` sin declararlos, a una página con parámetros de ruta, o un layout tiene dos regiones `notifications` (error); `401` sin `auth` o sin `routing.login`, una región `notifications` sin `offline: banner`, o un layout sin ella cuando otros la tienen (aviso). |
 | `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
 | `CHK-LIVE-DATA` | aviso | DSL 0.2: `refresh`, `cache` o `realtime` en una sección sin operación o cuya operación no es una lectura; `refresh` sin `every` ni `onFocus`; una operación de `realtime.invalidates` que no es una lectura. |
 | `CHK-OPTIMISTIC` | aviso | DSL 0.2: `optimistic` fuera de las `rowActions` de una colección que lee filas, en una acción que no es `operation`, o con `true` en una operación que ni borra ni envía campos de la fila (declara `remove` o `set`). |

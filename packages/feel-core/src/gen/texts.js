@@ -3,12 +3,13 @@
 // validación de las traducciones (`specs/<app>/i18n/<locale>.yaml` tienen su misma forma) y de los catálogos
 // de mensajes de cada generador, que lo traducen con `localizeTexts` y le dan la forma de su código.
 //
-//   app:      { title, document? }
+//   app:      { title, document?, errors?: { unauthorized|forbidden|server: { toast }, offline: { banner|toast } } }
 //   modules:  { <módulo>: { title, navigation?, pages: { <página>: { title, document?, breadcrumb?,
 //               sections: { <sección>: … }, modals?: { <modal>: { title } } } } } }
 //
 // Las secciones van planas por página (las de pestañas y modales también: sus ids no se repiten).
 
+import { confirmTexts, errorTexts } from './errors.js';
 import { kebabCase, words } from './naming.js';
 
 /** Texto de un identificador cuando el diseño no da uno: product-list → «Product list». */
@@ -61,7 +62,7 @@ function outcomeTexts(on) {
 function actionTexts(actions) {
   const keys = actionTextKeys(actions);
   return Object.fromEntries(
-    actions.map((action, i) => [keys[i], { label: action.label, ...(action.confirm ? { confirm: action.confirm } : {}), ...outcomeTexts(action.on) }])
+    actions.map((action, i) => [keys[i], { label: action.label, ...(action.confirm ? { confirm: confirmTexts(action) } : {}), ...outcomeTexts(action.on) }])
   );
 }
 
@@ -136,6 +137,8 @@ export function appTexts(app) {
   const manifest = app.manifest?.data ?? {};
   const out = { app: { title: manifest.app?.title ?? app.name } };
   if (manifest.document?.title) out.app.document = manifest.document.title;
+  const errors = errorTexts(manifest.errors);
+  if (errors) out.app.errors = errors;
   out.modules = Object.fromEntries(
     (app.modules ?? [])
       .filter((m) => m.data)

@@ -55,7 +55,7 @@ export function designSnapshot(model) {
     redirects: unlessEmpty(model.routing.redirects)
   };
   return {
-    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), i18n: i18nOf(model), state: unlessEmpty(model.state) }),
+    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), errors: unlessEmpty(model.errors), i18n: i18nOf(model), state: unlessEmpty(model.state) }),
     navigation: hashOf(model.navigation.map((n) => ({ ...n, permissions: unlessEmpty(n.permissions) }))),
     modules: Object.fromEntries(
       model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, permissions: unlessEmpty(m.permissions), title: m.title })])

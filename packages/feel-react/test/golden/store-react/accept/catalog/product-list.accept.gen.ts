@@ -42,6 +42,13 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("una lectura sin permiso (403) lleva a «auth/forbidden»", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /products","status":403});
+    await page.goto("/catalog");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/forbidden");
+  });
+
   test("un evento de /events/products vuelve a pedir «products»", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
@@ -95,7 +102,7 @@ test.describe("catalog/product-list", () => {
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByText("¿Archivar los productos seleccionados?")).toBeVisible();
     await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
-    await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+    await expect(toast(page, "Algo falló, inténtalo de nuevo.")).toBeVisible();
   });
 
   test("la columna «Descripción» se puede mostrar", async ({ page }) => {
@@ -207,9 +214,9 @@ test.describe("catalog/product-list", () => {
     await page.goto("/catalog");
     await ready(page);
     await action(page, "Borrar").click();
-    await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page).getByText("¿Borrar el producto?")).toBeVisible();
-    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" }).getByText("¿Borrar el producto? No se puede deshacer.")).toBeVisible();
+    await page.getByRole('dialog', { name: "Borrar producto" }).getByRole('button', { name: "Sí, borrar", exact: true }).click();
     await expect(toast(page, "Producto borrado")).toBeVisible();
     await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
   });
@@ -219,10 +226,10 @@ test.describe("catalog/product-list", () => {
     await page.goto("/catalog");
     await ready(page);
     await action(page, "Borrar").click();
-    await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page).getByText("¿Borrar el producto?")).toBeVisible();
-    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
-    await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" }).getByText("¿Borrar el producto? No se puede deshacer.")).toBeVisible();
+    await page.getByRole('dialog', { name: "Borrar producto" }).getByRole('button', { name: "Sí, borrar", exact: true }).click();
+    await expect(toast(page, "Algo falló, inténtalo de nuevo.")).toBeVisible();
   });
 
   test("«Borrar» quita la fila al momento y la devuelve si falla", async ({ page }) => {
@@ -230,11 +237,11 @@ test.describe("catalog/product-list", () => {
     await page.goto("/catalog");
     await ready(page);
     await action(page, "Borrar").click();
-    await expect(dialog(page)).toBeVisible();
-    await expect(dialog(page).getByText("¿Borrar el producto?")).toBeVisible();
-    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" }).getByText("¿Borrar el producto? No se puede deshacer.")).toBeVisible();
+    await page.getByRole('dialog', { name: "Borrar producto" }).getByRole('button', { name: "Sí, borrar", exact: true }).click();
     await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+    await expect(toast(page, "Algo falló, inténtalo de nuevo.")).toBeVisible();
     await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 

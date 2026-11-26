@@ -7,6 +7,7 @@ import { agentFiles } from './agent.js';
 import { apiFiles } from './api.js';
 import { appFiles } from './app.js';
 import { commonFiles } from './common.js';
+import { errorsFiles } from './errors.js';
 import { layoutFiles } from './layouts.js';
 import { mockFiles } from './mocks.js';
 import { pageFiles } from './pages.js';
@@ -111,6 +112,7 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     ...mockFiles(model),
     ...routerFiles(model),
     ...commonFiles(model, { header }),
+    ...errorsFiles(model),
     ...sectionFiles(),
     ...stateFiles(model),
     ...layoutFiles(model),

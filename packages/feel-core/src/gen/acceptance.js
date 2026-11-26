@@ -28,6 +28,8 @@
 // él, `<html lang>` lo dice y la elección se recuerda al recargar. El resto de pruebas, en el idioma por defecto.
 // Estado de cliente (D8): una acción con `badge` es un button o link cuyo nombre es su etiqueta seguida del número
 // (si no es 0); una colección con `source` empieza vacía.
+// Errores (D9): el diálogo de confirmar se llama como su `title` (si lo tiene) y su botón es `confirmLabel` (o
+// `labels.confirm`); el aviso sin conexión es role=alert con su texto (o `labels.offline`), y se va al volver la red.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,6 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { confirmOf, failurePolicy } from './errors.js';
 import { createMockState, mockRespond } from './mock-server.js';
 import { emptyValue, readState, stateChange, stateValue, statesIn } from './state.js';
 
@@ -233,7 +236,8 @@ export function acceptanceLabels(model) {
     });
   }
   const breadcrumbs = model.pages.some((page) => hasBreadcrumbs(model, page));
-  return ['confirm', ...(breadcrumbs ? ['breadcrumbs'] : []), ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : []), ...(columns ? ['columns'] : [])];
+  const offline = model.errors?.offline && !model.errors.offline.banner && !model.errors.offline.toast;
+  return ['confirm', ...(offline ? ['offline'] : []), ...(breadcrumbs ? ['breadcrumbs'] : []), ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : []), ...(columns ? ['columns'] : [])];
 }
 
 /**
@@ -471,7 +475,7 @@ function adderOf(model, list, target) {
       }
     }, { tabs: 'first' });
     if (!found || (!via && list.state.persist === 'none')) continue;
-    const confirm = found.action.confirm ? [{ confirm: found.action.confirm }] : [];
+    const confirm = confirmSteps(found.action);
     return {
       page,
       url: fill(page.path, values),
@@ -685,6 +689,27 @@ function behaviorCases(section, rulesOf, scope, ctx = {}, initial = formDefaults
 }
 
 /** Lo que el usuario ve tras una acción, según `on.success` / `on.error`. */
+/** Pulsar «confirmar» en el diálogo de una acción con `confirm`: su mensaje, su título y su botón (D9). */
+function confirmSteps(action) {
+  const confirm = confirmOf(action);
+  if (!confirm) return [];
+  return [{ confirm: confirm.message, ...(confirm.title ? { dialogTitle: confirm.title } : {}), ...(confirm.confirmLabel ? { button: confirm.confirmLabel } : {}) }];
+}
+
+/**
+ * Lo que se ve cuando falla (con este estado) una operación que no dice qué hacer (sin `on.error`): lo de la política
+ * global (D9) o, sin ella, un aviso de error.
+ */
+function failureSteps(model, status, scope) {
+  const policy = failurePolicy(model.errors, status);
+  if (policy?.outcome.navigate) {
+    const target = model.page(policy.outcome.navigate);
+    if (target) return [{ path: target.path }];
+  }
+  if (policy?.outcome.toast) return [{ toast: policy.outcome.toast }];
+  return [{ alert: null, scope }];
+}
+
 function outcomeSteps(model, outcome, { scope, values, rowGone, created }) {
   const steps = [];
   if (!outcome) return steps;
@@ -745,6 +770,17 @@ export function acceptancePlan(model) {
   // Tras cerrar la sesión se vuelve al login (o a la portada, si no hay).
   const signedOut = login?.path ?? (model.routing.home ? model.page(model.routing.home)?.path : null) ?? '/';
   const locale = localeCheck(model);
+  // Errores (D9): a dónde lleva un fallo de lectura (403, 5xx) según la política, y los casos de una vez por app.
+  const failedPage = (status) => {
+    const outcome = failurePolicy(model.errors, status)?.outcome;
+    return outcome?.navigate ? model.page(outcome.navigate) : null;
+  };
+  const errorPage = failedPage(500);
+  const deniedPage = failedPage(403);
+  const expired = model.errors?.unauthorized && model.auth?.signIn && login ? model.errors.unauthorized : null;
+  let expiredDone = false;
+  const offline = model.errors?.offline ?? null;
+  const offlinePage = offline ? (model.routing.home ? model.page(model.routing.home) : null) ?? model.pages[0] : null;
   for (const page of model.pages) {
     const state = createMockState(mockData(model));
     const values = routeValues(model, state, page);
@@ -846,8 +882,38 @@ export function acceptancePlan(model) {
       if (section.empty && collectionOf(op.success.body).found) {
         add(`«${section.id}» vacía muestra su estado vacío`, [...reach, { text: section.empty, scope: 'page' }], { mocks: [{ operation: opKey(op), empty: true }] });
       }
-      add(`«${section.id}» con error del servidor lo avisa`, [...reach, { alert: null, scope: 'page' }], { mocks: [{ operation: opKey(op), status: 500 }] });
+      const failed = errorPage && errorPage.id !== page.id ? { path: errorPage.path } : { alert: null, scope: 'page' };
+      add(`«${section.id}» con error del servidor lo avisa`, [...reach, failed], { mocks: [{ operation: opKey(op), status: 500 }] });
     });
+
+    // Errores (D9): una lectura que el servidor no deja hacer (403) lleva a la página de la política; una sesión que
+    // caduca y no se renueva (401) lleva al login con la vuelta. Con la primera lectura visible de la página.
+    let firstRead = null;
+    walkTop(page.spec, (section, tab) => {
+      const op = section.operation ? model.operations.get(section.operation) : null;
+      if (firstRead || tab || !op || op.kind !== 'query' || section.type === 'form' || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      firstRead = op;
+    });
+    if (firstRead && deniedPage && deniedPage.id !== page.id) {
+      add(`una lectura sin permiso (403) lleva a «${deniedPage.id}»`, [{ path: deniedPage.path }], { mocks: [{ operation: opKey(firstRead), status: 403 }] });
+    }
+    if (firstRead && expired && !expiredDone && signIn) {
+      expiredDone = true;
+      const refresh = model.auth.refresh ? model.operations.get(model.auth.refresh) : null;
+      add('una sesión caducada (401) vuelve al login', [{ path: login.path }, { query: 'redirect' }, ...(expired.toast ? [{ toast: expired.toast }] : [])], {
+        mocks: [{ operation: opKey(firstRead), status: 401 }, ...(refresh ? [{ operation: opKey(refresh), status: 401 }] : [])]
+      });
+    }
+
+    // Sin conexión (D9): el aviso (banner) aparece al perder la red y se va al volver; un toast, al perderla.
+    if (offlinePage?.id === page.id) {
+      const notice = { offlineNotice: offline.banner ?? offline.toast ?? null };
+      add(offline.banner !== undefined ? 'sin conexión lo avisa hasta que vuelve' : 'sin conexión lo avisa', [
+        { offline: true },
+        notice,
+        ...(offline.banner !== undefined ? [{ online: true }, { ...notice, gone: true }] : [])
+      ]);
+    }
 
     // Datos vivos (D6): la lectura se vuelve a pedir pasado su intervalo (con el reloj de la prueba) y cuando el
     // servidor emite un evento en su flujo.
@@ -950,10 +1016,10 @@ export function acceptancePlan(model) {
           }
           if (action.kind !== 'operation') continue;
           const press = { press: action.label, scope: 'page' };
-          const confirm = action.confirm ? [{ confirm: typeof action.confirm === 'string' ? action.confirm : null }] : [];
+          const confirm = confirmSteps(action);
           const success = outcomeSteps(model, action.on?.success, { scope: 'page', values });
           add(`«${action.label}» se ejecuta sobre lo seleccionado`, [...select, press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
-          const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : [{ alert: null, scope: 'page' }];
+          const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : failureSteps(model, 500, 'page');
           add(`«${action.label}» sobre lo seleccionado con error del servidor lo avisa`, [...select, press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
         }
       }
@@ -1019,7 +1085,8 @@ export function acceptancePlan(model) {
           });
         }
       }
-      const error = section.on?.error ? outcomeSteps(model, section.on.error, { scope, values }) : [{ alert: null, scope }];
+      // Credenciales malas (401) no son un fallo del servidor: la política global no cuenta.
+      const error = section.on?.error ? outcomeSteps(model, section.on.error, { scope, values }) : signsIn ? [{ alert: null, scope }] : failureSteps(model, 500, scope);
       add(`«${section.id}» ${signsIn ? 'con credenciales incorrectas' : 'con error del servidor'} lo avisa`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...error], {
         mocks: [{ operation: opKey(op), status: signsIn ? 401 : 500 }]
       });
@@ -1113,11 +1180,11 @@ export function acceptancePlan(model) {
         } else if (action.kind === 'operation') {
           const op = model.operations.get(action.operation);
           if (!op) continue;
-          const confirm = action.confirm ? [{ confirm: typeof action.confirm === 'string' ? action.confirm : null }] : [];
+          const confirm = confirmSteps(action);
           const sameList = op.method === 'DELETE' && onRow && model.operations.get(section.operation)?.path === op.path.replace(/\/\{[^}]+\}$/, '');
           const success = outcomeSteps(model, action.on?.success, { scope: 'page', values, rowGone: sameList ? label : null });
           add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
-          const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : [{ alert: null, scope: 'page' }];
+          const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : failureSteps(model, 500, 'page');
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
           // optimistic (D6): la fila se va antes de que responda el servidor (que tarda) y vuelve cuando falla.
           if (onRow && label && optimisticOf(action, op)?.remove) {
@@ -1159,7 +1226,7 @@ export function acceptancePlan(model) {
         const kept = change.target.state.persist !== 'none';
         add(`«${action.label}» suma uno en «${counter.label}»${kept ? ' y lo recuerda al recargar' : ''}`, [
           { press: action.label, scope: 'page', row: onRow },
-          ...(action.confirm ? [{ confirm: action.confirm }] : []),
+          ...confirmSteps(action),
           ...counted,
           ...(kept ? [{ reload: true }, ...counted] : [])
         ]);
@@ -1191,7 +1258,7 @@ export function acceptancePlan(model) {
           title: removes ? `«${action.label}» quita lo añadido` : `«${action.label}» vacía «${section.id}»`,
           signIn,
           mocks: [],
-          steps: [...shown, { press: action.label, scope: 'page', row: removes }, ...(action.confirm ? [{ confirm: action.confirm }] : []), ...emptied]
+          steps: [...shown, { press: action.label, scope: 'page', row: removes }, ...confirmSteps(action), ...emptied]
         });
       }
     });
@@ -1248,6 +1315,12 @@ function stepCode(step) {
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
   if (step.back) return `await page.goBack();`;
+  if (step.offline) return `await page.context().setOffline(true);`;
+  if (step.online) return `await page.context().setOffline(false);`;
+  if ('offlineNotice' in step) {
+    const notice = `page.getByRole('alert').filter({ hasText: ${step.offlineNotice ? q(step.offlineNotice) : 'labels.offline'} })`;
+    return step.gone ? `await expect(${notice}).toHaveCount(0);` : `await expect(${notice}.first()).toBeVisible();`;
+  }
   if (step.chooseLocale) return `await chooseLocale(page, ${q(step.chooseLocale)});`;
   if (step.lang) return `await expect(page.locator('html')).toHaveAttribute('lang', ${q(step.lang)});`;
   if (step.reload) return `await page.reload();
@@ -1310,8 +1383,9 @@ function stepCode(step) {
   if (step.emptyField) return `await expect(field(${scopeOf(step)}, ${q(step.emptyField)})).toHaveValue('');`;
   if (step.invalid) return `await expect(field(${scopeOf(step)}, ${q(step.invalid)})).toHaveAttribute('aria-invalid', 'true');`;
   if ('confirm' in step) {
-    const text = step.confirm ? `\n    await expect(dialog(page).getByText(${q(step.confirm)})).toBeVisible();` : '';
-    return `await expect(dialog(page)).toBeVisible();${text}\n    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();`;
+    const asked = step.dialogTitle ? `page.getByRole('dialog', { name: ${q(step.dialogTitle)} })` : 'dialog(page)';
+    const text = step.confirm ? `\n    await expect(${asked}.getByText(${q(step.confirm)})).toBeVisible();` : '';
+    return `await expect(${asked}).toBeVisible();${text}\n    await ${asked}.getByRole('button', { name: ${step.button ? q(step.button) : 'labels.confirm'}, exact: true }).click();`;
   }
   throw new Error(`paso de aceptación desconocido: ${JSON.stringify(step)}`);
 }

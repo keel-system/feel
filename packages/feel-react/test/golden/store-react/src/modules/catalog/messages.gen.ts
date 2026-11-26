@@ -78,7 +78,11 @@ export const messages = localized({
               },
               deleteProduct: {
                 label: 'Borrar',
-                confirm: '¿Borrar el producto?',
+                confirm: {
+                  title: 'Borrar producto',
+                  message: '¿Borrar el producto? No se puede deshacer.',
+                  confirmLabel: 'Sí, borrar',
+                },
                 success: {
                   toast: 'Producto borrado',
                 },
@@ -223,7 +227,11 @@ export const messages = localized({
               },
               deleteProduct: {
                 label: 'Delete',
-                confirm: 'Delete the product?',
+                confirm: {
+                  title: 'Delete product',
+                  message: 'Delete the product? This cannot be undone.',
+                  confirmLabel: 'Yes, delete',
+                },
                 success: {
                   toast: 'Product deleted',
                 },

@@ -63,7 +63,9 @@ const COMMON_TEXTS = {
     clearSelection: 'Clear selection',
     columns: 'Columns',
     breadcrumbs: 'Breadcrumbs',
-    language: 'Language'
+    language: 'Language',
+    forbidden: 'You are not allowed to do that.',
+    offline: 'You are offline. Changes will fail until the connection comes back.'
   },
   es: {
     loading: 'Cargando…',
@@ -98,7 +100,9 @@ const COMMON_TEXTS = {
     clearSelection: 'Quitar la selección',
     columns: 'Columnas',
     breadcrumbs: 'Migas de pan',
-    language: 'Idioma'
+    language: 'Idioma',
+    forbidden: 'No tienes permiso para hacer eso.',
+    offline: 'Sin conexión. Los cambios fallarán hasta que vuelva.'
   },
   fr: {
     loading: 'Chargement…',
@@ -133,7 +137,9 @@ const COMMON_TEXTS = {
     clearSelection: 'Effacer la sélection',
     columns: 'Colonnes',
     breadcrumbs: "Fil d'Ariane",
-    language: 'Langue'
+    language: 'Langue',
+    forbidden: "Vous n'avez pas l'autorisation de faire cela.",
+    offline: 'Hors ligne. Les modifications échoueront tant que la connexion ne sera pas revenue.'
   },
   de: {
     loading: 'Wird geladen…',
@@ -168,7 +174,9 @@ const COMMON_TEXTS = {
     clearSelection: 'Auswahl aufheben',
     columns: 'Spalten',
     breadcrumbs: 'Brotkrumen',
-    language: 'Sprache'
+    language: 'Sprache',
+    forbidden: 'Dazu sind Sie nicht berechtigt.',
+    offline: 'Keine Verbindung. Änderungen schlagen fehl, bis sie zurück ist.'
   },
   pt: {
     loading: 'Carregando…',
@@ -203,7 +211,9 @@ const COMMON_TEXTS = {
     clearSelection: 'Limpar seleção',
     columns: 'Colunas',
     breadcrumbs: 'Trilha de navegação',
-    language: 'Idioma'
+    language: 'Idioma',
+    forbidden: 'Você não tem permissão para fazer isso.',
+    offline: 'Sem conexão. As alterações vão falhar até ela voltar.'
   },
   it: {
     loading: 'Caricamento…',
@@ -238,7 +248,9 @@ const COMMON_TEXTS = {
     clearSelection: 'Annulla selezione',
     columns: 'Colonne',
     breadcrumbs: 'Percorso',
-    language: 'Lingua'
+    language: 'Lingua',
+    forbidden: 'Non hai il permesso di farlo.',
+    offline: 'Sei offline. Le modifiche non andranno a buon fine finché la connessione non torna.'
   }
 };
 

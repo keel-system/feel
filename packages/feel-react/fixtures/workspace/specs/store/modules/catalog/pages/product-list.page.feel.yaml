@@ -43,7 +43,7 @@ sections:
         operation: catalog.deleteProduct
         params: { id: item.id }
         visible: { when: item.featured, ne: true }
-        confirm: ¿Borrar el producto?
+        confirm: { title: Borrar producto, message: ¿Borrar el producto? No se puede deshacer., confirmLabel: "Sí, borrar" }
         optimistic: true
         on: { success: { reload: true, toast: Producto borrado } }
 modals:

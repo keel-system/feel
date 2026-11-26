@@ -65,6 +65,13 @@ test.describe("catalog/product-detail", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("una lectura sin permiso (403) lleva a «auth/forbidden»", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /products/{id}","status":403});
+    await page.goto("/catalog/p-1");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/forbidden");
+  });
+
   test("«review-list» carga más al llegar al final", async ({ page }) => {
     await page.goto("/catalog/p-1");
     await ready(page);

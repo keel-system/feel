@@ -1,6 +1,7 @@
 import { Link, Outlet } from '@tanstack/react-router';
 import { messages } from '../messages';
 import { APP_TITLE, NAVIGATION } from '../navigation.gen';
+import { OfflineBanner } from '../components/offline-banner/offline-banner';
 import { LocaleSelect } from '../components/locale-select/locale-select';
 import { useSignOut } from '../hooks/use-sign-out';
 import { canAccess, useSessionStore } from '../stores/session.store';
@@ -29,6 +30,7 @@ export function MainLayout() {
           </button>
         ) : null}
       </header>
+      <OfflineBanner />
       <div className="flex flex-1">
         <aside className="w-64 shrink-0 bg-base-200">
           <nav aria-label="Sections">

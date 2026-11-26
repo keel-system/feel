@@ -29,6 +29,11 @@ state:
     description: Lo que el cliente va a comprar; sigue ahí al volver.
     persist: local
     shape: { items: [{ productId: string, name: string, price: number, quantity: number }] }
+errors:
+  401: { toast: Tu sesión ha caducado; vuelve a entrar. }
+  403: forbidden
+  5xx: { toast: "Algo falló, inténtalo de nuevo." }
+  offline: banner
 auth:
   signIn: identity.login
   signOut: identity.logout

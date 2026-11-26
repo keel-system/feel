@@ -1538,6 +1538,8 @@ import { messages } from '../../messages';
 import { Button } from '../button/button';
 import { Modal } from '../modal/modal';
 
+const VARIANT = { default: 'primary', warning: 'warning', error: 'error' } as const;
+
 /** Mounted once in the providers. Ask with \`await confirm('Delete?')\` (stores/confirm.store). */
 export function ConfirmDialog() {
   const request = useConfirmStore((state) => state.request);
@@ -1546,14 +1548,14 @@ export function ConfirmDialog() {
     <Modal
       open={request !== null}
       onClose={() => answer(false)}
-      title={messages.confirmTitle}
+      title={request?.title ?? messages.confirmTitle}
       actions={
         <>
           <Button appearance="outline" onClick={() => answer(false)}>
-            {messages.cancel}
+            {request?.cancelLabel ?? messages.cancel}
           </Button>
-          <Button variant={request?.tone === 'error' ? 'error' : 'primary'} onClick={() => answer(true)}>
-            {messages.confirm}
+          <Button variant={VARIANT[request?.tone ?? 'default']} onClick={() => answer(true)}>
+            {request?.confirmLabel ?? messages.confirm}
           </Button>
         </>
       }
@@ -1789,15 +1791,24 @@ export const useToastStore = create<ToastState>()((set, get) => ({
 
   const confirmStore = `${header}import { create } from 'zustand';
 
-export interface ConfirmRequest {
+export type ConfirmTone = 'default' | 'warning' | 'error';
+
+/** What action.confirm asks: the message alone or with its own title and button texts. */
+export interface ConfirmQuestion {
   message: string;
-  tone: 'default' | 'error';
+  title?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+}
+
+export interface ConfirmRequest extends ConfirmQuestion {
+  tone: ConfirmTone;
 }
 
 export interface ConfirmState {
   request: ConfirmRequest | null;
   resolve: ((accepted: boolean) => void) | null;
-  ask: (message: string, tone?: ConfirmRequest['tone']) => Promise<boolean>;
+  ask: (question: string | ConfirmQuestion, tone?: ConfirmTone) => Promise<boolean>;
   answer: (accepted: boolean) => void;
 }
 
@@ -1805,10 +1816,10 @@ export interface ConfirmState {
 export const useConfirmStore = create<ConfirmState>()((set, get) => ({
   request: null,
   resolve: null,
-  ask: (message, tone = 'default') =>
+  ask: (question, tone = 'default') =>
     new Promise<boolean>((resolve) => {
       get().resolve?.(false);
-      set({ request: { message, tone }, resolve });
+      set({ request: { ...(typeof question === 'string' ? { message: question } : question), tone }, resolve });
     }),
   answer: (accepted) => {
     get().resolve?.(accepted);
@@ -1816,8 +1827,8 @@ export const useConfirmStore = create<ConfirmState>()((set, get) => ({
   },
 }));
 
-/** \`if (await confirm('Delete the product?', 'error')) …\` */
-export const confirm = (message: string, tone?: ConfirmRequest['tone']): Promise<boolean> => useConfirmStore.getState().ask(message, tone);
+/** \`if (await confirm('Delete the product?', 'error')) …\` or \`confirm({ title, message, confirmLabel }, 'error')\`. */
+export const confirm = (question: string | ConfirmQuestion, tone?: ConfirmTone): Promise<boolean> => useConfirmStore.getState().ask(question, tone);
 `;
 
   const asyncBoundary = `${header}import { QueryErrorResetBoundary } from '@tanstack/react-query';

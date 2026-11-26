@@ -3,6 +3,8 @@ import { messages } from '../../messages';
 import { Button } from '../button/button';
 import { Modal } from '../modal/modal';
 
+const VARIANT = { default: 'primary', warning: 'warning', error: 'error' } as const;
+
 /** Mounted once in the providers. Ask with `await confirm('Delete?')` (stores/confirm.store). */
 export function ConfirmDialog() {
   const request = useConfirmStore((state) => state.request);
@@ -11,14 +13,14 @@ export function ConfirmDialog() {
     <Modal
       open={request !== null}
       onClose={() => answer(false)}
-      title={messages.confirmTitle}
+      title={request?.title ?? messages.confirmTitle}
       actions={
         <>
           <Button appearance="outline" onClick={() => answer(false)}>
-            {messages.cancel}
+            {request?.cancelLabel ?? messages.cancel}
           </Button>
-          <Button variant={request?.tone === 'error' ? 'error' : 'primary'} onClick={() => answer(true)}>
-            {messages.confirm}
+          <Button variant={VARIANT[request?.tone ?? 'default']} onClick={() => answer(true)}>
+            {request?.confirmLabel ?? messages.confirm}
           </Button>
         </>
       }

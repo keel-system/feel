@@ -217,6 +217,85 @@
         }
       }
     },
+    "errors": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "DSL 0.2: qué hace la app con un fallo que ninguna acción recoge (sin on.error; las lecturas, siempre) y sin conexión. El on.error de una acción manda sobre esto.",
+      "properties": {
+        "401": {
+          "description": "La sesión caducó y no se pudo renovar (auth.refresh): signOut la cierra y lleva a routing.login con la vuelta (?redirect); { toast } además lo dice.",
+          "oneOf": [
+            {
+              "const": "signOut"
+            },
+            {
+              "$ref": "#/definitions/errorToast"
+            }
+          ]
+        },
+        "403": {
+          "description": "El servidor no deja hacer o ver algo: forbidden lleva a routing.forbidden · toast avisa con el texto común · { toast } con el suyo · { navigate } lleva a esa página.",
+          "oneOf": [
+            {
+              "enum": [
+                "forbidden",
+                "toast"
+              ]
+            },
+            {
+              "$ref": "#/definitions/errorToast"
+            },
+            {
+              "$ref": "#/definitions/errorNavigate"
+            }
+          ]
+        },
+        "5xx": {
+          "description": "El servidor falla: error lleva a routing.error · toast avisa con el texto común · { toast } con el suyo · { navigate } lleva a esa página. Una lectura que falla al cargar ya enseña su error: el toast es para lo que falla después (al refrescar).",
+          "oneOf": [
+            {
+              "enum": [
+                "error",
+                "toast"
+              ]
+            },
+            {
+              "$ref": "#/definitions/errorToast"
+            },
+            {
+              "$ref": "#/definitions/errorNavigate"
+            }
+          ]
+        },
+        "offline": {
+          "description": "Sin conexión: banner, un aviso mientras dura (en la región notifications del layout, si la hay) · toast, un aviso al perderla · { banner } o { toast } con su texto.",
+          "oneOf": [
+            {
+              "enum": [
+                "banner",
+                "toast"
+              ]
+            },
+            {
+              "$ref": "#/definitions/errorToast"
+            },
+            {
+              "type": "object",
+              "required": [
+                "banner"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "banner": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
     "auth": {
       "type": "object",
       "required": [
@@ -286,6 +365,32 @@
     }
   },
   "definitions": {
+    "errorToast": {
+      "type": "object",
+      "required": [
+        "toast"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "toast": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "errorNavigate": {
+      "type": "object",
+      "required": [
+        "navigate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "navigate": {
+          "$ref": "./common.schema.json#/definitions/pageRef",
+          "description": "Una página sin parámetros de ruta."
+        }
+      }
+    },
     "locale": {
       "type": "string",
       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",

@@ -91,7 +91,7 @@ function ctaTarget(action) {
 function renderCta(action, node, cls = 'fp-cta', style = '') {
   const target = ctaTarget(action);
   const label = `${esc(action.label)}${target ? ` <b>→ ${esc(target.text)}</b>` : ''}`;
-  const title = esc([action.kind, action.operation, action.needs && `needs: ${action.needs.description}`, action.confirm && `confirma: ${action.confirm}`].filter(Boolean).join(' · '));
+  const title = esc([action.kind, action.operation, action.needs && `needs: ${action.needs.description}`, action.confirm && `confirma: ${typeof action.confirm === 'string' ? action.confirm : action.confirm.message}`].filter(Boolean).join(' · '));
   const data = `data-node="${node}"${target?.node ? ` data-also="${target.node}"` : ''}${style ? ` style="${style}"` : ''}`;
   if (target?.href) {
     return `<a class="${cls}" href="${esc(target.href)}" ${data} title="${title}"${target.external ? ' target="_blank" rel="noopener"' : ''}>${label}</a>`;

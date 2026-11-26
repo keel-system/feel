@@ -36,6 +36,8 @@ export const messages = localized({
     columns: 'Columnas',
     breadcrumbs: 'Migas de pan',
     language: 'Idioma',
+    forbidden: 'No tienes permiso para hacer eso.',
+    offline: 'Sin conexión. Los cambios fallarán hasta que vuelva.',
   },
   en: {
     loading: 'Loading…',
@@ -71,5 +73,7 @@ export const messages = localized({
     columns: 'Columns',
     breadcrumbs: 'Breadcrumbs',
     language: 'Language',
+    forbidden: 'You are not allowed to do that.',
+    offline: 'You are offline. Changes will fail until the connection comes back.',
   },
 });

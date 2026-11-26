@@ -14,6 +14,7 @@ import { columnChoices, shownColumns, toggleColumn } from '../../../../common/li
 import { same } from '../../../../common/lib/conditions';
 import { usePageHead } from '../../../../common/lib/document';
 import { downloadFile } from '../../../../common/lib/download';
+import { reportError } from '../../../../common/lib/errors.gen';
 import { dateRange, number, text } from '../../../../common/lib/form-schema';
 import { changeRows, withoutRow } from '../../../../common/lib/optimistic';
 import { useRealtime } from '../../../../common/lib/realtime';
@@ -110,8 +111,8 @@ export function useProductsSection() {
         run: async () => {
           try {
             await downloadFile('/products/export', { query: { q: search.q } }, 'products.csv');
-          } catch {
-            useToastStore.getState().show(common.error, 'error');
+          } catch (error) {
+            reportError(error);
           }
         },
       },
@@ -145,9 +146,9 @@ export function useProductsSection() {
           const undo = await changeRows(queryClient, [...catalogKeys.all, 'listProducts'], '', withoutRow('id', String(row.id)));
           try {
             await deleteProduct.mutateAsync({ params: { path: { id: String(row.id) } } });
-          } catch {
+          } catch (error) {
             undo();
-            useToastStore.getState().show(common.error, 'error');
+            reportError(error);
             return;
           }
           await reload(queryClient);
@@ -163,8 +164,8 @@ export function useProductsSection() {
           if (!(await confirm(texts.products.bulkActions.archiveProducts.confirm))) return;
           try {
             await archiveProducts.mutateAsync({ body: { ids: selected } });
-          } catch {
-            useToastStore.getState().show(common.error, 'error');
+          } catch (error) {
+            reportError(error);
             return;
           }
           setSelected([]);

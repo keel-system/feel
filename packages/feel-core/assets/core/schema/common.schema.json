@@ -288,6 +288,48 @@
         }
       }
     },
+    "confirm": {
+      "description": "Pregunta de confirmación antes de ejecutar: el mensaje o (DSL 0.2) un objeto con su título, su tono y el texto de sus botones.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Título del diálogo. Por defecto, el común («¿Seguro?»)."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tone": {
+              "enum": [
+                "default",
+                "warning",
+                "error"
+              ],
+              "description": "error: lo que no se puede deshacer (por defecto en un DELETE) · warning: un aviso · default: el resto."
+            },
+            "confirmLabel": {
+              "type": "string",
+              "description": "Texto del botón que confirma. Por defecto, el común («Confirmar»)."
+            },
+            "cancelLabel": {
+              "type": "string",
+              "description": "Texto del botón que cancela. Por defecto, el común («Cancelar»)."
+            }
+          }
+        }
+      ]
+    },
     "on": {
       "type": "object",
       "additionalProperties": false,
@@ -393,8 +435,7 @@
           "description": "DSL 0.2: un número del estado de cliente junto a la etiqueta (state.cart.items.length). Con 0 no se ve."
         },
         "confirm": {
-          "type": "string",
-          "description": "Pregunta de confirmación antes de ejecutar."
+          "$ref": "#/definitions/confirm"
         },
         "optimistic": {
           "description": "operation en rowActions (DSL 0.2): la fila cambia al momento, sin esperar al servidor, y vuelve atrás si falla. true: un DELETE la quita y, si no, se le ponen los campos del cuerpo enviado · { remove: true }: la quita · { set: { campo: valor } }: le pone esos valores.",

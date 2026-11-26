@@ -3,6 +3,7 @@
 // carga la primera vista: el código de los módulos llega en sus propios chunks.
 
 import { authFiles, authOf } from './auth.js';
+import { OFFLINE_BANNER_FILE, notificationsRegion, offlineBanner, reportsErrors } from './errors.js';
 import { commonMessagesContent, i18nFiles } from './i18n.js';
 import { generated, seed } from './render.js';
 
@@ -40,9 +41,11 @@ createRoot(container).render(
 );
 `;
 
+  // errors.offline: banner (D9): sin región notifications en ningún layout, el aviso va encima de todo.
+  const banner = offlineBanner(model) && !notificationsRegion(model);
   const providers = `${header}import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { ConfirmDialog } from '../common/components/confirm-dialog/confirm-dialog';
+import { ConfirmDialog } from '../common/components/confirm-dialog/confirm-dialog';${banner ? `\nimport { OfflineBanner } from '../${OFFLINE_BANNER_FILE.slice(4, -4)}';` : ''}
 import { Toaster } from '../common/components/toaster/toaster';
 import { useThemeSync } from '../common/hooks/use-theme-sync';
 import { queryClient } from './query-client';
@@ -51,7 +54,7 @@ import { router } from './router.gen';
 export function Providers() {
   useThemeSync();
   return (
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={queryClient}>${banner ? '\n      <OfflineBanner />' : ''}
       <RouterProvider router={router} />
       <Toaster />
       <ConfirmDialog />
@@ -70,13 +73,19 @@ export interface RouterContext {
 }
 `;
 
-  const queryClientFile = `${header}import { QueryClient } from '@tanstack/react-query';
+  // errors (D9): una lectura que falla pasa por la política (navegar o, si ya tenía datos, avisar).
+  const reads = reportsErrors(model);
+  const queryClientFile = `${header}import { ${reads ? 'QueryCache, ' : ''}QueryClient } from '@tanstack/react-query';${reads ? "\nimport { reportReadError } from '../common/lib/errors.gen';" : ''}
 import { ApiError } from '../common/lib/http';
 
 /** HTTP status of a failed request; undefined for network failures and timeouts. */
 const statusOf = (error: unknown): number | undefined => (error instanceof ApiError ? error.status : undefined);
 
-export const queryClient = new QueryClient({
+export const queryClient = new QueryClient({${reads ? `
+  // A read that fails follows the error policy of the app (errors): it may leave for a page or, after a refetch, say so.
+  queryCache: new QueryCache({
+    onError: (error, query) => reportReadError(error, query.state.data !== undefined),
+  }),` : ''}
   defaultOptions: {
     queries: {
       staleTime: 30_000,

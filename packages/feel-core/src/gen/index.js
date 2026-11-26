@@ -11,4 +11,5 @@ export { ACCEPT_DIR, MOCKS_PORT, SCREENS_DIR, acceptanceFiles, acceptanceLabels,
 export { createMockState, mockRespond } from './mock-server.js';
 export { actionTextKeys, appTexts, humanize, localizeTexts, mergeTranslation, pageTexts, placeholders, sectionTexts, translationGaps } from './texts.js';
 export { STATE_ACTIONS, declaredStates, emptyValue, readState, stateChange, stateReferences, stateType, stateValue, statesIn, valueType } from './state.js';
+export { ERROR_KEYS, confirmOf, confirmTexts, errorPolicy, errorTexts, failurePolicy } from './errors.js';
 export { CONDITION_OPERATORS, alwaysTrue, conditionComparisons, conditionExpressions, evaluateCondition, parseCondition } from './conditions.js';

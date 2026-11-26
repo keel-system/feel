@@ -38,6 +38,7 @@ export function routerFiles(model) {
     `import { ${[model.routing.error ? null : 'ErrorView', 'NotFoundView', 'PendingView'].filter(Boolean).join(', ')} } from '../common/components/route-fallbacks';`,
     `import { useSessionStore } from '../common/stores/session.store';`,
     ...appLayouts.map((l) => `import { ${layoutComponent(l)} } from ${str(importFrom(layoutFile(l)))};`),
+    model.errors ? `import { routeErrorsWith } from '../common/lib/errors.gen';` : null,
     `import { requireAccess } from './guards';`,
     `import { queryClient } from './query-client';`,
     `import { RootLayout } from './root-layout';`,
@@ -153,7 +154,13 @@ export const router = createRouter({
   scrollRestoration: true,
 });
 
-declare module '@tanstack/react-router' {
+${model.errors ? `// The error policy (errors) leaves for its pages and runs the guards again with this router.
+routeErrorsWith({
+  navigate: (href) => router.navigate({ href, replace: true }),
+  invalidate: () => router.invalidate(),
+});
+
+` : ''}declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router;
   }

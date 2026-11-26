@@ -28,8 +28,8 @@
           "description": { "type": "string" },
           "reference": { "$ref": "./common.schema.json#/definitions/reference" },
           "source": {
-            "enum": ["navigation"],
-            "description": "navigation: se llena con la navegación declarada por los módulos."
+            "enum": ["navigation", "notifications"],
+            "description": "navigation: se llena con la navegación declarada por los módulos · notifications (DSL 0.2): aquí va el aviso de sin conexión (errors.offline: banner)."
           },
           "actions": { "type": "array", "items": { "$ref": "./common.schema.json#/definitions/action" } }
         }

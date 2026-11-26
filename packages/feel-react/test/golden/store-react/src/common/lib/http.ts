@@ -25,6 +25,21 @@ export class ApiError extends Error {
   }
 }
 
+let expired: (() => void) | null = null;
+
+/** Told when a session ends because it expired or was revoked (errors.401), registered by errors.gen.ts. */
+export function onSessionExpired(handler: () => void): void {
+  expired = handler;
+}
+
+/** Drops an expired or revoked session once (several requests can fail at once) and says so. */
+function endSession(): void {
+  const { token, user } = useSessionStore.getState();
+  if (!token && !user) return;
+  useSessionStore.getState().signOut();
+  expired?.();
+}
+
 /** How a 401 renews the session (auth.refresh), registered by auth.gen.ts; `skip`: the session's own URLs. */
 interface Unauthorized {
   skip: readonly string[];
@@ -65,7 +80,7 @@ const session: Middleware = {
       }
     }
     // An expired or revoked session: drop it, so the guards send the user to the login page.
-    useSessionStore.getState().signOut();
+    endSession();
     return undefined;
   },
 };

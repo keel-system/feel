@@ -4,6 +4,7 @@
 
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
+import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
 import { I18N_FILE, LOCALE_SELECT_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
 
@@ -64,6 +65,10 @@ function regionMarkup(region, nav) {
       `</ul>`
     ].join(`
 ${pad}`);
+  // notifications (D9): el aviso sin conexión (errors.offline: banner), sea cual sea el tipo de la región.
+  if (region.source === 'notifications') {
+    return nav.banner ? '      <OfflineBanner />' : `      {/* TODO(feel): region "${region.id}" — notifications, with nothing to show (errors.offline is not banner) */}`;
+  }
   switch (region.type) {
     case 'header':
       return `      <header className="navbar bg-base-100 shadow-sm">
@@ -130,7 +135,8 @@ function layoutView(model, layout) {
   const file = layoutFile(layout);
   const regions = layout.regions;
   const hasNav = regions.some((r) => r.type === 'header' || r.source === 'navigation');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model) };
+  const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const before = regions.slice(0, outletIndex).filter((r) => r.type !== 'sidebar');
   const after = regions.slice(outletIndex + 1).filter((r) => r.type !== 'sidebar');
@@ -148,6 +154,7 @@ function layoutView(model, layout) {
     hasNav || usesFooter
       ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
+    banner ? `import { OfflineBanner } from ${str(relativeImport(file, OFFLINE_BANNER_FILE))};` : null,
     usesHeader && nav.locales ? `import { LocaleSelect } from ${str(relativeImport(file, LOCALE_SELECT_FILE))};` : null,
     usesHeader ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
     usesHeader || hasNav

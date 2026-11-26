@@ -2,7 +2,7 @@
 // Acceptance of page "admin/dashboard", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready, signIn } from '../adapter';
-import { mocks } from '../feel.gen';
+import { mocks, toast } from '../feel.gen';
 
 test.describe("admin/dashboard", () => {
   test.beforeEach(async () => {
@@ -58,6 +58,25 @@ test.describe("admin/dashboard", () => {
     await page.goto("/admin");
     await ready(page);
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("una lectura sin permiso (403) lleva a «auth/forbidden»", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /stats","status":403});
+    await signIn(page, ["admin"]);
+    await page.goto("/admin");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/forbidden");
+  });
+
+  test("una sesión caducada (401) vuelve al login", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /stats","status":401});
+    await mocks.scenario({"operation":"POST /auth/refresh","status":401});
+    await signIn(page, ["admin"]);
+    await page.goto("/admin");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/login");
+    await expect.poll(() => new URL(page.url()).searchParams.has("redirect")).toBe(true);
+    await expect(toast(page, "Tu sesión ha caducado; vuelve a entrar.")).toBeVisible();
   });
 
   test("«kpis» se vuelve a pedir cada 1m", async ({ page }) => {

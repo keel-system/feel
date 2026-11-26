@@ -73,6 +73,22 @@ test.describe("storefront/home", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("una lectura sin permiso (403) lleva a «auth/forbidden»", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /stats","status":403});
+    await page.goto("/");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/forbidden");
+  });
+
+  test("sin conexión lo avisa hasta que vuelve", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    await page.context().setOffline(true);
+    await expect(page.getByRole('alert').filter({ hasText: labels.offline }).first()).toBeVisible();
+    await page.context().setOffline(false);
+    await expect(page.getByRole('alert').filter({ hasText: labels.offline })).toHaveCount(0);
+  });
+
   test("un clic en «Desk lamp» lleva a su página", async ({ page }) => {
     await page.goto("/");
     await ready(page);

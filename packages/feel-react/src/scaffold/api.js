@@ -9,6 +9,7 @@ import openapiTS, { astToString } from 'openapi-typescript';
 import ts from 'typescript';
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
+import { expiresSession } from './errors.js';
 import { PAGING_FILE, infiniteOperations, infiniteQueryName } from './paging.js';
 import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
 
@@ -237,10 +238,31 @@ ${handlers.join('\n')}
   );
 }
 
-/** El middleware de sesión: sin auth.refresh, un 401 cierra la sesión; con él, la renueva una vez y repite. */
-function sessionMiddleware(refresh) {
+/**
+ * El middleware de sesión: sin auth.refresh, un 401 cierra la sesión; con él, la renueva una vez y repite. Con
+ * errors.401 (D9), la sesión que se cierra así lo cuenta una vez a errors.gen.ts (onSessionExpired).
+ */
+function sessionMiddleware(refresh, expires) {
+  const ending = expires
+    ? `let expired: (() => void) | null = null;
+
+/** Told when a session ends because it expired or was revoked (errors.401), registered by errors.gen.ts. */
+export function onSessionExpired(handler: () => void): void {
+  expired = handler;
+}
+
+/** Drops an expired or revoked session once (several requests can fail at once) and says so. */
+function endSession(): void {
+  const { token, user } = useSessionStore.getState();
+  if (!token && !user) return;
+  useSessionStore.getState().signOut();
+  expired?.();
+}
+
+`
+    : '';
   if (!refresh) {
-    return `const session: Middleware = {
+    return `${ending}const session: Middleware = {
   onRequest({ request, id }) {
     const { token } = useSessionStore.getState();
     if (token) request.headers.set('Authorization', \`Bearer \${token}\`);
@@ -248,14 +270,19 @@ function sessionMiddleware(refresh) {
     return request;
   },
   onResponse({ response }) {
-    // An expired or revoked session: drop it, so the guards send the user to the login page.
+    // An expired or revoked session: drop it, so the guards send the user to the login page.${
+      expires
+        ? `
+    if (response.status === 401) endSession();`
+        : `
     const { token, user } = useSessionStore.getState();
-    if (response.status === 401 && (token || user)) useSessionStore.getState().signOut();
+    if (response.status === 401 && (token || user)) useSessionStore.getState().signOut();`
+    }
     return undefined;
   },
 };`;
   }
-  return `/** How a 401 renews the session (auth.refresh), registered by auth.gen.ts; \`skip\`: the session's own URLs. */
+  return `${ending}/** How a 401 renews the session (auth.refresh), registered by auth.gen.ts; \`skip\`: the session's own URLs. */
 interface Unauthorized {
   skip: readonly string[];
   refresh: () => Promise<boolean>;
@@ -295,7 +322,7 @@ const session: Middleware = {
       }
     }
     // An expired or revoked session: drop it, so the guards send the user to the login page.
-    useSessionStore.getState().signOut();
+    ${expires ? 'endSession();' : 'useSessionStore.getState().signOut();'}
     return undefined;
   },
 };`;
@@ -338,7 +365,7 @@ export class ApiError extends Error {
   }
 }
 
-${sessionMiddleware(Boolean(auth?.ops.refresh))}
+${sessionMiddleware(Boolean(auth?.ops.refresh), expiresSession(model))}
 
 /**
  * Typed client of one contract. \`fetch\` is looked up on every call (mocks patch it after this

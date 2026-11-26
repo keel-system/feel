@@ -2,6 +2,7 @@ import { Link, Outlet } from '@tanstack/react-router';
 import { useBreadcrumbs } from '../../../common/breadcrumbs.gen';
 import { messages } from '../../../common/messages';
 import { APP_TITLE, NAVIGATION } from '../../../common/navigation.gen';
+import { OfflineBanner } from '../../../common/components/offline-banner/offline-banner';
 import { LocaleSelect } from '../../../common/components/locale-select/locale-select';
 import { useSignOut } from '../../../common/hooks/use-sign-out';
 import { canAccess, useSessionStore } from '../../../common/stores/session.store';
@@ -42,6 +43,7 @@ export function AdminShellLayout() {
           </button>
         ) : null}
       </header>
+      <OfflineBanner />
       <nav aria-label={messages.breadcrumbs} className="breadcrumbs px-4 text-sm">
         <ul>
           {crumbs.map((crumb) => (
