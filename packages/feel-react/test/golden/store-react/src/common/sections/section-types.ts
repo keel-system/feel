@@ -50,6 +50,12 @@ export interface FieldConfig<Name extends string = string> {
   row?: Readonly<Record<string, unknown>>;
   min?: number;
   max?: number;
+  /** file: the types it takes (accept attribute), the largest size in bytes and whether it takes several. */
+  accept?: string;
+  maxSize?: number;
+  multiple?: boolean;
+  /** file uploaded on its own (upload.operation): sends one file, resolves the reference the form keeps. */
+  upload?: (file: File, onProgress: (fraction: number) => void) => Promise<string>;
 }
 
 /** A field shown by detail and stats sections. */

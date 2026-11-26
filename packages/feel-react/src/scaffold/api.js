@@ -6,6 +6,7 @@
 // Solo se emiten las operaciones que el diseño usa: el resto del contrato queda en los tipos.
 
 import openapiTS, { astToString } from 'openapi-typescript';
+import ts from 'typescript';
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
 import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
@@ -32,10 +33,19 @@ function usedOperations(model, service) {
     .sort((a, b) => a.operationId.localeCompare(b.operationId));
 }
 
+const BLOB = ts.factory.createTypeReferenceNode(ts.factory.createIdentifier('Blob'));
+const NULL = ts.factory.createLiteralTypeNode(ts.factory.createNull());
+
+/** Un archivo (`format: binary`) es un Blob, no un string: un File del formulario viaja tal cual en un multipart. */
+function binaryAsBlob(schema) {
+  if (schema.format !== 'binary') return undefined;
+  return schema.nullable ? ts.factory.createUnionTypeNode([BLOB, NULL]) : BLOB;
+}
+
 async function schemaFile(model, service) {
   const contract = model.contracts.get(service);
   const body = contract?.doc
-    ? astToString(await openapiTS(contract.doc, { silent: true }))
+    ? astToString(await openapiTS(contract.doc, { silent: true, transform: binaryAsBlob }))
     : 'export type paths = Record<string, never>;\nexport type operations = Record<string, never>;\nexport type components = Record<string, never>;\n';
   return generated(
     apiFile(service, 'schema.gen.d.ts'),

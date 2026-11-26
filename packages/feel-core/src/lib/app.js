@@ -308,6 +308,8 @@ export function operationUsage(model) {
         for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
           use(field.options?.operation, id);
           use(field.options?.search, id);
+          use(field.upload?.operation, id);
+          use(field.validation?.remote?.operation, id);
         }
         for (const { action } of sectionActions(section)) use(action.operation, id);
       });

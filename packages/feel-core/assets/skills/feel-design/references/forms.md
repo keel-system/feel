@@ -38,6 +38,13 @@ pregunta y, si hace falta otro cuerpo, es una demanda al backend (`needs`).
   datos viajan juntos al final y el usuario puede volver atrás. Si cada parte se guarda por su cuenta (perfil,
   luego dirección, luego pago con su propia operación), son páginas o formularios distintos. Cada campo va en un
   paso; los obligatorios, en el paso donde el usuario los entiende.
+- **¿Qué archivos y de qué tamaño?** Pregúntalo siempre (`upload.accept`, `upload.maxSize`): sin límites es
+  `OBL-UPLOAD-LIMITS`. Si el backend tiene una operación de subida que devuelve un id, `upload.operation` (el
+  archivo sube aparte, con progreso, y el formulario envía su referencia); si el archivo viaja con el resto del
+  formulario, el cuerpo de su operación debe ser `multipart/form-data`.
+- **¿Validar en el servidor?** `validation.remote` solo para lo que la interfaz no puede saber (el email ya
+  existe, el código está libre) y si hay una lectura que lo responda; si no existe, es una demanda (`needs`). La
+  regla de verdad sigue en el backend: la remota solo avisa antes.
 - **¿Avisar al salir?** `unsaved: confirm` en formularios largos o de edición, donde perder lo escrito duele. En un
   filtro o un formulario de dos campos sobra.
 

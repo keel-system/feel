@@ -9,7 +9,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, camelCase, collectionOf, conditionExpressions, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, camelCase, collectionOf, conditionExpressions, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -593,7 +593,22 @@ function fieldSchema(field, rules, kind, state) {
   const withMessage = (call, args) => `.${call}(${[args, custom].filter((x) => x !== null && x !== '').join(', ')})`;
   let schema;
   let optionalWrap = !v.required;
-  if (rules.valueType === 'file') return `z.any() /* TODO(feel): file input → the body type of the contract */`;
+  const upload = rules.upload;
+  if (rules.valueType === 'file' && !upload?.operation) {
+    // Un archivo que viaja en el cuerpo multipart del formulario: el File (o los File) tal cual.
+    if (upload?.multiple) {
+      state.common = true;
+      return `z.array(z.instanceof(File))${v.required ? `.min(1, ${custom ?? 'common.required'})` : ''}`;
+    }
+    if (!v.required) return 'z.instanceof(File).optional()';
+    state.common = true;
+    return `z.instanceof(File, { error: ${custom ?? 'common.required'} })`;
+  }
+  if (rules.valueType === 'file' && upload.multiple) {
+    // Varios archivos subidos aparte: la lista de sus referencias.
+    state.common = true;
+    return `z.array(z.string())${v.required ? `.min(1, ${custom ?? 'common.required'})` : ''}`;
+  }
   if (rules.valueType === 'list' || rules.valueType === 'rows') {
     // Una lista (multiselect) o las filas de un repeater: min y max cuentan elementos; obligatoria, al menos uno.
     const item =
@@ -644,6 +659,16 @@ function fieldSchema(field, rules, kind, state) {
     if (rules.valueType === 'email' || kind?.format === 'email') schema += `.pipe(z.email(${custom ?? ''}))`;
     else if (rules.valueType === 'url' || kind?.format === 'uri') schema += `.pipe(z.url(${custom ?? ''}))`;
   }
+  const remote = rules.remote ? state.ctx.model.operations.get(rules.remote.operation) : null;
+  const param = remote ? remoteParam(field, remote) : null;
+  if (remote?.kind === 'query' && param) {
+    // validation.remote (D3): el servidor dice si vale (2xx) o no (4xx); se pregunta con el valor ya válido aquí.
+    // Con el cliente tipado, sin caché: la respuesta de ayer no dice si el nombre está libre hoy.
+    state.helpers.add('remoteValid');
+    const client = state.imports.add(`src/api/${remote.service}/client.gen.ts`, `${camelCase(remote.service)}Api`);
+    state.imports.add('src/common/lib/http.ts', 'request');
+    schema += `.refine((value) => remoteValid(() => request(${client}.GET(${str(remote.path)}, { params: { query: { ${objKey(param)}: String(value) } } }))), ${str(rules.remote.message)})`;
+  }
   if (optionalWrap) {
     state.helpers.add('optional');
     return `optional(${schema})`;
@@ -654,7 +679,7 @@ function fieldSchema(field, rules, kind, state) {
 function defaultValue(field, rules) {
   if (field.default !== undefined) return literal(field.default);
   if (rules.valueType === 'boolean') return 'false';
-  if (rules.valueType === 'file') return null;
+  if (rules.valueType === 'file') return rules.upload?.multiple ? '[]' : rules.upload?.operation ? "''" : null;
   if (rules.valueType === 'list' || rules.valueType === 'rows') return '[]';
   if (rules.valueType === 'daterange') return "{ from: '', to: '' }";
   return "''";
@@ -686,6 +711,76 @@ function zodObject(entries, indent = '') {
 function nestedLiteral(entries) {
   const render = (tree) => `{ ${[...tree].map(([key, value]) => `${objKey(key)}: ${value instanceof Map ? render(value) : value}`).join(', ')} }`;
   return render(nest(entries));
+}
+
+/** src/common/lib/upload.ts: la subida de un archivo aparte (upload.operation), con progreso. */
+const UPLOAD_FILE = 'src/common/lib/upload.ts';
+
+/**
+ * Configuración de un campo file: límites y, con upload.operation, la función que sube un archivo y devuelve la
+ * referencia (`upload.value` de la respuesta). La parte del cuerpo que lleva el archivo es la propiedad binaria.
+ */
+function fileConfig(ctx, upload, imports) {
+  const parts = [];
+  if (upload.accept) parts.push(`accept: ${str(upload.accept)}`);
+  if (upload.maxSize !== null) parts.push(`maxSize: ${upload.maxSize}`);
+  if (upload.multiple) parts.push('multiple: true');
+  const op = upload.operation ? ctx.model.operations.get(upload.operation) : null;
+  if (!op) return parts;
+  if (op.pathParams.length) {
+    parts.push(`upload: () => Promise.reject(new Error('TODO(feel): ${upload.operation} takes path params: upload it from the view'))`);
+    return parts;
+  }
+  const part = Object.entries(op.kinds?.body ?? {}).find(([, kind]) => kind.format === 'binary')?.[0] ?? 'file';
+  imports.add(UPLOAD_FILE, 'uploadFile');
+  imports.add('src/common/lib/record.ts', 'fieldValue');
+  imports.add('src/common/lib/record.ts', 'textOf');
+  parts.push(
+    `upload: (file: File, onProgress: (fraction: number) => void) => uploadFile(${str(op.method)}, ${str(op.path)}, ${str(part)}, file, onProgress).then((response) => textOf(fieldValue(response ?? {}, ${str(upload.value)})))`
+  );
+  return parts;
+}
+
+/** src/common/lib/upload.ts: XHR (fetch no informa del progreso de una subida), con la sesión y el error del cliente. */
+function uploadLibFile(model) {
+  return generated(
+    UPLOAD_FILE,
+    `${HEADER(model.name)}import { useSessionStore } from '../stores/session.store';
+import { ApiError, apiUrl } from './http';
+
+/**
+ * Uploads one file as multipart/form-data (the part \`field\`) to an operation of the contract, reporting progress
+ * from 0 to 1, and resolves its JSON response. Fails with an ApiError like the typed client.
+ */
+export function uploadFile(method: string, path: string, field: string, file: File, onProgress?: (fraction: number) => void): Promise<object | null> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, apiUrl(path));
+    xhr.withCredentials = true;
+    const token = useSessionStore.getState().token;
+    if (token) xhr.setRequestHeader('Authorization', \`Bearer \${token}\`);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new ApiError(xhr.status, null, xhr.statusText));
+        return;
+      }
+      try {
+        resolve(xhr.responseText ? (JSON.parse(xhr.responseText) as object) : null);
+      } catch {
+        resolve(null);
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, null, 'network error'));
+    const body = new FormData();
+    body.append(field, file);
+    xhr.send(body);
+  });
+}
+`
+  );
 }
 
 /** Hook de un respiro para lo que se escribe en una búsqueda (combobox con options.search). */
@@ -752,7 +847,7 @@ function sectionHook(ctx, entry, imports) {
   const { section, modal } = entry;
   const key = sectionKey(section);
   const textBase = `texts${prop(key)}`;
-  const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set(), actionFlags: new Map(), cond: conditionUses() };
+  const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set(), actionFlags: new Map(), cond: conditionUses(), ctx, imports };
   ctx.uses = { params: false, search: false };
   const body = [];
   const ret = [`text: ${textBase}`];
@@ -978,6 +1073,7 @@ function sectionHook(ctx, entry, imports) {
       const { options, onSearch } = optionsFrom(ctx, state, { ...field }, imports, '  ', textRef, name);
       if (options) parts.push(`options: ${options}`);
       if (onSearch) parts.push(`onSearch: ${onSearch}`);
+      if (field.widget === 'file') parts.push(...fileConfig(ctx, rules.upload ?? fieldRules(field).upload, imports));
       if (field.widget === 'group') {
         parts.push(`fields: [${(field.fields ?? []).map((child) => configOf(child, { prefix: name, texts: `${textRef}.fields`, row })).join(', ')}]`);
       }
@@ -1602,10 +1698,11 @@ ${cases.join('\n\n')}
 
 /** src/common/lib/form-schema.ts: piezas de los schemas Zod de los formularios generados. */
 function formSchemaFile(model) {
+  const remote = model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.validation?.remote)));
   return generated(
     'src/common/lib/form-schema.ts',
     `${HEADER(model.name)}import { z } from 'zod';
-import { messages } from '../messages';
+import { messages } from '../messages';${remote ? "\nimport { ApiError } from './http';" : ''}
 
 const blank = (value: unknown) => value === '' || value === null || value === undefined;
 const required = { error: (issue: { input: unknown }) => (issue.input === undefined ? messages.required : messages.invalid) };
@@ -1634,6 +1731,23 @@ const range = (required: boolean) =>
 /** A date range { from, to } (daterange): "to" is not before "from". Required, both; if not, an empty one is sent as undefined. */
 export const dateRange = (required = false) =>
   required ? range(true) : range(false).transform((value) => (value.from || value.to ? value : undefined));
+`
+    : ''
+}${
+  remote
+    ? `
+/**
+ * A check the server answers (validation.remote): a success is valid, a 4xx is not. Without a server (network,
+ * 5xx) the value is taken as valid: the submit is checked again there.
+ */
+export async function remoteValid(check: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await check();
+    return true;
+  } catch (error) {
+    return !(error instanceof ApiError && error.status >= 400 && error.status < 500);
+  }
+}
 `
     : ''
 }`
@@ -1706,6 +1820,7 @@ export function pageFiles(model) {
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.options?.search)))) files.push(debounceFile(model));
+  if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.widget === 'file' && f.upload?.operation)))) files.push(uploadLibFile(model));
   const test = pagesTest(model);
   if (test) files.push(test);
   return files;

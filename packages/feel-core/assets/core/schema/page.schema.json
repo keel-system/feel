@@ -584,6 +584,32 @@
             }
           ]
         },
+        "upload": {
+          "type": "object",
+          "description": "file (DSL 0.2): límites del archivo y, con operation, la subida aparte (multipart, con progreso): el formulario envía la referencia que devuelve (value, por defecto id).",
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "$ref": "./common.schema.json#/definitions/operationRef"
+            },
+            "value": {
+              "$ref": "./common.schema.json#/definitions/fieldName",
+              "description": "El campo de la respuesta de la subida que se guarda en el formulario. Por defecto, id."
+            },
+            "accept": {
+              "type": "string",
+              "description": "Tipos admitidos, como el atributo accept: image/*, .pdf, application/zip."
+            },
+            "maxSize": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(B|KB|MB|GB)$",
+              "description": "Tamaño máximo de cada archivo: 500KB, 2MB."
+            },
+            "multiple": {
+              "type": "boolean"
+            }
+          }
+        },
         "reset": {
           "type": "array",
           "uniqueItems": true,
@@ -616,6 +642,27 @@
             "match": {
               "$ref": "./common.schema.json#/definitions/fieldName",
               "description": "Debe coincidir con otro campo (confirmar contraseña)."
+            },
+            "remote": {
+              "type": "object",
+              "description": "DSL 0.2: validación en el servidor (el email ya existe). Una lectura que recibe el valor en un parámetro de query: 2xx es válido, 4xx no.",
+              "required": [
+                "operation",
+                "message"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "operation": {
+                  "$ref": "./common.schema.json#/definitions/operationRef"
+                },
+                "param": {
+                  "$ref": "./common.schema.json#/definitions/fieldName",
+                  "description": "El parámetro de query que lleva el valor. Por defecto, el que se llama como el campo, o el único que tenga."
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
             },
             "message": {
               "type": "string"

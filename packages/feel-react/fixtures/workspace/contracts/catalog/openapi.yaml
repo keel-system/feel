@@ -7,6 +7,8 @@
 #   - listSubcategories (query `category`) alimenta un select que depende de otro campo del formulario (D2).
 #   - ProductInput lleva una lista (tags), un objeto (dimensions), una lista de objetos (variants), un rango de
 #     fechas (availability) y una referencia que se busca con searchProducts (relatedId) (D3).
+#   - uploadImage sube una imagen (multipart) y devuelve su id (imageId); checkProductName valida un nombre en el
+#     servidor: 200 si está libre, 409 si ya existe (D3).
 openapi: 3.1.0
 info: { title: catalog, version: 1.3.0 }
 paths:
@@ -60,6 +62,38 @@ paths:
                   - { id: p-1, name: Desk lamp, price: 39.9, categoryId: c-1, featured: true }
                   - { id: p-3, name: Fountain pen, price: 25, categoryId: c-2, featured: false }
                 totalPages: 3
+  /products/check-name:
+    get:
+      operationId: checkProductName
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: free
+          content:
+            application/json:
+              schema: { type: object, properties: { available: { type: boolean } } }
+              example: { available: true }
+        "409":
+          description: taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /media:
+    post:
+      operationId: uploadImage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } }
+      responses:
+        "201":
+          description: uploaded
+          content:
+            application/json:
+              schema: { type: object, required: [id, url], properties: { id: { type: string }, url: { type: string } } }
+              example: { id: m-1, url: "https://example.com/m-1.png" }
   /products/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -179,6 +213,7 @@ components:
           type: object
           properties: { from: { type: string, format: date }, to: { type: string, format: date } }
         relatedId: { type: string }
+        imageId: { type: string }
     Product:
       allOf:
         - { $ref: "#/components/schemas/ProductInput" }

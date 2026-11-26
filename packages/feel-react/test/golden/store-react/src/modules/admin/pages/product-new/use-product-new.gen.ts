@@ -5,10 +5,13 @@ import { getRouteApi, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { useForm, useFormState } from 'react-hook-form';
 import { z } from 'zod';
+import { catalogApi } from '../../../../api/catalog/client.gen';
 import { createProductMutation } from '../../../../api/catalog/mutations.gen';
 import { listCategoriesQuery } from '../../../../api/catalog/queries.gen';
-import { number, optional, text } from '../../../../common/lib/form-schema';
+import { number, optional, remoteValid, text } from '../../../../common/lib/form-schema';
+import { request } from '../../../../common/lib/http';
 import { fieldValue, textOf } from '../../../../common/lib/record';
+import { uploadFile } from '../../../../common/lib/upload';
 import { messages as common } from '../../../../common/messages';
 import { confirm } from '../../../../common/stores/confirm.store';
 import { useToastStore } from '../../../../common/stores/toast.store';
@@ -20,11 +23,12 @@ const texts = messages.pages.productNew.sections;
 
 /** Validation of the "new-product" form: rules of the spec and types of the contract. */
 export const newProductSchema = z.object({
-  name: text().min(1, common.required).max(80),
+  name: text().min(1, common.required).max(80).refine((value) => remoteValid(() => request(catalogApi.GET('/products/check-name', { params: { query: { name: String(value) } } }))), 'Ya existe un producto con ese nombre'),
   price: number((n) => n.min(0)),
   categoryId: optional(text()),
   description: text().min(1, common.required),
   tags: z.array(z.enum(['new', 'sale', 'eco'])),
+  imageId: text().min(1, common.required),
 });
 
 /** Section "new-product" (form ← catalog.createProduct). */
@@ -35,9 +39,9 @@ export function useNewProductSection() {
   const [alert, setAlert] = useState<string | null>(null);
   const form = useForm({
     resolver: zodResolver(newProductSchema),
-    defaultValues: { name: '', price: '', categoryId: '', description: '', tags: [] },
+    defaultValues: { name: '', price: '', categoryId: '', description: '', tags: [], imageId: '' },
   });
-  const stepFields = { basics: ['name', 'price', 'categoryId'], details: ['description', 'tags'] } as const;
+  const stepFields = { basics: ['name', 'price', 'categoryId'], details: ['description', 'tags', 'imageId'] } as const;
   const stepOrder = ['basics', 'details'] as const;
   const requested = search.newProductStep;
   const step = stepOrder.find((id) => id === requested) ?? 'basics';
@@ -62,6 +66,7 @@ export function useNewProductSection() {
       { name: 'categoryId', label: texts.newProduct.fields.categoryId.label, widget: 'select', options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })) },
       { name: 'description', label: texts.newProduct.fields.description.label, widget: 'textarea', required: true },
       { name: 'tags', label: texts.newProduct.fields.tags.label, widget: 'multiselect', options: [{ value: 'new', label: texts.newProduct.fields.tags.options.new }, { value: 'sale', label: texts.newProduct.fields.tags.options.sale }, { value: 'eco', label: texts.newProduct.fields.tags.options.eco }] },
+      { name: 'imageId', label: texts.newProduct.fields.imageId.label, widget: 'file', required: true, accept: 'image/*', maxSize: 2097152, upload: (file: File, onProgress: (fraction: number) => void) => uploadFile('POST', '/media', 'file', file, onProgress).then((response) => textOf(fieldValue(response ?? {}, 'id'))) },
     ] as const).filter((field) => (stepFields[step] as readonly string[]).includes(field.name)),
     wizard: {
       steps: stepOrder.map((id) => ({ id, title: texts.newProduct.steps[id] })),

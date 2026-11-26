@@ -172,6 +172,74 @@ export function Combobox({ id, value, onChange, onBlur, options, onSearch, size,
   );
 }
 
+export interface FileUploadProps extends ControlState {
+  id: string;
+  /** What the form holds: the File(s), or the reference(s) the upload returned. */
+  value: unknown;
+  onChange: (value: unknown) => void;
+  onBlur?: () => void;
+  accept?: string | undefined;
+  /** Largest size of each file, in bytes: a larger one is refused here, before any upload. */
+  maxSize?: number | undefined;
+  multiple?: boolean | undefined;
+  /** Uploads one file on its own (with progress) and resolves its reference; without it the File stays in the form. */
+  upload?: ((file: File, onProgress: (fraction: number) => void) => Promise<string>) | undefined;
+  disabled?: boolean | undefined;
+  'aria-describedby'?: string | undefined;
+}
+
+/** A file input: checks the size, uploads with a progress bar when the design uploads on its own, then shows the name. */
+export function FileUpload({ id, value, onChange, onBlur, accept, maxSize, multiple, upload, size, invalid, disabled, 'aria-describedby': describedBy }: FileUploadProps) {
+  const [progress, setProgress] = useState<number | null>(null);
+  const [names, setNames] = useState<string[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const pick = async (files: File[]) => {
+    setProblem(null);
+    if (!files.length) return;
+    if (maxSize !== undefined && files.some((file) => file.size > maxSize)) {
+      setProblem(messages.tooLarge);
+      return;
+    }
+    if (!upload) {
+      setNames(files.map((file) => file.name));
+      onChange(multiple ? files : files[0]);
+      return;
+    }
+    setProgress(0);
+    try {
+      const references: string[] = [];
+      for (const file of files) references.push(await upload(file, setProgress));
+      setNames(files.map((file) => file.name));
+      onChange(multiple ? references : references[0]);
+    } catch {
+      setProblem(messages.uploadFailed);
+    } finally {
+      setProgress(null);
+    }
+  };
+  const shown = names.length ? names.join(', ') : typeof value === 'string' ? value : '';
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        id={id}
+        type="file"
+        className={fileInputVariants({ size, invalid: invalid || problem !== null })}
+        accept={accept}
+        multiple={multiple}
+        disabled={disabled}
+        aria-invalid={invalid || problem !== null || undefined}
+        aria-busy={progress !== null || undefined}
+        aria-describedby={describedBy}
+        onBlur={onBlur}
+        onChange={(event) => void pick([...(event.target.files ?? [])])}
+      />
+      {progress !== null ? <progress className="progress progress-primary w-full" value={progress} max={1} /> : null}
+      {progress === null && shown ? <span className="text-sm">{shown}</span> : null}
+      {problem ? <span className="text-sm text-error">{problem}</span> : null}
+    </div>
+  );
+}
+
 export function Checkbox({ size, invalid, className, ...props }: InputProps) {
   return <input type="checkbox" className={cn(checkboxVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
 }

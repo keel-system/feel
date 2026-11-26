@@ -303,6 +303,8 @@ export const messages = {
   until: 'to',
   noOptions: 'No matches',
   unsaved: 'You have changes that were not saved. Leave anyway?',
+  tooLarge: 'The file is too large',
+  uploadFailed: 'The file could not be uploaded',
 } as const;
 `;
 

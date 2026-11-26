@@ -34,6 +34,10 @@ the types under `node_modules/<package>` or the docs of exactly that version; ne
   current step (kept in the URL), validates the step on `next()` and exposes `first`/`last`/`back()`; the view only
   shows `Steps`, Previous / Next (the common `previous` / `next` texts) and the submit on the last step. A form with
   `unsaved` blocks leaving the page with `useBlocker` in the hook: never add a second guard in the view.
+- **Files and server checks too.** A `file` config carries `accept`, `maxSize` and, when it uploads on its own,
+  `upload` (it posts with `src/common/lib/upload.ts`, with progress, and resolves the reference the form keeps);
+  `FileUpload` checks the size and shows the progress and the file name. A `validation.remote` is a `refine` of the
+  schema (`remoteValid` in `form-schema.ts`): never call the check from the view.
 
 ## Rules
 

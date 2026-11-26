@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, collectionOf, formFields, parseExpression, pathParams, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, collectionOf, formFields, parseExpression, pathParams, remoteParam, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -239,6 +239,51 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     else if (!query.some((p) => p?.in === 'query' && p.name === 'q')) add('warnings', 'CHK-OPTIONS-SEARCH', file, `${where}: ${field.options.search} no tiene el parámetro de query q (lo escrito)`);
   };
 
+  /** Los parámetros de query de una operación resuelta. */
+  const queryParamsOf = (found) =>
+    [...(found.doc.paths?.[found.path]?.parameters ?? []), ...(found.operation.parameters ?? [])].map((p) => deref(found.doc, p)).filter((p) => p?.in === 'query');
+
+  // Un archivo: sus límites (OBL-UPLOAD-LIMITS) y cómo viaja (CHK-UPLOAD): subido aparte por una operación
+  // multipart que devuelve la referencia, o en el cuerpo multipart del propio formulario.
+  const checkUpload = (field, resolved, file, at) => {
+    const upload = field.upload ?? {};
+    if (!upload.accept && !upload.maxSize) add('pending', 'OBL-UPLOAD-LIMITS', file, `${at}: qué archivos admite y de qué tamaño (upload.accept, upload.maxSize)`);
+    if (!upload.operation) {
+      if (resolved && requestBodyMedia(resolved.doc, resolved.operation) !== 'multipart/form-data') {
+        add('warnings', 'CHK-UPLOAD', file, `${at}: sin upload.operation el archivo viaja en el cuerpo del formulario, y el de su operación no es multipart/form-data`);
+      }
+      return;
+    }
+    const found = resolveOperation(upload.operation, file, `${at}.upload.operation`);
+    if (!found) return;
+    const ref = upload.operation;
+    const media = deref(found.doc, found.operation.requestBody)?.content?.['multipart/form-data'];
+    const binary = Object.values(deref(found.doc, media?.schema)?.properties ?? {}).some((p) => deref(found.doc, p)?.format === 'binary');
+    if (!['POST', 'PUT', 'PATCH'].includes(found.method) || !media || !binary) {
+      add('warnings', 'CHK-UPLOAD', file, `${at}.upload: ${ref} no recibe un archivo (multipart/form-data con una propiedad format: binary)`);
+    }
+    if (/\{/.test(found.path)) add('warnings', 'CHK-UPLOAD', file, `${at}.upload: ${ref} lleva parámetros de ruta (${found.path}) y la subida no los rellena`);
+    const schema = responseSchema(found.doc, found.operation);
+    const value = upload.value ?? 'id';
+    if (schema && schemaHasPath(found.doc, schema, value.split('.')) === false) {
+      add('warnings', 'CHK-UPLOAD', file, `${at}.upload.value: «${value}» no está en la respuesta de ${ref}`);
+    }
+  };
+
+  // CHK-REMOTE-VALIDATION: una lectura con un parámetro de query que lleve el valor.
+  const checkRemote = (field, file, at) => {
+    const remote = field.validation.remote;
+    const found = resolveOperation(remote.operation, file, `${at}.validation.remote`);
+    if (!found) return;
+    if (found.method !== 'GET') {
+      add('warnings', 'CHK-REMOTE-VALIDATION', file, `${at}.validation.remote: ${remote.operation} no es una lectura (${found.method})`);
+      return;
+    }
+    if (!remoteParam(field, { queryParams: queryParamsOf(found) })) {
+      add('warnings', 'CHK-REMOTE-VALIDATION', file, `${at}.validation.remote: ${remote.operation} no tiene un parámetro de query para el valor (${remote.param ? `«${remote.param}» no es uno suyo` : 'declara param'})`);
+    }
+  };
+
   // CHK-FORM-DEFAULTS: lo que prellena un formulario es una lectura y trae sus campos.
   const checkDefaults = (section, leaves, isForm, base, file, where) => {
     const at = `${where}.defaults`;
@@ -425,6 +470,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
             if (field[key] !== undefined && typeof field[key] !== 'boolean') add('warnings', 'CHK-CONDITION', file, `${at}.${key}: una condición solo vale en un formulario`);
           }
         }
+        if (field.widget === 'file' && isForm) checkUpload(field, resolved, file, at);
+        else if (field.upload) add('warnings', 'CHK-UPLOAD', file, `${at}.upload: solo vale en un campo file de un formulario`);
+        if (field.validation?.remote) checkRemote(field, file, at);
         for (const name of field.reset ?? []) {
           if (!isForm) add('warnings', 'CHK-CONDITION', file, `${at}.reset: solo vale en un formulario`);
           else if (!formFieldList.some((f) => f.name === name) || name === field.name) ref('REF-EXPR', file, `${at}.reset: «${name}» no es otro campo del formulario`);

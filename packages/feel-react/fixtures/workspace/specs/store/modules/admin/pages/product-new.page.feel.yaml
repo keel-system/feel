@@ -14,15 +14,27 @@ sections:
     unsaved: confirm
     steps:
       - { id: basics, title: Datos, fields: [name, price, categoryId] }
-      - { id: details, title: Detalles, fields: [description, tags] }
+      - { id: details, title: Detalles, fields: [description, tags, imageId] }
     fields:
-      - use: product-fields
+      - name: name
+        label: Nombre
+        widget: input
+        required: true
+        validation:
+          maxLength: 80
+          remote: { operation: catalog.checkProductName, message: Ya existe un producto con ese nombre }
+      - { name: price, label: Precio, widget: input, type: number, validation: { min: 0 } }
       - { name: categoryId, label: Categoría, widget: select, options: { operation: catalog.listCategories, value: id, label: name } }
       - { name: description, label: Descripción, widget: textarea, required: true }
       - name: tags
         label: Etiquetas
         widget: multiselect
         options: [{ value: new, label: Novedad }, { value: sale, label: Oferta }, { value: eco, label: Ecológico }]
+      - name: imageId
+        label: Imagen
+        widget: file
+        required: true
+        upload: { operation: catalog.uploadImage, accept: "image/*", maxSize: 2MB }
     actions:
       - { label: Crear, kind: submit, style: btn-primary }
       - { label: Cancelar, kind: navigate, to: admin/dashboard, style: btn-ghost }

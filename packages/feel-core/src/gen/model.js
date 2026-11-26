@@ -156,6 +156,26 @@ export function formFields(fields, prefix = '', group = {}) {
 /** Todos los campos declarados, también los de grupos y filas (para contar widgets y operaciones). */
 export const allFields = nestedFields;
 
+const UNITS = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
+
+/** `2MB` → bytes. */
+export function byteSize(text) {
+  const match = /^([0-9]+(?:\.[0-9]+)?)(B|KB|MB|GB)$/.exec(String(text));
+  return match ? Math.round(Number(match[1]) * UNITS[match[2]]) : null;
+}
+
+/**
+ * El parámetro de query que lleva el valor de un campo a su validación remota: el declarado (`param`), el que se
+ * llama como el campo o el único que tenga la operación; null si no hay ninguno.
+ */
+export function remoteParam(field, op) {
+  const names = (op?.queryParams ?? []).map((p) => p.name);
+  const own = String(field.name).split('.').at(-1);
+  const declared = field.validation?.remote?.param;
+  if (declared) return names.includes(declared) ? declared : null;
+  return names.includes(own) ? own : names.length === 1 ? names[0] : null;
+}
+
 /** Tipo del valor de los widgets que no dependen de `type`. */
 const WIDGET_VALUES = { checkbox: 'boolean', toggle: 'boolean', file: 'file', multiselect: 'list', repeater: 'rows', daterange: 'daterange' };
 
@@ -185,6 +205,19 @@ export function fieldRules(field, body = null) {
   return {
     valueType,
     ...(widget === 'repeater' ? { rows: formFields(field.fields).map((f) => ({ name: f.name, ...fieldRules(f) })) } : {}),
+    // Un archivo: sus límites y, con operation, la subida aparte (el formulario lleva la referencia que devuelve).
+    ...(widget === 'file'
+      ? {
+          upload: {
+            operation: field.upload?.operation ?? null,
+            value: field.upload?.value ?? 'id',
+            accept: field.upload?.accept ?? null,
+            maxSize: field.upload?.maxSize ? byteSize(field.upload.maxSize) : null,
+            multiple: Boolean(field.upload?.multiple)
+          }
+        }
+      : {}),
+    remote: v.remote ? { operation: v.remote.operation, param: v.remote.param ?? null, message: v.remote.message } : null,
     required: field.required === true || (typeof field.required !== 'object' && Boolean(body?.required.includes(field.name))),
     requiredWhen: field.required && typeof field.required === 'object' ? field.required : null,
     min: v.min ?? null,
@@ -257,6 +290,8 @@ export function buildAppModel({ root, appDir }) {
               use(`widget:${field.widget ?? 'input'}`, m.name);
               if (field.options?.operation) useOperation(field.options.operation, id);
               if (field.options?.search) useOperation(field.options.search, id);
+              if (field.upload?.operation) useOperation(field.upload.operation, id);
+              if (field.validation?.remote?.operation) useOperation(field.validation.remote.operation, id);
             }
             for (const filter of section.filters ?? []) {
               use(`widget:${filter.widget ?? 'input'}`, m.name);

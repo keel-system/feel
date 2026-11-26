@@ -89,6 +89,17 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/media",
+      "success": {
+        "status": 201,
+        "body": {
+          "id": "m-1",
+          "url": "https://example.com/m-1.png"
+        }
+      }
+    },
+    {
       "method": "GET",
       "path": "/products",
       "success": {
@@ -149,6 +160,7 @@
             "to": "2026-01-11"
           },
           "relatedId": "1",
+          "imageId": "1",
           "id": "1"
         }
       }
@@ -202,6 +214,7 @@
             "to": "2026-01-11"
           },
           "relatedId": "1",
+          "imageId": "1",
           "id": "1"
         }
       }
@@ -247,6 +260,7 @@
             "to": "2026-01-11"
           },
           "relatedId": "1",
+          "imageId": "1",
           "id": "1"
         }
       }
@@ -270,6 +284,16 @@
             "comment": "Good value"
           }
         ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/check-name",
+      "success": {
+        "status": 200,
+        "body": {
+          "available": true
+        }
       }
     },
     {

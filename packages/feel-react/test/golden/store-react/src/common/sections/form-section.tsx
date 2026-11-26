@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { get, useController, useFieldArray, useFormState, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { Alert } from '../components/alert/alert';
 import { Button } from '../components/button/button';
-import { Checkbox, Combobox, FileInput, Input, MultiSelect, RadioGroup, Range, Rating, Select, Textarea, Toggle } from '../components/form-controls/form-controls';
+import { Checkbox, Combobox, FileUpload, Input, MultiSelect, RadioGroup, Range, Rating, Select, Textarea, Toggle } from '../components/form-controls/form-controls';
 import { FormField } from '../components/form-field/form-field';
 import { messages } from '../messages';
 import { Section, type SectionProps } from './section';
@@ -128,7 +128,7 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
       control = <Range {...state} {...form.register(name)} />;
       break;
     case 'file':
-      control = <FileInput {...state} {...form.register(name)} />;
+      control = <FileField form={form} field={field} name={name} formId={formId} id={id} invalid={invalid} described={described} />;
       break;
     case 'text':
       control = <Input {...state} {...form.register(name)} readOnly />;
@@ -157,6 +157,26 @@ function ComboboxField({ form, field, name, id, invalid, described }: FieldContr
       invalid={invalid}
       disabled={field.disabled}
       placeholder={field.placeholder}
+      aria-describedby={described}
+    />
+  );
+}
+
+/** A file holds the File itself, or the reference of its upload: a controlled field. */
+function FileField({ form, field, name, id, invalid, described }: FieldControlProps & { id: string; invalid: boolean; described: string | undefined }) {
+  const { field: value } = useController({ control: form.control, name });
+  return (
+    <FileUpload
+      id={id}
+      value={value.value}
+      onChange={value.onChange}
+      onBlur={value.onBlur}
+      accept={field.accept}
+      maxSize={field.maxSize}
+      multiple={field.multiple}
+      upload={field.upload}
+      invalid={invalid}
+      disabled={field.disabled}
       aria-describedby={described}
     />
   );

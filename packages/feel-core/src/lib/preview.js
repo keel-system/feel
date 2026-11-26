@@ -65,6 +65,8 @@ function pageData(page) {
     for (const field of nestedFields(section.fields)) {
       if (field.options?.operation) operations.add(field.options.operation);
       if (field.options?.search) operations.add(field.options.search);
+      if (field.upload?.operation) operations.add(field.upload.operation);
+      if (field.validation?.remote?.operation) operations.add(field.validation.remote.operation);
     }
   });
   return { operations: [...operations], needs, links: [...links] };

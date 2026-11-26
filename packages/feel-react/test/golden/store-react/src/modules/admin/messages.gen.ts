@@ -137,6 +137,9 @@ export const messages = {
                 eco: 'Ecológico',
               },
             },
+            imageId: {
+              label: 'Imagen',
+            },
           },
           steps: {
             basics: 'Datos',

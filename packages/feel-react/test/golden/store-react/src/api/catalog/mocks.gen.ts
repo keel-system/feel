@@ -7,6 +7,12 @@ import { apiUrl } from '../../common/lib/http';
  * schemas). Only the operations the design uses are mocked.
  */
 export const catalogHandlers = [
+  // GET /products/check-name (checkProductName)
+  http.get(apiUrl('/products/check-name'), () =>
+    HttpResponse.json({
+      available: true,
+    }, { status: 200 }),
+  ),
   // POST /products (createProduct)
   http.post(apiUrl('/products'), () =>
     HttpResponse.json({
@@ -45,20 +51,9 @@ export const catalogHandlers = [
         to: '2026-01-11',
       },
       relatedId: '1',
+      imageId: '1',
       id: '1',
     }, { status: 201 }),
-  ),
-  // DELETE /products/{id} (deleteProduct)
-  http.delete(apiUrl('/products/:id'), () =>
-    new HttpResponse(null, { status: 204 }),
-  ),
-  // GET /stats (getCatalogStats)
-  http.get(apiUrl('/stats'), () =>
-    HttpResponse.json({
-      products: 42,
-      categories: 5,
-      revenue: 1234.5,
-    }, { status: 200 }),
   ),
   // GET /stats/sales (getSalesByMonth)
   http.get(apiUrl('/stats/sales'), () =>
@@ -76,6 +71,18 @@ export const catalogHandlers = [
         total: 95,
       },
     ], { status: 200 }),
+  ),
+  // DELETE /products/{id} (deleteProduct)
+  http.delete(apiUrl('/products/:id'), () =>
+    new HttpResponse(null, { status: 204 }),
+  ),
+  // GET /stats (getCatalogStats)
+  http.get(apiUrl('/stats'), () =>
+    HttpResponse.json({
+      products: 42,
+      categories: 5,
+      revenue: 1234.5,
+    }, { status: 200 }),
   ),
   // GET /products/search (searchProducts)
   http.get(apiUrl('/products/search'), () =>
@@ -137,6 +144,7 @@ export const catalogHandlers = [
         to: '2026-01-11',
       },
       relatedId: '1',
+      imageId: '1',
       id: '1',
     }, { status: 200 }),
   ),
@@ -237,7 +245,15 @@ export const catalogHandlers = [
         to: '2026-01-11',
       },
       relatedId: '1',
+      imageId: '1',
       id: '1',
     }, { status: 200 }),
+  ),
+  // POST /media (uploadImage)
+  http.post(apiUrl('/media'), () =>
+    HttpResponse.json({
+      id: 'm-1',
+      url: 'https://example.com/m-1.png',
+    }, { status: 201 }),
   ),
 ];

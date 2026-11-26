@@ -3,7 +3,14 @@ import { queryOptions } from '@tanstack/react-query';
 import { request } from '../../common/lib/http';
 import { catalogApi } from './client.gen';
 import { catalogKeys } from './keys.gen';
-import type { GetProductParams, ListProductReviewsParams, ListProductsParams, ListSubcategoriesParams, SearchProductsParams } from './types.gen';
+import type { CheckProductNameParams, GetProductParams, ListProductReviewsParams, ListProductsParams, ListSubcategoriesParams, SearchProductsParams } from './types.gen';
+
+/** GET /products/check-name */
+export const checkProductNameQuery = (params: CheckProductNameParams) =>
+  queryOptions({
+    queryKey: catalogKeys.checkProductName(params),
+    queryFn: ({ signal }) => request(catalogApi.GET('/products/check-name', { params, signal })),
+  });
 
 /** GET /stats */
 export const getCatalogStatsQuery = () =>

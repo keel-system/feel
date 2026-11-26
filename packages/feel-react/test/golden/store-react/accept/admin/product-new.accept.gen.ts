@@ -50,6 +50,8 @@ test.describe("admin/product-new", () => {
     await field(page, "Precio").fill("1");
     await action(page, labels.next).click();
     await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Imagen").setInputFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from('feel') });
+    await expect(page.getByText("prueba.png", { exact: true })).toBeVisible();
     await action(page, "Crear").click();
     await expect(toast(page, "Producto creado")).toBeVisible();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
@@ -64,6 +66,8 @@ test.describe("admin/product-new", () => {
     await field(page, "Precio").fill("1");
     await action(page, labels.next).click();
     await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Imagen").setInputFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from('feel') });
+    await expect(page.getByText("prueba.png", { exact: true })).toBeVisible();
     await action(page, "Crear").click();
     await expect(page.getByRole('alert').filter({ hasText: "No se pudo crear el producto" }).filter({ visible: true }).first()).toBeVisible();
   });
@@ -74,6 +78,17 @@ test.describe("admin/product-new", () => {
     await ready(page);
     await action(page, labels.next).click();
     await expect(field(page, "Nombre")).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test("«Nombre» rechazado por el servidor lo avisa", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /products/check-name","status":409});
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/new");
+    await ready(page);
+    await field(page, "Nombre").fill("Prueba name");
+    await action(page, labels.next).click();
+    await expect(field(page, "Nombre")).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByText("Ya existe un producto con ese nombre", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 
   test("«new-product» pide confirmación al salir con cambios", async ({ page }) => {

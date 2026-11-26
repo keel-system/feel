@@ -49,5 +49,13 @@ Labels, placeholders, help texts and outcome messages come from `messages.gen.ts
 
 ## Files
 
-`widget: file` is `z.any()` with a TODO. Uploads with progress use an isolated XHR helper in
-`src/common/lib/upload.ts` (create it only when a design needs it).
+`widget: file` is a controlled field rendered by `FileUpload` (size check, progress, file name). With
+`upload.operation` the file is uploaded on its own by `uploadFile` (`src/common/lib/upload.ts`, XHR because fetch
+reports no upload progress) and the form keeps the reference of the response (`upload.value`); without it the
+`File` stays in the values and travels in the multipart body of the form (`format: binary` is typed as `Blob`).
+
+## Server checks
+
+`validation.remote` is a `refine` that calls the operation with the typed client (no cache) through
+`remoteValid`: a 2xx is valid, a 4xx shows the message of the design, and a network error or a 5xx lets the value
+through (the server checks the submit again).

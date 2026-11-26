@@ -301,6 +301,26 @@ DSL 0.2: campos compuestos, búsqueda y el prellenado de una edición.
 | `daterange` | `{ from, to }` | `to` no puede ser anterior a `from`; `required` pide los dos. |
 | `combobox` | un valor | Un select en el que se escribe: con `options` fijas o de una operación filtra lo que hay; con `options.search` busca en el servidor (parámetro de query `q`). |
 
+**Archivos y validación remota.**
+
+```yaml
+- name: email
+  widget: input
+  type: email
+  validation:
+    remote: { operation: identity.checkEmail, message: Ese email ya existe }   # 2xx vale, 4xx no
+- name: avatar
+  widget: file
+  upload: { operation: media.upload, accept: "image/*", maxSize: 2MB }        # el formulario envía su id
+```
+
+| Clave | Qué hace |
+|---|---|
+| `upload.accept` · `upload.maxSize` | Qué archivos admite (como el atributo `accept`) y el tamaño máximo de cada uno (`500KB`, `2MB`). Sin ninguno de los dos es `OBL-UPLOAD-LIMITS`. |
+| `upload.operation` | El archivo se sube aparte, con progreso, a esa operación (`multipart/form-data` con una propiedad `format: binary`); el campo guarda `upload.value` de su respuesta (por defecto `id`). Sin ella, el archivo viaja en el cuerpo del formulario, que entonces debe ser `multipart/form-data`. |
+| `upload.multiple` | Varios archivos: el valor es una lista. |
+| `validation.remote` | Una lectura que recibe el valor en un parámetro de query (`param`; por defecto el que se llama como el campo o el único que tenga): un 2xx es válido, un 4xx muestra `message`. Sin servidor (red, 5xx) se da por válido: el envío se comprueba otra vez allí. |
+
 **`steps`** (en un `form`): un asistente por pasos. Cada campo de primer nivel va en un paso (`CHK-FORM-STEP`);
 «siguiente» valida solo los campos del paso, el paso va en la URL y el formulario se envía en el último.
 
@@ -438,6 +458,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
 | `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
 | `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación (también los de un `group`, las filas de un `repeater` y el `from`/`to` de un `daterange`), o falta uno obligatorio. |
+| `CHK-UPLOAD` | aviso | `upload` fuera de un campo `file`; su operación no recibe un archivo (`multipart/form-data` con `format: binary`), lleva parámetros de ruta o no devuelve `upload.value`; o un `file` sin `upload.operation` en un formulario cuyo cuerpo no es `multipart/form-data`. |
+| `CHK-REMOTE-VALIDATION` | aviso | La operación de `validation.remote` no es una lectura o no tiene un parámetro de query para el valor. |
 | `CHK-FORM-STEP` | aviso | Un paso de `steps` cita algo que no es un campo del formulario, o un campo está en dos pasos o en ninguno (no se vería). |
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
@@ -473,6 +495,7 @@ Es un derivado: se regenera y no se edita.
 | `OBL-COLLECTION-EMPTY` | pendiente | Una colección con datos no declara su estado vacío (`empty`). |
 | `OBL-ACTION-OUTCOME` | pendiente | Una acción `operation` no declara `on.success`. |
 | `OBL-DELETE-CONFIRM` | pendiente | Una acción que llama a un `DELETE` no pide confirmación. |
+| `OBL-UPLOAD-LIMITS` | pendiente | DSL 0.2: un campo `file` no dice qué archivos admite ni de qué tamaño (`upload.accept`, `upload.maxSize`). |
 
 \* Con `--wip` son avisos. Los **pendientes** no fallan `feel validate`, pero con `--ready` son errores: son
 decisiones sin tomar.

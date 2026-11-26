@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { acceptanceLabels, acceptancePlan, buildAppModel, fieldRules, formFields } from '../src/gen/index.js';
+import { acceptanceLabels, acceptancePlan, buildAppModel, byteSize, fieldRules, formFields, remoteParam } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -209,7 +209,7 @@ test('aceptación: prellenado, grupos, filas, búsqueda y rango', () => {
 
 // D3b: asistente por pasos y cambios sin guardar.
 const WIZARD = {
-  page: 'product-new',
+  page: 'product-edit',
   title: 'Nuevo producto',
   status: 'ready',
   route: '/new',
@@ -273,4 +273,92 @@ test('aceptación de un asistente: paso a paso, no avanza con errores, confirma 
   const leave = find('«new-product» pide confirmación al salir con cambios').steps.slice(1);
   assert.deepEqual(leave.map((s) => Object.keys(s)[0]), ['fill', 'press', 'confirm', 'path']);
   assert.ok(acceptanceLabels(model).includes('next'));
+});
+
+// D3c: subidas y validación remota.
+const UPLOADS = CONTRACT.replace(
+  'components:',
+  `  /media:
+    post:
+      operationId: uploadImage
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
+      responses: { "201": { description: ok, content: { application/json: { schema: { type: object, properties: { id: { type: string } } } } } } }
+  /products/check:
+    get:
+      operationId: checkName
+      parameters: [{ name: name, in: query, schema: { type: string } }]
+      responses: { "200": { description: ok } }
+components:`
+);
+
+const NEW = {
+  page: 'product-edit',
+  title: 'Nuevo',
+  status: 'ready',
+  route: '/new',
+  sections: [
+    {
+      id: 'new-product',
+      type: 'form',
+      operation: 'catalog.updateProduct',
+      params: { id: 'p-1' },
+      fields: [
+        { name: 'name', label: 'Nombre', widget: 'input', required: true, validation: { remote: { operation: 'catalog.checkName', message: 'Ya existe' } } },
+        { name: 'relatedId', label: 'Imagen', widget: 'file', required: true, upload: { operation: 'catalog.uploadImage', accept: 'image/*', maxSize: '2MB' } }
+      ],
+      actions: [{ label: 'Crear', kind: 'submit' }],
+      on: { success: { toast: 'Creado' }, error: { alert: 'No se pudo crear' } }
+    }
+  ]
+};
+
+function uploadsWorkspace(page = NEW) {
+  const ws = formsWorkspace(page);
+  fs.writeFileSync(path.join(ws, 'contracts', 'catalog', 'openapi.yaml'), UPLOADS);
+  return ws;
+}
+
+test('reglas de un archivo y de una validación remota', () => {
+  const [name, image] = NEW.sections[0].fields;
+  assert.deepEqual(fieldRules(image).upload, { operation: 'catalog.uploadImage', value: 'id', accept: 'image/*', maxSize: 2 * 1024 * 1024, multiple: false });
+  assert.deepEqual(fieldRules(name).remote, { operation: 'catalog.checkName', param: null, message: 'Ya existe' });
+  assert.equal(byteSize('500KB'), 512000);
+  assert.equal(remoteParam(name, { queryParams: [{ name: 'name' }] }), 'name');
+  assert.equal(remoteParam(name, { queryParams: [{ name: 'q' }] }), 'q', 'el único que tenga');
+  assert.equal(remoteParam(name, { queryParams: [{ name: 'q' }, { name: 'x' }] }), null);
+});
+
+test('un formulario con subida y validación remota valida; OBL-UPLOAD-LIMITS, CHK-UPLOAD, CHK-REMOTE-VALIDATION', () => {
+  const ok = run(uploadsWorkspace());
+  assert.deepEqual(ok.errors, []);
+  for (const id of ['CHK-UPLOAD', 'CHK-REMOTE-VALIDATION']) assert.deepEqual(messages(ok.warnings, id), [], id);
+  assert.deepEqual(messages(ok.pending, 'OBL-UPLOAD-LIMITS'), []);
+
+  const page = structuredClone(NEW);
+  const [name, image] = page.sections[0].fields;
+  name.validation.remote.operation = 'catalog.uploadImage';
+  image.upload = { operation: 'catalog.listProducts', value: 'missing' };
+  page.sections[0].fields.push({ name: 'tags', label: 'Doc', widget: 'file' }, { name: 'size', label: 'Medidas', widget: 'input', upload: { accept: '.pdf' } });
+  const report = run(uploadsWorkspace(page));
+  const upload = messages(report.warnings, 'CHK-UPLOAD');
+  assert.ok(upload.some((m) => /relatedId\.upload: catalog\.listProducts no recibe un archivo/.test(m)), upload.join('\n'));
+  assert.ok(upload.some((m) => /relatedId\.upload\.value: «missing» no está en la respuesta/.test(m)), upload.join('\n'));
+  assert.ok(upload.some((m) => /fields\.tags: sin upload\.operation el archivo viaja en el cuerpo del formulario/.test(m)), upload.join('\n'));
+  assert.ok(upload.some((m) => /fields\.size\.upload: solo vale en un campo file/.test(m)), upload.join('\n'));
+  const limits = messages(report.pending, 'OBL-UPLOAD-LIMITS');
+  assert.ok(limits.some((m) => /relatedId/.test(m)) && limits.some((m) => /tags/.test(m)), limits.join('\n'));
+  assert.ok(messages(report.warnings, 'CHK-REMOTE-VALIDATION').some((m) => /catalog\.uploadImage no es una lectura \(POST\)/.test(m)));
+});
+
+test('aceptación: sube un archivo y avisa del rechazo del servidor', () => {
+  const ws = uploadsWorkspace();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  assert.deepEqual(model.operations.get('catalog.uploadImage').usedBy, ['catalog/product-edit']);
+  const plan = acceptancePlan(model).find((p) => p.page === 'catalog/product-edit');
+  const find = (title) => plan.cases.find((c) => c.title === title);
+  const file = find('«new-product» se envía').steps.find((s) => s.fill === 'Imagen');
+  assert.deepEqual(file, { fill: 'Imagen', kind: 'file', value: 'prueba.png', scope: 'page' });
+  const rejected = find('«Nombre» rechazado por el servidor lo avisa');
+  assert.deepEqual(rejected.mocks, [{ operation: 'GET /products/check', status: 409 }]);
+  assert.deepEqual(rejected.steps.slice(1).map((s) => Object.keys(s)[0]), ['fill', 'press', 'invalid', 'text']);
 });

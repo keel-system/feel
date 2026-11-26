@@ -295,9 +295,22 @@ const gated = (action, read) =>
 /** Con qué sesión se entra en una página: null si es pública; si no, un rol suyo y todos sus permisos. */
 const sessionFor = (page) => (page.access === 'public' ? null : { roles: page.roles.length ? [page.roles[0]] : [], permissions: page.permissions });
 
+/** El archivo de prueba de un campo file, según lo que admite (`upload.accept`): su nombre y su tipo. */
+function sampleFile(accept) {
+  const first = String(accept ?? '').split(',')[0].trim();
+  if (first.startsWith('image/')) return first === 'image/*' || first === 'image/png' ? 'prueba.png' : `prueba.${first.slice(6).replace('jpeg', 'jpg')}`;
+  if (first === 'application/pdf' || first === '.pdf') return 'prueba.pdf';
+  if (first.startsWith('.')) return `prueba${first}`;
+  return 'prueba.txt';
+}
+
+const MIME = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain' };
+const mimeOf = (name) => MIME[name.split('.').pop()] ?? 'application/octet-stream';
+
 /** Un valor válido para un campo según sus reglas, o null si no se puede inventar uno. */
 function validValue(field, rules) {
-  if (rules.pattern || rules.valueType === 'file' || rules.valueType === 'rows') return null;
+  if (rules.valueType === 'file') return { kind: 'file', value: sampleFile(rules.upload?.accept) };
+  if (rules.pattern || rules.valueType === 'rows') return null;
   const widget = field.widget ?? 'input';
   if (widget === 'select' || widget === 'radio' || widget === 'multiselect') return { kind: 'select' };
   if (widget === 'combobox') return { kind: 'search' };
@@ -373,7 +386,7 @@ function fillForm(section, rulesOf, scope, ctx = {}, initial = formDefaults(sect
       if (required) return null;
       continue;
     }
-    if (['select', 'search', 'range'].includes(value.kind) && (!required || filledAt(form, field))) continue;
+    if (['select', 'search', 'range', 'file'].includes(value.kind) && (!required || filledAt(form, field))) continue;
     if (value.kind === 'text') values[field.name] = value.value;
     form[field.name] =
       value.kind === 'text' ? { known: true, value: value.value } : value.kind === 'check' ? { known: true, value: true } : firstOption(field) !== undefined ? { known: true, value: firstOption(field) } : { known: false };
@@ -663,6 +676,23 @@ export function acceptancePlan(model) {
         ]);
       }
 
+      // validation.remote: con el servidor diciendo que no (409), el campo queda inválido con su mensaje.
+      const remote = formFields(section.fields).find(
+        (f) => rulesFor(section)(f.name).remote && TEXT_WIDGETS.has(f.widget ?? 'input') && (!stepOf || stepOf(f) === 0) && shows(f.visible, start) && !mayHold(f.disabled, start) && !mayHold(f.readonly, start)
+      );
+      const remoteOp = remote ? model.operations.get(rulesFor(section)(remote.name).remote.operation) : null;
+      const remoteValue = remote ? validValue(remote, rulesFor(section)(remote.name)) : null;
+      if (remoteOp && remoteValue?.kind === 'text') {
+        const label = remote.label ?? remote.name;
+        add(`«${label}» rechazado por el servidor lo avisa`, [
+          ...prefix,
+          { fill: label, kind: 'text', value: remoteValue.value, scope },
+          stepOf ? { nextStep: true, scope } : { press: submit.label, scope },
+          { invalid: label, scope },
+          { text: rulesFor(section)(remote.name).remote.message, scope }
+        ], { mocks: [{ operation: opKey(remoteOp), status: 409 }] });
+      }
+
       // unsaved: con un cambio sin enviar, salir por una navegación de la sección pide confirmación.
       if (section.unsaved === 'confirm' && scope === 'page') {
         const read = reader({ ...ctx, route: values, form: initial });
@@ -752,6 +782,10 @@ function stepCode(step) {
     if (step.kind === 'option') return `await ${field}.selectOption(${q(step.value)});`;
     if (step.kind === 'check') return `await ${field}.check();`;
     if (step.kind === 'search') return `await pickOption(${field});`;
+    // Un archivo: se elige y se espera a que esté listo (subido, si se sube aparte): entonces se ve su nombre.
+    if (step.kind === 'file') {
+      return `await ${field}.setInputFiles({ name: ${q(step.value)}, mimeType: ${q(mimeOf(step.value))}, buffer: Buffer.from('feel') });\n    await expect(${scopeOf(step)}.getByText(${q(step.value)}, { exact: true })).toBeVisible();`;
+    }
     if (step.kind === 'range') return `await ${field}.fill(${q(step.value)});\n    await field(${scopeOf(step)}, \`\${${q(step.fill)}} \${labels.until}\`).fill(${q(step.to)});`;
     return `await ${field}.fill(${q(step.value)});${step.submit ? `\n    await ${field}.press('Enter');` : ''}`;
   }

@@ -387,7 +387,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | hecho | `feel: "0.2"`, `feel migrate`, `feel add fragment`; ids `REF-EXPR`, `REF-FRAGMENT`, `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD`, `CHK-DSL-VERSION`. La fixture `store` usa el fragmento `product-fields`; el golden no cambia |
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
-| D3 — formularios avanzados | en curso | Se cierra en tres partes. **D3a hecha**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH` y `CHK-FORM-FIELD` en campos anidados. feel-react: `FormSection` con grupos, filas (`useFieldArray`), `Combobox`, `MultiSelect` y rango; `valueOr`, `dateRange`, `useDebouncedValue`. La fixture `store` prellena la edición de productos y usa los cinco widgets (y el alta rápida, combobox y rango). **D3b hecha**: `steps` (paso en la URL, «siguiente» valida el paso) y `unsaved: confirm` (`useBlocker`); id `CHK-FORM-STEP`; componente `Steps`; la fixture gana `admin/product-new` (asistente) y la edición avisa al salir. Pendiente: D3c (`upload`, `validation.remote`) |
+| D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
 | D4 — colecciones avanzadas | pendiente | |
 | D5 — navegación, overlays y documento | pendiente | |
 | D6 — datos vivos y caché | pendiente | |
@@ -442,13 +442,27 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
   después, lo enviado pasa a ser el valor inicial. Caso nuevo: «pide confirmación al salir con cambios» (escribe en
   el primer campo de texto y pulsa una navegación de la sección). `steps` y `unsaved` fuera de un `form` son
   `SCHEMA`.
+- **D3c, archivos**: `upload` agrupa los límites (`accept`, `maxSize` como `2MB`; sin ninguno es `OBL-UPLOAD-LIMITS`)
+  y, con `operation`, la subida aparte: `uploadFile` (XHR, porque fetch no informa del progreso de una subida) con
+  la sesión y el error del cliente; el campo guarda `upload.value` de la respuesta (por defecto `id`). Sin
+  `operation` el `File` viaja en el cuerpo del formulario, que debe ser multipart (`CHK-UPLOAD`); para que el tipo
+  cuadre, openapi-typescript genera `format: binary` como `Blob`. Una subida con parámetros de ruta deja un
+  `TODO(feel)`. `FileUpload` es un campo controlado: comprueba el tamaño, pinta el progreso y, al terminar, el nombre
+  (la aceptación lo espera antes de enviar). Desaparece el `z.any()` con TODO de `file`.
+- **D3c, validación remota**: un `refine` del schema que llama a la operación con el cliente tipado (no con
+  `queryClient`: un módulo no importa de `app/`, y sin caché, porque la respuesta de antes no sirve). 2xx vale, 4xx
+  muestra el mensaje; sin servidor (red, 5xx) se deja pasar: el envío se comprueba allí. El valor va en el parámetro
+  de query `param`, el que se llama como el campo o el único (`remoteParam`; `CHK-REMOTE-VALIDATION` si no hay o no
+  es una lectura). Caso nuevo: «<campo> rechazado por el servidor lo avisa» (escenario 409 del mock).
 - **Fixture**: la edición de productos se prellena con `catalog.getProduct` y gana etiquetas (multiselect),
   medidas (group), variantes (repeater, máx. 5), disponibilidad (daterange) y producto relacionado (combobox que
   busca con `searchProducts`); el alta rápida, una categoría (combobox que filtra en el cliente), una disponibilidad y un
   producto relacionado obligatorios, para que la aceptación los rellene en el navegador. `ProductInput` gana esos campos y `featured` con `example: false` (el ejemplo del mock no
   lo marca y el caso «aparece» sigue; un `default` lo volvería obligatorio en los tipos generados). El caso «Subcategoría espera a Categoría» ya no se emite en esta página: la
   categoría llega prellenada (lo sigue cubriendo `conditions.test.js`). D3b: `admin/product-new` (creada con `feel
-  add page`) es un alta en dos pasos con `unsaved`; la edición también lleva `unsaved`.
+  add page`) es un alta en dos pasos con `unsaved`; la edición también lleva `unsaved`. D3c: el alta gana una imagen
+  (`catalog.uploadImage`, multipart) y su nombre se comprueba con `catalog.checkProductName` (deja de usar el
+  fragmento: un `use` no se sobrescribe).
 
 ### D2
 
