@@ -179,12 +179,15 @@ Por cada página, mirando su captura:
 6. Si un formulario **edita** un registro, captura **objetos o listas** (una dirección, líneas, etiquetas, un
    periodo), elige entre **muchas** opciones o va **por pasos**, lee `references/forms.md` antes de elegir widget,
    `defaults`, `steps` y `unsaved`.
-7. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
+7. Si una colección (`table`, `list`, `cards`) **se ordena, se busca o lleva a cada elemento** (cabeceras que
+   ordenan, una caja de búsqueda, filas o tarjetas que se pulsan), lee `references/collections.md` antes de
+   declarar `sort`, `search`, `filters` o `rowLink`.
+8. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
    una `description` precisa y `notes`: no fuerces el DSL.
-8. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
+9. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
    lee `references/fragments.md` antes de decidir si va a un fragmento (`feel add fragment <nombre>`) o se queda
    en cada página.
-9. `feel validate <app> --wip` y corrige.
+10. `feel validate <app> --wip` y corrige.
 
 Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 

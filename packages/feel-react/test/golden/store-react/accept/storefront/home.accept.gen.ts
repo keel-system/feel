@@ -61,6 +61,13 @@ test.describe("storefront/home", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("un clic en «Desk lamp» lleva a su página", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    await page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first().click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1");
+  });
+
   test("«Ver catálogo» navega", async ({ page }) => {
     await page.goto("/");
     await ready(page);

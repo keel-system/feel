@@ -306,6 +306,75 @@
             "infinite"
           ]
         },
+        "sort": {
+          "type": "object",
+          "description": "table/list/cards (DSL 0.2): el orden de la colección, en la URL. Las columnas sortable de una tabla lo cambian.",
+          "additionalProperties": false,
+          "properties": {
+            "param": {
+              "type": "string",
+              "description": "Parámetro de query de la operación que lleva el orden. Por defecto, el que tenga de sort, sortBy, orderBy, order_by u ordering."
+            },
+            "default": {
+              "type": "string",
+              "pattern": "^-?[A-Za-z_][A-Za-z0-9_.]*$",
+              "description": "Orden al entrar: <campo> ascendente, -<campo> descendente."
+            },
+            "format": {
+              "enum": [
+                "signed",
+                "colon",
+                "comma"
+              ],
+              "description": "Cómo lo espera el contrato: signed (-price, por defecto), colon (price:desc) o comma (price,desc)."
+            }
+          }
+        },
+        "search": {
+          "type": "object",
+          "description": "table/list/cards (DSL 0.2): una caja de búsqueda sobre la colección; lo escrito va en la URL y en un parámetro de query.",
+          "additionalProperties": false,
+          "properties": {
+            "param": {
+              "$ref": "./common.schema.json#/definitions/fieldName",
+              "description": "Parámetro de query de la operación. Por defecto, q."
+            },
+            "live": {
+              "type": "boolean",
+              "description": "Busca mientras se escribe (tras un respiro); si no, al pulsar Intro."
+            },
+            "label": {
+              "type": "string",
+              "description": "Etiqueta accesible de la caja. Por defecto, el texto común de buscar."
+            },
+            "placeholder": {
+              "type": "string"
+            }
+          }
+        },
+        "rowLink": {
+          "description": "table/list/cards (DSL 0.2): la página a la que lleva un clic en un elemento (<módulo>/<página>); params con item.<campo>.",
+          "oneOf": [
+            {
+              "$ref": "./common.schema.json#/definitions/pageRef"
+            },
+            {
+              "type": "object",
+              "required": [
+                "to"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "to": {
+                  "$ref": "./common.schema.json#/definitions/pageRef"
+                },
+                "params": {
+                  "$ref": "./common.schema.json#/definitions/params"
+                }
+              }
+            }
+          ]
+        },
         "actions": {
           "type": "array",
           "items": {
@@ -430,6 +499,41 @@
             "required": [
               "tabs"
             ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "table",
+                  "list",
+                  "cards"
+                ]
+              }
+            }
+          },
+          "then": {},
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "sort"
+                  ]
+                },
+                {
+                  "required": [
+                    "search"
+                  ]
+                },
+                {
+                  "required": [
+                    "rowLink"
+                  ]
+                }
+              ]
+            }
           }
         }
       ],

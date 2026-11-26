@@ -9,6 +9,7 @@
 #     fechas (availability) y una referencia que se busca con searchProducts (relatedId) (D3).
 #   - uploadImage sube una imagen (multipart) y devuelve su id (imageId); checkProductName valida un nombre en el
 #     servidor: 200 si está libre, 409 si ya existe (D3).
+#   - listProducts busca con `q` y ordena con `sort` (`-price`) (D4).
 openapi: 3.1.0
 info: { title: catalog, version: 1.3.0 }
 paths:
@@ -17,6 +18,7 @@ paths:
       operationId: listProducts
       parameters:
         - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: sort, in: query, required: false, schema: { type: string } }
       responses:
         "200":
           description: ok

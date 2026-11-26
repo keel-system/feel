@@ -13,6 +13,8 @@ export interface DataTableProps<Row extends object> extends DataTableVariants {
   rowKey: (row: Row) => string;
   /** Buttons of each row (rowActions). */
   rowActions?: (row: Row) => ReactNode;
+  /** Where a row leads (rowLink): wraps its first cell in a link that stretches over the whole row. */
+  rowLink?: (row: Row, content: ReactNode) => ReactNode;
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
   empty?: ReactNode;
@@ -21,7 +23,7 @@ export interface DataTableProps<Row extends object> extends DataTableVariants {
 
 const ALIGN = { start: 'text-start', center: 'text-center', end: 'text-end' } as const;
 
-export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
+export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, rowLink, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
   if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
   const toggle = (field: string) =>
     onSortChange?.({ field, direction: sort?.field === field && sort.direction === 'asc' ? 'desc' : 'asc' });
@@ -56,15 +58,18 @@ export function DataTable<Row extends object>({ columns, rows, rowKey, rowAction
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((column) => (
-                <td key={column.field} className={ALIGN[column.align ?? 'start']}>
-                  <FormattedValue value={fieldValue(row, column.field)} format={column.format} />
-                </td>
-              ))}
+            <tr key={rowKey(row)} className={rowLink ? 'hover relative' : undefined}>
+              {columns.map((column, index) => {
+                const value = <FormattedValue value={fieldValue(row, column.field)} format={column.format} />;
+                return (
+                  <td key={column.field} className={ALIGN[column.align ?? 'start']}>
+                    {rowLink && index === 0 ? rowLink(row, value) : value}
+                  </td>
+                );
+              })}
               {rowActions ? (
                 <td>
-                  <div className="flex justify-end gap-2">{rowActions(row)}</div>
+                  <div className="relative z-10 flex justify-end gap-2">{rowActions(row)}</div>
                 </td>
               ) : null}
             </tr>

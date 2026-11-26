@@ -33,12 +33,29 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
-  test("el filtro «Buscar» va a la URL", async ({ page }) => {
+  test("ordenar por «Nombre» va a la URL y ordena las filas", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
-    await field(page, "Buscar").fill("prueba");
-    await field(page, "Buscar").press('Enter');
+    await page.getByRole('columnheader', { name: "Nombre", exact: true }).getByRole('button').click();
+    await expect(page.getByRole('columnheader', { name: "Nombre", exact: true })).toHaveAttribute('aria-sort', "descending");
+    await expect.poll(() => new URL(page.url()).searchParams.has("productsSort")).toBe(true);
+    await expect(page.getByRole('row').nth(1)).toContainText("Notebook");
+  });
+
+  test("buscar «Notebook» va a la URL y filtra", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await page.getByRole('searchbox', { name: "Buscar", exact: true }).fill("Notebook");
     await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(true);
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+  });
+
+  test("un clic en «Desk lamp» lleva a su página", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first().click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1");
   });
 
   test("«Alta rápida» abre el modal", async ({ page }) => {

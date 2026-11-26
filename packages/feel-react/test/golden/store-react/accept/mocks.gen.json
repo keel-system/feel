@@ -117,6 +117,15 @@
             "description": "A5, dotted"
           }
         ]
+      },
+      "query": {
+        "sort": {
+          "param": "sort",
+          "format": "signed"
+        },
+        "search": [
+          "q"
+        ]
       }
     },
     {

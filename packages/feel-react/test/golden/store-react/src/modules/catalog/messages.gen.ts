@@ -48,10 +48,8 @@ export const messages = {
             name: 'Nombre',
             price: 'Precio',
           },
-          filters: {
-            q: {
-              label: 'Buscar',
-            },
+          search: {
+            label: 'Buscar',
           },
           actions: {
             openQuickCreate: {

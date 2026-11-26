@@ -70,6 +70,11 @@ function FeaturedSection() {
       item={section.item}
       rows={section.rows}
       rowKey={section.rowKey}
+      rowLink={(row, content) => (
+        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">
+          {content}
+        </Link>
+      )}
       empty={section.empty}
       pagination={section.pagination}
       rowActions={(row) => (

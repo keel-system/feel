@@ -9,7 +9,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, camelCase, collectionOf, conditionExpressions, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -77,7 +77,12 @@ function pageSections(page) {
 }
 
 const sectionKey = (section) => camelCase(section.id);
-const pageKey = (section) => `${sectionKey(section)}Page`;
+const pageKey = (section) => collectionKeys(section).page;
+/** El search param del orden de una colección (D4): `-price`, como en la URL. */
+const sortKey = (section) => collectionKeys(section).sort;
+const paginated = (section) => COLLECTIONS.has(section.type) && Boolean(section.pagination) && section.pagination !== 'none';
+/** El orden y la búsqueda de una colección (D4), o los dos null si no es una colección. */
+const collectionOptions = (section, op = null) => (COLLECTIONS.has(section.type) ? collectionQuery(section, op) : { sort: null, search: null });
 const tabKey = (section) => `${sectionKey(section)}Tab`;
 /** El search param del paso de un asistente (steps). */
 const stepKey = (section) => `${sectionKey(section)}Step`;
@@ -116,8 +121,8 @@ function queryReferences(page) {
 
 /**
  * Search params de una página como [clave, schema Zod]: los `params` con `in: query`, los filtros
- * de sus colecciones, la página de cada colección paginada, la pestaña activa de cada `tabs` y, en el
- * login, la página a la que volver (`redirect`).
+ * de sus colecciones, su búsqueda, su orden, la página de cada colección paginada, la pestaña activa de cada
+ * `tabs` y, en el login, la página a la que volver (`redirect`).
  * El router los valida (validateSearch) y los hooks los leen: la URL es compartible.
  */
 export function pageSearch(page) {
@@ -126,6 +131,9 @@ export function pageSearch(page) {
   for (const name of queryReferences(page)) entries.set(name, 'z.string().optional()');
   for (const { section } of pageSections(page)) {
     for (const filter of section.filters ?? []) entries.set(filter.name, 'z.string().optional()');
+    const { sort, search } = collectionOptions(section);
+    if (search) entries.set(search.param, 'z.string().optional()');
+    if (sort) entries.set(sortKey(section), 'z.string().optional()');
     if (COLLECTIONS.has(section.type) && section.pagination && section.pagination !== 'none') {
       entries.set(pageKey(section), 'z.number().int().positive().optional().catch(undefined)');
     }
@@ -197,7 +205,7 @@ function valueOf(raw, kind, scope, ctx) {
  * nombre (un :id de la ruta, un filtro o search param, el campo de la fila, la página).
  * Devuelve el literal de params, las entradas de cuerpo y lo que no se pudo resolver.
  */
-function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null } = {}) {
+function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, sort = null } = {}) {
   const path = [];
   const query = [];
   const body = [];
@@ -220,7 +228,10 @@ function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null } = {
     const kind = op.kinds?.query?.[param.name];
     let expr = null;
     if (given[param.name] !== undefined) expr = valueOf(given[param.name], kind, scope, ctx);
-    else if (scope.term && param.name === 'q') expr = scope.term;
+    else if (sort && param.name === sort.param) {
+      ctx.uses.search = true;
+      expr = kind?.enum ? `${sort.expr} as never` : sort.expr;
+    } else if (scope.term && param.name === 'q') expr = scope.term;
     else if (ctx.search.has(param.name)) expr = valueOf(`query.${param.name}`, kind, scope, ctx);
     else if (pageParam && PAGE_PARAMS.includes(param.name)) {
       ctx.uses.search = true;
@@ -369,6 +380,9 @@ function sectionTexts(section) {
   if (section.columns?.length) out.columns = Object.fromEntries(section.columns.map((c) => [c.field, c.label ?? humanize(c.field)]));
   if (section.fields?.length) out.fields = fieldTexts(section.fields, { display: section.type !== 'form' });
   if (section.filters?.length) out.filters = fieldTexts(section.filters);
+  if (section.search?.label || section.search?.placeholder) {
+    out.search = Object.fromEntries(['label', 'placeholder'].filter((k) => section.search[k]).map((k) => [k, section.search[k]]));
+  }
   if (section.tabs?.length) out.tabs = Object.fromEntries(section.tabs.map((t) => [t.id, t.label]));
   if (section.steps?.length) out.steps = Object.fromEntries(section.steps.map((s) => [s.id, s.title]));
   if (section.actions?.length) out.actions = actionTexts(section.actions);
@@ -421,10 +435,48 @@ function pageReads(ctx) {
 
 /** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
 function readCall(ctx, section, read, imports) {
-  const pageParam = COLLECTIONS.has(section.type) && section.pagination && section.pagination !== 'none' ? pageKey(section) : null;
-  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam });
+  const pageParam = paginated(section) ? pageKey(section) : null;
+  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam, sort: sortArgument(section, read.op, imports) });
   const name = imports.add(`src/api/${read.op.service}/queries.gen.ts`, queryName(read.op));
   return { call: `${name}(${args.params ?? ''})`, todo: args.todo };
+}
+
+/** src/common/lib/sort.ts: el orden de la URL (`-price`) como estado de una tabla y como lo espera el contrato. */
+const SORT_FILE = 'src/common/lib/sort.ts';
+
+/**
+ * El orden que lleva la lectura de una colección (D4): `{ param, expr }` con el valor de la URL (o el `default`) en
+ * el formato del contrato, o null si la sección no ordena o el contrato no tiene dónde recibirlo.
+ */
+function sortArgument(section, op, imports) {
+  const { sort } = collectionOptions(section, op);
+  if (!sort?.param) return null;
+  const value = `search.${sortKey(section)}${sort.default ? ` ?? ${str(sort.default)}` : ''}`;
+  if (sort.format === 'signed') return { param: sort.param, expr: value };
+  return { param: sort.param, expr: `${imports.add(SORT_FILE, 'sortParam')}(${value}, ${str(sort.format)})` };
+}
+
+function sortLibFile(model) {
+  return generated(
+    SORT_FILE,
+    `${HEADER(model.name)}import type { SortState } from '../sections/section-types';
+
+/** A sort as the URL keeps it: "price" ascending, "-price" descending. */
+export function parseSort(text: string | undefined): SortState | null {
+  if (!text || text === '-') return null;
+  return text.startsWith('-') ? { field: text.slice(1), direction: 'desc' } : { field: text, direction: 'asc' };
+}
+
+/** The sort of a table as the URL keeps it. */
+export const sortText = (sort: SortState): string => (sort.direction === 'desc' ? \`-\${sort.field}\` : sort.field);
+
+/** A sort of the URL as the contract takes it: "price:desc" (colon) or "price,desc" (comma). */
+export function sortParam(text: string | undefined, format: 'colon' | 'comma'): string | undefined {
+  const sort = parseSort(text);
+  return sort ? \`\${sort.field}\${format === 'colon' ? ':' : ','}\${sort.direction}\` : undefined;
+}
+`
+  );
 }
 
 function todoComment(todo, indent) {
@@ -930,6 +982,48 @@ function sectionHook(ctx, entry, imports) {
         `setFilters: (values: { ${names.map((n) => `${objKey(n)}?: string | undefined`).join('; ')} }) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ...values${reset} }) });\n${I}}`
       );
     }
+    const { sort, search } = collectionOptions(section, read?.op ?? null);
+    const resetPage = paginated(section) ? `, ${pageKey(section)}: undefined` : '';
+    if (sort && section.type === 'table') {
+      // sort (D4): el orden vive en la URL (`-price`); las columnas sortable lo cambian y la lectura lo envía.
+      ctx.uses.search = true;
+      state.navigateSearch = true;
+      imports.add(SORT_FILE, 'parseSort');
+      imports.add(SORT_FILE, 'sortText');
+      imports.add('src/common/sections/section-types.ts', 'SortState', { type: true });
+      if (read && !sort.param) ret.push(`// TODO(feel): ${section.operation} takes no sort param: sort the rows here or add one to the contract.`);
+      ret.push(`sort: parseSort(search.${sortKey(section)}${sort.default ? ` ?? ${str(sort.default)}` : ''})`);
+      ret.push(`setSort: (sort: SortState) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ${sortKey(section)}: sortText(sort)${resetPage} }) });\n${I}}`);
+    } else if (sort && read && !sort.param) {
+      ret.push(`// TODO(feel): ${section.operation} takes no sort param: sort the rows here or add one to the contract.`);
+    }
+    if (search) {
+      // search (D4): lo buscado vive en la URL y va en el parámetro de query; en vivo, la página se reemplaza.
+      ctx.uses.search = true;
+      state.navigateSearch = true;
+      if (search.live) state.deferSearch = true;
+      if (read && !search.found) ret.push(`// TODO(feel): ${section.operation} takes no "${search.param}" query param: filter the rows here or add it to the contract.`);
+      const texts = sectionTexts(section).search ?? {};
+      if (!texts.label) state.common = true;
+      const parts = [
+        `value: search${prop(search.param)} ?? ''`,
+        `label: ${texts.label ? `${textBase}.search.label` : 'common.search'}`,
+        ...(texts.placeholder ? [`placeholder: ${textBase}.search.placeholder`] : []),
+        ...(search.live ? ['live: true'] : []),
+        `onSearch: (term: string) => {\n${I}    void navigateSearch({ search: (prev) => ({ ...prev, ${objKey(search.param)}: term || undefined${resetPage} })${search.live ? ', replace: true' : ''} });\n${I}  }`
+      ];
+      ret.push(`searchBox: {\n${parts.map((l) => `${I}  ${l},`).join('\n')}\n${I}}`);
+    }
+    const link = rowLinkOf(section);
+    if (link) {
+      // rowLink (D4): a dónde lleva un clic en un elemento, como el enlace de una acción navigate de la fila.
+      const target = navigateTarget(ctx, link.to, link.params, rowScope);
+      if (target) {
+        if (target.todo.length) ret.push(`// TODO(feel): resolve ${target.todo.join(', ')}.`);
+        const to = `{ to: ${target.to} as const${target.params ? `, params: ${target.params}` : ''}${target.search ? `, search: ${target.search}` : ''} }`;
+        ret.push(`rowLink: (row: (typeof rows)[number]) => (${to})`);
+      }
+    }
     if (section.pagination && section.pagination !== 'none') {
       ctx.uses.search = true;
       state.navigateSearch = true;
@@ -1201,7 +1295,12 @@ function sectionHook(ctx, entry, imports) {
   // Estado y hooks, en el orden de las reglas de React (todos arriba, sin condiciones).
   const head = [];
   if (ctx.uses.params) head.push('  const params = route.useParams();');
-  if (ctx.uses.search) head.push('  const search = route.useSearch();');
+  if (ctx.uses.search && state.deferSearch) {
+    // Una búsqueda en vivo cambia la URL a cada pausa: con el valor diferido la tabla sigue a la vista mientras
+    // carga la siguiente, en lugar de suspenderse (y perder el foco de la caja).
+    imports.add('react', 'useDeferredValue');
+    head.push('  const search = useDeferredValue(route.useSearch());');
+  } else if (ctx.uses.search) head.push('  const search = route.useSearch();');
   if (state.navigateSearch) head.push('  const navigateSearch = route.useNavigate();');
   if (state.navigate) {
     imports.add('@tanstack/react-router', 'useNavigate');
@@ -1480,6 +1579,15 @@ function sectionView(ctx, entry, info, view) {
     case 'list':
     case 'cards': {
       p.push(section.type === 'table' ? 'columns={section.columns}' : 'item={section.item}', 'rows={section.rows}', 'rowKey={section.rowKey}');
+      const { sort, search } = collectionOptions(section);
+      if (sort && section.type === 'table') p.push('sort={section.sort}', 'onSortChange={section.setSort}');
+      if (search) p.push('search={section.searchBox}');
+      if (rowLinkOf(section) && ctx.model.page(rowLinkOf(section).to)) {
+        view.imports.add('@tanstack/react-router', 'Link');
+        p.push(
+          'rowLink={(row, content) => (\n        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">\n          {content}\n        </Link>\n      )}'
+        );
+      }
       if (section.empty) p.push('empty={section.empty}');
       if (section.pagination && section.pagination !== 'none') p.push('pagination={section.pagination}');
       if (section.filters?.length) p.push(`filters={\n${filtersJsx(section, view, '        ')}\n      }`);
@@ -1819,6 +1927,7 @@ export function pageFiles(model) {
     for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
+  if (model.pages.some((page) => pageSections(page).some(({ section }) => collectionOptions(section).sort))) files.push(sortLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.options?.search)))) files.push(debounceFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.widget === 'file' && f.upload?.operation)))) files.push(uploadLibFile(model));
   const test = pagesTest(model);

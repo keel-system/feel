@@ -240,6 +240,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                sort?: string;
             };
             header?: never;
             path?: never;

@@ -144,8 +144,8 @@ sections:
 | `type` | Para qué | Claves propias |
 |---|---|---|
 | `form` | Capturar y enviar | `fields` (obligatorio), `operation` (la que envía), `on` |
-| `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `pagination`, `rowActions`, `empty` |
-| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta), `filters`, `pagination`, `rowActions`, `empty` |
+| `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
+| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Contenido estático | `content` |
@@ -216,7 +216,7 @@ gramática. Cada raíz solo vale donde hay de dónde leerla; fuera de su sitio e
 |---|---|---|
 | `route.<param>` | Un parámetro de la ruta de la página | En toda la página, si la ruta tiene `:<param>` |
 | `query.<param>` | Un search param de la URL (se añade a los de la página) | En toda la página |
-| `item.<campo>` | La fila de una colección | En `rowActions` (y sus `on`) |
+| `item.<campo>` | La fila de una colección | En `rowActions` (y sus `on`) y en los `params` de `rowLink` |
 | `form.<campo>` | Los valores del formulario | En una sección `form`, con un campo suyo: su `params` y su `on` (al enviar), sus condiciones y las `options.params` de sus campos (no el propio campo) |
 | `session.<id\|name\|roles\|permissions>` | El usuario de la sesión | En toda la página, si la app declara `auth` (`permissions`, con `auth.user.permissions`) |
 | `state.*` · `env.*` | Estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
@@ -341,6 +341,34 @@ y el navegador avisa al cerrar la pestaña. Tras un envío correcto no se pregun
 ruta en la respuesta (`dimensions.width`); el que no está empieza vacío. Sus `params` leen `route.*`, `query.*` y
 `session.*`.
 
+### Colecciones avanzadas
+
+DSL 0.2: ordenar, buscar y entrar en un elemento de una `table`, `list` o `cards`. Su estado vive en la URL (se
+puede compartir y el botón atrás lo deshace) y llega a la lectura como parámetros de query.
+
+```yaml
+- id: products
+  type: table
+  operation: catalog.listProducts
+  sort: { default: -createdAt }         # sort.param: por defecto el del contrato (sort, sortBy, orderBy…)
+  search: { param: q, live: true }      # una caja de búsqueda; live: mientras se escribe
+  rowLink: catalog/product-detail       # un clic en una fila lleva a su página (:id de item.id)
+  columns:
+    - { field: name, label: Nombre, sortable: true }
+    - { field: price, label: Precio, format: currency, sortable: true }
+```
+
+| Clave | Qué hace |
+|---|---|
+| `sort` | El orden de la colección: `default` (`name` ascendente, `-name` descendente), `param` (el parámetro de query que lo recibe; por defecto el que el contrato tenga de `sort`, `sortBy`, `orderBy`, `order_by` u `ordering`) y `format` (`signed`: `-price`, por defecto · `colon`: `price:desc` · `comma`: `price,desc`). En la URL va siempre como `-price`, en `<sección>Sort`. |
+| `columns[].sortable` | La cabecera de la columna ordena por ella (y vuelve a pulsarla, al revés). Una tabla con columnas `sortable` ordena aunque no declare `sort`. |
+| `search` | Una caja de búsqueda sobre la colección: lo escrito va al search param y al parámetro de query `param` (por defecto `q`). `live: true` busca mientras se escribe, tras una pausa; si no, al pulsar Intro. `label` y `placeholder`, sus textos (por defecto, el texto común de buscar). |
+| `rowLink` | La página a la que lleva un clic en un elemento: `<módulo>/<página>`, o `{ to, params }` con `item.<campo>`. Los parámetros de ruta que no se declaran salen del campo de la fila que se llama igual. |
+
+Cambiar el orden o la búsqueda vuelve a la primera página. Si el contrato no tiene dónde recibirlos
+(`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`), el generador deja el estado en la URL y un `TODO(feel)` para ordenar o
+filtrar en el cliente.
+
 ## Fragmentos
 
 Un grupo de campos o de secciones que varias páginas repiten (una dirección, un resumen) se escribe una vez en
@@ -462,6 +490,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-REMOTE-VALIDATION` | aviso | La operación de `validation.remote` no es una lectura o no tiene un parámetro de query para el valor. |
 | `CHK-FORM-STEP` | aviso | Un paso de `steps` cita algo que no es un campo del formulario, o un campo está en dos pasos o en ninguno (no se vería). |
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
+| `CHK-SORT-PARAM` | aviso | DSL 0.2: una colección ordena (`sort` o columnas `sortable`) y su operación no es una lectura o no tiene el parámetro de query del orden; `sort.default` no está en las filas de la respuesta, o `sort` no tiene `default` ni columnas `sortable`. |
+| `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
@@ -476,7 +506,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |
 | `REF-OPERATION` | error* | El `operationId` no existe en el contrato. |
-| `REF-PAGE` | error* | Una navegación apunta a una página que no existe. |
+| `REF-PAGE` | error* | Una navegación (también un `rowLink`) apunta a una página que no existe. |
 | `REF-LAYOUT` | error* | El layout no existe en el módulo ni en la app. |
 | `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
 | `REF-IMAGE` | error* | `reference.image` no existe. |

@@ -59,6 +59,7 @@ export function useFeaturedSection() {
     rows,
     rowKey: (row: (typeof rows)[number]) => String(row.id),
     empty: texts.featured.empty,
+    rowLink: (row: (typeof rows)[number]) => ({ to: '/catalog/$id' as const, params: { id: String(row.id) } }),
     pagination: {
       page: search.featuredPage ?? 1,
       pageCount: data.totalPages,

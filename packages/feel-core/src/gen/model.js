@@ -10,6 +10,7 @@ import path from 'node:path';
 import { effectiveLayout, fullRoute, loadApp, nestedFields, sectionActions, walkSections } from '../lib/app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
 import { isProvisional } from '../lib/provisional.js';
+import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
 
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
@@ -174,6 +175,66 @@ export function remoteParam(field, op) {
   const declared = field.validation?.remote?.param;
   if (declared) return names.includes(declared) ? declared : null;
   return names.includes(own) ? own : names.length === 1 ? names[0] : null;
+}
+
+/** Parámetros de query con los que un contrato suele recibir el orden de una colección. */
+const SORT_PARAMS = ['sort', 'sortBy', 'orderBy', 'order_by', 'ordering'];
+
+/** Un orden escrito como en la URL: `price` ascendente, `-price` descendente. */
+export function parseSort(text) {
+  const value = String(text ?? '');
+  if (!value || value === '-') return null;
+  return value.startsWith('-') ? { field: value.slice(1), direction: 'desc' } : { field: value, direction: 'asc' };
+}
+
+/** Un orden de la URL (`-price`) como lo espera el contrato: signed (`-price`), colon (`price:desc`) o comma (`price,desc`). */
+export function encodeSort(text, format = 'signed') {
+  const sort = parseSort(text);
+  if (!sort || format === 'signed') return sort ? String(text) : null;
+  return `${sort.field}${format === 'colon' ? ':' : ','}${sort.direction}`;
+}
+
+/** Lo contrario de encodeSort: el orden que recibe la operación, escrito como en la URL. */
+export function decodeSort(text, format = 'signed') {
+  if (format === 'signed') return parseSort(text);
+  const [field, direction] = String(text ?? '').split(format === 'colon' ? ':' : ',');
+  return field ? { field, direction: direction === 'desc' ? 'desc' : 'asc' } : null;
+}
+
+/**
+ * El orden y la búsqueda de una colección (D4) como datos. `sort` existe si la sección lo declara o tiene
+ * columnas `sortable`: `param` es el parámetro de query del contrato que lo recibe (el declarado o uno de
+ * SORT_PARAMS; null si no lo tiene) y `fields`, las columnas que lo cambian. `search.param` es el search param
+ * de la URL y, si `found`, también el parámetro de query de la operación.
+ */
+export function collectionQuery(section, op) {
+  const names = (op?.queryParams ?? []).map((p) => p.name);
+  const fields = (section.columns ?? []).filter((c) => c.sortable).map((c) => c.field);
+  let sort = null;
+  if (section.sort || fields.length) {
+    const declared = section.sort?.param ?? null;
+    const param = declared ? (names.includes(declared) ? declared : null) : (SORT_PARAMS.find((name) => names.includes(name)) ?? null);
+    sort = { param, declared, default: section.sort?.default ?? null, format: section.sort?.format ?? 'signed', fields };
+  }
+  const search = section.search
+    ? { param: section.search.param ?? 'q', found: names.includes(section.search.param ?? 'q'), live: Boolean(section.search.live) }
+    : null;
+  return { sort, search };
+}
+
+/**
+ * Los search params de la URL con el estado de una colección: su página y su orden (`productsPage`,
+ * `productsSort`). La URL es parte del diseño: la comparten los generadores y la prueba la comprueba.
+ */
+export function collectionKeys(section) {
+  const base = camelCase(section.id);
+  return { page: `${base}Page`, sort: `${base}Sort` };
+}
+
+/** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, params }` o null. */
+export function rowLinkOf(section) {
+  if (!section.rowLink) return null;
+  return typeof section.rowLink === 'string' ? { to: section.rowLink, params: {} } : { to: section.rowLink.to, params: section.rowLink.params ?? {} };
 }
 
 /** Tipo del valor de los widgets que no dependen de `type`. */

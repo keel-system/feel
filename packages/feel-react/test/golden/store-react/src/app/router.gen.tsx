@@ -101,12 +101,13 @@ const catalogProductListRoute = createRoute({
   path: '/catalog',
   validateSearch: z.object({
     q: z.string().optional(),
+    productsSort: z.string().optional(),
   }),
   beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
   loaderDeps: ({ search }) => search,
   loader: async ({ context, deps: search }) => {
     await Promise.all([
-      context.queryClient.prefetchQuery(listProductsQuery({ query: { q: search.q } })),
+      context.queryClient.prefetchQuery(listProductsQuery({ query: { q: search.q, sort: search.productsSort ?? 'name' } })),
     ]);
   },
   component: lazyRouteComponent(() => import('../modules/catalog/pages/product-list/product-list-page'), 'ProductListPage'),

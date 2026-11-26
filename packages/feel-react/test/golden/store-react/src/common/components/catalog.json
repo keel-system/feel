@@ -390,7 +390,7 @@
     {
       "name": "data-table",
       "import": "src/common/components/data-table/data-table",
-      "description": "Collection in columns (section table) with sortable headers and row actions.",
+      "description": "Collection in columns (section table) with sortable headers, row actions and a link per row (rowLink).",
       "aliases": [
         "table"
       ],
@@ -428,6 +428,27 @@
       },
       "defaults": {
         "size": "sm"
+      }
+    },
+    {
+      "name": "search-box",
+      "import": "src/common/components/search-box/search-box",
+      "description": "Search box above a collection (section search): sends what is typed on Enter or, live, when typing pauses.",
+      "aliases": [
+        "search",
+        "searchbox"
+      ],
+      "variants": {
+        "size": [
+          "xs",
+          "sm",
+          "md",
+          "lg",
+          "xl"
+        ]
+      },
+      "defaults": {
+        "size": "md"
       }
     },
     {

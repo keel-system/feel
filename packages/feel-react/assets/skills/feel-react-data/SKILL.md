@@ -1,6 +1,6 @@
 ---
 name: feel-react-data
-description: How server data works in this project - TanStack Query over the generated openapi-fetch client of src/api, section hooks, invalidation and MSW mocks. Use when a view needs data, a mutation, loading or error states, when you look at src/api, queryOptions, mutationOptions or mocks.gen.ts, or when you write a test that overrides a mock.
+description: How server data works in this project - TanStack Query over the generated openapi-fetch client of src/api, section hooks, invalidation and MSW mocks. Use when a view needs data, a mutation, loading or error states, when you look at src/api, queryOptions, mutationOptions or mocks.gen.ts, when a collection sorts, searches or links its rows, or when you write a test that overrides a mock.
 ---
 
 # Server data
@@ -19,6 +19,10 @@ reference shape. Do not write code from memory of an older major.
   mutations with the outcomes of the spec. A view calls the hook; it never fetches, invalidates or toasts on
   its own.
 - Every data section stays inside an `AsyncBoundary`: one slow or failing section does not block the page.
+- **Collections** keep their sort (`<section>Sort`, as `-price`), search and page in the URL: the hook returns
+  `sort`/`setSort`, `searchBox` and `rowLink`, and the read already sends them. Pass them to the section
+  (`sort`, `onSortChange`, `search`, `rowLink`); never sort, filter or debounce in the view unless a
+  `TODO(feel)` says the contract cannot.
 
 ## Rules
 

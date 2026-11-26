@@ -8,11 +8,12 @@ sections:
   - id: products
     type: table
     operation: catalog.listProducts
+    sort: { default: name }
+    search: { param: q, live: true, label: Buscar }
+    rowLink: catalog/product-detail
     columns:
-      - { field: name, label: Nombre }
-      - { field: price, label: Precio, format: currency }
-    filters:
-      - { name: q, label: Buscar, widget: input, type: search }
+      - { field: name, label: Nombre, sortable: true }
+      - { field: price, label: Precio, format: currency, sortable: true }
     empty: Aún no hay productos
     actions:
       - { label: Alta rápida, kind: open, to: quick-create, style: btn-primary }

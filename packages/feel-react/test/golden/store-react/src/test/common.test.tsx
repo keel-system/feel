@@ -73,6 +73,18 @@ describe('common', () => {
     expect(changes).toEqual([{ field: 'name', direction: 'asc' }]);
   });
 
+  it('links the first cell of a row (rowLink)', () => {
+    render(
+      <DataTable
+        columns={[{ field: 'name', label: 'Name' }]}
+        rows={[{ id: '1', name: 'Desk' }]}
+        rowKey={(row) => row.id}
+        rowLink={(row, content) => <a href={`/products/${row.id}`}>{content}</a>}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Desk' }).getAttribute('href')).toBe('/products/1');
+  });
+
   it('resolves a confirmation with the answer', async () => {
     const answer = confirm('Delete?');
     expect(useConfirmStore.getState().request?.message).toBe('Delete?');

@@ -61,6 +61,7 @@ function pageData(page) {
       if (action.on?.success?.navigate) links.add(action.on.success.navigate);
     }
     if (section.on?.success?.navigate) links.add(section.on.success.navigate);
+    if (section.rowLink) links.add(typeof section.rowLink === 'string' ? section.rowLink : section.rowLink.to);
     if (section.defaults?.operation) operations.add(section.defaults.operation);
     for (const field of nestedFields(section.fields)) {
       if (field.options?.operation) operations.add(field.options.operation);

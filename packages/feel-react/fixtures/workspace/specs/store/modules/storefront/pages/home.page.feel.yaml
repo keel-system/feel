@@ -23,6 +23,7 @@ sections:
     operation: catalog.searchProducts
     item: { title: name, subtitle: description, badge: categoryId, meta: [ price ] }
     pagination: pages
+    rowLink: catalog/product-detail
     empty: No hay productos destacados
     rowActions:
       - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }

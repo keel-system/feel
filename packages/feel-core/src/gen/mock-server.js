@@ -5,7 +5,8 @@
 //
 // Estado: cada GET de una colección (/products) siembra sus filas; POST a la colección añade, PUT/PATCH
 // a /products/{id} cambia, DELETE quita y GET /products/{id} devuelve la fila (sobre el ejemplo). El
-// resto de operaciones responde su ejemplo.
+// resto de operaciones responde su ejemplo. Si los datos dicen con qué parámetros de query busca y ordena
+// una colección (`query`), el GET filtra las filas por lo buscado y las ordena.
 //
 // Sesión (si los datos traen `auth`): el login la abre y devuelve un token; `me` y `refresh` responden 401 sin
 // ella; el logout la cierra. El usuario es el del ejemplo con los roles y permisos que fije la prueba.
@@ -106,8 +107,41 @@ function withSession(state, body, { token = false, user = false }) {
 
 const json = (status, body) => ({ status, body });
 
+/** Un valor de una fila por su ruta con puntos (category.name). */
+const valueAt = (row, field) => String(field).split('.').reduce((value, key) => (value == null ? undefined : value[key]), row);
+
+/** El orden que recibe la operación (`-price`, `price:desc`, `price,desc`) como { field, direction }. */
+function readSort(text, format) {
+  if (!text) return null;
+  if (!format || format === 'signed') return text.startsWith('-') ? { field: text.slice(1), direction: 'desc' } : { field: text, direction: 'asc' };
+  const [field, direction] = text.split(format === 'colon' ? ':' : ',');
+  return field ? { field, direction: direction === 'desc' ? 'desc' : 'asc' } : null;
+}
+
+/** Las filas de una colección con la búsqueda y el orden de la petición (`query` de la operación en los datos). */
+function queried(rows, rules, query) {
+  if (!rules) return rows;
+  let out = rows;
+  for (const param of rules.search ?? []) {
+    const term = String(query[param] ?? '').trim().toLowerCase();
+    if (!term) continue;
+    out = out.filter((row) => Object.values(row ?? {}).some((value) => ['string', 'number'].includes(typeof value) && String(value).toLowerCase().includes(term)));
+  }
+  const sort = rules.sort ? readSort(query[rules.sort.param], rules.sort.format) : null;
+  if (sort) {
+    const sign = sort.direction === 'desc' ? -1 : 1;
+    const compare = (a, b) => {
+      const [x, y] = [valueAt(a, sort.field), valueAt(b, sort.field)];
+      if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+      return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+    };
+    out = [...out].sort((a, b) => sign * compare(a, b));
+  }
+  return out;
+}
+
 /** Respuesta a una petición, sin red: la usan el servidor y el generador de las pruebas (sus expectativas). */
-export function mockRespond(state, { method, pathname, body = null }) {
+export function mockRespond(state, { method, pathname, query = {}, body = null }) {
   const verb = method.toUpperCase();
   let op = null;
   let params = null;
@@ -145,7 +179,7 @@ export function mockRespond(state, { method, pathname, body = null }) {
   const id = last && isParam(last) ? params[last.slice(1, -1)] : null;
 
   if (verb === 'GET' && own) {
-    const rows = scenario?.empty ? [] : clone(own.rows);
+    const rows = scenario?.empty ? [] : queried(clone(own.rows), op.query, query);
     const { path: at } = collectionPath(sample);
     if (at === null) return json(status, rows);
     return json(status, { ...sample, [at]: rows });
@@ -213,7 +247,7 @@ export function startMockServer(data, port) {
     } catch {
       body = null; // multipart u otro medio: el mock no lo interpreta
     }
-    const { pathname } = new URL(req.url, 'http://mock');
+    const { pathname, searchParams } = new URL(req.url, 'http://mock');
     if (req.method === 'POST' && pathname === '/__feel/reset') {
       state = createMockState(data);
       send(res, json(204, null));
@@ -229,7 +263,7 @@ export function startMockServer(data, port) {
       send(res, json(204, null));
       return;
     }
-    send(res, mockRespond(state, { method: req.method, pathname, body }));
+    send(res, mockRespond(state, { method: req.method, pathname, query: Object.fromEntries(searchParams), body }));
   });
   return new Promise((resolve) => server.listen(port, () => resolve(server)));
 }

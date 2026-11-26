@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, collectionOf, formFields, parseExpression, pathParams, remoteParam, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, collectionOf, collectionQuery, formFields, parseExpression, parseSort, pathParams, remoteParam, rowLinkOf, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -62,6 +62,8 @@ function* navigationTargets(page) {
       results.push(...fromOn(action.on, at));
     }
     results.push(...fromOn(section.on, where));
+    const link = rowLinkOf(section);
+    if (link) results.push({ to: link.to, where: `${where}.rowLink` });
   });
   yield* results;
 }
@@ -146,7 +148,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       return `aquí solo valen ${[roots.slice(0, -1).join(', '), roots.at(-1)].filter(Boolean).join(' y ')}`;
     }
     if (expr.source === 'route' && !scope.route.has(expr.name)) return `no está en la ruta ${scope.path}`;
-    if (expr.source === 'item' && !scope.item) return 'solo vale en rowActions (la fila de una colección)';
+    if (expr.source === 'item' && !scope.item) return 'solo vale en rowActions y rowLink (la fila de una colección)';
     if (expr.source === 'form' && !scope.form) return 'solo vale en un formulario: al enviarlo (su params y su on), en sus condiciones y en sus opciones';
     if (expr.source === 'form' && !scope.form.has(expr.path[0])) return 'no es un campo del formulario';
     if (expr.source === 'form' && scope.self === expr.name) return 'es el propio campo';
@@ -226,6 +228,38 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       }
     } else if (['detail', 'stats'].includes(section.type)) {
       for (const field of section.fields ?? []) if (missing(String(field.name).split('.'))) say('CHK-DETAIL-FIELD', `fields.${field.name}`, field.name);
+    }
+  };
+
+  // CHK-SORT-PARAM y CHK-SEARCH-PARAM (D4): el orden y la búsqueda de una colección llegan a su lectura.
+  const checkCollectionQuery = (section, resolved, file, where) => {
+    const query = [...(resolved.doc.paths?.[resolved.path]?.parameters ?? []), ...(resolved.operation.parameters ?? [])]
+      .map((p) => deref(resolved.doc, p))
+      .filter((p) => p?.in === 'query')
+      .map((p) => ({ name: p.name }));
+    const { sort, search } = collectionQuery(section, { queryParams: query });
+    const reads = resolved.method === 'GET';
+    if (sort) {
+      if (!reads) add('warnings', 'CHK-SORT-PARAM', file, `${where}.sort: ${section.operation} no es una lectura (${resolved.method})`);
+      else if (!sort.param) {
+        const why = sort.declared ? `no tiene el parámetro de query «${sort.declared}»` : 'no tiene un parámetro de query para el orden (declara sort.param)';
+        add('warnings', 'CHK-SORT-PARAM', file, `${where}.sort: ${section.operation} ${why}`);
+      }
+      const first = parseSort(sort.default);
+      if (first && reads) {
+        const schema = responseSchema(resolved.doc, resolved.operation);
+        const collection = collectionOf(successResponse(resolved.doc, resolved.operation).body);
+        const segments = [...(collection.path ? [collection.path] : []), ...first.field.split('.')];
+        if (schema && collection.found && schemaHasPath(resolved.doc, schema, segments) === false) {
+          add('warnings', 'CHK-SORT-PARAM', file, `${where}.sort.default: «${first.field}» no está en las filas de la respuesta de ${section.operation}`);
+        }
+      }
+      if (!sort.fields.length && !sort.default) add('warnings', 'CHK-SORT-PARAM', file, `${where}.sort: sin default ni columnas sortable, nada lo fija ni lo cambia`);
+    }
+    if (search) {
+      if (!reads) add('warnings', 'CHK-SEARCH-PARAM', file, `${where}.search: ${section.operation} no es una lectura (${resolved.method})`);
+      else if (!search.found) add('warnings', 'CHK-SEARCH-PARAM', file, `${where}.search: ${section.operation} no tiene el parámetro de query «${search.param}»`);
+      if ((section.filters ?? []).some((f) => f.name === search.param)) add('warnings', 'CHK-SEARCH-PARAM', file, `${where}.search: «${search.param}» ya es un filtro de la sección`);
     }
   };
 
@@ -418,6 +452,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (field.options?.search) checkSearch(field, file, `${where}.fields.${field.name}.options.search`);
       }
       if (resolved) checkResponseFields(section, resolved, file, where);
+      if (resolved && ['table', 'list', 'cards'].includes(section.type)) checkCollectionQuery(section, resolved, file, where);
 
       // Expresiones: el formulario se ve en lo que se envía, en su on, en sus condiciones y en las opciones de
       // sus campos; la fila, en las rowActions.
@@ -489,6 +524,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       for (const column of section.columns ?? []) {
         if (column.visible !== undefined) checkCondition(column.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.columns.${column.field}.visible`);
       }
+      const link = rowLinkOf(section);
+      if (link) checkExpressions(link.params, { ...base, item: true }, file, `${where}.rowLink`);
       for (const tab of section.tabs ?? []) {
         if (tab.visible !== undefined) checkCondition(tab.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.tabs.${tab.id}.visible`);
       }

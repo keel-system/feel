@@ -17,13 +17,16 @@
 // otro role=group «<etiqueta> <n>» con un botón `labels.remove`; el repeater añade filas con `labels.add`;
 // un combobox es role=combobox que ofrece role=option; un daterange son dos campos, el segundo
 // «<etiqueta> <labels.until>». `labels` los da el adaptador de cada generador (acceptanceLabels).
+// Colecciones (D4): una columna que ordena es un button dentro de su columnheader, que lleva aria-sort cuando
+// ordena; la caja de búsqueda es role=searchbox con su etiqueta (o `labels.search`); el texto del título de un
+// elemento con `rowLink` lleva a su página al pulsarlo.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, collectionOf, formFields, parseExpression, parseParam, pathParams } from './model.js';
+import { allFields, collectionKeys, collectionOf, collectionQuery, encodeSort, formFields, parseExpression, parseParam, parseSort, pathParams, rowLinkOf } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,9 +53,22 @@ export function mockData(model) {
         user: model.auth.user
       }
     : null;
+  // Con qué parámetros de query buscan y ordenan las colecciones que lee cada operación (D4).
+  const query = new Map();
+  for (const page of model.pages) {
+    walkSections(page.spec, (section) => {
+      const op = section.operation ? model.operations.get(section.operation) : null;
+      if (!op || op.kind !== 'query') return;
+      const { sort, search } = collectionQuery(section, op);
+      const rules = query.get(op.ref) ?? {};
+      if (sort?.param) rules.sort = { param: sort.param, format: sort.format };
+      if (search?.found) rules.search = [...new Set([...(rules.search ?? []), search.param])];
+      if (Object.keys(rules).length) query.set(op.ref, rules);
+    });
+  }
   return {
     operations: [...model.operations.values()]
-      .map((op) => ({ method: op.method, path: op.path, success: op.success }))
+      .map((op) => ({ method: op.method, path: op.path, success: op.success, ...(query.has(op.ref) ? { query: query.get(op.ref) } : {}) }))
       .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method)),
     ...(auth ? { auth } : {})
   };
@@ -69,7 +85,9 @@ function routeValues(model, state, target) {
   const values = {};
   for (const page of model.pages) {
     walkTop(page.spec, (section) => {
-      for (const { action } of sectionActions(section)) {
+      const link = rowLinkOf(section);
+      const navigations = [...sectionActions(section).map(({ action }) => action), ...(link ? [{ kind: 'navigate', to: link.to, params: rowLinkParams(model, link, section) }] : [])];
+      for (const action of navigations) {
         if (action.kind !== 'navigate' || action.to !== target.id) continue;
         const row = firstRow(model, state, section, {});
         for (const [name, expr] of Object.entries(action.params ?? {})) {
@@ -81,6 +99,21 @@ function routeValues(model, state, target) {
   }
   for (const name of target.routeParams) values[name] ??= '1';
   return values;
+}
+
+/**
+ * Los params de un `rowLink`: los declarados y, para cada parámetro de la ruta de destino que falte, el campo de la
+ * fila que se llama igual (como hace el generador).
+ */
+function rowLinkParams(model, link, section) {
+  const target = model.page(link.to);
+  const op = section.operation ? model.operations.get(section.operation) : null;
+  const row = op?.kind === 'query' ? collectionOf(op.success.body).row : null;
+  const params = { ...link.params };
+  for (const name of target?.routeParams ?? []) {
+    if (params[name] === undefined && row && typeof row === 'object' && name in row) params[name] = `item.${name}`;
+  }
+  return params;
 }
 
 /** Secciones de una página o de un modal, entrando en las pestañas. */
@@ -99,7 +132,7 @@ function walkTop(container, visit, { tabs = 'all' } = {}) {
  * Respuesta de la operación de lectura de una sección (o de lo que prellena un formulario: `defaults`), con los
  * parámetros de ruta resueltos.
  */
-function sectionBody(model, state, section, values) {
+function sectionBody(model, state, section, values, query = {}) {
   const op = section.operation ? model.operations.get(section.operation) : null;
   if (!op || op.kind !== 'query') return null;
   const params = {};
@@ -107,7 +140,7 @@ function sectionBody(model, state, section, values) {
     const p = parseParam(section.params?.[name] ?? `route.${name}`);
     params[name] = p.source === 'literal' ? String(p.value) : (values[p.name] ?? '1');
   }
-  const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params) });
+  const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params), query });
   return response.status < 400 ? response.body : null;
 }
 
@@ -119,7 +152,9 @@ export function acceptanceLabels(model) {
   const widgets = new Set(model.pages.flatMap((page) => page.sections.flatMap((s) => s.rules.map((r) => r.valueType))));
   let wizard = false;
   for (const page of model.pages) walkSections(page.spec, (section) => (wizard ||= Boolean(section.steps?.length)));
-  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(wizard ? ['next'] : [])];
+  let search = false;
+  for (const page of model.pages) walkSections(page.spec, (section) => (search ||= Boolean(section.search && !section.search.label)));
+  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(wizard ? ['next'] : []), ...(search ? ['search'] : [])];
 }
 
 /**
@@ -616,6 +651,64 @@ export function acceptancePlan(model) {
       }
     }, { tabs: 'first' });
 
+    // Colecciones (D4): ordenar por una columna, buscar y entrar en un elemento. Las filas esperadas salen del
+    // servidor de mocks con la misma query que enviará la app.
+    walkTop(page.spec, (section, tab) => {
+      if (tab || !['table', 'list', 'cards'].includes(section.type) || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      const op = section.operation ? model.operations.get(section.operation) : null;
+      if (!op || op.kind !== 'query') return;
+      const { sort, search } = collectionQuery(section, op);
+      const rowsWith = (query) => {
+        const body = sectionBody(model, state, section, values, query);
+        const collection = collectionOf(body);
+        if (!collection.found) return [];
+        return (collection.path ? body[collection.path] : body) ?? [];
+      };
+      const initial = sort?.param && sort.default ? { [sort.param]: encodeSort(sort.default, sort.format) } : {};
+      if (sort && section.type === 'table') {
+        const current = parseSort(sort.default);
+        const columns = (section.columns ?? []).filter((c) => c.sortable && shows(c.visible, reader({ ...ctx, route: values })));
+        const before = rowLabel(section, rowsWith(initial)[0]);
+        const candidates = columns.map((column) => {
+          const direction = current?.field === column.field && current.direction === 'asc' ? 'desc' : 'asc';
+          const text = `${direction === 'desc' ? '-' : ''}${column.field}`;
+          const first = sort.param ? rowLabel(section, rowsWith({ [sort.param]: encodeSort(text, sort.format) })[0]) : null;
+          return { column, direction, first };
+        });
+        const pick = candidates.find((c) => c.first && c.first !== before) ?? candidates[0];
+        if (pick) {
+          const label = pick.column.label ?? pick.column.field;
+          const reorders = Boolean(pick.first && pick.first !== before);
+          add(`ordenar por «${label}» va a la URL${reorders ? ' y ordena las filas' : ''}`, [
+            { sortBy: label },
+            { sorted: label, direction: pick.direction },
+            { query: collectionKeys(section).sort },
+            ...(reorders ? [{ firstRow: pick.first }] : [])
+          ]);
+        }
+      }
+      if (search) {
+        const labels = rowsWith(initial).map((row) => rowLabel(section, row)).filter(Boolean);
+        const term = labels.length > 1 ? labels[1] : (labels[0] ?? 'prueba');
+        const found = search.found ? rowsWith({ ...initial, [search.param]: term }).map((row) => rowLabel(section, row)) : [];
+        const gone = search.found ? labels.find((l) => !found.includes(l)) : null;
+        const shown = found.find(Boolean);
+        add(`buscar «${term}» va a la URL${gone ? ' y filtra' : ''}`, [
+          { search: term, label: section.search.label ?? null, submit: !search.live },
+          { query: search.param },
+          ...(shown ? [{ text: shown, scope: 'page' }] : []),
+          ...(gone ? [{ gone }] : [])
+        ]);
+      }
+      const link = rowLinkOf(section);
+      if (link) {
+        const row = rowsWith(initial)[0];
+        const label = rowLabel(section, row);
+        const target = row && label ? navigatePath(model, { to: link.to, params: rowLinkParams(model, link, section) }, row, values) : null;
+        if (target) add(`un clic en «${label}» lleva a su página`, [{ openRow: label }, { path: target }]);
+      }
+    }, { tabs: 'first' });
+
     // Acciones de la página y de sus filas.
     const formCases = (section, scope, prefix) => {
       const op = section.operation ? model.operations.get(section.operation) : null;
@@ -789,6 +882,16 @@ function stepCode(step) {
     if (step.kind === 'range') return `await ${field}.fill(${q(step.value)});\n    await field(${scopeOf(step)}, \`\${${q(step.fill)}} \${labels.until}\`).fill(${q(step.to)});`;
     return `await ${field}.fill(${q(step.value)});${step.submit ? `\n    await ${field}.press('Enter');` : ''}`;
   }
+  if (step.sortBy) return `await page.getByRole('columnheader', { name: ${q(step.sortBy)}, exact: true }).getByRole('button').click();`;
+  if (step.sorted) {
+    return `await expect(page.getByRole('columnheader', { name: ${q(step.sorted)}, exact: true })).toHaveAttribute('aria-sort', ${q(step.direction === 'desc' ? 'descending' : 'ascending')});`;
+  }
+  if (step.firstRow) return `await expect(page.getByRole('row').nth(1)).toContainText(${q(step.firstRow)});`;
+  if (step.search !== undefined) {
+    const box = `page.getByRole('searchbox', { name: ${step.label ? q(step.label) : 'labels.search'}, exact: true })`;
+    return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
+  }
+  if (step.openRow) return `await page.getByText(${q(step.openRow)}, { exact: true }).filter({ visible: true }).first().click();`;
   if (step.nextStep) return `await action(${scopeOf(step)}, labels.next).click();`;
   if (step.clear) return `await field(${scopeOf(step)}, ${q(step.clear)}).fill('');`;
   if (step.addRow) return `await group(${scopeOf(step)}, ${q(step.addRow)}).getByRole('button', { name: labels.add, exact: true }).click();`;

@@ -129,7 +129,7 @@ export const COMPONENTS = [
   {
     name: 'data-table',
     base: 'table',
-    description: 'Collection in columns (section table) with sortable headers and row actions.',
+    description: 'Collection in columns (section table) with sortable headers, row actions and a link per row (rowLink).',
     aliases: ['table'],
     variants: { size: SIZES('table'), zebra: { true: 'table-zebra', false: '' } },
     defaults: { size: 'md', zebra: false }
@@ -141,6 +141,14 @@ export const COMPONENTS = [
     aliases: ['join'],
     variants: { size: { xs: 'btn-xs', sm: 'btn-sm', md: 'btn-md' } },
     defaults: { size: 'sm' }
+  },
+  {
+    name: 'search-box',
+    base: 'input',
+    description: 'Search box above a collection (section search): sends what is typed on Enter or, live, when typing pauses.',
+    aliases: ['search', 'searchbox'],
+    variants: { size: SIZES('input') },
+    defaults: { size: 'md' }
   },
   {
     name: 'item-list',
@@ -821,6 +829,8 @@ export interface DataTableProps<Row extends object> extends DataTableVariants {
   rowKey: (row: Row) => string;
   /** Buttons of each row (rowActions). */
   rowActions?: (row: Row) => ReactNode;
+  /** Where a row leads (rowLink): wraps its first cell in a link that stretches over the whole row. */
+  rowLink?: (row: Row, content: ReactNode) => ReactNode;
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
   empty?: ReactNode;
@@ -829,7 +839,7 @@ export interface DataTableProps<Row extends object> extends DataTableVariants {
 
 const ALIGN = { start: 'text-start', center: 'text-center', end: 'text-end' } as const;
 
-export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
+export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, rowLink, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
   if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
   const toggle = (field: string) =>
     onSortChange?.({ field, direction: sort?.field === field && sort.direction === 'asc' ? 'desc' : 'asc' });
@@ -864,15 +874,18 @@ export function DataTable<Row extends object>({ columns, rows, rowKey, rowAction
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((column) => (
-                <td key={column.field} className={ALIGN[column.align ?? 'start']}>
-                  <FormattedValue value={fieldValue(row, column.field)} format={column.format} />
-                </td>
-              ))}
+            <tr key={rowKey(row)} className={rowLink ? 'hover relative' : undefined}>
+              {columns.map((column, index) => {
+                const value = <FormattedValue value={fieldValue(row, column.field)} format={column.format} />;
+                return (
+                  <td key={column.field} className={ALIGN[column.align ?? 'start']}>
+                    {rowLink && index === 0 ? rowLink(row, value) : value}
+                  </td>
+                );
+              })}
               {rowActions ? (
                 <td>
-                  <div className="flex justify-end gap-2">{rowActions(row)}</div>
+                  <div className="relative z-10 flex justify-end gap-2">{rowActions(row)}</div>
                 </td>
               ) : null}
             </tr>
@@ -914,6 +927,61 @@ export function Pagination({ page, pageCount = null, hasNext, onPageChange, size
   );
 }
 `,
+  'search-box': `import { useEffect, useRef, useState } from 'react';
+import { cn } from '../../lib/cn';
+import { searchBoxVariants, type SearchBoxVariants } from './search-box.variants';
+
+export interface SearchBoxProps extends SearchBoxVariants {
+  /** What is searched now (it lives in the URL). */
+  value: string;
+  /** Accessible name of the box. */
+  label: string;
+  placeholder?: string;
+  /** Search while typing, once it pauses; otherwise on Enter. */
+  live?: boolean;
+  onSearch: (term: string) => void;
+  className?: string;
+}
+
+/** A search box (role=searchbox) over a collection. */
+export function SearchBox({ value, label, placeholder, live = false, onSearch, size, className }: SearchBoxProps) {
+  const [term, setTerm] = useState(value);
+  const sent = useRef(value);
+  const latest = useRef(onSearch);
+  useEffect(() => {
+    latest.current = onSearch;
+  });
+  const send = (text: string) => {
+    const trimmed = text.trim();
+    if (trimmed === sent.current) return;
+    sent.current = trimmed;
+    latest.current(trimmed);
+  };
+  useEffect(() => {
+    if (!live) return;
+    const timer = setTimeout(() => {
+      const trimmed = term.trim();
+      if (trimmed === sent.current) return;
+      sent.current = trimmed;
+      latest.current(trimmed);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [live, term]);
+  return (
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send(term);
+      }}
+    >
+      <label className={cn(searchBoxVariants({ size }), className)}>
+        <input type="search" className="grow" aria-label={label} placeholder={placeholder} value={term} onChange={(event) => setTerm(event.target.value)} />
+      </label>
+    </form>
+  );
+}
+`,
   'item-list': `import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { fieldValue, textOf } from '../../lib/record';
@@ -928,10 +996,12 @@ export interface ItemListProps<Row extends object> extends ItemListVariants {
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   rowActions?: (row: Row) => ReactNode;
+  /** Where an item leads (rowLink): wraps its title in a link that stretches over the whole item. */
+  rowLink?: (row: Row, content: ReactNode) => ReactNode;
   empty?: ReactNode;
 }
 
-export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, empty, appearance }: ItemListProps<Row>) {
+export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, rowLink, empty, appearance }: ItemListProps<Row>) {
   if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
   return (
     <ul className={cn(itemListVariants({ appearance }))}>
@@ -939,17 +1009,17 @@ export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, e
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
         return (
-          <li key={rowKey(row)} className="list-row items-center">
+          <li key={rowKey(row)} className={cn('list-row items-center', rowLink && 'relative')}>
             {image ? <img className="size-10 rounded-box object-cover" src={image} alt="" /> : null}
             <div className="list-col-grow">
-              <p className="font-medium">{title}</p>
+              <p className="font-medium">{rowLink ? rowLink(row, title) : title}</p>
               {item.subtitle ? <p className="text-sm text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
               {item.meta?.length ? (
                 <p className="text-xs text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
               ) : null}
             </div>
             {item.badge ? <Badge>{textOf(fieldValue(row, item.badge))}</Badge> : null}
-            {rowActions ? <div className="flex gap-2">{rowActions(row)}</div> : null}
+            {rowActions ? <div className="relative z-10 flex gap-2">{rowActions(row)}</div> : null}
           </li>
         );
       })}
@@ -972,10 +1042,12 @@ export interface CardGridProps<Row extends object> extends CardGridVariants {
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   rowActions?: (row: Row) => ReactNode;
+  /** Where a card leads (rowLink): wraps its title in a link that stretches over the whole card. */
+  rowLink?: (row: Row, content: ReactNode) => ReactNode;
   empty?: ReactNode;
 }
 
-export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, empty, columns }: CardGridProps<Row>) {
+export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, rowLink, empty, columns }: CardGridProps<Row>) {
   if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
   return (
     <div className={cn(cardGridVariants({ columns }))}>
@@ -983,7 +1055,13 @@ export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, e
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         return (
-          <Card key={rowKey(row)} title={title} image={image ? { src: image, alt: title } : null} actions={rowActions?.(row)}>
+          <Card
+            key={rowKey(row)}
+            title={rowLink ? rowLink(row, title) : title}
+            image={image ? { src: image, alt: title } : null}
+            actions={rowActions ? <div className="relative z-10 flex gap-2">{rowActions(row)}</div> : null}
+            className={rowLink ? 'relative' : undefined}
+          >
             {item.subtitle ? <p className="text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
             {item.meta?.length ? (
               <p className="text-sm text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
@@ -1661,6 +1739,18 @@ describe('common', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Name' }));
     expect(changes).toEqual([{ field: 'name', direction: 'asc' }]);
+  });
+
+  it('links the first cell of a row (rowLink)', () => {
+    render(
+      <DataTable
+        columns={[{ field: 'name', label: 'Name' }]}
+        rows={[{ id: '1', name: 'Desk' }]}
+        rowKey={(row) => row.id}
+        rowLink={(row, content) => <a href={\`/products/\${row.id}\`}>{content}</a>}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Desk' }).getAttribute('href')).toBe('/products/1');
   });
 
   it('resolves a confirmation with the answer', async () => {

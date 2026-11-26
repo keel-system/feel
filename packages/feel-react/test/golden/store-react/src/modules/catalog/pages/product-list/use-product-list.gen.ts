@@ -2,7 +2,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type QueryClient, useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { catalogKeys } from '../../../../api/catalog/keys.gen';
@@ -12,8 +12,9 @@ import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value'
 import { same } from '../../../../common/lib/conditions';
 import { dateRange, number, text } from '../../../../common/lib/form-schema';
 import { fieldValue, textOf } from '../../../../common/lib/record';
+import { parseSort, sortText } from '../../../../common/lib/sort';
 import { messages as common } from '../../../../common/messages';
-import type { ColumnConfig } from '../../../../common/sections/section-types';
+import type { ColumnConfig, SortState } from '../../../../common/sections/section-types';
 import { confirm } from '../../../../common/stores/confirm.store';
 import { useToastStore } from '../../../../common/stores/toast.store';
 import { messages } from '../../messages.gen';
@@ -30,25 +31,34 @@ const reload = (queryClient: QueryClient) =>
 
 /** Section "products" (table ← catalog.listProducts). */
 export function useProductsSection() {
-  const search = route.useSearch();
+  const search = useDeferredValue(route.useSearch());
   const navigateSearch = route.useNavigate();
   const queryClient = useQueryClient();
-  const { data } = useSuspenseQuery(listProductsQuery({ query: { q: search.q } }));
+  const { data } = useSuspenseQuery(listProductsQuery({ query: { q: search.q, sort: search.productsSort ?? 'name' } }));
   const rows = data;
   const deleteProduct = useMutation(deleteProductMutation());
   return {
     text: texts.products,
     columns: [
-      { field: 'name', label: texts.products.columns.name },
-      { field: 'price', label: texts.products.columns.price, format: 'currency' },
+      { field: 'name', label: texts.products.columns.name, sortable: true },
+      { field: 'price', label: texts.products.columns.price, format: 'currency', sortable: true },
     ] satisfies ColumnConfig[],
     rows,
     rowKey: (row: (typeof rows)[number]) => String(row.id),
     empty: texts.products.empty,
-    filters: { q: search.q },
-    setFilters: (values: { q?: string | undefined }) => {
-      void navigateSearch({ search: (prev) => ({ ...prev, ...values }) });
+    sort: parseSort(search.productsSort ?? 'name'),
+    setSort: (sort: SortState) => {
+      void navigateSearch({ search: (prev) => ({ ...prev, productsSort: sortText(sort) }) });
     },
+    searchBox: {
+      value: search.q ?? '',
+      label: texts.products.search.label,
+      live: true,
+      onSearch: (term: string) => {
+        void navigateSearch({ search: (prev) => ({ ...prev, q: term || undefined }), replace: true });
+      },
+    },
+    rowLink: (row: (typeof rows)[number]) => ({ to: '/catalog/$id' as const, params: { id: String(row.id) } }),
     actions: {
       openQuickCreate: {
         label: texts.products.actions.openQuickCreate.label,

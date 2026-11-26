@@ -388,7 +388,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
 | D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
-| D4 — colecciones avanzadas | pendiente | |
+| D4 — colecciones avanzadas | en curso | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b**: `pagination: infinite`. **D4c**: selección, `bulkActions`, `kind: download`, columnas `hidden`/`toggleable` |
 | D5 — navegación, overlays y documento | pendiente | |
 | D6 — datos vivos y caché | pendiente | |
 | D7 — i18n y formato | pendiente | |
@@ -397,6 +397,37 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D4
+
+- **Tres partes, un commit cada una** con `react-check` en verde: D4a (orden, búsqueda, `rowLink`), D4b (scroll
+  infinito) y D4c (selección, acciones masivas, descarga, columnas que se ocultan).
+- **La URL de una colección es neutral** (`collectionKeys` en `gen/model.js`): `<sección>Page` y `<sección>Sort`, y la
+  búsqueda con el nombre de su parámetro (como los filtros). La comparten los generadores y la aceptación la
+  comprueba. El orden va en la URL siempre como `-price`; `sort.format` (`signed`, `colon`, `comma`) solo cambia lo
+  que recibe la API (`encodeSort`).
+- **`collectionQuery(section, op)`** es la única lectura de `sort`/`search`: el parámetro del orden es el declarado o
+  el primero de `sort`, `sortBy`, `orderBy`, `order_by`, `ordering` que tenga el contrato; una tabla con columnas
+  `sortable` ordena aunque no declare `sort`. Sin parámetro en el contrato (`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`)
+  el estado sigue en la URL y el hook deja un `TODO(feel)`: el generador no ordena ni filtra en el cliente.
+- **Cambiar el orden o la búsqueda vuelve a la primera página.** La búsqueda en vivo reemplaza la entrada del
+  historial y el hook lee la URL con `useDeferredValue`: la tabla sigue a la vista mientras carga la siguiente en
+  lugar de suspenderse (y la caja no pierde el foco). `SearchBox` guarda lo escrito, espera 300 ms sin depender del
+  hook de debounce (es un componente sembrado, está en todos los proyectos) y es `role=search` + `searchbox`.
+- **`rowLink` es un enlace «estirado»**: el contenido de la primera celda (o el título de un elemento o tarjeta) va
+  en un `Link` con `after:absolute after:inset-0` y la fila es `relative`; las acciones de la fila quedan encima
+  (`relative z-10`). Nada de `onClick` en `<tr>`/`<li>` (`jsx-a11y` lo rechaza y no se navega con teclado). Sus
+  params, como los de una acción `navigate` de la fila: los que faltan salen del campo que se llama igual.
+- **El servidor de mocks lee la query**: `mockData` dice por operación con qué parámetros busca (texto en cualquier
+  campo de la fila) y ordena una colección, y `mockRespond` recibe `query`. Sin esa pista, la responde como antes.
+- **Aceptación**: «ordenar por X va a la URL y ordena las filas» (pulsa la cabecera, `aria-sort`, la primera fila
+  según el mock), «buscar Y va a la URL y filtra» (`role=searchbox`; el texto de la segunda fila, la primera
+  desaparece) y «un clic en Z lleva a su página». `labels.search` cuando `search` no trae `label`.
+- **Componentes sembrados**: `DataTable`, `ItemList`, `CardGrid` y las secciones de colección ganan `rowLink` y
+  `search`; un proyecto anterior a D4 compila (el hook devuelve más de lo que la vista usa) pero no pinta la caja
+  ni el enlace hasta que su agente copie las piezas. `search-box` es un componente nuevo con su variante de tamaño.
+- **Fixture**: el listado cambia el filtro `q` por `search: { live: true }`, ordena por nombre (y precio) y enlaza
+  cada fila al detalle; `listProducts` gana el parámetro `sort`. Las tarjetas de destacados de la portada enlazan.
 
 ### D3
 

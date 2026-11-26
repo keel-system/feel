@@ -3,9 +3,7 @@ import { useState } from 'react';
 import { AsyncBoundary } from '../../../../common/components/async-boundary/async-boundary';
 import { Button } from '../../../../common/components/button/button';
 import { buttonVariants } from '../../../../common/components/button/button.variants';
-import { Input } from '../../../../common/components/form-controls/form-controls';
 import { Modal } from '../../../../common/components/modal/modal';
-import { messages as common } from '../../../../common/messages';
 import { FormSection } from '../../../../common/sections/form-section';
 import { TableSection } from '../../../../common/sections/table-section';
 import { messages } from '../../messages.gen';
@@ -48,22 +46,15 @@ function ProductsSection({ open }: { open: (modal: ModalId) => void }) {
       columns={section.columns}
       rows={section.rows}
       rowKey={section.rowKey}
+      sort={section.sort}
+      onSortChange={section.setSort}
+      search={section.searchBox}
+      rowLink={(row, content) => (
+        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">
+          {content}
+        </Link>
+      )}
       empty={section.empty}
-      filters={
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            section.setFilters({ q: String(data.get('q') ?? '') || undefined });
-          }}
-        >
-          <Input name="q" type="search" aria-label={section.text.filters.q.label} defaultValue={section.filters.q ?? ''} />
-          <Button type="submit" appearance="outline">
-            {common.search}
-          </Button>
-        </form>
-      }
       rowActions={(row) => (
         <>
           <Link {...section.rowActions.goProductDetail.link(row)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
