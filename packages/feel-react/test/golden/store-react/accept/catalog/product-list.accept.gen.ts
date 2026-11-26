@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-list", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, dialog, field, mocks, pickOption, toast } from '../feel.gen';
+import { action, badged, dialog, field, mocks, pickOption, toast } from '../feel.gen';
 
 test.describe("catalog/product-list", () => {
   test.beforeEach(async () => {
@@ -18,6 +18,7 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('cell', { name: "Desk lamp", exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(action(page, "Alta rápida")).toBeVisible();
     await expect(action(page, "Exportar")).toBeVisible();
+    await expect(action(page, "Carrito")).toBeVisible();
     await expect(page).toHaveTitle("Productos · Store");
   });
 
@@ -163,6 +164,13 @@ test.describe("catalog/product-list", () => {
     expect((await downloaded).suggestedFilename()).toBe("products.csv");
   });
 
+  test("«Carrito» navega", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Carrito").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/cart");
+  });
+
   test("«Ver» navega", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
@@ -228,5 +236,15 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("«Añadir al carrito» suma uno en «Carrito» y lo recuerda al recargar", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Añadir al carrito").click();
+    await expect(badged(page, "Carrito", 1)).toBeVisible();
+    await page.reload();
+    await ready(page);
+    await expect(badged(page, "Carrito", 1)).toBeVisible();
   });
 });

@@ -12,14 +12,15 @@ import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/
 import { isProvisional } from '../lib/provisional.js';
 import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
+import { declaredStates, readState, stateReferences } from './state.js';
 import { appTexts, localizeTexts } from './texts.js';
 
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
 
 /**
  * Raíces de la gramática de expresiones del DSL. Las cuatro primeras son de 0.1; `session` lee el usuario de
- * la sesión (D1), `selection` las filas seleccionadas de una tabla (D4) y `state` y `env` las reserva 0.2 para el
- * estado de cliente y la configuración.
+ * la sesión (D1), `selection` las filas seleccionadas de una tabla (D4), `state` el estado de cliente declarado
+ * (D8) y `env` la reserva 0.2 para la configuración.
  */
 export const EXPRESSION_ROOTS = Object.freeze(['route', 'query', 'item', 'form', 'session', 'selection', 'state', 'env']);
 const EXPRESSION = new RegExp(`^(${EXPRESSION_ROOTS.join('|')})\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)$`);
@@ -495,6 +496,8 @@ export function buildAppModel({ root, appDir }) {
   };
 
   const layouts = loaded.layouts.map((l) => ({ name: l.name, scope: 'app', file: l.file, ...pickLayout(l.data) }));
+  // El estado de cliente (D8): el de la app y el de cada módulo.
+  const states = declaredStates(manifest, loaded.modules);
   const usage = new Map(); // pieza de interfaz → Set de módulos que la usan
   const use = (key, module) => {
     if (!usage.has(key)) usage.set(key, new Set());
@@ -571,6 +574,8 @@ export function buildAppModel({ root, appDir }) {
             layout: resolveLayout(layoutRef.name, { name: m.name, layouts: m.layouts }, loaded.layouts),
             layoutSource: layoutRef.source,
             sections,
+            // Los estados de cliente que lee o cambia (D8), por su id.
+            states: [...new Set(stateReferences(page).map((r) => readState(states, m.name, r.text).state?.id).filter(Boolean))].sort(),
             spec: page
           };
         });
@@ -637,6 +642,8 @@ export function buildAppModel({ root, appDir }) {
     // La plantilla del título del documento (D5): «{page} · Tienda».
     document: manifest.document?.title ? { title: manifest.document.title } : null,
     auth,
+    // El estado de cliente declarado (D8): `{ id, scope, module, persist, shape }` (gen/state.js).
+    state: states,
     // Idiomas (D7): el de los textos del spec, los que se ofrecen, la moneda y la zona horaria; null si no se declaran.
     i18n,
     // Los textos visibles (gen/texts.js) en el idioma por defecto y, con `textsIn(locale)`, en otro.

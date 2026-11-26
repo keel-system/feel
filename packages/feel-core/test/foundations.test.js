@@ -164,11 +164,12 @@ test('REF-EXPR: cada raíz solo vale donde hay de dónde leerla', () => {
     /actions\.Ver\.params\.id: «item\.id» solo vale en rowActions/,
     /on\.success\.params\.user: «session\.userId» lee la sesión y la app no declara auth/,
     /on\.error\.params\.q: «form\.title» no es un campo del formulario/,
-    /rowActions\.Abrir\.params\.theme: «env\.THEME» usa la raíz env\.\*/,
-    /rowActions\.Abrir\.params\.cart: «state\.cart» usa la raíz state\.\*/
+    /rowActions\.Abrir\.params\.theme: «env\.THEME» usa la raíz env\.\*/
   ];
   assert.equal(refs.length, expect.length, refs.join('\n'));
   for (const pattern of expect) assert.ok(refs.some((m) => pattern.test(m)), `falta ${pattern}\n${refs.join('\n')}`);
+  // state.* (D8) lee un estado de cliente declarado: sin declararlo, REF-STATE.
+  assert.deepEqual(messages(run(ws).errors, 'REF-STATE'), ['sections.products.rowActions.Abrir.params.cart: «state.cart» state.cart no está declarado (state en app.feel.yaml o en el módulo)']);
 });
 
 const RICH_CONTRACT = {

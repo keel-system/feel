@@ -9,7 +9,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, emptyValue, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, readState, sectionTexts, stateChange, templateParts, valueType, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -17,6 +17,7 @@ import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
 import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
+import { CLIENT_STATE_FILE, stateHookName, stateIn, stateRead, stateStoreFile, stateVar } from './state.js';
 import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
 import {
   HEADER,
@@ -60,7 +61,7 @@ const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSectio
 const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back', 'selected', 'setSelected', 'allColumns', 'chosenColumns', 'setColumns']);
 const SESSION_STORE = 'src/common/stores/session.store.ts';
 /** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de useWatch). */
-const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search' };
+const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search', state: stateVar };
 const visibleHookName = (section) => `use${pascalCase(section.id)}Visible`;
 /** Una condición declarada que no es un `true` fijo (`visible: true` es lo mismo que no ponerla). */
 const conditional = (raw) => raw !== undefined && raw !== true;
@@ -175,7 +176,8 @@ function coerce(expr, kind, from) {
 
 /**
  * Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí: el llamante lo deja
- * como TODO(feel). session.* lee el usuario de la sesión; state.* y env.* son raíces reservadas sin generación.
+ * como TODO(feel). session.* lee el usuario de la sesión y state.* el estado de cliente (D8), suscrito en el hook;
+ * env.* es una raíz reservada sin generación.
  */
 function valueOf(raw, kind, scope, ctx) {
   const parsed = parseExpression(raw);
@@ -206,7 +208,10 @@ function valueOf(raw, kind, scope, ctx) {
     case 'selection':
       // Las filas seleccionadas de la tabla (bulkActions): sus rowKey.
       return scope.selection && parsed.name === 'ids' ? scope.selection : null;
-    case 'state':
+    case 'state': {
+      const read = stateRead(ctx.model, ctx.page, parsed, (ctx.uses.state ??= new Set()));
+      return read === null ? null : coerce(read, kind, 'value');
+    }
     case 'env':
       return null;
     default:
@@ -345,6 +350,7 @@ function actionKeys(actions) {
       (action.kind === 'submit' && 'submit') ||
       (action.kind === 'signOut' && 'signOut') ||
       (action.kind === 'download' && action.operation && camelCase(`download-${action.operation.split('.')[1]}`)) ||
+      (['set', 'add', 'remove'].includes(action.kind) && /^state\./.test(action.to ?? '') && camelCase(`${action.kind}-${action.to.slice(6).replace(/\./g, '-')}`)) ||
       `${action.kind}${index + 1}`;
     if (action.kind === 'operation' && RESERVED.has(key)) key = `${key}Action`;
     while (used.has(key)) key = `${key}${index + 1}`;
@@ -563,6 +569,7 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
     const codes = parts.map((part) => (typeof part === 'string' ? part : (conditionCode(part, roots, uses) ?? 'true')));
     for (const root of uses.roots) state.cond.roots.add(root);
     for (const helper of uses.helpers) state.cond.helpers.add(helper);
+    for (const id of uses.states) state.cond.states.add(id);
     if (uses.record) state.cond.record = true;
     const code = codes.join(' && ');
     flags[name] = true;
@@ -667,6 +674,33 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
       fields.push(usesRow ? `link: (${rowArg}) => (${link})` : `link: ${link}`);
       break;
     }
+    case 'set':
+    case 'add':
+    case 'remove': {
+      // D8: cambia el estado de cliente con update y, si se pide, confirma antes y avisa o navega después.
+      const change = stateChange(ctx.model.state ?? [], ctx.page.module, action);
+      if (!change || change.error) {
+        fields.push(`// TODO(feel): ${change?.error ?? 'no client state to change'}.`);
+        break;
+      }
+      const todo = [];
+      const decl = change.target.state;
+      const body = [];
+      if (action.confirm) {
+        state.confirm = true;
+        body.push(`if (!(await confirm(${textRef}.confirm))) return;`);
+      }
+      const update = stateUpdate(ctx, change, action, scope, imports, todo);
+      if (todo.length) body.push(todoComment(todo, '').trimEnd());
+      body.push(`${imports.add(stateStoreFile(decl), stateHookName(decl))}.getState().update(${update});`);
+      body.push(...outcomeLines(ctx, state, action.on?.success, { textRef, phase: 'success', scope, indent: '' }));
+      const awaits = body.some((l) => /\bawait\b/.test(l));
+      flags.sync = !awaits;
+      const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
+      if (usesRow) state.rowArgs.add(key);
+      fields.push(`run: ${awaits ? 'async ' : ''}(${usesRow ? rowArg : ''}) => {\n${body.map((l) => `${i2}  ${l}`).join('\n')}\n${i2}}`);
+      break;
+    }
     case 'signOut':
       state.signOut = true;
       fields.push('run: signOut');
@@ -697,7 +731,62 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
     default:
       break;
   }
+  // badge (D8): un número del estado de cliente junto a la etiqueta.
+  const badge = action.badge ? stateRead(ctx.model, ctx.page, action.badge, (ctx.uses.state ??= new Set())) : null;
+  if (badge) {
+    flags.badge = true;
+    fields.push(`badge: ${badge}`);
+  }
   return `${indent}${key}: {\n${fields.map((f) => `${i2}${f},`).join('\n')}\n${indent}},`;
+}
+
+/** Las líneas que suscriben un hook a los stores de estos estados de cliente (D8): `const cartState = useCartStore();`. */
+function storeHooks(ctx, ids, imports) {
+  return [...new Set(ids)].sort().flatMap((id) => {
+    const decl = stateIn(ctx.model, ctx.page, id);
+    return decl ? [`  const ${stateVar(id)} = ${imports.add(stateStoreFile(decl), stateHookName(decl))}();`] : [];
+  });
+}
+
+/** Un valor del DSL como valor de un tipo del estado de cliente: los objetos campo a campo (lo que falta, vacío). */
+function stateValueCode(ctx, raw, type, scope, todo) {
+  if (raw && typeof raw === 'object' && type.type === 'object') {
+    const fields = Object.entries(type.fields).map(([name, t]) => `${objKey(name)}: ${raw[name] === undefined ? inlineLiteral(emptyValue(t)) : stateValueCode(ctx, raw[name], t, scope, todo)}`);
+    return `{ ${fields.join(', ')} }`;
+  }
+  if (parseExpression(raw).source === 'literal') return inlineLiteral(raw);
+  const code = valueOf(raw, null, scope, ctx);
+  if (code === null) {
+    todo.push(`value "${raw}"`);
+    return 'undefined as never';
+  }
+  return { string: `String(${code})`, number: `Number(${code})`, boolean: `Boolean(${code})` }[type.type] ?? code;
+}
+
+/** Un valor JSON como literal de TS en una línea. */
+function inlineLiteral(value) {
+  if (value === null || typeof value !== 'object') return literal(value);
+  if (Array.isArray(value)) return `[${value.map(inlineLiteral).join(', ')}]`;
+  const entries = Object.entries(value).map(([k, v]) => `${objKey(k)}: ${inlineLiteral(v)}`);
+  return entries.length ? `{ ${entries.join(', ')} }` : '{}';
+}
+
+/**
+ * Lo que recibe update del store en una acción set, add o remove (D8): `(state) => ({ items: addTo(…) })`, con los
+ * objetos intermedios de un campo anidado copiados.
+ */
+function stateUpdate(ctx, change, action, scope, imports, todo) {
+  const { path } = change.target;
+  const current = `state${path.map((segment) => `.${segment}`).join('')}`;
+  const value = () => stateValueCode(ctx, action.value, valueType(change), scope, todo);
+  let next;
+  if (change.kind === 'set') next = action.value === undefined ? inlineLiteral(emptyValue(change.target.type)) : value();
+  else if (change.kind === 'add') next = `${imports.add(CLIENT_STATE_FILE, 'addTo')}(${current}, ${value()}${change.key ? `, ${str(change.key)}` : ''})`;
+  else if (change.key) next = `${imports.add(CLIENT_STATE_FILE, 'removeBy')}(${current}, ${str(change.key)}, ${value()})`;
+  else next = `${imports.add(CLIENT_STATE_FILE, 'removeFrom')}(${current}, ${value()})`;
+  const nest = (i) => (i === path.length - 1 ? `${path[i]}: ${next}` : `${path[i]}: { ...state.${path.slice(0, i + 1).join('.')}, ${nest(i + 1)} }`);
+  const fields = nest(0);
+  return `(${/\bstate\b/.test(fields) ? 'state' : ''}) => ({ ${fields} })`;
 }
 
 function actionsBlock(ctx, state, section, list, { textBase, scope, imports, indent }) {
@@ -1044,7 +1133,7 @@ function sectionHook(ctx, entry, imports) {
   const key = sectionKey(section);
   const textBase = `texts${prop(key)}`;
   const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set(), actionFlags: new Map(), cond: conditionUses(), ctx, imports };
-  ctx.uses = { params: false, search: false };
+  ctx.uses = { params: false, search: false, state: new Set() };
   // En un modal con dirección propia (D5), la sección lee la ruta del modal: sus parámetros y los de la página.
   const own = modal ? childOf(ctx.page, 'modal', modal) : null;
   ctx.routeParams = own ? [...ctx.page.routeParams, ...own.params] : null;
@@ -1128,11 +1217,18 @@ function sectionHook(ctx, entry, imports) {
     return `...(${code} ? ${asConst ? `([${item}] as const)` : `[${item}]`} : [])`;
   }
 
-  const sample = read?.collection.row ?? null;
+  // source (D8): las filas son una lista del estado de cliente, suscrita; identifica sus filas el key de sus acciones.
+  const source = COLLECTIONS.has(section.type) && section.source ? readState(ctx.model.state ?? [], ctx.page.module, section.source) : null;
+  const sourceRows = source && !source.error && source.type.type === 'list' ? stateRead(ctx.model, ctx.page, section.source, ctx.uses.state) : null;
+  const sourceKey = sourceRows
+    ? ([...(section.actions ?? []), ...(section.rowActions ?? [])].map((action) => stateChange(ctx.model.state, ctx.page.module, action)).find((c) => c && !c.error && c.key)?.key ?? null)
+    : null;
+  const sample = sourceRows ? emptyValue(source.type.of) : (read?.collection.row ?? null);
   const rowScope = { row: 'row', sample, rowType: '(typeof rows)[number]' };
 
   if (COLLECTIONS.has(section.type)) {
-    if (!read) body.push(`  // TODO(feel): ${section.needs ? 'no operation yet (needs)' : 'no operation'}: the rows come from the agent.\n  const rows: readonly Record<string, unknown>[] = [];`);
+    if (sourceRows) body.push(`  const rows = ${sourceRows};`);
+    else if (!read) body.push(`  // TODO(feel): ${section.needs ? 'no operation yet (needs)' : 'no operation'}: the rows come from the agent.\n  const rows: readonly Record<string, unknown>[] = [];`);
     if (section.type === 'table') {
       imports.add('src/common/sections/section-types.ts', 'ColumnConfig', { type: true });
       // Una columna hidden sin toggleable no se pinta nunca; las toggleable las elige el usuario (ui.store).
@@ -1168,7 +1264,7 @@ function sectionHook(ctx, entry, imports) {
       ret.push(`item: ${literal(section.item ?? {}, I)}`);
     }
     ret.push('rows');
-    const idKey = recordKey(sample);
+    const idKey = sourceKey ?? recordKey(sample);
     ret.push(idKey ? `rowKey: (row: (typeof rows)[number]) => String(row${prop(idKey)})` : 'rowKey: (row: (typeof rows)[number]) => JSON.stringify(row)');
     if (section.empty) ret.push(`empty: ${textBase}.empty`);
     if (section.filters?.length) {
@@ -1295,7 +1391,12 @@ function sectionHook(ctx, entry, imports) {
       schemaExpr += `.refine((values) => ${read(e.field.name)} === ${read(e.rules.match)}, { path: [${pathOf(e.field.name)}], message: ${e.rules.message ? str(e.rules.message) : 'common.mismatch'} })`;
       if (!e.rules.message) state.common = true;
     }
-    const schemaRoots = { form: 'values', session: 'useSessionStore.getState().user' };
+    // El schema vive fuera de React: el estado de cliente (D8) se lee del store en el momento de validar.
+    const schemaState = (id) => {
+      const decl = stateIn(ctx.model, ctx.page, id);
+      return decl ? `${imports.add(stateStoreFile(decl), stateHookName(decl))}.getState()` : 'undefined';
+    };
+    const schemaRoots = { form: 'values', session: 'useSessionStore.getState().user', state: schemaState };
     for (const e of entries.filter((x) => x.when)) {
       const parts = [
         conditional(e.field.visible) ? (conditionCode(e.field.visible, schemaRoots, schemaUses) ?? 'true') : null,
@@ -1526,6 +1627,8 @@ function sectionHook(ctx, entry, imports) {
     imports.add(SIGN_OUT_FILE, 'useSignOut');
     head.push('  const signOut = useSignOut();');
   }
+  // El estado de cliente que se lee (D8): cada store entero, suscrito.
+  head.push(...storeHooks(ctx, [...ctx.uses.state, ...state.cond.states], imports));
   if (state.alert) {
     imports.add('react', 'useState');
     head.push('  const [alert, setAlert] = useState<string | null>(null);');
@@ -1560,7 +1663,8 @@ function sectionHook(ctx, entry, imports) {
     if (uses.roots.has('route')) lines.push('  const params = route.useParams();');
     if (uses.roots.has('query')) lines.push('  const search = route.useSearch();');
     if (uses.roots.has('route') || uses.roots.has('query')) ctx.needsRoute = true;
-    visibleHook = `/** Whether section "${section.id}" shows (its visible condition): hidden, it loads nothing. */
+    lines.push(...storeHooks(ctx, uses.states, imports));
+    visibleHook =`/** Whether section "${section.id}" shows (its visible condition): hidden, it loads nothing. */
 export function ${visibleHookName(section)}(): boolean {
 ${lines.join('\n')}${lines.length ? '\n' : ''}  return ${code};
 }
@@ -1769,6 +1873,12 @@ function actionJsx(ctx, action, key, opts) {
     case 'signOut':
       lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
       break;
+    case 'set':
+    case 'add':
+    case 'remove':
+      // D8: cambia el estado de cliente; solo es async si confirma o navega después.
+      lines.push(`<Button${attrs(props)} onClick={() => ${flags.sync ? '' : 'void '}${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
+      break;
     case 'download':
       if (op) lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
       else lines.push(`<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${action.needs ? 'needs' : 'download'} */}>`, `  {${ref}.label}`, '</Button>');
@@ -1799,6 +1909,15 @@ function actionJsx(ctx, action, key, opts) {
   }
   if (action.kind !== 'navigate' && action.kind !== 'link' && action.kind !== 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
   if (action.kind === 'open' && !childOf(ctx.page, 'modal', action.to)) view.imports.add('src/common/components/button/button.tsx', 'Button');
+  if (flags.badge) {
+    // badge (D8): el número tras la etiqueta, dentro del botón o enlace (forma parte de su nombre); con 0 no se ve.
+    view.imports.add('src/common/components/badge/badge.tsx', 'Badge');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (lines[i].trim() !== `{${ref}.label}`) continue;
+      const pad = lines[i].slice(0, lines[i].indexOf('{'));
+      lines.splice(i + 1, 0, `${pad}{${ref}.badge ? <Badge size="sm">{${ref}.badge}</Badge> : null}`);
+    }
+  }
   if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
   return lines;
 }

@@ -14,6 +14,7 @@ import { projectFiles } from './project.js';
 import { HEADER, generated, provisionalNote } from './render.js';
 import { routerFiles } from './router.js';
 import { sectionFiles } from './sections.js';
+import { stateFiles } from './state.js';
 import { themeFiles } from './theme.js';
 
 function guardsTest(model) {
@@ -111,6 +112,7 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     ...routerFiles(model),
     ...commonFiles(model, { header }),
     ...sectionFiles(),
+    ...stateFiles(model),
     ...layoutFiles(model),
     ...pageFiles(model),
     ...agentFiles(model, stack),

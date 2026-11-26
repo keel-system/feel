@@ -29,8 +29,17 @@ export const action = (scope: Page | Locator, name: string) =>
     .filter({ visible: true })
     .first();
 
+/** This text, escaped to go inside a regular expression. */
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** This text as a name, without the trailing required mark (" *"). */
-const named = (label: string) => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?$`);
+const named = (label: string) => new RegExp(`^${escaped(label)}\\s*\\*?$`);
+
+/** A button or a link with a badge: its label and then the count, if it is not 0 (`count`: exactly this one). */
+export const badged = (scope: Page | Locator, label: string, count?: number) => {
+  const name = new RegExp(`^${escaped(label)}${count === undefined ? '(\\s*\\d+)?' : `\\s*${count}`}$`);
+  return scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).filter({ visible: true }).first();
+};
 
 /** The visible control labelled with this text. */
 export const field = (scope: Page | Locator, label: string) => scope.getByLabel(named(label)).filter({ visible: true }).first();

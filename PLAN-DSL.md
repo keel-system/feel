@@ -392,11 +392,44 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D5 — navegación, overlays y documento | hecho | En dos partes. **D5a** (hecha): `document.title` (plantilla de la app y de la página), `breadcrumb` (`label`, `from`), `routing.redirects` y `routing.error`; ids nuevos ninguno (`REF-EXPR`, `REF-PAGE`, `CHK-ROUTE-DUP`, `CHK-DETAIL-FIELD` amplían su alcance). feel-react: hook de cabecera por página (`usePageHead`), `head.store.ts`, `breadcrumbs.gen.ts` en la región `breadcrumbs` del layout (desaparece su TODO), redirecciones y `defaultErrorComponent`. La fixture: título en la app, la edición de productos con su nombre en el título y en las migas, `/products` → el listado y `storefront/server-error`. **D5b** (hecha): `modals[].kind` (`modal`, `drawer`, `sheet`), `modals[].route` y `routed` en una sección `tabs`; id `CHK-MODAL-ROUTE`. feel-react: rutas hijas de la página, `use<Modal>Modal()` (abierto mientras coincide; cerrar vuelve), la acción `open` como enlace, pestañas por `useMatch`, componente `Drawer`. La fixture: el alta rápida es un drawer, una vista rápida con dirección (`preview/:id`) y las pestañas del detalle con subruta |
 | D6 — datos vivos y caché | hecho | `refresh` (`every`, `onFocus`), `cache.fresh` y `realtime` (`sse`, `event`, `invalidates`) en las secciones que leen; `optimistic` (`true`, `remove`, `set`) en las `rowActions` `operation`; ids `CHK-LIVE-DATA` y `CHK-OPTIMISTIC`. feel-react: opciones de la query de la sección, `realtime.ts` (`useRealtime`) y `optimistic.ts` (`changeRows`, `withoutRow`, `patchRow`). Mocks: flujos SSE (`/__feel/emit`) y `delay` en los escenarios. La fixture: el listado escucha `/events/products` y borra al momento; el panel refresca sus indicadores cada minuto y al volver |
 | D7 — i18n y formato | hecho | `i18n` (`default`, `locales`, `currency`, `timeZone`) y traducciones en `specs/<app>/i18n/<locale>.yaml` con las claves del árbol de textos (`gen/texts.js`); `feel i18n extract`; ids `OBL-I18N-MISSING`, `OBL-I18N-CURRENCY` y `CHK-I18N`. feel-react: `i18n.ts` (idioma fijo por carga, `localized`, `setLocale` recarga), catálogos, navegación, migas y título por idioma, `format.ts` con moneda y zona, `LocaleSelect` en la cabecera de los layouts, textos comunes en seis idiomas, skill `feel-react-i18n` y aviso de texto literal en `feel:check`. La fixture `store`: `es` y `en` (EUR, Europe/Madrid) con la portada en inglés |
-| D8 — estado de cliente declarado | pendiente | |
+| D8 — estado de cliente declarado | hecho | `state` en la app o en un módulo (`persist`: none, session, local; `shape`), acciones `set`, `add` (con `key`, sin repetir) y `remove`, `badge` en las acciones, `source` en `table`/`list`/`cards` y `state.*` en condiciones, `params` y `value`; ids `REF-STATE`, `CHK-STATE` y `CHK-STATE-SERVER`. feel-react: un store Zustand por estado (`update`, `reset`, persist), `client-state.ts` (`addTo`, `removeFrom`, `removeBy`), hooks suscritos y `Badge` en el botón o enlace. La fixture `store`: el carrito (`storefront/cart`), «Añadir al carrito» y «Carrito» con su número en el listado |
 | D9 — política global de errores | pendiente | |
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D8
+
+- **El ámbito es el sitio, no una clave.** El plan decía `scope: app | module`: un estado en `app.feel.yaml` vale en
+  toda la app y uno en `module.feel.yaml`, solo en las páginas y layouts de ese módulo (su store va en el chunk del
+  módulo). Así no hay dos formas de decir lo mismo. El `id` es camelCase (`state.<id>` es una expresión).
+- **Más que el ejemplo del plan**: un estado que nadie puede ver no sirve, así que una colección pinta una lista del
+  estado con `source` (sin operación, paginación, orden, búsqueda, filtros, selección ni datos vivos: el schema lo
+  impide), `add` y `remove` llevan `key` (add reemplaza en su sitio el que tiene la misma; remove quita por ella)
+  y `set` sin `value` vacía. Claves deducidas de los textos: `add-cart-items`, `set-cart-items`…
+- **Dónde vale `state.*`**: condiciones (también `visible` de secciones, columnas y pestañas), `params` de acciones
+  y de formularios y `value`. No en los `params` de una lectura ni en `options` (`REF-EXPR`): su clave de caché y
+  su precarga en el loader no pueden depender de algo que cambia sin navegar. Un estado que no existe, de otro
+  módulo o un campo que no tiene es `REF-STATE`. Fuera del plan, `CHK-STATE` (ids repetidos, un `badge` que no es
+  un número, un literal de otro tipo). `CHK-STATE-SERVER` avisa de un objeto del `shape` con todos sus campos (dos
+  o más) en la fila de la respuesta de una lectura.
+- **El badge, dentro de la acción.** Su número va tras la etiqueta, en el botón o enlace, y con 0 no se ve: el
+  nombre accesible es «Carrito» o «Carrito 1». La aceptación lo busca con `badged` (etiqueta y, opcional, el
+  número); el resto de pasos siguen con el nombre exacto.
+- **El badge del layout queda fuera.** Las acciones de las regiones de un layout se validan (también su estado y su
+  `badge`), pero ningún generador las pinta todavía (ni antes de D8): el contador de la cabecera espera a que se
+  generen. En la fixture, «Carrito» es una acción del listado.
+- **feel-react**: un store por estado (`src/common/stores/<id>.store.ts` o `src/modules/<m>/stores/`; si el id choca
+  con uno del proyecto, `<id>-state.store.ts`) con sus interfaces, `empty()`, `update(change)` y `reset()`; persist
+  en sessionStorage o localStorage con la clave `<app>.<id>`. Los hooks se suscriben al store entero
+  (`const cartState = useCartStore()`) cuando lo leen; las acciones lo cambian con `getState().update(…)` y solo son
+  async si confirman o navegan. El schema Zod de un formulario lee el estado con `getState()` al validar.
+- **Aceptación**: añadir suma uno en el badge que cuenta esa lista (y sigue tras recargar si se guarda); en la
+  página con `source`, lo añadido desde otra página (llegando por su navegación, o por la dirección si se guarda)
+  se ve, y se quita con `remove` o se vacía con `set`. Al cargar, el estado está vacío: las condiciones que lo
+  leen se evalúan con él.
+- **Evolución**: los estados entran en la foto de la app, y una página que usa uno cambia si cambia su declaración.
+  El preview no cambia: ni el badge ni `source` cambian a dónde se navega.
 
 ### D7
 

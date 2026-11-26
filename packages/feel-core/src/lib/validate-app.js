@@ -16,6 +16,7 @@ import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections 
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
 import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
+import { declaredStates, readState, stateChange, valueType } from '../gen/state.js';
 import { successResponse } from '../gen/samples.js';
 import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
 import { isProvisional } from './provisional.js';
@@ -98,6 +99,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   if (!valid.has(model.manifest)) return report; // sin manifiesto válido no hay contexto para lo demás
 
   const app = model.manifest.data;
+  // El estado de cliente (D8): el de la app y el de cada módulo que se pudo leer.
+  const states = declaredStates(app, model.modules.filter((m) => valid.has(m)));
   const appFigma = parseFigmaUrl(app.design?.figma);
   // Archivos de Figma de la app: el principal y los de las entregas (design.files).
   const appFiles = new Set([appFigma.fileKey, ...(app.design?.files ?? []).map((f) => parseFigmaUrl(f.figma).fileKey)].filter(Boolean));
@@ -141,7 +144,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
 
   // Qué falla en una expresión frente a lo que hay en su sitio (null si nada): la ruta de la página, la fila
   // (solo en rowActions), el formulario (al enviarlo, en sus condiciones y en las opciones de sus campos) o el
-  // usuario de la sesión (con auth). `scope.only` limita las raíces; state y env aún no tienen de dónde leer.
+  // usuario de la sesión (con auth). `scope.only` limita las raíces; env aún no tiene de dónde leer.
   const expressionProblem = (expr, scope) => {
     if (expr.source === 'literal') return null;
     if (scope.only && !scope.only.includes(expr.source)) {
@@ -158,14 +161,26 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     if (expr.source === 'session' && expr.name === 'permissions' && !app.auth.user?.permissions) return 'lee los permisos y auth.user.permissions no dice dónde están';
     if (expr.source === 'selection' && !scope.selection) return 'solo vale en bulkActions (las filas seleccionadas de una tabla)';
     if (expr.source === 'selection' && expr.name !== 'ids') return 'no es de la selección (selection.ids)';
-    if (['state', 'env'].includes(expr.source)) return `usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`;
+    if (expr.source === 'env') return 'usa la raíz env.*, reservada: aún no hay de dónde leerla';
     return null;
+  };
+
+  // Lo mismo con su id: REF-EXPR, o REF-STATE si lo que no existe es el estado de cliente (D8) que lee. El estado
+  // es el que ve el módulo (`scope.module`) y no vale en los params de una lectura (`scope.reads`).
+  const expressionIssue = (expr, scope) => {
+    if (expr.source === 'state' && !(scope.only && !scope.only.includes('state'))) {
+      if (scope.reads) return { id: 'REF-EXPR', why: 'una lectura no depende del estado de cliente: sus parámetros salen de la ruta, la query o la sesión' };
+      const read = readState(states, scope.module ?? null, expr);
+      return read.error ? { id: 'REF-STATE', why: read.error } : null;
+    }
+    const why = expressionProblem(expr, scope);
+    return why ? { id: 'REF-EXPR', why } : null;
   };
 
   const checkExpressions = (params, scope, file, where) => {
     for (const [key, value] of Object.entries(params ?? {})) {
-      const why = expressionProblem(parseExpression(value), scope);
-      if (why) ref('REF-EXPR', file, `${where}.params.${key}: «${value}» ${why}`);
+      const issue = expressionIssue(parseExpression(value), scope);
+      if (issue) ref(issue.id, file, `${where}.params.${key}: «${value}» ${issue.why}`);
     }
   };
 
@@ -173,9 +188,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   const checkCondition = (raw, scope, file, where) => {
     const condition = parseCondition(raw);
     for (const expr of conditionExpressions(condition)) {
-      const why = expressionProblem(expr, scope);
+      const issue = expressionIssue(expr, scope);
       const text = expr.source === 'literal' ? String(expr.value) : `${expr.source}.${expr.name}`;
-      if (why) ref('REF-EXPR', file, `${where}: «${text}» ${why}`);
+      if (issue) ref(issue.id, file, `${where}: «${text}» ${issue.why}`);
     }
     return condition;
   };
@@ -363,6 +378,80 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     }
   };
 
+  // ── Estado de cliente (D8) ──────────────────────────────────────────────────
+  const typeName = (type) => ({ list: 'una lista', object: 'un objeto' })[type.type] ?? `un ${type.type}`;
+  const stateText = (read) => `state.${[read.state.id, ...read.path].join('.')}`;
+
+  // Un valor que va al estado: una expresión que existe aquí o un literal de su tipo.
+  const checkStateValue = (value, type, scope, file, at) => {
+    const expr = parseExpression(value);
+    if (expr.source !== 'literal') {
+      const issue = expressionIssue(expr, scope);
+      if (issue) ref(issue.id, file, `${at}: «${value}» ${issue.why}`);
+      return;
+    }
+    if (value !== null && typeof value !== type.type) add('warnings', 'CHK-STATE', file, `${at}: «${value}» no es ${typeName(type)}`);
+  };
+
+  // set, add y remove: el destino es un estado que ve el módulo, add y remove van a una lista y el valor tiene su forma.
+  const checkStateChange = (action, scope, file, at) => {
+    const change = stateChange(states, scope.module ?? null, action);
+    if (!change) return;
+    if (change.error) {
+      ref('REF-STATE', file, `${at}.${change.error}`);
+      return;
+    }
+    if (action.value === undefined) return; // set sin value: lo vacía
+    const type = valueType(change);
+    const target = stateText(change.target);
+    const what = change.kind === 'set' ? target : change.key && change.kind === 'remove' ? `${target}[].${change.key}` : `los elementos de ${target}`;
+    if (!action.value || typeof action.value !== 'object') {
+      checkStateValue(action.value, type, scope, file, `${at}.value`);
+      return;
+    }
+    if (type.type !== 'object') {
+      ref('REF-STATE', file, `${at}.value: es un objeto y ${what} es ${typeName(type)}`);
+      return;
+    }
+    for (const [field, value] of Object.entries(action.value)) {
+      if (!type.fields[field]) ref('REF-STATE', file, `${at}.value.${field}: no es un campo de ${what}`);
+      else checkStateValue(value, type.fields[field], scope, file, `${at}.value.${field}`);
+    }
+  };
+
+  // Un badge cuenta: un número del estado (un campo number o el .length de una lista).
+  const checkBadge = (text, module, file, at) => {
+    const read = readState(states, module, text);
+    if (read.error) ref('REF-STATE', file, `${at}: ${read.error}`);
+    else if (read.type.type !== 'number') add('warnings', 'CHK-STATE', file, `${at}: ${stateText(read)} es ${typeName(read.type)}: un badge muestra un número (un campo number o el .length de una lista)`);
+  };
+
+  // Una colección que pinta una lista del estado (source): existe, es una lista y sus elementos tienen lo que se pinta.
+  const checkSource = (section, module, file, where) => {
+    const read = readState(states, module, section.source);
+    if (read.error) {
+      ref('REF-STATE', file, `${where}.source: ${read.error}`);
+      return;
+    }
+    if (read.type.type !== 'list') {
+      ref('REF-STATE', file, `${where}.source: ${read.length ? section.source : stateText(read)} es ${typeName(read.type)}, no una lista`);
+      return;
+    }
+    const has = (field) => {
+      let type = read.type.of;
+      for (const segment of String(field).split('.')) {
+        if (type.type !== 'object' || !type.fields[segment]) return false;
+        type = type.fields[segment];
+      }
+      return true;
+    };
+    const say = (id, at, field) => add('warnings', id, file, `${where}.${at}: «${field}» no está en los elementos de ${stateText(read)}`);
+    for (const column of section.columns ?? []) if (!has(column.field)) say('CHK-COLUMN-FIELD', `columns.${column.field}`, column.field);
+    for (const [slot, value] of Object.entries(section.item ?? {})) {
+      for (const field of [value].flat()) if (!has(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
+    }
+  };
+
   // ── 4. Páginas, rutas, layouts y navegación ─────────────────────────────────
   const modules = model.modules.filter((m) => valid.has(m));
   const pages = new Map(); // "<módulo>/<página>" → { doc, module }
@@ -375,6 +464,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     return [...(module?.layouts ?? []), ...model.layouts].filter((l) => valid.has(l));
   };
 
+  const layoutModules = new Map(modules.flatMap((m) => m.layouts.map((l) => [l, m.name])));
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
     const outlets = layout.data.regions.filter((r) => r.type === 'outlet').length;
     if (outlets !== 1) add('errors', 'CHK-OUTLET', layout.file, `debe tener exactamente una región outlet y tiene ${outlets}`);
@@ -386,6 +476,11 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           ref('REF-PAGE', layout.file, `regions.${region.id}: la página «${action.to}» no existe`);
         }
         if (action.operation) resolveOperation(action.operation, layout.file, `regions.${region.id}`);
+        // D8: el estado que cambian o cuentan es el que ve el layout (el de la app y, si es de un módulo, el suyo).
+        const at = `regions.${region.id}.actions.${action.id ?? action.label}`;
+        const module = layoutModules.get(layout) ?? null;
+        checkStateChange(action, { module, route: new Set(), path: '(layout)' }, layout.file, at);
+        if (action.badge) checkBadge(action.badge, module, layout.file, `${at}.badge`);
       }
     }
   }
@@ -516,13 +611,18 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       // sus campos; la fila, en las rowActions. En un modal con route, sus parámetros también son route.*.
       const inModal = /^modals\.([^.]+)\./.exec(where)?.[1];
       const ownParams = inModal && modalParams.get(inModal);
-      const base = ownParams?.length ? { route: new Set([...routeParams, ...ownParams]), path: `${route}/${children.find((c) => c.id === inModal).segment}` } : { route: routeParams, path: route };
+      const base = {
+        module: module.name,
+        ...(ownParams?.length ? { route: new Set([...routeParams, ...ownParams]), path: `${route}/${children.find((c) => c.id === inModal).segment}` } : { route: routeParams, path: route })
+      };
       const isForm = section.type === 'form';
       // Los campos como se envían: los de un group con su nombre completo (address.street).
       const leaves = isForm ? formFields(section.fields) : (section.fields ?? []);
       const formFieldList = isForm ? leaves : [];
       const sending = isForm ? { ...base, form: new Set(formFieldList.map((f) => String(f.name).split('.')[0])) } : base;
-      checkExpressions(section.params, sending, file, where);
+      // Los params de una lectura (lo que no es un formulario) no leen el estado de cliente.
+      checkExpressions(section.params, isForm ? sending : { ...base, reads: true }, file, where);
+      if (section.source) checkSource(section, module.name, file, where);
       for (const outcome of ['success', 'error']) checkExpressions(section.on?.[outcome]?.params, sending, file, `${where}.on.${outcome}`);
       if (section.defaults) checkDefaults(section, leaves, isForm, base, file, where);
       if (isForm && section.steps) {
@@ -554,7 +654,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       for (const field of leaves) {
         const at = `${where}.fields.${field.name}`;
         const own = isForm ? { ...sending, self: String(field.name) } : base;
-        checkExpressions(field.options?.params, own, file, `${at}.options`);
+        checkExpressions(field.options?.params, { ...own, reads: true }, file, `${at}.options`);
         for (const key of ['visible', 'disabled', 'readonly', 'required']) {
           if (field[key] === undefined || typeof field[key] === 'boolean') continue;
           const scope = key === 'required' ? { ...own, only: ['form', 'session'] } : own;
@@ -574,20 +674,20 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
       }
       for (const field of section.filters ?? []) {
-        checkExpressions(field.options?.params, base, file, `${where}.filters.${field.name}.options`);
+        checkExpressions(field.options?.params, { ...base, reads: true }, file, `${where}.filters.${field.name}.options`);
         // Un filtro es siempre visible y editable: sus condiciones no se generan.
         for (const key of ['visible', 'disabled', 'readonly', 'required', 'reset']) {
           if (field[key] !== undefined && typeof field[key] !== 'boolean') add('warnings', 'CHK-CONDITION', file, `${where}.filters.${field.name}.${key}: un filtro no admite condiciones ni reset`);
         }
       }
-      if (section.visible !== undefined) checkCondition(section.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.visible`);
+      if (section.visible !== undefined) checkCondition(section.visible, { ...base, only: ['session', 'route', 'query', 'state'] }, file, `${where}.visible`);
       for (const column of section.columns ?? []) {
-        if (column.visible !== undefined) checkCondition(column.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.columns.${column.field}.visible`);
+        if (column.visible !== undefined) checkCondition(column.visible, { ...base, only: ['session', 'route', 'query', 'state'] }, file, `${where}.columns.${column.field}.visible`);
       }
       const link = rowLinkOf(section);
       if (link) checkExpressions(link.params, { ...base, item: true }, file, `${where}.rowLink`);
       for (const tab of section.tabs ?? []) {
-        if (tab.visible !== undefined) checkCondition(tab.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.tabs.${tab.id}.visible`);
+        if (tab.visible !== undefined) checkCondition(tab.visible, { ...base, only: ['session', 'route', 'query', 'state'] }, file, `${where}.tabs.${tab.id}.visible`);
       }
       for (const { action, list } of sectionActions(section)) {
         const scope = list === 'rowActions' ? { ...base, item: true } : list === 'bulkActions' ? { ...base, selection: true } : base;
@@ -599,6 +699,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           if (action[key] === undefined) continue;
           checkComparisons(checkCondition(action[key], conditionScope, file, `${at}.${key}`), formFieldList, resolved, file, `${at}.${key}`);
         }
+        // D8: lo que cambian en el estado de cliente y lo que cuentan en su badge.
+        checkStateChange(action, conditionScope, file, at);
+        if (action.badge) checkBadge(action.badge, module.name, file, `${at}.badge`);
       }
 
       // Los campos de un formulario frente al cuerpo de la operación que lo envía: los de un group por su ruta
@@ -703,7 +806,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           add('warnings', 'CHK-OPTIMISTIC', file, `${at}: ${action.operation} ni borra ni envía campos de la fila: declara optimistic.remove u optimistic.set`);
         }
       }
-      if (['table', 'list', 'cards'].includes(section.type) && (section.operation || section.needs) && !section.empty) {
+      if (['table', 'list', 'cards'].includes(section.type) && (section.operation || section.needs || section.source) && !section.empty) {
         add('pending', 'OBL-COLLECTION-EMPTY', file, `${where}: falta el texto del estado vacío (empty)`);
       }
     });
@@ -774,6 +877,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   }
   checkAuth();
   checkI18n();
+  checkStates();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -841,6 +945,44 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (section.type === 'form' && section.operation === auth.signIn) sends = true;
       });
       if (!sends) add('warnings', 'CHK-AUTH-FORM', login.doc.file, `es routing.login y ningún formulario suyo envía ${auth.signIn} (auth.signIn): nadie abrirá la sesión`);
+    }
+  }
+
+  // Los estados de cliente (D8): un id por estado a la vista de cada página (CHK-STATE) y lo que da el servidor no
+  // se copia al cliente (CHK-STATE-SERVER: una forma cuyos campos son los de la respuesta de una lectura).
+  function checkStates() {
+    const fileOf = (state) => (state.module ? (modules.find((m) => m.name === state.module)?.file ?? model.manifest.file) : model.manifest.file);
+    const seen = [];
+    for (const state of states) {
+      const clash = seen.find((s) => s.id === state.id && (s.scope === 'app' || state.scope === 'app' || s.module === state.module));
+      if (clash) add('errors', 'CHK-STATE', fileOf(state), `state.${state.id}: ya lo declara ${clash.module ? `el módulo «${clash.module}»` : 'la app'}`);
+      else seen.push(state);
+    }
+    if (states.length && app.feel === '0.1') add('warnings', 'CHK-DSL-VERSION', model.manifest.file, 'declara estado de cliente (state), del DSL 0.2, y la app declara feel 0.1: feel migrate');
+    const responses = [];
+    for (const [service, contract] of contracts) {
+      if (contract.error) continue;
+      for (const [operationId, found] of contract.operations) {
+        if (found.method !== 'GET') continue;
+        const body = successResponse(contract.doc, found.operation).body;
+        const collection = collectionOf(body);
+        const row = collection.found ? collection.row : body;
+        if (row && typeof row === 'object' && !Array.isArray(row)) responses.push({ ref: `${service}.${operationId}`, keys: new Set(Object.keys(row)) });
+      }
+    }
+    for (const state of seen) {
+      const walk = (type, at) => {
+        if (type.type === 'list') return walk(type.of, `${at}[]`);
+        if (type.type !== 'object') return;
+        const names = Object.keys(type.fields);
+        const copied = names.length > 1 && responses.find((r) => names.every((n) => r.keys.has(n)));
+        if (copied) {
+          add('warnings', 'CHK-STATE-SERVER', fileOf(state), `${at}: sus campos (${names.join(', ')}) son los de la respuesta de ${copied.ref}: lo que da el servidor es de su lectura (la caché), no del estado de cliente`);
+          return;
+        }
+        for (const [name, field] of Object.entries(type.fields)) walk(field, `${at}.${name}`);
+      };
+      walk(state.shape, `state.${state.id}`);
     }
   }
 

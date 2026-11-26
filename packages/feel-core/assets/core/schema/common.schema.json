@@ -51,6 +51,78 @@
       },
       "description": "Permisos que exige (DSL 0.2): hacen falta todos. Se leen de auth.user.permissions."
     },
+    "stateRead": {
+      "type": "string",
+      "pattern": "^state\\.[a-z][A-Za-z0-9]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "description": "Lectura del estado de cliente (DSL 0.2): state.<estado>.<campo>; .length al final de una lista es cuántos elementos tiene."
+    },
+    "stateType": {
+      "description": "Tipo de un campo del estado: string, number o boolean; un objeto con sus campos; o una lista con el tipo de sus elementos ([string], [{ productId: string }]).",
+      "oneOf": [
+        {
+          "enum": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "$ref": "#/definitions/stateShape"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/definitions/stateType"
+          }
+        }
+      ]
+    },
+    "stateShape": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/stateType"
+      }
+    },
+    "clientState": {
+      "type": "array",
+      "description": "Estado de cliente (DSL 0.2): lo que la interfaz recuerda y no es del servidor (un carrito, preferencias). El de la app vale en todas sus páginas; el de un módulo, solo en las suyas.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "shape"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][A-Za-z0-9]*$",
+            "description": "Nombre del estado en las expresiones (state.<id>): camelCase."
+          },
+          "description": {
+            "type": "string"
+          },
+          "persist": {
+            "enum": [
+              "none",
+              "session",
+              "local"
+            ],
+            "description": "none: se pierde al recargar (por defecto) · session: hasta cerrar la pestaña · local: entre visitas."
+          },
+          "shape": {
+            "$ref": "#/definitions/stateShape",
+            "description": "Sus campos y tipos. Empieza vacío: \"\", 0, false y listas vacías."
+          }
+        }
+      }
+    },
     "reference": {
       "type": "object",
       "description": "Referencias de diseño: de dónde sale lo que se describe.",
@@ -75,7 +147,7 @@
     },
     "params": {
       "type": "object",
-      "description": "Parámetros: nombre → valor. Un valor es un literal o una expresión <raíz>.<nombre>: route.<param> (ruta), query.<param> (search param), item.<campo> (fila de una colección: rowActions), form.<campo> (el formulario que se envía), session.<id|name|roles|permissions> (el usuario de la sesión, DSL 0.2). state.* y env.* están reservadas.",
+      "description": "Parámetros: nombre → valor. Un valor es un literal o una expresión <raíz>.<nombre>: route.<param> (ruta), query.<param> (search param), item.<campo> (fila de una colección: rowActions), form.<campo> (el formulario que se envía), session.<id|name|roles|permissions> (el usuario de la sesión, DSL 0.2), state.<estado>.<campo> (el estado de cliente declarado, DSL 0.2). env.* está reservada.",
       "additionalProperties": {
         "type": [
           "string",
@@ -85,7 +157,7 @@
       }
     },
     "condition": {
-      "description": "Condición (DSL 0.2): un booleano o una comparación sobre una expresión (when: form.<campo>, item.<campo>, session.<campo>, route.<param>, query.<param>) con un operador: eq, ne, in (lista), has (la expresión es una lista que lo contiene) o empty (true/false). Se combinan con all, any y not.",
+      "description": "Condición (DSL 0.2): un booleano o una comparación sobre una expresión (when: form.<campo>, item.<campo>, session.<campo>, state.<estado>.<campo>, route.<param>, query.<param>) con un operador: eq, ne, in (lista), has (la expresión es una lista que lo contiene) o empty (true/false). Se combinan con all, any y not.",
       "oneOf": [
         {
           "type": "boolean"
@@ -251,9 +323,12 @@
             "link",
             "custom",
             "signOut",
-            "download"
+            "download",
+            "set",
+            "add",
+            "remove"
           ],
-          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login. · download (DSL 0.2): descarga lo que devuelve una lectura (operation) como archivo."
+          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login. · download (DSL 0.2): descarga lo que devuelve una lectura (operation) como archivo. · set, add, remove (DSL 0.2): cambian el estado de cliente (to: state.<estado>.<campo>): set pone value (sin value, lo vacía), add añade value a una lista y remove quita de ella el elemento cuyo key vale value."
         },
         "style": {
           "type": "string",
@@ -264,7 +339,7 @@
         },
         "to": {
           "type": "string",
-          "description": "navigate: <módulo>/<página> · link: URL · open: id de un modal de la página."
+          "description": "navigate: <módulo>/<página> · link: URL · open: id de un modal de la página · set, add, remove: state.<estado>.<campo>."
         },
         "operation": {
           "$ref": "#/definitions/operationRef"
@@ -280,6 +355,42 @@
         "filename": {
           "type": "string",
           "description": "download: nombre del archivo sin extensión. Por defecto, el id de la sección. Si el servidor manda Content-Disposition, manda el suyo."
+        },
+        "value": {
+          "description": "set, add, remove (DSL 0.2): el valor. Un literal, una expresión (item.id, form.qty, state.cart.items…) o, para un objeto del estado, un objeto de ellos: { productId: item.id, quantity: 1 }.",
+          "oneOf": [
+            {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          ]
+        },
+        "key": {
+          "$ref": "#/definitions/fieldName",
+          "description": "add, remove en una lista de objetos (DSL 0.2): el campo que identifica un elemento. add reemplaza el que tenga el mismo; remove quita el que lo tenga igual a value."
+        },
+        "badge": {
+          "$ref": "#/definitions/stateRead",
+          "description": "DSL 0.2: un número del estado de cliente junto a la etiqueta (state.cart.items.length). Con 0 no se ve."
         },
         "confirm": {
           "type": "string",
@@ -445,6 +556,46 @@
                   "needs"
                 ]
               }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "set",
+                  "add",
+                  "remove"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "to"
+            ],
+            "properties": {
+              "to": {
+                "$ref": "#/definitions/stateRead"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
             ]
           }
         }

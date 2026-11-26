@@ -37,12 +37,12 @@ export function usesConditions(model) {
 }
 
 /** Uso de un traductor: raíces leídas y helpers de conditions.ts / record.ts que hay que importar. */
-export const conditionUses = () => ({ roots: new Set(), helpers: new Set(), record: false });
+export const conditionUses = () => ({ roots: new Set(), helpers: new Set(), record: false, states: new Set() });
 
 /**
  * Una condición del DSL como expresión booleana de TypeScript, o null si lee una raíz que `roots` no ofrece.
  * `roots`: raíz → cómo se lee aquí (form → 'values', item → 'row', session → 'user', route → 'params',
- * query → 'search'). Los campos del formulario y de la fila se leen con fieldValue (rutas con punto, tipos
+ * query → 'search'; state, una función id → cómo se lee ese estado, D8). Los campos del formulario y de la fila se leen con fieldValue (rutas con punto, tipos
  * abiertos); la sesión, la ruta y la query, por propiedad.
  */
 export function conditionCode(raw, roots, uses) {
@@ -61,6 +61,11 @@ export function conditionCode(raw, roots, uses) {
       return 'undefined';
     }
     uses.roots.add(expr.source);
+    if (expr.source === 'state') {
+      // El estado de cliente (D8): state.<estado>.<campo>…, con .length de una lista tal cual.
+      uses.states.add(expr.path[0]);
+      return `${root(expr.path[0])}${expr.path.slice(1).map((segment) => `.${segment}`).join('')}`;
+    }
     if (expr.source === 'form' || expr.source === 'item') {
       uses.record = true;
       return `fieldValue(${root}, ${str(expr.name)})`;

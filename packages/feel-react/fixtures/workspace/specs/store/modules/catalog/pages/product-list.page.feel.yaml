@@ -28,9 +28,16 @@ sections:
     actions:
       - { label: Alta rápida, kind: open, to: quick-create, style: btn-primary }
       - { label: Exportar, kind: download, operation: catalog.exportProducts, format: csv }
+      - { label: Carrito, kind: navigate, to: storefront/cart, badge: state.cart.items.length, style: btn-ghost }
     rowActions:
       - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }
       - { label: Vista rápida, kind: open, to: preview, params: { id: item.id }, style: btn-ghost }
+      - label: Añadir al carrito
+        kind: add
+        to: state.cart.items
+        key: productId
+        value: { productId: item.id, name: item.name, price: item.price, quantity: 1 }
+        style: btn-ghost
       - label: Borrar
         kind: operation
         operation: catalog.deleteProduct

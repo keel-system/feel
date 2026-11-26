@@ -70,6 +70,14 @@
       "state": "modal «Alta rápida» open"
     },
     {
+      "unit": "page storefront/cart",
+      "module": "storefront",
+      "screen": "accept/design-screens/storefront/cart.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=2-3",
+      "image": null,
+      "state": "loaded"
+    },
+    {
       "unit": "page storefront/home",
       "module": "storefront",
       "screen": "accept/design-screens/storefront/home.png",

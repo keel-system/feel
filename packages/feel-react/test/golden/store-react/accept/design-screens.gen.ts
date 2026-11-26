@@ -67,6 +67,12 @@ test.describe('design-screens', () => {
     await page.screenshot({ path: "accept/design-screens/catalog/product-list--quick-create.png", fullPage: true, animations: 'disabled' });
   });
 
+  test("storefront/cart", async ({ page }) => {
+    await page.goto("/cart");
+    await ready(page);
+    await page.screenshot({ path: "accept/design-screens/storefront/cart.png", fullPage: true, animations: 'disabled' });
+  });
+
   test("storefront/home", async ({ page }) => {
     await page.goto("/");
     await ready(page);

@@ -186,11 +186,15 @@ modules:
                 label: Quick add
               download-export-products:
                 label: Export
+              go-cart:
+                label: Cart
             rowActions:
               go-product-detail:
                 label: View
               open-preview:
                 label: Quick view
+              add-cart-items:
+                label: Add to cart
               delete-product:
                 label: Delete
                 confirm: Delete the product?
@@ -237,6 +241,22 @@ modules:
     title: Shop
     navigation: Home
     pages:
+      cart:
+        title: Cart
+        sections:
+          lines:
+            empty: Your cart is empty
+            columns:
+              name: Product
+              price: Price
+              quantity: Quantity
+            actions:
+              set-cart-items:
+                label: Empty
+                confirm: Empty the cart?
+            rowActions:
+              remove-cart-items:
+                label: Remove
       home:
         title: Welcome
         sections:

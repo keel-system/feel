@@ -1,0 +1,23 @@
+page: cart
+title: Carrito
+status: ready
+route: /cart
+reference: { figma: "https://www.figma.com/design/fixture/store?node-id=2-3" }
+sections:
+  - id: lines
+    type: table
+    source: state.cart.items
+    columns:
+      - { field: name, label: Producto }
+      - { field: price, label: Precio, format: currency }
+      - { field: quantity, label: Cantidad, format: number }
+    empty: Tu carrito está vacío
+    actions:
+      - label: Vaciar
+        kind: set
+        to: state.cart.items
+        visible: { when: state.cart.items, empty: false }
+        confirm: ¿Vaciar el carrito?
+        style: btn-ghost
+    rowActions:
+      - { label: Quitar, kind: remove, to: state.cart.items, key: productId, value: item.productId, style: btn-ghost }

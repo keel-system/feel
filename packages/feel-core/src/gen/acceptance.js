@@ -26,6 +26,8 @@
 // `routed` cambian la dirección; el botón atrás del navegador cierra el modal.
 // Idiomas (D7): el adaptador cambia de idioma con `chooseLocale` (el selector del layout); la app vuelve a cargar en
 // él, `<html lang>` lo dice y la elección se recuerda al recargar. El resto de pruebas, en el idioma por defecto.
+// Estado de cliente (D8): una acción con `badge` es un button o link cuyo nombre es su etiqueta seguida del número
+// (si no es 0); una colección con `source` empieza vacía.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,6 +36,7 @@ import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
+import { emptyValue, readState, stateChange, stateValue, statesIn } from './state.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -271,9 +274,14 @@ function rowLabel(section, row) {
  * parámetros de la ruta, la fila (rowActions) y los valores del formulario (`{ known, value }` por campo).
  * Lo que la prueba no sabe (el id del usuario, una opción remota elegida) es desconocido.
  */
-function reader({ session = null, route = {}, row = null, form = null } = {}) {
+function reader({ session = null, route = {}, row = null, form = null, state = null } = {}) {
   return (expr) => {
     switch (expr.source) {
+      case 'state': {
+        // El estado de cliente (D8) con el que empieza la página: vacío.
+        const read = state ? readState(state.states, state.module, expr) : { error: true };
+        return read.error ? { known: false } : { known: true, value: stateValue(state.values, read) };
+      }
       case 'session':
         if (expr.name === 'roles' || expr.name === 'permissions') return { known: true, value: session?.[expr.name] ?? [] };
         return session ? { known: false } : { known: true, value: undefined };
@@ -341,7 +349,9 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
   const read = reader({ ...ctx, route: values });
   if (section.type === 'custom' || !shows(section.visible, read)) return steps;
   if (section.title && section.type !== 'tabs') steps.push({ text: section.title, scope });
-  switch (section.type) {
+  // Una lista del estado de cliente (D8) empieza vacía.
+  if (section.source && section.empty) steps.push({ text: section.empty, scope });
+  switch (section.source ? null : section.type) {
     case 'hero':
     case 'content':
       if (section.content) steps.push({ text: section.content, scope });
@@ -405,6 +415,73 @@ const gated = (action, read) =>
 
 /** Con qué sesión se entra en una página: null si es pública; si no, un rol suyo y todos sus permisos. */
 const sessionFor = (page) => (page.access === 'public' ? null : { roles: page.roles.length ? [page.roles[0]] : [], permissions: page.permissions });
+
+// ── Estado de cliente (D8) ─────────────────────────────────────────────────────────────────
+
+/** El estado de cliente que ve una página al cargar, para el lector: todo vacío. */
+const clientState = (model, page) => {
+  const states = statesIn(model.state ?? [], page.module);
+  return { states, module: page.module, values: Object.fromEntries(states.map((s) => [s.id, emptyValue(s.shape)])) };
+};
+
+/** ¿Apuntan dos lecturas del estado a la misma lista? */
+const sameList = (a, b) => a.state === b.state && a.path.join('.') === b.path.join('.');
+
+/** Los valores del estado con un elemento en una lista. */
+function withElement(values, list, element) {
+  const out = structuredClone(values);
+  let node = out[list.state.id];
+  for (const segment of list.path.slice(0, -1)) node = node[segment];
+  node[list.path.at(-1)] = [element];
+  return out;
+}
+
+/** El elemento que añade una acción add con lo que sabe la prueba: sus literales y los campos de la fila (item.*). */
+function elementOf(action, row) {
+  const valueOf = (raw) => {
+    const expr = parseExpression(raw);
+    if (expr.source === 'literal') return expr.value;
+    return expr.source === 'item' && row ? get(row, expr.name) : undefined;
+  };
+  return action.value && typeof action.value === 'object' ? Object.fromEntries(Object.entries(action.value).map(([k, v]) => [k, valueOf(v)])) : valueOf(action.value);
+}
+
+/**
+ * Dónde se añade a una lista del estado algo que se ve después en `target`: la primera página con la misma sesión
+ * que tiene una acción add a esa lista que se puede pulsar, y cómo se llega luego a `target` (una navegación de la
+ * página o, si el estado sobrevive a recargar, su dirección). `{ page, url, steps, via, element }` o null.
+ */
+function adderOf(model, list, target) {
+  for (const page of model.pages) {
+    if (JSON.stringify(sessionFor(page)) !== JSON.stringify(sessionFor(target))) continue;
+    const state = createMockState(mockData(model));
+    const values = routeValues(model, state, page);
+    const ctx = { session: sessionFor(page), route: values, state: clientState(model, page) };
+    let found = null;
+    let via = null;
+    walkTop(page.spec, (section, tab) => {
+      if (tab) return;
+      const row = firstRow(model, state, section, values);
+      for (const { action, list: where } of sectionActions(section)) {
+        const onRow = where === 'rowActions';
+        if (!via && where === 'actions' && action.kind === 'navigate' && action.to === target.id && !gated(action, reader(ctx))) via = action;
+        if (found || action.kind !== 'add' || where === 'bulkActions' || (onRow && !row)) continue;
+        const change = stateChange(model.state, page.module, action);
+        if (change && !change.error && sameList(change.target, list) && !gated(action, reader({ ...ctx, row: onRow ? row : null }))) found = { action, onRow, row };
+      }
+    }, { tabs: 'first' });
+    if (!found || (!via && list.state.persist === 'none')) continue;
+    const confirm = found.action.confirm ? [{ confirm: found.action.confirm }] : [];
+    return {
+      page,
+      url: fill(page.path, values),
+      steps: [{ press: found.action.label, scope: 'page', row: found.onRow }, ...confirm],
+      via,
+      element: elementOf(found.action, found.onRow ? found.row : null)
+    };
+  }
+  return null;
+}
 
 /** El archivo de prueba de un campo file, según lo que admite (`upload.accept`): su nombre y su tipo. */
 function sampleFile(accept) {
@@ -682,7 +759,7 @@ export function acceptancePlan(model) {
     const collectionSections = [];
 
     // Lo que sabe la prueba para evaluar condiciones: la sesión con la que entra.
-    const ctx = { session: signIn };
+    const ctx = { session: signIn, state: clientState(model, page) };
 
     // Carga: título, secciones visibles (la primera pestaña de cada grupo) con sus datos.
     const load = page.spec.title ? [{ heading: page.spec.title }] : [];
@@ -1059,6 +1136,66 @@ export function acceptancePlan(model) {
       if (section.type === 'form') formCases(section, 'page', []);
     }, { tabs: 'first' });
 
+    // Estado de cliente (D8): añadir a una lista suma uno en el badge que la cuenta (y sigue al recargar si se
+    // guarda); lo añadido desde otra página se ve en la colección que pinta la lista, y se quita o se vacía en ella.
+    const counters = [];
+    walkTop(page.spec, (section, tab) => {
+      if (tab) return;
+      for (const action of section.actions ?? []) {
+        const read = action.badge ? readState(model.state, page.module, action.badge) : null;
+        if (read && !read.error && read.length && !gated(action, reader({ ...ctx, route: values }))) counters.push({ label: action.label, read });
+      }
+    }, { tabs: 'first' });
+    walkTop(page.spec, (section, tab) => {
+      if (tab) return;
+      const row = firstRow(model, state, section, values);
+      for (const { action, list } of sectionActions(section)) {
+        const onRow = list === 'rowActions';
+        if (action.kind !== 'add' || list === 'bulkActions' || (onRow && !row)) continue;
+        const change = stateChange(model.state, page.module, action);
+        const counter = change && !change.error ? counters.find((c) => sameList(c.read, change.target)) : null;
+        if (!counter || gated(action, reader({ ...ctx, route: values, row: onRow ? row : null }))) continue;
+        const counted = [{ badge: counter.label, count: 1 }];
+        const kept = change.target.state.persist !== 'none';
+        add(`«${action.label}» suma uno en «${counter.label}»${kept ? ' y lo recuerda al recargar' : ''}`, [
+          { press: action.label, scope: 'page', row: onRow },
+          ...(action.confirm ? [{ confirm: action.confirm }] : []),
+          ...counted,
+          ...(kept ? [{ reload: true }, ...counted] : [])
+        ]);
+      }
+    }, { tabs: 'first' });
+    walkTop(page.spec, (section, tab) => {
+      if (tab || !section.source || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      const list = readState(model.state, page.module, section.source);
+      const from = list.error || list.type.type !== 'list' ? null : adderOf(model, list, page);
+      if (!from) return;
+      const label = rowLabel(section, from.element);
+      const shown = [
+        { goto: from.url },
+        ...from.steps,
+        ...(from.via ? [{ press: from.via.label, badged: Boolean(from.via.badge), scope: 'page' }] : [{ goto: url }]),
+        { path: url },
+        ...(label ? [section.type === 'table' ? { cell: label } : { text: label, scope: 'page' }] : [])
+      ];
+      cases.push({ title: `lo añadido en «${from.page.id}» se ve en «${section.id}»`, signIn, mocks: [], steps: shown });
+      const emptied = section.empty ? [{ text: section.empty, scope: 'page' }] : label ? [{ gone: label }] : [];
+      const after = { ...ctx.state, values: withElement(ctx.state.values, list, from.element) };
+      for (const { action, list: where } of sectionActions(section)) {
+        const change = stateChange(model.state, page.module, action);
+        if (!change || change.error || !sameList(change.target, list)) continue;
+        const removes = change.kind === 'remove' && where === 'rowActions';
+        const clears = change.kind === 'set' && action.value === undefined && where === 'actions';
+        if ((!removes && !clears) || gated(action, reader({ ...ctx, route: values, row: removes ? from.element : null, state: after }))) continue;
+        cases.push({
+          title: removes ? `«${action.label}» quita lo añadido` : `«${action.label}» vacía «${section.id}»`,
+          signIn,
+          mocks: [],
+          steps: [...shown, { press: action.label, scope: 'page', row: removes }, ...(action.confirm ? [{ confirm: action.confirm }] : []), ...emptied]
+        });
+      }
+    });
+
     plans.push({ page: page.id, module: page.module, name: page.name, url, cases });
   }
   return plans;
@@ -1085,7 +1222,8 @@ function stepCode(step) {
     await expect(page.getByRole('tab', { name: ${q(step.selectTab)}, exact: true })).toHaveAttribute('aria-selected', 'true');`;
   }
   if (step.action) return `await expect(action(${scopeOf(step)}, ${q(step.action)})).toBeVisible();`;
-  if (step.press) return `await action(${scopeOf(step)}, ${q(step.press)}).click();`;
+  if (step.press) return `await ${step.badged ? 'badged' : 'action'}(${scopeOf(step)}, ${q(step.press)}).click();`;
+  if (step.badge) return `await expect(badged(${scopeOf(step)}, ${q(step.badge)}, ${step.count})).toBeVisible();`;
   if (step.fill) {
     const field = `field(${scopeOf(step)}, ${q(step.fill)})`;
     if (step.kind === 'select') return `await chooseFirst(${field});`;
@@ -1196,7 +1334,7 @@ function pageTest(plan, header) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn']);
-  const helpers = ['mocks', ...used(['action', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'group', 'pickOption', 'toast'])].sort();
+  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'field', 'group', 'pickOption', 'toast'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -1245,8 +1383,17 @@ export const action = (scope: Page | Locator, name: string) =>
     .filter({ visible: true })
     .first();
 
+/** This text, escaped to go inside a regular expression. */
+const escaped = (text: string) => text.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+
 /** This text as a name, without the trailing required mark (" *"). */
-const named = (label: string) => new RegExp(\`^\${label.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&')}\\\\s*\\\\*?$\`);
+const named = (label: string) => new RegExp(\`^\${escaped(label)}\\\\s*\\\\*?$\`);
+
+/** A button or a link with a badge: its label and then the count, if it is not 0 (\`count\`: exactly this one). */
+export const badged = (scope: Page | Locator, label: string, count?: number) => {
+  const name = new RegExp(\`^\${escaped(label)}\${count === undefined ? '(\\\\s*\\\\d+)?' : \`\\\\s*\${count}\`}$\`);
+  return scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).filter({ visible: true }).first();
+};
 
 /** The visible control labelled with this text. */
 export const field = (scope: Page | Locator, label: string) => scope.getByLabel(named(label)).filter({ visible: true }).first();

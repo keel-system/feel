@@ -55,7 +55,7 @@ export function designSnapshot(model) {
     redirects: unlessEmpty(model.routing.redirects)
   };
   return {
-    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), i18n: i18nOf(model) }),
+    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), i18n: i18nOf(model), state: unlessEmpty(model.state) }),
     navigation: hashOf(model.navigation.map((n) => ({ ...n, permissions: unlessEmpty(n.permissions) }))),
     modules: Object.fromEntries(
       model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, permissions: unlessEmpty(m.permissions), title: m.title })])
@@ -85,7 +85,8 @@ export function designSnapshot(model) {
           roles: p.roles,
           permissions: unlessEmpty(p.permissions),
           layout: p.layout ? `${p.layout.scope}/${p.layout.name}` : null,
-          hash: hashOf(p.spec),
+          // Cambiar un estado de cliente que usa (D8) cambia la página aunque su spec no cambie.
+          hash: hashOf(p.states?.length ? { spec: p.spec, state: model.state.filter((s) => p.states.includes(s.id) && (s.scope === 'app' || s.module === p.module)) } : p.spec),
           sections: sectionsOf(p.spec)
         }
       ])

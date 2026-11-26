@@ -9,6 +9,7 @@ import { catalogKeys } from '../../../../api/catalog/keys.gen';
 import { archiveProductsMutation, createProductMutation, deleteProductMutation } from '../../../../api/catalog/mutations.gen';
 import { getProductQuery, listCategoriesQuery, listProductsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value';
+import { addTo } from '../../../../common/lib/client-state';
 import { columnChoices, shownColumns, toggleColumn } from '../../../../common/lib/columns';
 import { same } from '../../../../common/lib/conditions';
 import { usePageHead } from '../../../../common/lib/document';
@@ -20,6 +21,7 @@ import { fieldValue, textOf } from '../../../../common/lib/record';
 import { parseSort, sortText } from '../../../../common/lib/sort';
 import { messages as common } from '../../../../common/messages';
 import type { ColumnConfig, DisplayField, SortState } from '../../../../common/sections/section-types';
+import { useCartStore } from '../../../../common/stores/cart.store';
 import { confirm } from '../../../../common/stores/confirm.store';
 import { useToastStore } from '../../../../common/stores/toast.store';
 import { useUiStore } from '../../../../common/stores/ui.store';
@@ -60,6 +62,7 @@ export function useProductsSection() {
   const search = useDeferredValue(route.useSearch());
   const navigateSearch = route.useNavigate();
   const queryClient = useQueryClient();
+  const cartState = useCartStore();
   const { data } = useSuspenseQuery(listProductsQuery({ query: { q: search.q, sort: search.productsSort ?? 'name' } }));
   const rows = data;
   useRealtime('/events/products', 'message', [[...catalogKeys.all, 'listProducts']]);
@@ -112,6 +115,11 @@ export function useProductsSection() {
           }
         },
       },
+      goCart: {
+        label: texts.products.actions.goCart.label,
+        link: { to: '/cart' as const },
+        badge: cartState.items.length,
+      },
     },
     rowActions: {
       goProductDetail: {
@@ -121,6 +129,12 @@ export function useProductsSection() {
       openPreview: {
         label: texts.products.rowActions.openPreview.label,
         link: (row: (typeof rows)[number]) => ({ to: '/catalog/preview/$id' as const, params: { id: String(row.id) }, search: true as const }),
+      },
+      addCartItems: {
+        label: texts.products.rowActions.addCartItems.label,
+        run: (row: (typeof rows)[number]) => {
+          useCartStore.getState().update((state) => ({ items: addTo(state.items, { productId: String(row.id), name: String(row.name), price: Number(row.price), quantity: 1 }, 'productId') }));
+        },
       },
       deleteProduct: {
         label: texts.products.rowActions.deleteProduct.label,

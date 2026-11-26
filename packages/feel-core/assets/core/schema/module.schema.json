@@ -14,6 +14,7 @@
     "access": { "$ref": "./common.schema.json#/definitions/access" },
     "roles": { "type": "array", "items": { "type": "string" }, "description": "Roles que pueden entrar: basta uno." },
     "permissions": { "$ref": "./common.schema.json#/definitions/permissions" },
+    "state": { "$ref": "./common.schema.json#/definitions/clientState", "description": "Estado de cliente del módulo (DSL 0.2): solo lo leen y cambian sus páginas y sus layouts." },
     "navigation": {
       "type": "object",
       "description": "Entrada del módulo en la navegación principal.",

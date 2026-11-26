@@ -285,6 +285,7 @@ backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las 
 | `link` | `to: <url>` | Abre una URL externa |
 | `custom` | — | Lógica que escribe el agente (descríbela en `description`) |
 | `signOut` | — | Cierra la sesión (`auth.signOut`) y vuelve a `routing.login` (DSL 0.2) |
+| `set` · `add` · `remove` | `to: state.<estado>.<campo>` | Cambian el estado de cliente (DSL 0.2): ver *Estado de cliente* |
 | `download` | `operation` (una lectura) | Guarda lo que devuelve como archivo: `filename` (por defecto, el id de la sección) y `format` (por defecto, la extensión del tipo de la respuesta); manda el nombre del servidor (`Content-Disposition`) (DSL 0.2) |
 
 `access` (roles, basta uno) y `permissions` (todos) limitan quién ve una acción.
@@ -306,7 +307,8 @@ gramática. Cada raíz solo vale donde hay de dónde leerla; fuera de su sitio e
 | `form.<campo>` | Los valores del formulario | En una sección `form`, con un campo suyo: su `params` y su `on` (al enviar), sus condiciones y las `options.params` de sus campos (no el propio campo) |
 | `selection.ids` | Las filas seleccionadas de una tabla (su id) | En los `params` de `bulkActions` (DSL 0.2) |
 | `session.<id\|name\|roles\|permissions>` | El usuario de la sesión | En toda la página, si la app declara `auth` (`permissions`, con `auth.user.permissions`) |
-| `state.*` · `env.*` | Estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
+| `state.<estado>.<campo>` | El estado de cliente declarado (`.length` de una lista: cuántos tiene) | En condiciones, `params` de acciones y formularios y `value`, si el módulo ve ese estado (no en los `params` de una lectura ni en `options`); lo que no existe es `REF-STATE` (DSL 0.2) |
+| `env.*` | Configuración | Reservada: aún no hay de dónde leerla |
 
 ### Condiciones
 
@@ -508,6 +510,50 @@ y qué cambia al momento, sin esperar al servidor.
 Sin `refresh`, `cache` ni `realtime`, los datos se piden al entrar y tras un `reload`. El sondeo y el flujo no se
 duplican en la vista: los generadores los cablean en la lectura de la sección.
 
+### Estado de cliente
+
+DSL 0.2: lo que la interfaz recuerda y no es del servidor (un carrito, unas preferencias). Se declara en
+`app.feel.yaml` (vale en toda la app) o en `module.feel.yaml` (solo en las páginas y layouts del módulo):
+
+```yaml
+# app.feel.yaml
+state:
+  - id: cart                     # state.cart en las expresiones (camelCase)
+    persist: local               # none (por defecto): se pierde al recargar · session · local
+    shape: { items: [{ productId: string, name: string, price: number, quantity: number }] }
+
+# una colección que lo pinta
+- id: lines
+  type: table
+  source: state.cart.items       # las filas, en lugar de una operation
+  columns: [{ field: name, label: Producto }, { field: quantity, label: Cantidad }]
+  empty: Tu carrito está vacío
+  actions:
+    - { label: Vaciar, kind: set, to: state.cart.items, visible: { when: state.cart.items, empty: false } }
+  rowActions:
+    - { label: Quitar, kind: remove, to: state.cart.items, key: productId, value: item.productId }
+
+# en otra página
+rowActions:
+  - { label: Añadir al carrito, kind: add, to: state.cart.items, key: productId,
+      value: { productId: item.id, name: item.name, price: item.price, quantity: 1 } }
+actions:
+  - { label: Carrito, kind: navigate, to: storefront/cart, badge: state.cart.items.length }
+```
+
+| Clave | Qué hace |
+|---|---|
+| `shape` | Los campos y su tipo: `string`, `number`, `boolean`, un objeto con los suyos o una lista (`[string]`, `[{ … }]`). Empieza vacío: `""`, `0`, `false`, `[]`. |
+| `kind: set` | Pone `value` en `to`; sin `value`, lo vacía. |
+| `kind: add` | Añade `value` a la lista `to`; con `key`, reemplaza el elemento que tenga la misma (no se repite). |
+| `kind: remove` | Quita de la lista `to` lo que valga `value`; en una lista de objetos, el elemento cuyo `key` vale `value`. |
+| `value` | Un literal, una expresión o, para un objeto, un objeto de ellos (lo que falte, vacío). |
+| `badge` | En cualquier acción: un número del estado junto a la etiqueta (`.length` de una lista o un campo `number`); con 0 no se ve. |
+| `source` | En `table`, `list` y `cards`: las filas son esa lista del estado (no lleva `operation`, `params`, paginación, orden, búsqueda, filtros, selección ni datos vivos). |
+
+Las acciones de estado admiten `confirm` y `on.success` (toast, navigate). Lo que da el servidor no se copia aquí:
+es de su lectura (`CHK-STATE-SERVER`).
+
 ## Fragmentos
 
 Un grupo de campos o de secciones que varias páginas repiten (una dirección, un resumen) se escribe una vez en
@@ -644,7 +690,9 @@ Es un derivado: se regenera y no se edita.
 | `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro), o una condición, un `reset` u opciones que dependen del formulario en la fila de un `repeater`. |
 | `CHK-I18N` | error / aviso | DSL 0.2: `i18n.default` no está en `locales`, o una traducción usa un `{marcador}` que su original no tiene (error); una traducción de un idioma que la app no ofrece (o sin `i18n`), del de por defecto o con claves que el diseño ya no tiene (aviso: `feel i18n extract` las quita). |
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
-| `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
+| `CHK-STATE` | error / aviso | DSL 0.2: dos estados con el mismo id a la vista de una página (error); un `badge` que no es un número o un literal de `value` que no es del tipo de su campo (aviso). |
+| `CHK-STATE-SERVER` | aviso | DSL 0.2: un objeto del `shape` de un estado tiene los campos de la respuesta de una lectura del contrato: eso es de la caché de esa lectura, no del estado de cliente. |
+| `CHK-DSL-VERSION` | aviso | La app usa algo del DSL 0.2 (fragmentos, `state`) y declara `feel: "0.1"`: `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
@@ -657,7 +705,8 @@ Es un derivado: se regenera y no se edita.
 | `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
 | `REF-IMAGE` | error* | `reference.image` no existe. |
 | `REF-FRAGMENT` | error* | Un `use:` cita un fragmento que no existe, de otro tipo (campos en lugar de secciones) o que se usa a sí mismo. |
-| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera de un formulario o con un campo que no tiene, una raíz que no vale en esa condición, un `reset` a algo que no es otro campo, `session.*` sin `auth` o con un campo que no es de la sesión, o una raíz reservada (`state`, `env`). |
+| `REF-EXPR` | error* | Una expresión fuera de su sitio: `route.x` sin `:x` en la ruta, `item.*` fuera de `rowActions`, `form.*` fuera de un formulario o con un campo que no tiene, una raíz que no vale en esa condición, un `reset` a algo que no es otro campo, `session.*` sin `auth` o con un campo que no es de la sesión, `state.*` en los `params` de una lectura, o la raíz reservada `env`. |
+| `REF-STATE` | error* | DSL 0.2: una lectura, un `to`, un `badge` o un `source` cita un estado que no está declarado (o es de otro módulo) o un campo que no tiene; `add`/`remove` sobre algo que no es una lista, `remove` en una lista de objetos sin `key`, un `key` o un campo de `value` que no es de sus elementos, o un `source` que no es una lista. |
 | `REF-AUTH-FIELD` | error* | `auth.token.from` o un campo de `auth.user` no está en la respuesta de su operación, falta `token.from` (salvo `storage: cookie`) o algo exige `permissions` sin `auth.user.permissions`. |
 | `RDY-STATUS` | pendiente | Página o layout sin `status: ready`. |
 | `RDY-REFERENCE` | pendiente | Página sin `reference.figma` ni `reference.image`. |

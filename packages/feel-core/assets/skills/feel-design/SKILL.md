@@ -190,7 +190,9 @@ Por cada página, mirando su captura:
    en cada página.
 10. Si la app se ofrece en **más de un idioma**, muestra **importes** o **fechas** que dependen de un país o de una
     zona horaria, lee `references/i18n.md` antes de declarar `i18n` y de traducir.
-11. `feel validate <app> --wip` y corrige.
+11. Si la interfaz **recuerda algo que no es del servidor** (un carrito, unos favoritos, una preferencia, un
+    contador en la cabecera), lee `references/state.md` antes de declarar `state`.
+12. `feel validate <app> --wip` y corrige.
 
 Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 

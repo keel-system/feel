@@ -62,6 +62,9 @@ export const messages = localized({
               downloadExportProducts: {
                 label: 'Exportar',
               },
+              goCart: {
+                label: 'Carrito',
+              },
             },
             rowActions: {
               goProductDetail: {
@@ -69,6 +72,9 @@ export const messages = localized({
               },
               openPreview: {
                 label: 'Vista rápida',
+              },
+              addCartItems: {
+                label: 'Añadir al carrito',
               },
               deleteProduct: {
                 label: 'Borrar',
@@ -201,6 +207,9 @@ export const messages = localized({
               downloadExportProducts: {
                 label: 'Export',
               },
+              goCart: {
+                label: 'Cart',
+              },
             },
             rowActions: {
               goProductDetail: {
@@ -208,6 +217,9 @@ export const messages = localized({
               },
               openPreview: {
                 label: 'Quick view',
+              },
+              addCartItems: {
+                label: 'Add to cart',
               },
               deleteProduct: {
                 label: 'Delete',

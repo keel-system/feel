@@ -24,6 +24,11 @@ routing:
 document:
   title: "{page} · Store"
 i18n: { default: es, locales: [es, en], currency: EUR, timeZone: Europe/Madrid }
+state:
+  - id: cart
+    description: Lo que el cliente va a comprar; sigue ahí al volver.
+    persist: local
+    shape: { items: [{ productId: string, name: string, price: number, quantity: number }] }
 auth:
   signIn: identity.login
   signOut: identity.logout

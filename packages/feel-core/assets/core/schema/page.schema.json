@@ -244,6 +244,10 @@
         "needs": {
           "$ref": "./common.schema.json#/definitions/needs"
         },
+        "source": {
+          "$ref": "./common.schema.json#/definitions/stateRead",
+          "description": "table, list, cards (DSL 0.2): las filas son una lista del estado de cliente (state.cart.items), no una lectura."
+        },
         "params": {
           "$ref": "./common.schema.json#/definitions/params"
         },
@@ -768,6 +772,100 @@
           "then": {
             "not": {
               "anyOf": [
+                {
+                  "required": [
+                    "refresh"
+                  ]
+                },
+                {
+                  "required": [
+                    "cache"
+                  ]
+                },
+                {
+                  "required": [
+                    "realtime"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "table",
+                  "list",
+                  "cards"
+                ]
+              }
+            }
+          },
+          "then": {},
+          "else": {
+            "not": {
+              "required": [
+                "source"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "operation"
+                  ]
+                },
+                {
+                  "required": [
+                    "needs"
+                  ]
+                },
+                {
+                  "required": [
+                    "params"
+                  ]
+                },
+                {
+                  "required": [
+                    "pagination"
+                  ]
+                },
+                {
+                  "required": [
+                    "sort"
+                  ]
+                },
+                {
+                  "required": [
+                    "search"
+                  ]
+                },
+                {
+                  "required": [
+                    "filters"
+                  ]
+                },
+                {
+                  "required": [
+                    "selection"
+                  ]
+                },
+                {
+                  "required": [
+                    "bulkActions"
+                  ]
+                },
                 {
                   "required": [
                     "refresh"

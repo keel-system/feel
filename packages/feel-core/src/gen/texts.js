@@ -19,7 +19,8 @@ export function humanize(name) {
 
 /**
  * Clave de cada acción de una lista, en orden: su `id` o la que se deduce de su clase y destino
- * (`delete-product`, `go-product-detail`, `open-quick-create`, `submit`, `sign-out`, `download-export-products`).
+ * (`delete-product`, `go-product-detail`, `open-quick-create`, `submit`, `sign-out`, `download-export-products`,
+ * `add-cart-items`).
  */
 export function actionTextKeys(actions) {
   const used = new Set();
@@ -33,6 +34,7 @@ export function actionTextKeys(actions) {
       (action.kind === 'submit' && 'submit') ||
       (action.kind === 'signOut' && 'sign-out') ||
       (action.kind === 'download' && op && `download-${op}`) ||
+      (['set', 'add', 'remove'].includes(action.kind) && /^state\./.test(action.to ?? '') && kebabCase(`${action.kind}-${action.to.slice(6).replace(/\./g, '-')}`)) ||
       `${action.kind}-${index + 1}`;
     while (used.has(key)) key = `${key}-${index + 1}`;
     used.add(key);

@@ -120,6 +120,13 @@ const catalogProductListRoutePreviewModal = createRoute({
   path: 'preview/$id',
 });
 
+const storefrontCartRoute = createRoute({
+  getParentRoute: () => layoutAppMainRoute,
+  path: '/cart',
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
+  component: lazyRouteComponent(() => import('../modules/storefront/pages/cart/cart-page'), 'CartPage'),
+});
+
 const storefrontHomeRoute = createRoute({
   getParentRoute: () => layoutAppMainRoute,
   path: '/',
@@ -158,7 +165,7 @@ const redirect1Route = createRoute({
 export const routeTree = rootRoute.addChildren([
   redirect1Route,
   layoutAdminAdminShellRoute.addChildren([adminDashboardRoute, adminProductEditRoute, adminProductNewRoute]),
-  layoutAppMainRoute.addChildren([authForbiddenRoute, authLoginRoute, catalogProductDetailRoute.addChildren([catalogProductDetailRouteReviewsTab]), catalogProductListRoute.addChildren([catalogProductListRoutePreviewModal]), storefrontHomeRoute, storefrontServerErrorRoute]),
+  layoutAppMainRoute.addChildren([authForbiddenRoute, authLoginRoute, catalogProductDetailRoute.addChildren([catalogProductDetailRouteReviewsTab]), catalogProductListRoute.addChildren([catalogProductListRoutePreviewModal]), storefrontCartRoute, storefrontHomeRoute, storefrontServerErrorRoute]),
 ]);
 
 export const router = createRouter({

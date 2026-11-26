@@ -280,6 +280,9 @@
           }
         }
       }
+    },
+    "state": {
+      "$ref": "./common.schema.json#/definitions/clientState"
     }
   },
   "definitions": {

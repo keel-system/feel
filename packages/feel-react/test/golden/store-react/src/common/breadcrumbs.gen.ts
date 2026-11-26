@@ -100,6 +100,16 @@ const TRAILS: Record<string, readonly Crumb[]> = localized({
         to: '/catalog',
       },
     ],
+    '/layout-app-main/cart': [
+      {
+        label: 'Bienvenido',
+        to: '/',
+      },
+      {
+        label: 'Carrito',
+        to: '/cart',
+      },
+    ],
     '/layout-app-main/': [
       {
         label: 'Bienvenido',
@@ -198,6 +208,16 @@ const TRAILS: Record<string, readonly Crumb[]> = localized({
       {
         label: 'Products',
         to: '/catalog',
+      },
+    ],
+    '/layout-app-main/cart': [
+      {
+        label: 'Welcome',
+        to: '/',
+      },
+      {
+        label: 'Cart',
+        to: '/cart',
       },
     ],
     '/layout-app-main/': [

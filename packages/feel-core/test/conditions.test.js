@@ -93,7 +93,7 @@ test('REF-EXPR en condiciones por sitio; reset a otro campo; CHK-CONDITION', () 
     /fields\.note\.required: «route\.id» aquí solo valen form\.\* y session\.\*/,
     /fields\.kind\.reset: «missing» no es otro campo del formulario/,
     /fields\.shelf\.options\.params\.q: «form\.shelf» es el propio campo/,
-    /sections\.product-form\.visible: «form\.name» aquí solo valen session\.\*, route\.\* y query\.\*/,
+    /sections\.product-form\.visible: «form\.name» aquí solo valen session\.\*, route\.\*, query\.\* y state\.\*/,
     /columns\.name\.visible: «item\.name» aquí solo valen/
   ];
   assert.equal(refs.length, expect.length, refs.join('\n'));

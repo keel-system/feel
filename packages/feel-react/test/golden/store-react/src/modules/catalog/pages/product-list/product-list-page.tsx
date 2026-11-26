@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { AsyncBoundary } from '../../../../common/components/async-boundary/async-boundary';
+import { Badge } from '../../../../common/components/badge/badge';
 import { Button } from '../../../../common/components/button/button';
 import { buttonVariants } from '../../../../common/components/button/button.variants';
 import { Drawer } from '../../../../common/components/drawer/drawer';
@@ -76,6 +77,9 @@ function ProductsSection({ open }: { open: (modal: ModalId) => void }) {
           <Link {...section.rowActions.openPreview.link(row)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
             {section.rowActions.openPreview.label}
           </Link>
+          <Button variant="ghost" size="sm" onClick={() => section.rowActions.addCartItems.run(row)}>
+            {section.rowActions.addCartItems.label}
+          </Button>
           {section.rowActions.deleteProduct.visible(row) ? (
             <Button size="sm" variant="error" loading={section.rowActions.deleteProduct.pending} onClick={() => void section.rowActions.deleteProduct.run(row)}>
               {section.rowActions.deleteProduct.label}
@@ -100,6 +104,10 @@ function ProductsSection({ open }: { open: (modal: ModalId) => void }) {
           <Button onClick={() => void section.actions.downloadExportProducts.run()}>
             {section.actions.downloadExportProducts.label}
           </Button>
+          <Link {...section.actions.goCart.link} className={buttonVariants({ variant: 'ghost' })}>
+            {section.actions.goCart.label}
+            {section.actions.goCart.badge ? <Badge size="sm">{section.actions.goCart.badge}</Badge> : null}
+          </Link>
         </>
       }
     />

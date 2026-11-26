@@ -6,6 +6,30 @@ export const messages = localized({
   es: {
     title: 'Tienda',
     pages: {
+      cart: {
+        title: 'Carrito',
+        sections: {
+          lines: {
+            empty: 'Tu carrito está vacío',
+            columns: {
+              name: 'Producto',
+              price: 'Precio',
+              quantity: 'Cantidad',
+            },
+            actions: {
+              setCartItems: {
+                label: 'Vaciar',
+                confirm: '¿Vaciar el carrito?',
+              },
+            },
+            rowActions: {
+              removeCartItems: {
+                label: 'Quitar',
+              },
+            },
+          },
+        },
+      },
       home: {
         title: 'Bienvenido',
         sections: {
@@ -68,6 +92,30 @@ export const messages = localized({
   en: {
     title: 'Shop',
     pages: {
+      cart: {
+        title: 'Cart',
+        sections: {
+          lines: {
+            empty: 'Your cart is empty',
+            columns: {
+              name: 'Product',
+              price: 'Price',
+              quantity: 'Quantity',
+            },
+            actions: {
+              setCartItems: {
+                label: 'Empty',
+                confirm: 'Empty the cart?',
+              },
+            },
+            rowActions: {
+              removeCartItems: {
+                label: 'Remove',
+              },
+            },
+          },
+        },
+      },
       home: {
         title: 'Welcome',
         sections: {

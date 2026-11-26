@@ -20,6 +20,11 @@ describe('pages', () => {
     expect(await screen.findByText('Desk lamp')).toBeTruthy();
   });
 
+  it('renders storefront/cart at /cart', async () => {
+    renderAt('/cart');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Carrito' })).toBeTruthy();
+  });
+
   it('renders storefront/server-error at /error', async () => {
     renderAt('/error');
     expect(await screen.findByRole('heading', { level: 1, name: 'Algo falló' })).toBeTruthy();
