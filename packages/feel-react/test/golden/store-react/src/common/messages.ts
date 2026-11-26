@@ -25,4 +25,5 @@ export const messages = {
   unsaved: 'You have changes that were not saved. Leave anyway?',
   tooLarge: 'The file is too large',
   uploadFailed: 'The file could not be uploaded',
+  loadMore: 'Load more',
 } as const;

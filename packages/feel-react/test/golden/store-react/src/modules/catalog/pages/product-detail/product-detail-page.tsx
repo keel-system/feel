@@ -84,6 +84,7 @@ function ReviewListSection() {
       rows={section.rows}
       rowKey={section.rowKey}
       empty={section.empty}
+      more={section.more}
     />
   );
 }

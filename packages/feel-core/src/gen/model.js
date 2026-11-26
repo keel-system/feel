@@ -231,6 +231,37 @@ export function collectionKeys(section) {
   return { page: `${base}Page`, sort: `${base}Sort` };
 }
 
+/** Parámetros de query con los que un contrato suele recibir la página y su tamaño. */
+const PAGE_PARAMS = ['page', 'pageNumber', 'page_number'];
+const SIZE_PARAMS = ['size', 'pageSize', 'page_size', 'limit', 'perPage', 'per_page'];
+
+/**
+ * La paginación de una colección como datos (D4), o null si no pagina. `mode` es pages o infinite; `param`, el
+ * parámetro de query del contrato que lleva la página (o el cursor), null si no lo tiene; `sizeParam`, el del
+ * tamaño (null si no hay), y `pageSize` el tamaño declarado. Con `cursor`, la respuesta trae el siguiente en
+ * `cursor.next`; sin él, `total` es la propiedad de la respuesta con el número de páginas (si la tiene) e `items`
+ * dónde están las filas (null: la respuesta es la lista).
+ */
+export function paginationOf(section, op = null) {
+  const raw = section.pagination;
+  const spec = typeof raw === 'string' ? { mode: raw } : raw;
+  if (!spec?.mode || spec.mode === 'none') return null;
+  const names = (op?.queryParams ?? []).map((p) => p.name);
+  const pick = (declared, candidates) => (declared ? (names.includes(declared) ? declared : null) : (candidates.find((name) => names.includes(name)) ?? null));
+  const cursor = spec.cursor ? { param: spec.cursor.param ?? 'cursor', next: spec.cursor.next } : null;
+  const collection = collectionOf(op?.success?.body);
+  return {
+    mode: spec.mode,
+    pageSize: spec.pageSize ?? null,
+    declared: cursor ? cursor.param : (spec.param ?? null),
+    param: cursor ? (names.includes(cursor.param) ? cursor.param : null) : pick(spec.param, PAGE_PARAMS),
+    sizeParam: pick(spec.sizeParam, SIZE_PARAMS),
+    cursor,
+    total: cursor ? null : collection.total,
+    items: collection.path
+  };
+}
+
 /** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, params }` o null. */
 export function rowLinkOf(section) {
   if (!section.rowLink) return null;
@@ -359,7 +390,8 @@ export function buildAppModel({ root, appDir }) {
               if (filter.options?.operation) useOperation(filter.options.operation, id);
             }
             for (const column of section.columns ?? []) use(`format:${column.format ?? 'text'}`, m.name);
-            if (section.pagination && section.pagination !== 'none') use(`pagination:${section.pagination}`, m.name);
+            const paging = paginationOf(section);
+            if (paging) use(`pagination:${paging.mode}`, m.name);
             for (const { action } of sectionActions(section)) {
               use(`action:${action.kind}`, m.name);
               if (action.confirm) use('confirm', m.name);

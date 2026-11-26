@@ -388,7 +388,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
 | D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
-| D4 — colecciones avanzadas | en curso | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b**: `pagination: infinite`. **D4c**: selección, `bulkActions`, `kind: download`, columnas `hidden`/`toggleable` |
+| D4 — colecciones avanzadas | en curso | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c**: selección, `bulkActions`, `kind: download`, columnas `hidden`/`toggleable` |
 | D5 — navegación, overlays y documento | pendiente | |
 | D6 — datos vivos y caché | pendiente | |
 | D7 — i18n y formato | pendiente | |
@@ -426,8 +426,28 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 - **Componentes sembrados**: `DataTable`, `ItemList`, `CardGrid` y las secciones de colección ganan `rowLink` y
   `search`; un proyecto anterior a D4 compila (el hook devuelve más de lo que la vista usa) pero no pinta la caja
   ni el enlace hasta que su agente copie las piezas. `search-box` es un componente nuevo con su variante de tamaño.
+- **D4b, la paginación es un dato neutral** (`paginationOf`): `pagination` sigue aceptando `none|pages|infinite` y,
+  como objeto, `mode`, `pageSize`, `param`, `sizeParam` y `cursor: { param, next }`. Los parámetros salen del
+  contrato si no se declaran (`page`, `pageNumber`, `page_number`; `size`, `pageSize`, `page_size`, `limit`,
+  `perPage`, `per_page`). El cursor solo vale con `infinite` (no sabe volver atrás). Sin parámetro de página
+  (`CHK-PAGINATION`) se carga una página y el hook deja un `TODO(feel)`.
+- **D4b, el scroll infinito no va en la URL** (no hay página que compartir): la clave de caché lleva la
+  paginación de la sección (`[...keys.op(params), 'infinite', paging]`) y las `infiniteQueryOptions` viven en
+  `api/<servicio>/queries.gen.ts` (`<op>InfiniteQuery(params, paging)`) para que el loader de la ruta las comparta
+  sin importar el módulo. `common/lib/paging.ts` pone la página (y el tamaño) en la query y decide la siguiente: el
+  cursor de `next`; si no, la página más uno mientras no se pase de `total`, o mientras la página llegue llena
+  (`pageSize`) o traiga filas. Invalidar la operación (reload) también vacía sus páginas.
+- **D4b, `LoadMore`** (componente sembrado nuevo) pide la siguiente página cuando entra en pantalla
+  (`IntersectionObserver`) y también al pulsarlo (teclado, entornos sin observer). Por páginas, con `pageSize` y sin
+  total, «siguiente» se habilita mientras la página llega llena.
+- **D4b, el servidor de mocks pagina** si sabe el tamaño (`pageSize`): por número (y reescribe `totalPages`,
+  `pageCount` o `pages` del ejemplo) o por cursor (el desplazamiento como texto, en `cursor.next`). Aceptación:
+  «pasa a la página siguiente» (`labels.next`, la URL y otra fila) y «carga más al llegar al final» (baja al final:
+  la fila de la segunda página se añade a la primera), también en una pestaña.
 - **Fixture**: el listado cambia el filtro `q` por `search: { live: true }`, ordena por nombre (y precio) y enlaza
   cada fila al detalle; `listProducts` gana el parámetro `sort`. Las tarjetas de destacados de la portada enlazan.
+  D4b: `listProductReviews` pagina por cursor (`cursor`, `limit`, `{ items, nextCursor }`) y las opiniones del detalle
+  la recorren en scroll infinito de una en una; los destacados de la portada pasan a `pageSize: 1`.
 
 ### D3
 

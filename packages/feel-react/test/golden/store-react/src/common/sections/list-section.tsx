@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ItemList, type ItemListProps } from '../components/item-list/item-list';
+import { LoadMore, type LoadMoreProps } from '../components/load-more/load-more';
 import { Pagination, type PaginationProps } from '../components/pagination/pagination';
 import { SearchBox, type SearchBoxProps } from '../components/search-box/search-box';
 import { Section, type SectionProps } from './section';
@@ -10,9 +11,11 @@ export interface ListSectionProps<Row extends object> extends ItemListProps<Row>
   /** Filters of the design, above the collection (they live in the URL search params). */
   filters?: ReactNode;
   pagination?: PaginationProps | null;
+  /** Endless collection (pagination: infinite): the end that loads the next page. */
+  more?: LoadMoreProps | null;
 }
 
-export function ListSection<Row extends object>({ title, description, actions, className, search, filters, pagination, ...collection }: ListSectionProps<Row>) {
+export function ListSection<Row extends object>({ title, description, actions, className, search, filters, pagination, more, ...collection }: ListSectionProps<Row>) {
   return (
     <Section title={title} description={description} actions={actions} className={className}>
       {search || filters ? (
@@ -27,6 +30,7 @@ export function ListSection<Row extends object>({ title, description, actions, c
           <Pagination {...pagination} />
         </div>
       ) : null}
+      {more ? <LoadMore {...more} /> : null}
     </Section>
   );
 }

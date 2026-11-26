@@ -1,11 +1,11 @@
-// DSL 0.2, colecciones avanzadas (D4): orden, búsqueda y enlace de cada elemento (rowLink).
+// DSL 0.2, colecciones avanzadas (D4): orden, búsqueda, enlace de cada elemento (rowLink) y paginación.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, encodeSort, mockData, mockRespond, parseSort } from '../src/gen/index.js';
+import { acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -167,4 +167,94 @@ test('aceptación: ordenar, buscar y entrar en un elemento', () => {
   assert.deepEqual(open.steps.slice(1), [{ openRow: 'Desk lamp' }, { path: '/catalog/p-1' }]);
   // El destino toma su :id de la fila (routeValues).
   assert.equal(acceptancePlan(model).find((p) => p.page === 'catalog/product-detail').url, '/catalog/p-1');
+});
+
+// Paginación (D4b): por páginas y por cursor, con el tamaño de la página.
+const PAGED = `openapi: 3.1.0
+info: { title: catalog, version: 1.0.0 }
+paths:
+  /products:
+    get:
+      operationId: listProducts
+      parameters:
+        - { name: page, in: query, schema: { type: integer } }
+        - { name: size, in: query, schema: { type: integer } }
+      responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/ProductPage" }, example: { items: [{ id: p-1, name: Desk lamp }, { id: p-2, name: Notebook }, { id: p-3, name: Pen }], totalPages: 1 } } } } }
+  /reviews:
+    get:
+      operationId: listReviews
+      parameters:
+        - { name: after, in: query, schema: { type: string } }
+      responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/ReviewPage" }, example: { items: [{ id: r-1, author: Ada }, { id: r-2, author: Grace }], next: null } } } } }
+components:
+  schemas:
+    ProductPage: { type: object, properties: { items: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } }, totalPages: { type: integer } } }
+    ReviewPage: { type: object, properties: { items: { type: array, items: { type: object, properties: { id: { type: string }, author: { type: string } } } }, next: { type: [string, "null"] } } }
+`;
+
+const PAGED_LIST = {
+  page: 'product-list',
+  title: 'Productos',
+  status: 'ready',
+  route: '/',
+  sections: [
+    { id: 'products', type: 'table', operation: 'catalog.listProducts', pagination: { mode: 'pages', pageSize: 2 }, columns: [{ field: 'name', label: 'Nombre' }], empty: 'Nada' },
+    { id: 'reviews', type: 'list', operation: 'catalog.listReviews', item: { title: 'author' }, pagination: { mode: 'infinite', pageSize: 1, cursor: { param: 'after', next: 'next' } }, empty: 'Nada' }
+  ]
+};
+
+function pagedWorkspace(list = PAGED_LIST) {
+  const ws = workspace();
+  fs.writeFileSync(path.join(ws, 'contracts', 'catalog', 'openapi.yaml'), PAGED);
+  writeYamlFile(pageFile(ws, 'catalog', 'product-list'), list);
+  return ws;
+}
+
+test('paginationOf: el parámetro de la página y del tamaño salen del contrato', () => {
+  const op = { queryParams: [{ name: 'page' }, { name: 'limit' }], success: { body: { items: [], totalPages: 3 } } };
+  assert.deepEqual(paginationOf({ pagination: 'pages' }, op), { mode: 'pages', pageSize: null, declared: null, param: 'page', sizeParam: 'limit', cursor: null, total: 'totalPages', items: 'items' });
+  assert.equal(paginationOf({ pagination: 'none' }, op), null);
+  const cursor = paginationOf({ pagination: { mode: 'infinite', cursor: { next: 'meta.next' } } }, op);
+  assert.deepEqual([cursor.param, cursor.declared, cursor.cursor], [null, 'cursor', { param: 'cursor', next: 'meta.next' }]);
+});
+
+test('CHK-PAGINATION: sin parámetro de página, cursor por páginas o fuera de la respuesta', () => {
+  assert.deepEqual(messages(run(pagedWorkspace()).warnings, 'CHK-PAGINATION'), []);
+  const list = structuredClone(PAGED_LIST);
+  list.sections[0].pagination = { mode: 'pages', param: 'p', sizeParam: 'perPage', cursor: { next: 'nope' } };
+  list.sections[1].pagination = { mode: 'infinite', cursor: { next: 'missing' } };
+  const found = messages(run(pagedWorkspace(list)).warnings, 'CHK-PAGINATION');
+  for (const pattern of [/products\.pagination\.cursor: solo vale con mode: infinite/, /products\.pagination: .*«cursor»/, /sizeParam: .*«perPage»/, /reviews\.pagination: .*«cursor»/, /reviews\.pagination\.cursor\.next: «missing»/]) {
+    assert.ok(found.some((m) => pattern.test(m)), `${pattern}\n${found.join('\n')}`);
+  }
+});
+
+test('el servidor de mocks pagina por número y por cursor', () => {
+  const ws = pagedWorkspace();
+  const state = createMockState(mockData(buildAppModel({ root: ws, appDir: appDir(ws) })));
+  const get = (pathname, query) => mockRespond(state, { method: 'GET', pathname, query }).body;
+  assert.deepEqual(get('/products', {}), { items: [{ id: 'p-1', name: 'Desk lamp' }, { id: 'p-2', name: 'Notebook' }], totalPages: 2 });
+  assert.deepEqual(get('/products', { page: '2' }).items.map((r) => r.name), ['Pen']);
+  assert.deepEqual(get('/products', { page: '1', size: '3' }).items.length, 3, 'el tamaño de la petición manda');
+  assert.deepEqual(get('/reviews', {}), { items: [{ id: 'r-1', author: 'Ada' }], next: '1' });
+  assert.deepEqual(get('/reviews', { after: '1' }), { items: [{ id: 'r-2', author: 'Grace' }], next: null });
+});
+
+test('aceptación: página siguiente y cargar más', () => {
+  const ws = pagedWorkspace();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const plan = acceptancePlan(model).find((p) => p.page === 'catalog/product-list');
+  const find = (title) => plan.cases.find((c) => c.title === title);
+  assert.deepEqual(find('«products» pasa a la página siguiente').steps.slice(1), [
+    { nextPage: true },
+    { query: 'productsPage' },
+    { text: 'Pen', scope: 'page' },
+    { gone: 'Desk lamp' }
+  ]);
+  assert.deepEqual(find('«reviews» carga más al llegar al final').steps.slice(1), [
+    { scrollEnd: true },
+    { text: 'Grace', scope: 'page' },
+    { text: 'Ada', scope: 'page' }
+  ]);
+  assert.ok(acceptanceLabels(model).includes('next'));
 });

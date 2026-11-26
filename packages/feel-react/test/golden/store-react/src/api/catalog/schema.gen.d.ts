@@ -204,6 +204,10 @@ export interface components {
             items: components["schemas"]["Product"][];
             totalPages: number;
         };
+        ReviewPage: {
+            items: components["schemas"]["Review"][];
+            nextCursor?: string | null;
+        };
         Review: {
             id: string;
             author: string;
@@ -496,7 +500,10 @@ export interface operations {
     };
     listProductReviews: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
             header?: never;
             path: {
                 id: string;
@@ -512,22 +519,25 @@ export interface operations {
                 };
                 content: {
                     /**
-                     * @example [
-                     *       {
-                     *         "id": "r-1",
-                     *         "author": "Ada",
-                     *         "rating": 5,
-                     *         "comment": "Bright and sturdy"
-                     *       },
-                     *       {
-                     *         "id": "r-2",
-                     *         "author": "Grace",
-                     *         "rating": 4,
-                     *         "comment": "Good value"
-                     *       }
-                     *     ]
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "r-1",
+                     *           "author": "Ada",
+                     *           "rating": 5,
+                     *           "comment": "Bright and sturdy"
+                     *         },
+                     *         {
+                     *           "id": "r-2",
+                     *           "author": "Grace",
+                     *           "rating": 4,
+                     *           "comment": "Good value"
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
                      */
-                    "application/json": components["schemas"]["Review"][];
+                    "application/json": components["schemas"]["ReviewPage"];
                 };
             };
         };

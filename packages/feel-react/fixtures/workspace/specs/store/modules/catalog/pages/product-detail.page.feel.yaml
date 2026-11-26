@@ -27,6 +27,7 @@ sections:
             type: list
             operation: catalog.listProductReviews
             item: { title: author, subtitle: comment, badge: rating }
+            pagination: { mode: infinite, pageSize: 1, cursor: { next: nextCursor } }
             empty: Sin opiniones todavía
   - id: viewer
     type: custom

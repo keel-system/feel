@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { DataTable, type DataTableProps } from '../components/data-table/data-table';
+import { LoadMore, type LoadMoreProps } from '../components/load-more/load-more';
 import { Pagination, type PaginationProps } from '../components/pagination/pagination';
 import { SearchBox, type SearchBoxProps } from '../components/search-box/search-box';
 import { Section, type SectionProps } from './section';
@@ -10,9 +11,11 @@ export interface TableSectionProps<Row extends object> extends DataTableProps<Ro
   /** Filters of the design, above the collection (they live in the URL search params). */
   filters?: ReactNode;
   pagination?: PaginationProps | null;
+  /** Endless collection (pagination: infinite): the end that loads the next page. */
+  more?: LoadMoreProps | null;
 }
 
-export function TableSection<Row extends object>({ title, description, actions, className, search, filters, pagination, ...collection }: TableSectionProps<Row>) {
+export function TableSection<Row extends object>({ title, description, actions, className, search, filters, pagination, more, ...collection }: TableSectionProps<Row>) {
   return (
     <Section title={title} description={description} actions={actions} className={className}>
       {search || filters ? (
@@ -27,6 +30,7 @@ export function TableSection<Row extends object>({ title, description, actions, 
           <Pagination {...pagination} />
         </div>
       ) : null}
+      {more ? <LoadMore {...more} /> : null}
     </Section>
   );
 }

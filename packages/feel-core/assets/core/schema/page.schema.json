@@ -300,10 +300,62 @@
           "description": "table/list/cards: filtros que se envían como params."
         },
         "pagination": {
-          "enum": [
-            "none",
-            "pages",
-            "infinite"
+          "description": "table/list/cards: cómo se recorre la colección. none · pages (anterior/siguiente, la página en la URL) · infinite (carga más al llegar al final). DSL 0.2: un objeto con mode, pageSize, param, sizeParam y cursor.",
+          "oneOf": [
+            {
+              "enum": [
+                "none",
+                "pages",
+                "infinite"
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "mode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "none",
+                    "pages",
+                    "infinite"
+                  ]
+                },
+                "pageSize": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Elementos por página: va en sizeParam si el contrato lo tiene y decide cuándo no hay más."
+                },
+                "param": {
+                  "type": "string",
+                  "description": "Parámetro de query de la página. Por defecto, el que tenga el contrato de page, pageNumber o page_number."
+                },
+                "sizeParam": {
+                  "type": "string",
+                  "description": "Parámetro de query del tamaño. Por defecto, el que tenga de size, pageSize, page_size, limit, perPage o per_page."
+                },
+                "cursor": {
+                  "type": "object",
+                  "required": [
+                    "next"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Paginación por cursor (solo infinite): el parámetro que lo recibe y dónde viene el siguiente en la respuesta.",
+                  "properties": {
+                    "param": {
+                      "type": "string",
+                      "description": "Por defecto, cursor."
+                    },
+                    "next": {
+                      "type": "string",
+                      "description": "Campo de la respuesta con el cursor siguiente (nextCursor, meta.next); vacío o null: no hay más."
+                    }
+                  }
+                }
+              }
+            }
           ]
         },
         "sort": {

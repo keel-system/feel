@@ -9,6 +9,7 @@ import openapiTS, { astToString } from 'openapi-typescript';
 import ts from 'typescript';
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
+import { PAGING_FILE, infiniteOperations, infiniteQueryName } from './paging.js';
 import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
 
 const CLIENT_METHODS = new Set(['GET', 'PUT', 'POST', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']);
@@ -142,11 +143,24 @@ export const ${queryName(op)} = (${param}) =>
     queryFn: ({ signal }) => request(${apiVar(service)}.${op.method}(${callArgs(op, { params: hasParams(op), signal: true })})),
   });`;
   });
+  // pagination: infinite (D4): la misma lectura página a página; `paging` dice dónde va la página y cuál es la siguiente.
+  const infinite = queries.filter((op) => hasParams(op) && infiniteOperations(model).has(op.ref));
+  for (const op of infinite) {
+    blocks.push(`${describe(op).replace(/ \*\/$/, ', page by page (pagination: infinite) */')}
+export const ${infiniteQueryName(op)} = (params: ${typeName(op, 'Params')}, paging: Paging) =>
+  infiniteQueryOptions({
+    queryKey: [...${keysVar(service)}.${camelCase(op.operationId)}(params), 'infinite', paging] as const,
+    queryFn: ({ pageParam, signal }) => request(${apiVar(service)}.${op.method}(${str(op.path)}, { params: withPage(params, paging, pageParam), signal })),
+    initialPageParam: paging.first as number | string | null,
+    getNextPageParam: (last, _pages, current) => nextPage(last, paging, current),
+  });`);
+  }
+  const paging = infinite.length ? `import { type Paging, nextPage, withPage } from ${str(relativeImport(file, PAGING_FILE))};\n` : '';
   return generated(
     file,
-    `${HEADER(model.name)}${queries.length ? `import { queryOptions } from '@tanstack/react-query';
+    `${HEADER(model.name)}${queries.length ? `import { ${infinite.length ? 'infiniteQueryOptions, ' : ''}queryOptions } from '@tanstack/react-query';
 import { request } from ${str(relativeImport(file, 'src/common/lib/http.ts'))};
-import { ${apiVar(service)} } from './client.gen';
+${paging}import { ${apiVar(service)} } from './client.gen';
 import { ${keysVar(service)} } from './keys.gen';
 ${typeImports.length ? `import type { ${typeImports.join(', ')} } from './types.gen';\n` : ''}
 ${blocks.join('\n\n')}

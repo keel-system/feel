@@ -257,6 +257,7 @@ function RepeaterField({ form, field, name, formId }: FieldControlProps) {
 
 const collection = (name, component, propsName, extra = '') => `import type { ReactNode } from 'react';
 import { ${component}, type ${propsName} } from '../components/${kebab(component)}/${kebab(component)}';
+import { LoadMore, type LoadMoreProps } from '../components/load-more/load-more';
 import { Pagination, type PaginationProps } from '../components/pagination/pagination';
 import { SearchBox, type SearchBoxProps } from '../components/search-box/search-box';
 import { Section, type SectionProps } from './section';
@@ -267,9 +268,11 @@ export interface ${name}Props<Row extends object> extends ${propsName}<Row>, Omi
   /** Filters of the design, above the collection (they live in the URL search params). */
   filters?: ReactNode;
   pagination?: PaginationProps | null;
+  /** Endless collection (pagination: infinite): the end that loads the next page. */
+  more?: LoadMoreProps | null;
 }
 
-${extra}export function ${name}<Row extends object>({ title, description, actions, className, search, filters, pagination, ...collection }: ${name}Props<Row>) {
+${extra}export function ${name}<Row extends object>({ title, description, actions, className, search, filters, pagination, more, ...collection }: ${name}Props<Row>) {
   return (
     <Section title={title} description={description} actions={actions} className={className}>
       {search || filters ? (
@@ -284,6 +287,7 @@ ${extra}export function ${name}<Row extends object>({ title, description, action
           <Pagination {...pagination} />
         </div>
       ) : null}
+      {more ? <LoadMore {...more} /> : null}
     </Section>
   );
 }

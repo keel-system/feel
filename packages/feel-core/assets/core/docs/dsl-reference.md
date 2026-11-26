@@ -343,7 +343,7 @@ ruta en la respuesta (`dimensions.width`); el que no está empieza vacío. Sus `
 
 ### Colecciones avanzadas
 
-DSL 0.2: ordenar, buscar y entrar en un elemento de una `table`, `list` o `cards`. Su estado vive en la URL (se
+DSL 0.2: ordenar, buscar, paginar y entrar en un elemento de una `table`, `list` o `cards`. Su estado vive en la URL (se
 puede compartir y el botón atrás lo deshace) y llega a la lectura como parámetros de query.
 
 ```yaml
@@ -353,6 +353,7 @@ puede compartir y el botón atrás lo deshace) y llega a la lectura como paráme
   sort: { default: -createdAt }         # sort.param: por defecto el del contrato (sort, sortBy, orderBy…)
   search: { param: q, live: true }      # una caja de búsqueda; live: mientras se escribe
   rowLink: catalog/product-detail       # un clic en una fila lleva a su página (:id de item.id)
+  pagination: { mode: infinite, pageSize: 20, cursor: { next: nextCursor } }   # o pages, o por número
   columns:
     - { field: name, label: Nombre, sortable: true }
     - { field: price, label: Precio, format: currency, sortable: true }
@@ -363,10 +364,11 @@ puede compartir y el botón atrás lo deshace) y llega a la lectura como paráme
 | `sort` | El orden de la colección: `default` (`name` ascendente, `-name` descendente), `param` (el parámetro de query que lo recibe; por defecto el que el contrato tenga de `sort`, `sortBy`, `orderBy`, `order_by` u `ordering`) y `format` (`signed`: `-price`, por defecto · `colon`: `price:desc` · `comma`: `price,desc`). En la URL va siempre como `-price`, en `<sección>Sort`. |
 | `columns[].sortable` | La cabecera de la columna ordena por ella (y vuelve a pulsarla, al revés). Una tabla con columnas `sortable` ordena aunque no declare `sort`. |
 | `search` | Una caja de búsqueda sobre la colección: lo escrito va al search param y al parámetro de query `param` (por defecto `q`). `live: true` busca mientras se escribe, tras una pausa; si no, al pulsar Intro. `label` y `placeholder`, sus textos (por defecto, el texto común de buscar). |
+| `pagination` | `none`, `pages` (anterior / siguiente; la página va en la URL, en `<sección>Page`) o `infinite` (al llegar al final se cargan más y se añaden). Como objeto: `mode`, `pageSize` (va en `sizeParam` si el contrato lo tiene, y sin el total de páginas decide cuándo no hay más), `param` y `sizeParam` (por defecto los del contrato: `page`/`pageNumber`/`page_number` y `size`/`pageSize`/`page_size`/`limit`/`perPage`/`per_page`) y `cursor: { param, next }` (solo `infinite`: el parámetro que recibe el cursor, por defecto `cursor`, y dónde viene el siguiente en la respuesta; vacío o `null`, no hay más). |
 | `rowLink` | La página a la que lleva un clic en un elemento: `<módulo>/<página>`, o `{ to, params }` con `item.<campo>`. Los parámetros de ruta que no se declaran salen del campo de la fila que se llama igual. |
 
 Cambiar el orden o la búsqueda vuelve a la primera página. Si el contrato no tiene dónde recibirlos
-(`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`), el generador deja el estado en la URL y un `TODO(feel)` para ordenar o
+(`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `CHK-PAGINATION`), el generador deja el estado en la URL y un `TODO(feel)` para ordenar o
 filtrar en el cliente.
 
 ## Fragmentos
@@ -491,6 +493,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FORM-STEP` | aviso | Un paso de `steps` cita algo que no es un campo del formulario, o un campo está en dos pasos o en ninguno (no se vería). |
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
 | `CHK-SORT-PARAM` | aviso | DSL 0.2: una colección ordena (`sort` o columnas `sortable`) y su operación no es una lectura o no tiene el parámetro de query del orden; `sort.default` no está en las filas de la respuesta, o `sort` no tiene `default` ni columnas `sortable`. |
+| `CHK-PAGINATION` | aviso | DSL 0.2: la operación de una colección paginada no tiene el parámetro de query de la página (o del cursor, o el `sizeParam` declarado); `cursor` sin `mode: infinite`, o `cursor.next` no está en su respuesta. |
 | `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |

@@ -1,5 +1,5 @@
 // Núcleo neutral de los generadores: `@feel-system/feel-core/gen`.
-export { EXPRESSION_ROOTS, SESSION_FIELDS, allFields, buildAppModel, byteSize, collectionKeys, collectionOf, collectionQuery, decodeSort, encodeSort, fieldRules, formFields, parseExpression, parseParam, parseSort, pathParams, recordKey, remoteParam, rowLinkOf, valueKind } from './model.js';
+export { EXPRESSION_ROOTS, SESSION_FIELDS, allFields, buildAppModel, byteSize, collectionKeys, collectionOf, collectionQuery, decodeSort, encodeSort, fieldRules, formFields, paginationOf, parseExpression, parseParam, parseSort, pathParams, recordKey, remoteParam, rowLinkOf, valueKind } from './model.js';
 export { words, pascalCase, camelCase, kebabCase, constantCase, safeIdentifier } from './naming.js';
 export { gateDesign } from './gate.js';
 export { GENERATED_MANIFEST, sha256, readGeneratedManifest, planMaterialize, applyMaterialize } from './materialize.js';

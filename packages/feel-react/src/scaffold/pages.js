@@ -9,11 +9,12 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
+import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import {
   HEADER,
   generated,
@@ -53,7 +54,6 @@ export function pageRouteId(page) {
 const COLLECTIONS = new Set(['table', 'list', 'cards']);
 const RECORDS = new Set(['detail', 'stats']);
 const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSection', 'CardsSection', 'DetailSection', 'StatsSection', 'ChartSection', 'HeroSection', 'ContentSection', 'TabsSection']);
-const PAGE_PARAMS = ['page', 'pageNumber'];
 const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back']);
 const SESSION_STORE = 'src/common/stores/session.store.ts';
 /** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de useWatch). */
@@ -80,7 +80,8 @@ const sectionKey = (section) => camelCase(section.id);
 const pageKey = (section) => collectionKeys(section).page;
 /** El search param del orden de una colección (D4): `-price`, como en la URL. */
 const sortKey = (section) => collectionKeys(section).sort;
-const paginated = (section) => COLLECTIONS.has(section.type) && Boolean(section.pagination) && section.pagination !== 'none';
+/** Una colección por páginas (anterior / siguiente): la página va en la URL. El scroll infinito no la lleva. */
+const paginated = (section) => COLLECTIONS.has(section.type) && paginationOf(section)?.mode === 'pages';
 /** El orden y la búsqueda de una colección (D4), o los dos null si no es una colección. */
 const collectionOptions = (section, op = null) => (COLLECTIONS.has(section.type) ? collectionQuery(section, op) : { sort: null, search: null });
 const tabKey = (section) => `${sectionKey(section)}Tab`;
@@ -134,7 +135,7 @@ export function pageSearch(page) {
     const { sort, search } = collectionOptions(section);
     if (search) entries.set(search.param, 'z.string().optional()');
     if (sort) entries.set(sortKey(section), 'z.string().optional()');
-    if (COLLECTIONS.has(section.type) && section.pagination && section.pagination !== 'none') {
+    if (paginated(section)) {
       entries.set(pageKey(section), 'z.number().int().positive().optional().catch(undefined)');
     }
     if (section.type === 'tabs') entries.set(tabKey(section), 'z.string().optional()');
@@ -205,7 +206,7 @@ function valueOf(raw, kind, scope, ctx) {
  * nombre (un :id de la ruta, un filtro o search param, el campo de la fila, la página).
  * Devuelve el literal de params, las entradas de cuerpo y lo que no se pudo resolver.
  */
-function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, sort = null } = {}) {
+function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, paging = null, sort = null } = {}) {
   const path = [];
   const query = [];
   const body = [];
@@ -233,10 +234,14 @@ function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, sort
       expr = kind?.enum ? `${sort.expr} as never` : sort.expr;
     } else if (scope.term && param.name === 'q') expr = scope.term;
     else if (ctx.search.has(param.name)) expr = valueOf(`query.${param.name}`, kind, scope, ctx);
-    else if (pageParam && PAGE_PARAMS.includes(param.name)) {
+    else if (paging && param.name === paging.param && pageParam) {
       ctx.uses.search = true;
       expr = kind?.type === 'string' ? `String(search.${pageParam} ?? 1)` : `search.${pageParam} ?? 1`;
+    } else if (paging && param.name === paging.sizeParam && paging.pageSize) {
+      expr = kind?.type === 'string' ? str(String(paging.pageSize)) : String(paging.pageSize);
     }
+    // Página a página (infinite): la página y su tamaño los pone withPage en cada petición.
+    if (paging?.mode === 'infinite' && [paging.param, paging.sizeParam].includes(param.name)) continue;
     if (expr === null && param.required) {
       todo.push(`query param "${param.name}"`);
       expr = 'undefined as never';
@@ -436,9 +441,15 @@ function pageReads(ctx) {
 /** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
 function readCall(ctx, section, read, imports) {
   const pageParam = paginated(section) ? pageKey(section) : null;
-  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam, sort: sortArgument(section, read.op, imports) });
+  const paging = COLLECTIONS.has(section.type) ? paginationOf(section, read.op) : null;
+  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam, paging, sort: sortArgument(section, read.op, imports) });
+  if (infiniteOf(ctx.model, section)) {
+    // pagination: infinite: las infiniteQueryOptions de la operación, con la paginación de la sección en la clave.
+    const name = imports.add(`src/api/${read.op.service}/queries.gen.ts`, infiniteQueryName(read.op));
+    return { call: `${name}(${args.params ?? '{}'}, ${pagingLiteral(paging)})`, todo: args.todo, infinite: true };
+  }
   const name = imports.add(`src/api/${read.op.service}/queries.gen.ts`, queryName(read.op));
-  return { call: `${name}(${args.params ?? ''})`, todo: args.todo };
+  return { call: `${name}(${args.params ?? ''})`, todo: args.todo, infinite: false };
 }
 
 /** src/common/lib/sort.ts: el orden de la URL (`-price`) como estado de una tabla y como lo espera el contrato. */
@@ -916,11 +927,16 @@ function sectionHook(ctx, entry, imports) {
       ret.push(`visibleTabs: [${section.tabs.map((tab) => shownIf(tab.visible, str(tab.id), { asConst: false })).join(', ')}] as string[]`);
     }
   } else if (read && section.type !== 'form') {
-    const { call, todo } = readCall(ctx, section, read, imports);
-    imports.add('@tanstack/react-query', 'useSuspenseQuery');
+    const { call, todo, infinite } = readCall(ctx, section, read, imports);
+    imports.add('@tanstack/react-query', infinite ? 'useSuspenseInfiniteQuery' : 'useSuspenseQuery');
     state.suspense = true;
     const collection = read.collection;
-    if (COLLECTIONS.has(section.type) || section.type === 'chart') {
+    if (infinite) {
+      // Las páginas cargadas, una tras otra: la vista pinta todas y LoadMore pide la siguiente.
+      state.infinite = true;
+      body.push(`${todoComment(todo, '  ')}  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(${call});`);
+      body.push(`  const rows = data.pages.flatMap((page) => ${collection.path ? `page${prop(collection.path)}` : 'page'});`);
+    } else if (COLLECTIONS.has(section.type) || section.type === 'chart') {
       if (collection.found) {
         body.push(`${todoComment(todo, '  ')}  const { data } = useSuspenseQuery(${call});`);
         body.push(`  const rows = ${collection.path ? `data${prop(collection.path)}` : 'data'};`);
@@ -977,7 +993,7 @@ function sectionHook(ctx, entry, imports) {
       state.navigateSearch = true;
       const names = section.filters.map((f) => f.name);
       ret.push(`filters: { ${names.map((n) => `${objKey(n)}: search${prop(n)}`).join(', ')} }`);
-      const reset = section.pagination && section.pagination !== 'none' ? `, ${pageKey(section)}: undefined` : '';
+      const reset = paginated(section) ? `, ${pageKey(section)}: undefined` : '';
       ret.push(
         `setFilters: (values: { ${names.map((n) => `${objKey(n)}?: string | undefined`).join('; ')} }) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ...values${reset} }) });\n${I}}`
       );
@@ -1024,16 +1040,23 @@ function sectionHook(ctx, entry, imports) {
         ret.push(`rowLink: (row: (typeof rows)[number]) => (${to})`);
       }
     }
-    if (section.pagination && section.pagination !== 'none') {
+    const paging = paginationOf(section, read?.op ?? null);
+    if (paging && read && !paging.param) {
+      ret.push(`// TODO(feel): ${section.operation} takes no page param: it loads one page until the contract has one.`);
+    }
+    if (paging?.mode === 'pages') {
       ctx.uses.search = true;
       state.navigateSearch = true;
       const total = read?.collection.total;
       const lines = [`page: search.${pageKey(section)} ?? 1`];
       if (total) lines.push(`pageCount: data${prop(total)}`);
+      else if (paging.pageSize) lines.push(`hasNext: rows.length >= ${paging.pageSize}`);
       else lines.push('// TODO(feel): the contract returns no page count: next stays enabled while the page has rows.', 'hasNext: rows.length > 0');
       lines.push(`onPageChange: (page: number) => {\n${I}    void navigateSearch({ search: (prev) => ({ ...prev, ${pageKey(section)}: page }) });\n${I}  }`);
-      if (section.pagination === 'infinite') lines.unshift('// TODO(feel): pagination is infinite in the design: pages until the agent adds useSuspenseInfiniteQuery.');
       ret.push(`pagination: {\n${lines.map((l) => `${I}  ${l}${l.startsWith('//') ? '' : ','}`).join('\n')}\n${I}}`);
+    }
+    if (state.infinite) {
+      ret.push(`more: {\n${I}  hasNext: hasNextPage,\n${I}  loading: isFetchingNextPage,\n${I}  onMore: () => {\n${I}    void fetchNextPage();\n${I}  },\n${I}}`);
     }
   }
 
@@ -1589,7 +1612,8 @@ function sectionView(ctx, entry, info, view) {
         );
       }
       if (section.empty) p.push('empty={section.empty}');
-      if (section.pagination && section.pagination !== 'none') p.push('pagination={section.pagination}');
+      if (paginated(section)) p.push('pagination={section.pagination}');
+      if (infiniteOf(ctx.model, section)) p.push('more={section.more}');
       if (section.filters?.length) p.push(`filters={\n${filtersJsx(section, view, '        ')}\n      }`);
       const rowActions = actionsJsx(ctx, section, 'rowActions', { ...opts, list: 'rowActions', row: true }, '        ');
       if (rowActions) p.push(`rowActions={(row) => (\n${rowActions}\n      )}`);
@@ -1758,8 +1782,8 @@ export function pageLoader(model, page, imports) {
   const ctx = { model, page, search: new Map(pageSearch(page)), uses: { params: false, search: false } };
   const calls = pageReads(ctx).map(({ section, read }) => {
     ctx.uses = { params: false, search: false };
-    const { call, todo } = readCall(ctx, section, read, imports);
-    return { call, todo, params: ctx.uses.params, search: ctx.uses.search };
+    const { call, todo, infinite } = readCall(ctx, section, read, imports);
+    return { call, todo, infinite, params: ctx.uses.params, search: ctx.uses.search };
   });
   if (!calls.length || calls.some((c) => c.todo.length)) return null;
   const usesParams = calls.some((c) => c.params);
@@ -1769,7 +1793,7 @@ export function pageLoader(model, page, imports) {
   // useSuspenseQuery y muestra el error en su AsyncBoundary, sin bloquear el resto de la página.
   return {
     deps: usesSearch ? 'loaderDeps: ({ search }) => search,' : null,
-    loader: `loader: async ({ ${args} }) => {\n    await Promise.all([\n${calls.map((c) => `      context.queryClient.prefetchQuery(${c.call}),`).join('\n')}\n    ]);\n  },`
+    loader: `loader: async ({ ${args} }) => {\n    await Promise.all([\n${calls.map((c) => `      context.queryClient.${c.infinite ? 'prefetchInfiniteQuery' : 'prefetchQuery'}(${c.call}),`).join('\n')}\n    ]);\n  },`
   };
 }
 
@@ -1927,6 +1951,7 @@ export function pageFiles(model) {
     for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
+  if (model.pages.some((page) => pageSections(page).some(({ section }) => infiniteOf(model, section)))) files.push(pagingLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => collectionOptions(section).sort))) files.push(sortLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.options?.search)))) files.push(debounceFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.widget === 'file' && f.upload?.operation)))) files.push(uploadLibFile(model));

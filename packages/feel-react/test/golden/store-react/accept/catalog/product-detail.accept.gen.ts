@@ -56,6 +56,16 @@ test.describe("catalog/product-detail", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("«review-list» carga más al llegar al final", async ({ page }) => {
+    await page.goto("/catalog/p-1");
+    await ready(page);
+    await page.getByRole('tab', { name: "Opiniones", exact: true }).click();
+    await expect(page.getByRole('tab', { name: "Opiniones", exact: true })).toHaveAttribute('aria-selected', 'true');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.getByText("Grace", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Ada", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
   test("«Volver» navega", async ({ page }) => {
     await page.goto("/catalog/p-1");
     await ready(page);

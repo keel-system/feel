@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, collectionOf, collectionQuery, formFields, parseExpression, parseSort, pathParams, remoteParam, rowLinkOf, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, collectionOf, collectionQuery, formFields, paginationOf, parseExpression, parseSort, pathParams, remoteParam, rowLinkOf, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -255,6 +255,24 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
       }
       if (!sort.fields.length && !sort.default) add('warnings', 'CHK-SORT-PARAM', file, `${where}.sort: sin default ni columnas sortable, nada lo fija ni lo cambia`);
+    }
+    // CHK-PAGINATION: la página (o el cursor) llega a la lectura, y el siguiente cursor está en su respuesta.
+    const paging = paginationOf(section, { queryParams: query, success: successResponse(resolved.doc, resolved.operation) });
+    if (paging && reads) {
+      const at = `${where}.pagination`;
+      if (paging.cursor && paging.mode !== 'infinite') add('warnings', 'CHK-PAGINATION', file, `${at}.cursor: solo vale con mode: infinite (un cursor no sabe volver atrás)`);
+      if (!paging.param) {
+        const why = paging.declared ? `no tiene el parámetro de query «${paging.declared}»` : 'no tiene un parámetro de query para la página (declara pagination.param)';
+        add('warnings', 'CHK-PAGINATION', file, `${at}: ${section.operation} ${why}`);
+      }
+      const declaredSize = typeof section.pagination === 'object' ? section.pagination.sizeParam : null;
+      if (declaredSize && !paging.sizeParam) add('warnings', 'CHK-PAGINATION', file, `${at}.sizeParam: ${section.operation} no tiene el parámetro de query «${declaredSize}»`);
+      if (paging.cursor) {
+        const schema = responseSchema(resolved.doc, resolved.operation);
+        if (schema && schemaHasPath(resolved.doc, schema, paging.cursor.next.split('.')) === false) {
+          add('warnings', 'CHK-PAGINATION', file, `${at}.cursor.next: «${paging.cursor.next}» no está en la respuesta de ${section.operation}`);
+        }
+      }
     }
     if (search) {
       if (!reads) add('warnings', 'CHK-SEARCH-PARAM', file, `${where}.search: ${section.operation} no es una lectura (${resolved.method})`);

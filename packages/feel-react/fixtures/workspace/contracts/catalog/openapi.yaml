@@ -10,6 +10,7 @@
 #   - uploadImage sube una imagen (multipart) y devuelve su id (imageId); checkProductName valida un nombre en el
 #     servidor: 200 si está libre, 409 si ya existe (D3).
 #   - listProducts busca con `q` y ordena con `sort` (`-price`) (D4).
+#   - listProductReviews pagina por cursor (`cursor`, `limit`; el siguiente en `nextCursor`) (D4).
 openapi: 3.1.0
 info: { title: catalog, version: 1.3.0 }
 paths:
@@ -129,15 +130,20 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
       operationId: listProductReviews
+      parameters:
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
       responses:
         "200":
           description: ok
           content:
             application/json:
-              schema: { type: array, items: { $ref: "#/components/schemas/Review" } }
+              schema: { $ref: "#/components/schemas/ReviewPage" }
               example:
-                - { id: r-1, author: Ada, rating: 5, comment: Bright and sturdy }
-                - { id: r-2, author: Grace, rating: 4, comment: Good value }
+                items:
+                  - { id: r-1, author: Ada, rating: 5, comment: Bright and sturdy }
+                  - { id: r-2, author: Grace, rating: 4, comment: Good value }
+                nextCursor: null
   /categories:
     get:
       operationId: listCategories
@@ -226,6 +232,12 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Product" } }
         totalPages: { type: integer }
+    ReviewPage:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Review" } }
+        nextCursor: { type: [string, "null"] }
     Review:
       type: object
       required: [id, author, rating]

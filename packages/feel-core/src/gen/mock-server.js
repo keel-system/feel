@@ -5,8 +5,9 @@
 //
 // Estado: cada GET de una colección (/products) siembra sus filas; POST a la colección añade, PUT/PATCH
 // a /products/{id} cambia, DELETE quita y GET /products/{id} devuelve la fila (sobre el ejemplo). El
-// resto de operaciones responde su ejemplo. Si los datos dicen con qué parámetros de query busca y ordena
-// una colección (`query`), el GET filtra las filas por lo buscado y las ordena.
+// resto de operaciones responde su ejemplo. Si los datos dicen con qué parámetros de query busca, ordena y
+// pagina una colección (`query`), el GET filtra las filas por lo buscado, las ordena y devuelve una página: por
+// número (y el total de páginas, si el ejemplo lo trae) o por cursor (el siguiente, en su campo de la respuesta).
 //
 // Sesión (si los datos traen `auth`): el login la abre y devuelve un token; `me` y `refresh` responden 401 sin
 // ella; el logout la cierra. El usuario es el del ejemplo con los roles y permisos que fije la prueba.
@@ -140,6 +141,14 @@ function queried(rows, rules, query) {
   return out;
 }
 
+/** Una página de las filas (`rules.page`): las filas, el cursor siguiente (o null) y cuántas páginas hay. */
+function paged(rows, paging, query) {
+  if (!paging) return { rows, next: null, pages: 1 };
+  const size = Number(query[paging.sizeParam]) || paging.pageSize;
+  const start = paging.cursor ? Number(query[paging.param]) || 0 : (Math.max(1, Number(query[paging.param]) || 1) - 1) * size;
+  return { rows: rows.slice(start, start + size), next: start + size < rows.length ? String(start + size) : null, pages: Math.max(1, Math.ceil(rows.length / size)) };
+}
+
 /** Respuesta a una petición, sin red: la usan el servidor y el generador de las pruebas (sus expectativas). */
 export function mockRespond(state, { method, pathname, query = {}, body = null }) {
   const verb = method.toUpperCase();
@@ -179,10 +188,13 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
   const id = last && isParam(last) ? params[last.slice(1, -1)] : null;
 
   if (verb === 'GET' && own) {
-    const rows = scenario?.empty ? [] : queried(clone(own.rows), op.query, query);
+    const page = paged(scenario?.empty ? [] : queried(clone(own.rows), op.query, query), op.query?.page, query);
     const { path: at } = collectionPath(sample);
-    if (at === null) return json(status, rows);
-    return json(status, { ...sample, [at]: rows });
+    if (at === null) return json(status, page.rows);
+    const out = { ...sample, [at]: page.rows };
+    if (op.query?.page?.cursor) setPath(out, op.query.page.cursor, page.next);
+    else if (op.query?.page) for (const key of ['totalPages', 'pageCount', 'pages']) if (typeof out[key] === 'number') out[key] = page.pages;
+    return json(status, out);
   }
   if (verb === 'GET' && scenario?.empty) {
     const { found, path: at } = collectionPath(sample);

@@ -26,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, collectionKeys, collectionOf, collectionQuery, encodeSort, formFields, parseExpression, parseParam, parseSort, pathParams, rowLinkOf } from './model.js';
+import { allFields, collectionKeys, collectionOf, collectionQuery, encodeSort, formFields, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,7 +53,8 @@ export function mockData(model) {
         user: model.auth.user
       }
     : null;
-  // Con qué parámetros de query buscan y ordenan las colecciones que lee cada operación (D4).
+  // Con qué parámetros de query buscan, ordenan y paginan las colecciones que lee cada operación (D4). Paginar
+  // pide saber el tamaño de la página (pageSize).
   const query = new Map();
   for (const page of model.pages) {
     walkSections(page.spec, (section) => {
@@ -63,6 +64,10 @@ export function mockData(model) {
       const rules = query.get(op.ref) ?? {};
       if (sort?.param) rules.sort = { param: sort.param, format: sort.format };
       if (search?.found) rules.search = [...new Set([...(rules.search ?? []), search.param])];
+      const paging = paginationOf(section, op);
+      if (paging?.param && paging.pageSize && !rules.page) {
+        rules.page = { param: paging.param, pageSize: paging.pageSize, sizeParam: paging.sizeParam, cursor: paging.cursor?.next ?? null };
+      }
       if (Object.keys(rules).length) query.set(op.ref, rules);
     });
   }
@@ -116,6 +121,20 @@ function rowLinkParams(model, link, section) {
   return params;
 }
 
+/** Las filas que devuelve el mock a la lectura de una colección con esta query. */
+function collectionRows(model, state, section, values, query) {
+  const body = sectionBody(model, state, section, values, query);
+  const collection = collectionOf(body);
+  if (!collection.found) return [];
+  return (collection.path ? body[collection.path] : body) ?? [];
+}
+
+/** La query con la que una colección carga al entrar: su orden por defecto. */
+function initialQuery(section, op) {
+  const { sort } = collectionQuery(section, op);
+  return sort?.param && sort.default ? { [sort.param]: encodeSort(sort.default, sort.format) } : {};
+}
+
 /** Secciones de una página o de un modal, entrando en las pestañas. */
 function walkTop(container, visit, { tabs = 'all' } = {}) {
   const walk = (sections, tab) => {
@@ -150,11 +169,16 @@ const prefillOf = (model, state, section, values) => (section.defaults ? section
 /** Los textos de los componentes compartidos que pulsan o leen las pruebas: el adaptador debe darlos. */
 export function acceptanceLabels(model) {
   const widgets = new Set(model.pages.flatMap((page) => page.sections.flatMap((s) => s.rules.map((r) => r.valueType))));
-  let wizard = false;
-  for (const page of model.pages) walkSections(page.spec, (section) => (wizard ||= Boolean(section.steps?.length)));
+  let next = false; // un asistente o una paginación por páginas: el botón «siguiente»
+  for (const page of model.pages) walkSections(page.spec, (section) => (next ||= Boolean(section.steps?.length)));
   let search = false;
-  for (const page of model.pages) walkSections(page.spec, (section) => (search ||= Boolean(section.search && !section.search.label)));
-  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(wizard ? ['next'] : []), ...(search ? ['search'] : [])];
+  for (const page of model.pages) {
+    walkSections(page.spec, (section) => {
+      search ||= Boolean(section.search && !section.search.label);
+      next ||= paginationOf(section)?.mode === 'pages';
+    });
+  }
+  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : [])];
 }
 
 /**
@@ -658,13 +682,8 @@ export function acceptancePlan(model) {
       const op = section.operation ? model.operations.get(section.operation) : null;
       if (!op || op.kind !== 'query') return;
       const { sort, search } = collectionQuery(section, op);
-      const rowsWith = (query) => {
-        const body = sectionBody(model, state, section, values, query);
-        const collection = collectionOf(body);
-        if (!collection.found) return [];
-        return (collection.path ? body[collection.path] : body) ?? [];
-      };
-      const initial = sort?.param && sort.default ? { [sort.param]: encodeSort(sort.default, sort.format) } : {};
+      const rowsWith = (query) => collectionRows(model, state, section, values, query);
+      const initial = initialQuery(section, op);
       if (sort && section.type === 'table') {
         const current = parseSort(sort.default);
         const columns = (section.columns ?? []).filter((c) => c.sortable && shows(c.visible, reader({ ...ctx, route: values })));
@@ -708,6 +727,26 @@ export function acceptancePlan(model) {
         if (target) add(`un clic en «${label}» lleva a su página`, [{ openRow: label }, { path: target }]);
       }
     }, { tabs: 'first' });
+
+    // Paginación (D4): con el tamaño de la página, la siguiente trae otras filas. Por páginas, «siguiente» cambia la
+    // URL y las filas; en scroll infinito, al llegar al final se añaden a las que había. También en una pestaña.
+    walkTop(page.spec, (section, tab) => {
+      if (!['table', 'list', 'cards'].includes(section.type) || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      const op = section.operation ? model.operations.get(section.operation) : null;
+      const paging = op?.kind === 'query' ? paginationOf(section, op) : null;
+      if (!paging?.param || !paging.pageSize) return;
+      const initial = initialQuery(section, op);
+      const labelsOf = (query) => collectionRows(model, state, section, values, query).map((row) => rowLabel(section, row)).filter(Boolean);
+      const first = labelsOf(initial);
+      const next = labelsOf({ ...initial, [paging.param]: paging.cursor ? String(paging.pageSize) : '2' }).find((label) => !first.includes(label));
+      if (!first.length || !next) return;
+      const reach = tab ? [{ selectTab: tab.label ?? tab.id }] : [];
+      if (paging.mode === 'pages') {
+        add(`«${section.id}» pasa a la página siguiente`, [...reach, { nextPage: true }, { query: collectionKeys(section).page }, { text: next, scope: 'page' }, { gone: first[0] }]);
+      } else {
+        add(`«${section.id}» carga más al llegar al final`, [...reach, { scrollEnd: true }, { text: next, scope: 'page' }, { text: first[0], scope: 'page' }]);
+      }
+    });
 
     // Acciones de la página y de sus filas.
     const formCases = (section, scope, prefix) => {
@@ -891,6 +930,8 @@ function stepCode(step) {
     const box = `page.getByRole('searchbox', { name: ${step.label ? q(step.label) : 'labels.search'}, exact: true })`;
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
+  if (step.nextPage) return `await action(page, labels.next).click();`;
+  if (step.scrollEnd) return `await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));`;
   if (step.openRow) return `await page.getByText(${q(step.openRow)}, { exact: true }).filter({ visible: true }).first().click();`;
   if (step.nextStep) return `await action(${scopeOf(step)}, labels.next).click();`;
   if (step.clear) return `await field(${scopeOf(step)}, ${q(step.clear)}).fill('');`;

@@ -279,20 +279,31 @@
       "path": "/products/{id}/reviews",
       "success": {
         "status": 200,
-        "body": [
-          {
-            "id": "r-1",
-            "author": "Ada",
-            "rating": 5,
-            "comment": "Bright and sturdy"
-          },
-          {
-            "id": "r-2",
-            "author": "Grace",
-            "rating": 4,
-            "comment": "Good value"
-          }
-        ]
+        "body": {
+          "items": [
+            {
+              "id": "r-1",
+              "author": "Ada",
+              "rating": 5,
+              "comment": "Bright and sturdy"
+            },
+            {
+              "id": "r-2",
+              "author": "Grace",
+              "rating": 4,
+              "comment": "Good value"
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "query": {
+        "page": {
+          "param": "cursor",
+          "pageSize": 1,
+          "sizeParam": "limit",
+          "cursor": "nextCursor"
+        }
       }
     },
     {
@@ -328,6 +339,14 @@
             }
           ],
           "totalPages": 3
+        }
+      },
+      "query": {
+        "page": {
+          "param": "page",
+          "pageSize": 1,
+          "sizeParam": null,
+          "cursor": null
         }
       }
     },

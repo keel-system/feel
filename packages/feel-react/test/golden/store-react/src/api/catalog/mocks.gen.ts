@@ -163,20 +163,23 @@ export const catalogHandlers = [
   ),
   // GET /products/{id}/reviews (listProductReviews)
   http.get(apiUrl('/products/:id/reviews'), () =>
-    HttpResponse.json([
-      {
-        id: 'r-1',
-        author: 'Ada',
-        rating: 5,
-        comment: 'Bright and sturdy',
-      },
-      {
-        id: 'r-2',
-        author: 'Grace',
-        rating: 4,
-        comment: 'Good value',
-      },
-    ], { status: 200 }),
+    HttpResponse.json({
+      items: [
+        {
+          id: 'r-1',
+          author: 'Ada',
+          rating: 5,
+          comment: 'Bright and sturdy',
+        },
+        {
+          id: 'r-2',
+          author: 'Grace',
+          rating: 4,
+          comment: 'Good value',
+        },
+      ],
+      nextCursor: null,
+    }, { status: 200 }),
   ),
   // GET /products (listProducts)
   http.get(apiUrl('/products'), () =>

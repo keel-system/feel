@@ -22,7 +22,7 @@ sections:
     title: Destacados
     operation: catalog.searchProducts
     item: { title: name, subtitle: description, badge: categoryId, meta: [ price ] }
-    pagination: pages
+    pagination: { mode: pages, pageSize: 1 }
     rowLink: catalog/product-detail
     empty: No hay productos destacados
     rowActions:
