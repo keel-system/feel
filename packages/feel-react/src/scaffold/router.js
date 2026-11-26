@@ -32,9 +32,9 @@ export function routerFiles(model) {
   const appLayouts = layouts.filter((l) => l.scope === 'app');
 
   const imports = [
-    `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${model.pages.some((p) => p.path === '/') ? '' : ', redirect'} } from '@tanstack/react-router';`,
+    `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${model.pages.some((p) => p.path === '/') && !model.routing.redirects.length ? '' : ', redirect'} } from '@tanstack/react-router';`,
     `import { z } from 'zod';`,
-    `import { ErrorView, NotFoundView, PendingView } from '../common/components/route-fallbacks';`,
+    `import { ${[model.routing.error ? null : 'ErrorView', 'NotFoundView', 'PendingView'].filter(Boolean).join(', ')} } from '../common/components/route-fallbacks';`,
     `import { useSessionStore } from '../common/stores/session.store';`,
     ...appLayouts.map((l) => `import { ${layoutComponent(l)} } from ${str(importFrom(layoutFile(l)))};`),
     `import { requireAccess } from './guards';`,
@@ -44,6 +44,8 @@ export function routerFiles(model) {
   ].filter(Boolean);
 
   const notFoundPage = model.routing.notFound ? model.page(model.routing.notFound) : null;
+  // routing.error (D5): la página que se ve cuando una ruta falla y ninguna sección recoge el error.
+  const errorPage = model.routing.error ? model.page(model.routing.error) : null;
   const blocks = [];
   blocks.push(`const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: RootLayout,
@@ -97,6 +99,21 @@ const indexRoute = createRoute({
     else rootChildren.push(routeVar(page));
   }
 
+  // routing.redirects (D5): una dirección antigua lleva a su página.
+  model.routing.redirects.forEach((r, i) => {
+    const target = model.page(r.to);
+    if (!target || target.routeParams.length) return;
+    blocks.push(`// ${r.from} is an old address: routing.redirects.
+const redirect${i + 1}Route = createRoute({
+  getParentRoute: () => rootRoute,
+  path: ${str(r.from)},
+  beforeLoad: () => {
+    throw redirect({ to: ${str(routerPath(target.path))}, replace: true });
+  },
+});`);
+    rootChildren.push(`redirect${i + 1}Route`);
+  });
+
   for (const [layoutVar, children] of byLayout) rootChildren.push(`${layoutVar}.addChildren([${children.join(', ')}])`);
 
   const searchUsed = model.pages.some((p) => pageSearch(p).length);
@@ -120,7 +137,7 @@ export const router = createRouter({
   defaultPreload: 'intent',
   defaultPreloadStaleTime: 0,
   defaultPendingComponent: PendingView,
-  defaultErrorComponent: ErrorView,
+  defaultErrorComponent: ${errorPage ? lazy(pageFile(errorPage), pageComponent(errorPage)) : 'ErrorView'},
   scrollRestoration: true,
 });
 

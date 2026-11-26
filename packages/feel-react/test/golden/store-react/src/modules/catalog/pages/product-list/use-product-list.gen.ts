@@ -11,6 +11,7 @@ import { listCategoriesQuery, listProductsQuery, searchProductsQuery } from '../
 import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value';
 import { columnChoices, shownColumns, toggleColumn } from '../../../../common/lib/columns';
 import { same } from '../../../../common/lib/conditions';
+import { usePageHead } from '../../../../common/lib/document';
 import { downloadFile } from '../../../../common/lib/download';
 import { dateRange, number, text } from '../../../../common/lib/form-schema';
 import { fieldValue, textOf } from '../../../../common/lib/record';
@@ -31,6 +32,11 @@ const reload = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: [...catalogKeys.all, 'listProducts'] }),
   ]);
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useProductListHead() {
+  usePageHead(messages.pages.productList.title);
+}
 
 /** Section "products" (table ← catalog.listProducts). */
 export function useProductsSection() {

@@ -72,4 +72,10 @@ test.describe('design-screens', () => {
     await ready(page);
     await page.screenshot({ path: "accept/design-screens/storefront/home.png", fullPage: true, animations: 'disabled' });
   });
+
+  test("storefront/server-error", async ({ page }) => {
+    await page.goto("/error");
+    await ready(page);
+    await page.screenshot({ path: "accept/design-screens/storefront/server-error.png", fullPage: true, animations: 'disabled' });
+  });
 });

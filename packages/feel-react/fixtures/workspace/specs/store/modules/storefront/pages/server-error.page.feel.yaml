@@ -1,0 +1,13 @@
+# Página. Describe qué hay y qué hace; nada de framework. Referencia: docs/dsl-reference.md
+page: server-error
+title: Algo falló
+status: ready
+route: /error
+reference:
+  figma: https://www.figma.com/design/fixture/store?node-id=2-9
+sections:
+  - id: main
+    type: content
+    content: Vuelve a intentarlo en unos minutos.
+    actions:
+      - { label: Ir al inicio, kind: navigate, to: storefront/home, style: btn-primary }

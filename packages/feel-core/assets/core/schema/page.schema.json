@@ -18,6 +18,38 @@
       "type": "string",
       "description": "Título visible (y del documento)."
     },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "DSL 0.2: el título del documento de la página. Por defecto, title.",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Plantilla con route.*, query.* e item.* (el registro que carga la página): «Pedido {item.number}»."
+        }
+      }
+    },
+    "breadcrumb": {
+      "description": "DSL 0.2: el texto de la página en las migas (por defecto, title); from, la expresión que lo da cuando es la actual (item.name).",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^(route|query|item)\\.[A-Za-z_][A-Za-z0-9_.]*$"
+            }
+          }
+        }
+      ]
+    },
     "description": {
       "type": "string"
     },

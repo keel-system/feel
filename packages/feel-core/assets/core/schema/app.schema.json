@@ -144,6 +144,43 @@
         "forbidden": {
           "$ref": "./common.schema.json#/definitions/pageRef",
           "description": "A dónde va quien tiene sesión pero no el rol o el permiso de la página (403). Sin ella, la página no existe para él (404)."
+        },
+        "error": {
+          "$ref": "./common.schema.json#/definitions/pageRef",
+          "description": "DSL 0.2: la página que se ve cuando una ruta falla (un error que ninguna sección recoge)."
+        },
+        "redirects": {
+          "type": "array",
+          "description": "DSL 0.2: direcciones antiguas que llevan a una página.",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "La dirección antigua, sin parámetros (/orders)."
+              },
+              "to": {
+                "$ref": "./common.schema.json#/definitions/pageRef"
+              }
+            }
+          }
+        }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "DSL 0.2: el documento (la pestaña del navegador).",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Plantilla del título: {page} es el de la página («{page} · Tienda»)."
         }
       }
     },

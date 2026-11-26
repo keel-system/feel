@@ -9,6 +9,7 @@ import { updateProductMutation } from '../../../../api/catalog/mutations.gen';
 import { getProductQuery, listCategoriesQuery, listSubcategoriesQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value';
 import { isEmpty, same } from '../../../../common/lib/conditions';
+import { fillTemplate, usePageHead } from '../../../../common/lib/document';
 import { dateRange, number, optional, text } from '../../../../common/lib/form-schema';
 import { fieldValue, textOf, valueOr } from '../../../../common/lib/record';
 import { messages as common } from '../../../../common/messages';
@@ -19,6 +20,14 @@ import { messages } from '../../messages.gen';
 const route = getRouteApi('/layout-admin-admin-shell/admin/products/$id/edit');
 
 const texts = messages.pages.productEdit.sections;
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useProductEditHead() {
+  const params = route.useParams();
+  const { data: record } = useQuery(getProductQuery({ path: { id: params.id } }));
+  const values = { 'item.name': textOf(fieldValue(record ?? {}, 'name')) };
+  usePageHead(fillTemplate(messages.pages.productEdit.document, values), values['item.name'] || null);
+}
 
 /** Validation of the "product-form" form: rules of the spec and types of the contract. */
 export const productFormSchema = z.object({

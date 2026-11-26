@@ -117,5 +117,15 @@ Antes de ejecutar ningún `feel add`, enseña:
 
 3. **Las preguntas**: solo lo dudoso, cada una con tu recomendación (`AskUserQuestion`).
 
+## Documento, migas y direcciones (DSL 0.2)
+
+- **Título de la pestaña**: si el diseño lo enseña (o la marca lo pide), `document.title` en la app («{page} ·
+  Tienda») y, en las páginas de un registro, el suyo con su dato («Pedido {item.number}»).
+- **Migas**: si un layout tiene una región `breadcrumbs`, el rastro sale de las rutas: anida las de detalle bajo las
+  de su listado (`/orders` → `/orders/:id`). Pregunta el texto de cada miga si no es el título, y si la actual
+  enseña el dato del registro (`breadcrumb.from: item.number`).
+- **Direcciones antiguas** que deben seguir funcionando (enlaces de correos, marcadores): `routing.redirects`.
+- **Error**: una página `routing.error` cuando el diseño tiene pantalla de «algo falló» (sin datos propios).
+
 Con el mapa confirmado, crea el esqueleto con `feel add` y registra lo descartado en `design.excluded` de
 `app.feel.yaml` (URL del frame y motivo), para no volver a preguntarlo en la siguiente sesión.

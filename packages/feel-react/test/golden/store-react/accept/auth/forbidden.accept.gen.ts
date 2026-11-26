@@ -15,6 +15,7 @@ test.describe("auth/forbidden", () => {
     await expect(page.getByRole('heading', { level: 1, name: "Sin permiso" })).toBeVisible();
     await expect(page.getByText("Tu cuenta no puede ver esa página.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(action(page, "Cambiar de cuenta")).toBeVisible();
+    await expect(page).toHaveTitle("Sin permiso · Store");
   });
 
   test("«Cambiar de cuenta» cierra la sesión", async ({ page }) => {

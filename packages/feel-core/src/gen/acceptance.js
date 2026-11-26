@@ -21,13 +21,15 @@
 // ordena; la caja de búsqueda es role=searchbox con su etiqueta (o `labels.search`); el texto del título de un
 // elemento con `rowLink` lleva a su página al pulsarlo. Una fila seleccionable lleva un checkbox; el botón
 // `labels.columns` abre la lista de columnas que se muestran u ocultan, una casilla por columna con su etiqueta.
+// Documento (D5): el título de la pestaña es el de `document.title`; las migas son role=navigation con nombre
+// `labels.breadcrumbs`, un enlace por página antecesora y la actual como texto.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf } from './model.js';
+import { allFields, breadcrumbOf, breadcrumbTrail, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -167,6 +169,30 @@ function sectionBody(model, state, section, values, query = {}) {
 /** Lo que prellena un formulario (`defaults`), o null. */
 const prefillOf = (model, state, section, values) => (section.defaults ? sectionBody(model, state, section.defaults, values) : null);
 
+/** ¿Pinta migas el layout de una página? */
+const hasBreadcrumbs = (model, page) =>
+  Boolean(page.layout) && (model.layouts.find((l) => l.name === page.layout.name && l.scope === page.layout.scope)?.regions ?? []).some((r) => r.type === 'breadcrumbs');
+
+/** El texto de una plantilla con lo que sabe la prueba: la ruta, el registro de la página (del mock) y la query vacía. */
+function fillTemplate(template, { values, record, title }) {
+  return templateParts(template)
+    .map((part) => {
+      if (part.text !== undefined) return part.text;
+      if (part.page) return title;
+      const expr = part.parsed;
+      if (expr.source === 'route') return values[expr.name] ?? '';
+      if (expr.source === 'item') return String(get(record, expr.name) ?? '');
+      return '';
+    })
+    .join('');
+}
+
+/** El registro de una página según el mock (lo que leen sus item.*), o null. */
+function recordOf(model, state, spec, values) {
+  const record = pageRecord(spec);
+  return record ? sectionBody(model, state, record.read, values) : null;
+}
+
 /** Los textos de los componentes compartidos que pulsan o leen las pruebas: el adaptador debe darlos. */
 export function acceptanceLabels(model) {
   const widgets = new Set(model.pages.flatMap((page) => page.sections.flatMap((s) => s.rules.map((r) => r.valueType))));
@@ -181,7 +207,8 @@ export function acceptanceLabels(model) {
       next ||= paginationOf(section)?.mode === 'pages';
     });
   }
-  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : []), ...(columns ? ['columns'] : [])];
+  const breadcrumbs = model.pages.some((page) => hasBreadcrumbs(model, page));
+  return ['confirm', ...(breadcrumbs ? ['breadcrumbs'] : []), ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : []), ...(columns ? ['columns'] : [])];
 }
 
 /**
@@ -623,7 +650,28 @@ export function acceptancePlan(model) {
       load.push(...sectionSteps(model, state, section, values, 'page', ctx));
       if (section.operation && collectionOf(sectionBody(model, state, section, values)).found) collectionSections.push(section);
     }, { tabs: 'first' });
+    // El título del documento (D5): el de la página (o su document.title) en la plantilla de la app.
+    if (model.document || page.spec.document?.title) {
+      const record = recordOf(model, state, page.spec, values);
+      const title = fillTemplate(page.spec.document?.title ?? page.spec.title ?? '', { values, record, title: '' });
+      load.push({ title: model.document ? fillTemplate(model.document.title, { values, record, title }) : title });
+    }
     add('muestra sus secciones con los datos', load);
+
+    // Migas (D5): las de su ruta, y la primera lleva a su página.
+    const trail = hasBreadcrumbs(model, page) ? breadcrumbTrail(model, page) : [];
+    if (trail.length > 1) {
+      const from = breadcrumbOf(page.spec).from;
+      const current = from ? fillTemplate(`{${from}}`, { values, record: recordOf(model, state, page.spec, values), title: '' }) : '';
+      const labels = trail.map((crumb, i) => (i === trail.length - 1 && current ? current : crumb.label));
+      add(`las migas llevan a «${labels[0]}»`, [...labels.map((label) => ({ crumb: label })), { openCrumb: labels[0] }, { path: fill(trail[0].page.path, values) }]);
+    }
+
+    // Redirecciones (D5): una dirección antigua lleva a esta página.
+    for (const redirect of model.routing.redirects ?? []) {
+      if (redirect.to !== page.id || page.routeParams.length) continue;
+      cases.push({ title: `${redirect.from} lleva aquí`, signIn, mocks: [], steps: [{ goto: redirect.from }, { path: page.path }] });
+    }
 
     // Acceso: un anónimo no entra en una página autenticada (va al login, con la vuelta en ?redirect); sin el rol
     // o el permiso, va a routing.forbidden.
@@ -971,6 +1019,9 @@ function stepCode(step) {
     const box = `page.getByRole('searchbox', { name: ${step.label ? q(step.label) : 'labels.search'}, exact: true })`;
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
+  if (step.title !== undefined) return `await expect(page).toHaveTitle(${q(step.title)});`;
+  if (step.crumb) return `await expect(page.getByRole('navigation', { name: labels.breadcrumbs }).getByText(${q(step.crumb)}, { exact: true })).toBeVisible();`;
+  if (step.openCrumb) return `await page.getByRole('navigation', { name: labels.breadcrumbs }).getByRole('link', { name: ${q(step.openCrumb)}, exact: true }).click();`;
   if (step.selectRow) return `await page.getByRole('row').filter({ hasText: ${q(step.selectRow)} }).first().getByRole('checkbox').check();`;
   if (step.download) {
     return `const downloaded = page.waitForEvent('download');

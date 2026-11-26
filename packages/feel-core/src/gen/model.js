@@ -283,6 +283,60 @@ export function paginationOf(section, op = null) {
   };
 }
 
+/**
+ * Una plantilla de texto del DSL (D5: `document.title`, `breadcrumb.from`): «Pedido {item.number}» → partes de
+ * texto y de expresión. `{page}` (en la plantilla de la app) es el título de la página.
+ */
+export function templateParts(text) {
+  const parts = [];
+  const re = /\{([^{}]+)\}/g;
+  let at = 0;
+  for (const match of String(text ?? '').matchAll(re)) {
+    if (match.index > at) parts.push({ text: text.slice(at, match.index) });
+    const raw = match[1].trim();
+    parts.push(raw === 'page' ? { page: true } : { expr: raw, parsed: parseExpression(raw) });
+    at = match.index + match[0].length;
+  }
+  if (at < String(text ?? '').length) parts.push({ text: String(text).slice(at) });
+  return parts;
+}
+
+/** La miga de una página: `breadcrumb` como texto o `{ label, from }`; sin declarar, su título. */
+export function breadcrumbOf(spec) {
+  const raw = spec?.breadcrumb;
+  if (typeof raw === 'string') return { label: raw, from: null };
+  return { label: raw?.label ?? spec?.title ?? spec?.page ?? '', from: raw?.from ?? null };
+}
+
+/**
+ * El registro de una página (lo que leen `item.*` en su `document.title` y en su `breadcrumb.from`, D5): la lectura
+ * del primer `detail` o `stats` de primer nivel o, si no hay, la de `defaults` del primer formulario. Null si no
+ * carga ninguno. `section` es la sección y `read`, `{ operation, params }`.
+ */
+export function pageRecord(spec) {
+  const sections = spec?.sections ?? [];
+  const record = sections.find((s) => ['detail', 'stats'].includes(s.type) && s.operation);
+  if (record) return { section: record, read: { operation: record.operation, params: record.params ?? {} } };
+  const form = sections.find((s) => s.type === 'form' && s.defaults?.operation);
+  return form ? { section: form, read: { operation: form.defaults.operation, params: form.defaults.params ?? {} } } : null;
+}
+
+/**
+ * Las migas de una página (D5): las páginas cuya ruta es un prefijo de la suya (por segmentos), de la más corta a
+ * ella misma. Cada una con su texto (`breadcrumbOf`).
+ */
+export function breadcrumbTrail(model, page) {
+  const segments = (p) => p.path.split('/').filter(Boolean);
+  const mine = segments(page);
+  return model.pages
+    .filter((other) => {
+      const theirs = segments(other);
+      return theirs.length <= mine.length && theirs.every((segment, i) => segment === mine[i]);
+    })
+    .sort((a, b) => segments(a).length - segments(b).length)
+    .map((other) => ({ page: other, label: breadcrumbOf(other.spec).label }));
+}
+
 /** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, params }` o null. */
 export function rowLinkOf(section) {
   if (!section.rowLink) return null;
@@ -505,8 +559,12 @@ export function buildAppModel({ root, appDir }) {
       home: manifest.routing?.home ?? null,
       login: manifest.routing?.login ?? null,
       notFound: manifest.routing?.notFound ?? null,
-      forbidden: manifest.routing?.forbidden ?? null
+      forbidden: manifest.routing?.forbidden ?? null,
+      error: manifest.routing?.error ?? null,
+      redirects: (manifest.routing?.redirects ?? []).map((r) => ({ from: r.from, to: r.to }))
     },
+    // La plantilla del título del documento (D5): «{page} · Tienda».
+    document: manifest.document?.title ? { title: manifest.document.title } : null,
     auth,
     services,
     contracts,

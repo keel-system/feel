@@ -2,12 +2,18 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { getCatalogStatsQuery, getSalesByMonthQuery } from '../../../../api/catalog/queries.gen';
 import { has } from '../../../../common/lib/conditions';
+import { usePageHead } from '../../../../common/lib/document';
 import { fieldValue, textOf } from '../../../../common/lib/record';
 import type { DisplayField } from '../../../../common/sections/section-types';
 import { useSessionStore } from '../../../../common/stores/session.store';
 import { messages } from '../../messages.gen';
 
 const texts = messages.pages.dashboard.sections;
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useDashboardHead() {
+  usePageHead(messages.pages.dashboard.title);
+}
 
 /** Section "kpis" (stats ← catalog.getCatalogStats). */
 export function useKpisSection() {

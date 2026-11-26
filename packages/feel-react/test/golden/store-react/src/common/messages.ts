@@ -31,4 +31,5 @@ export const messages = {
   selected: 'selected',
   clearSelection: 'Clear selection',
   columns: 'Columns',
+  breadcrumbs: 'Breadcrumbs',
 } as const;

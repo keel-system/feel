@@ -1,4 +1,5 @@
 import { Link, Outlet } from '@tanstack/react-router';
+import { useBreadcrumbs } from '../../../common/breadcrumbs.gen';
 import { messages } from '../../../common/messages';
 import { APP_TITLE, NAVIGATION } from '../../../common/navigation.gen';
 import { useSignOut } from '../../../common/hooks/use-sign-out';
@@ -12,6 +13,7 @@ import { canAccess, useSessionStore } from '../../../common/stores/session.store
 export function AdminShellLayout() {
   const user = useSessionStore((state) => state.user);
   const signOut = useSignOut();
+  const crumbs = useBreadcrumbs();
   const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));
   return (
     <div className="flex min-h-screen flex-col">
@@ -38,9 +40,21 @@ export function AdminShellLayout() {
           </button>
         ) : null}
       </header>
-      <div className="breadcrumbs px-4 text-sm">
-        {/* TODO(feel): breadcrumbs from the current route matches */}
-      </div>
+      <nav aria-label={messages.breadcrumbs} className="breadcrumbs px-4 text-sm">
+        <ul>
+          {crumbs.map((crumb) => (
+            <li key={crumb.to}>
+              {crumb.current ? (
+                <span aria-current="page">{crumb.label}</span>
+              ) : (
+                <Link to={crumb.to} params={crumb.params as never}>
+                  {crumb.label}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </nav>
       <div className="flex flex-1">
         <main className="min-w-0 flex-1 p-4">
           <Outlet />

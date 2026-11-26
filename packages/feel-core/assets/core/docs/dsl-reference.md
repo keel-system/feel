@@ -44,6 +44,11 @@ routing:
   login: auth/login            # obligatorio si hay páginas authenticated
   notFound: errors/not-found
   forbidden: errors/forbidden  # 403: con sesión, sin el rol o el permiso (sin ella, 404)
+  error: errors/server-error   # DSL 0.2: la que se ve cuando una ruta falla (no lee la ruta ni la query)
+  redirects:                   # DSL 0.2: direcciones antiguas, sin parámetros
+    - { from: /orders, to: sales/order-list }
+document:                      # DSL 0.2: la pestaña del navegador
+  title: "{page} · Backoffice" # {page}: el título de la página (o su document.title)
 auth:                          # DSL 0.2: quién abre, consulta, renueva y cierra la sesión
   signIn: identity.login       # la que envía el formulario de routing.login
   signOut: identity.logout     # opcional: sin ella, salir solo olvida la sesión en el cliente
@@ -113,6 +118,8 @@ efectivo de cada página, de dónde sale y qué cubre cada layout.
 ```yaml
 page: product-edit
 title: Editar producto
+document: { title: "Editar {item.name}" }                # DSL 0.2: título del documento (por defecto, title)
+breadcrumb: { label: Editar producto, from: item.name }  # DSL 0.2: su miga (por defecto, title)
 status: ready                  # draft | review | ready
 route: /:id/edit               # relativa al módulo → /catalog/:id/edit
 params: [{ name: id }]
@@ -138,6 +145,17 @@ sections:
       success: { toast: Producto guardado, navigate: catalog/product-list }
       error: { alert: No se pudo guardar el producto }
 ```
+
+### Documento y migas
+
+DSL 0.2. `document.title` de la página es una plantilla con `route.*`, `query.*` e `item.*`, y entra en la de la app
+en lugar de `{page}`. `item.*` es el **registro de la página**: la lectura del primer `detail` o `stats` de primer
+nivel o, si no hay, la de `defaults` del primer formulario (`REF-EXPR` si no carga ninguno; `CHK-DETAIL-FIELD` si
+el campo no está en su respuesta).
+
+Las migas se pintan en la región `breadcrumbs` de un layout: son las páginas cuya ruta es un prefijo de la de la
+página (`/catalog` → `/catalog/:id` → `/catalog/:id/edit`), de la más corta a ella. Cada una con su `breadcrumb`
+(texto, o `label`), o su `title`; la actual, con el valor de `breadcrumb.from` cuando lo tiene.
 
 ### Secciones
 
@@ -509,7 +527,7 @@ Es un derivado: se regenera y no se edita.
 | `SCHEMA` | error | El archivo no cumple su JSON Schema (o no es YAML válido). |
 | `CHK-NAME` | error | `app.name`, `module`, `layout` o `page` no coincide con su carpeta o archivo. |
 | `CHK-OUTLET` | error | Un layout no tiene exactamente una región `outlet`. |
-| `CHK-ROUTE-DUP` | error | Dos páginas resuelven a la misma ruta. |
+| `CHK-ROUTE-DUP` | error | Dos páginas resuelven a la misma ruta, o una redirección (`routing.redirects`) tapa la de una página, se repite o lleva parámetros. |
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
 | `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
 | `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación (también los de un `group`, las filas de un `repeater` y el `from`/`to` de un `daterange`), o falta uno obligatorio. |
@@ -525,7 +543,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
-| `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` no está en la respuesta de su operación. |
+| `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` (o el `item.*` de `document.title` o `breadcrumb.from`) no está en la respuesta de su operación. |
 | `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro), o una condición, un `reset` u opciones que dependen del formulario en la fila de un `repeater`. |
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-DSL-VERSION` | aviso | La página usa algo del DSL 0.2 (fragmentos) y la app declara `feel: "0.1"`: `feel migrate`. |
@@ -536,7 +554,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |
 | `REF-OPERATION` | error* | El `operationId` no existe en el contrato. |
-| `REF-PAGE` | error* | Una navegación (también un `rowLink`) apunta a una página que no existe. |
+| `REF-PAGE` | error* | Una navegación (también un `rowLink`, `routing.error` o una redirección) apunta a una página que no existe. |
 | `REF-LAYOUT` | error* | El layout no existe en el módulo ni en la app. |
 | `REF-MODAL` | error* | `kind: open` apunta a un modal que no existe. |
 | `REF-IMAGE` | error* | `reference.image` no existe. |

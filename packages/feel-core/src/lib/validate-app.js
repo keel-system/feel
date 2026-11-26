@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, collectionOf, collectionQuery, formFields, paginationOf, parseExpression, parseSort, pathParams, remoteParam, rowLinkOf, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, breadcrumbOf, collectionOf, collectionQuery, formFields, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -453,6 +453,28 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     checkReference(data.reference, file, '');
     for (const modal of data.modals ?? []) checkReference(modal.reference, file, `modals.${modal.id}.`);
 
+    // D5: el título del documento y la miga leen la ruta, la query o el registro de la página (item.*).
+    const record = pageRecord(data);
+    const headExpressions = [
+      ...templateParts(data.document?.title).filter((p) => p.expr).map((p) => ({ expr: p.parsed, text: p.expr, at: 'document.title' })),
+      ...(breadcrumbOf(data).from ? [{ expr: parseExpression(breadcrumbOf(data).from), text: breadcrumbOf(data).from, at: 'breadcrumb.from' }] : [])
+    ];
+    for (const { expr, text, at } of headExpressions) {
+      if (!['route', 'query', 'item'].includes(expr.source)) {
+        ref('REF-EXPR', file, `${at}: «${text}» aquí solo valen route.*, query.* e item.*`);
+      } else if (expr.source === 'route' && !routeParams.has(expr.name)) {
+        ref('REF-EXPR', file, `${at}: «${text}» no está en la ruta ${route}`);
+      } else if (expr.source === 'item' && !record) {
+        ref('REF-EXPR', file, `${at}: «${text}» lee el registro de la página y no carga ninguno (un detail, un stats o un formulario con defaults)`);
+      } else if (expr.source === 'item') {
+        const found = resolveOperation(record.read.operation, file, at);
+        const schema = found && found.method === 'GET' ? responseSchema(found.doc, found.operation) : null;
+        if (schema && schemaHasPath(found.doc, schema, expr.path) === false) {
+          add('warnings', 'CHK-DETAIL-FIELD', file, `${at}: «${expr.name}» no está en la respuesta de ${record.read.operation}`);
+        }
+      }
+    }
+
     // Ids de sección únicos y modales existentes.
     const modalIds = new Set((data.modals ?? []).map((m) => m.id));
     const sectionIds = new Set();
@@ -652,8 +674,22 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   }
 
   const routing = app.routing ?? {};
-  for (const key of ['home', 'login', 'notFound', 'forbidden']) {
+  for (const key of ['home', 'login', 'notFound', 'forbidden', 'error']) {
     if (routing[key] && !pages.has(routing[key])) ref('REF-PAGE', model.manifest.file, `routing.${key}: la página «${routing[key]}» no existe`);
+  }
+  // D5: una redirección lleva a una página y no tapa la ruta de otra.
+  const redirected = new Set();
+  for (const [i, redirect] of (routing.redirects ?? []).entries()) {
+    const at = `routing.redirects.${i}`;
+    if (!pages.has(redirect.to)) ref('REF-PAGE', model.manifest.file, `${at}.to: la página «${redirect.to}» no existe`);
+    const from = redirect.from.replace(/\/+$/, '') || '/';
+    if (routes.has(from)) add('errors', 'CHK-ROUTE-DUP', model.manifest.file, `${at}.from: la ruta ${from} ya la usa ${routes.get(from)}`);
+    else if (redirected.has(from)) add('errors', 'CHK-ROUTE-DUP', model.manifest.file, `${at}.from: ${from} ya se redirige`);
+    if (/[:{]/.test(from)) add('errors', 'CHK-ROUTE-DUP', model.manifest.file, `${at}.from: una redirección no lleva parámetros (${from})`);
+    redirected.add(from);
+  }
+  for (const part of templateParts(app.document?.title).filter((p) => p.expr)) {
+    ref('REF-EXPR', model.manifest.file, `document.title: «${part.expr}» la plantilla de la app solo admite {page}`);
   }
   if (routing.layout && !model.layouts.some((l) => l.name === routing.layout)) {
     ref('REF-LAYOUT', model.manifest.file, `routing.layout: «${routing.layout}» no existe en layouts/`);

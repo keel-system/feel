@@ -24,6 +24,7 @@ test.describe("storefront/home", () => {
     await expect(page.getByText("Author 1", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Sobre nosotros", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Una tienda de prueba para el generador.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page).toHaveTitle("Bienvenido · Store");
   });
 
   test("«highlights» con error del servidor lo avisa", async ({ page }) => {

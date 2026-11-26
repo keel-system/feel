@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { catalogApi } from '../../../../api/catalog/client.gen';
 import { createProductMutation } from '../../../../api/catalog/mutations.gen';
 import { listCategoriesQuery } from '../../../../api/catalog/queries.gen';
+import { usePageHead } from '../../../../common/lib/document';
 import { number, optional, remoteValid, text } from '../../../../common/lib/form-schema';
 import { request } from '../../../../common/lib/http';
 import { fieldValue, textOf } from '../../../../common/lib/record';
@@ -20,6 +21,11 @@ import { messages } from '../../messages.gen';
 const route = getRouteApi('/layout-admin-admin-shell/admin/products/new');
 
 const texts = messages.pages.productNew.sections;
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useProductNewHead() {
+  usePageHead(messages.pages.productNew.title);
+}
 
 /** Validation of the "new-product" form: rules of the spec and types of the contract. */
 export const newProductSchema = z.object({

@@ -18,6 +18,13 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('cell', { name: "Desk lamp", exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(action(page, "Alta rápida")).toBeVisible();
     await expect(action(page, "Exportar")).toBeVisible();
+    await expect(page).toHaveTitle("Productos · Store");
+  });
+
+  test("/products lleva aquí", async ({ page }) => {
+    await page.goto("/products");
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
   });
 
   test("«products» vacía muestra su estado vacío", async ({ page }) => {

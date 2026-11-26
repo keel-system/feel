@@ -21,6 +21,7 @@ test.describe("catalog/product-detail", () => {
     await expect(page.getByText("Descripción", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("Description 1", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(action(page, "Volver")).toBeVisible();
+    await expect(page).toHaveTitle("Producto · Store");
   });
 
   test("la pestaña «Opiniones» muestra lo suyo", async ({ page }) => {

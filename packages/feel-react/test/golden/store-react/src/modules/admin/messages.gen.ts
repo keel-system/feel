@@ -32,6 +32,7 @@ export const messages = {
     },
     productEdit: {
       title: 'Editar producto',
+      document: 'Editar {item.name}',
       sections: {
         productForm: {
           fields: {

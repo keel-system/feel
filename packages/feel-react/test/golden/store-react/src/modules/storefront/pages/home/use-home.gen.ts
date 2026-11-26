@@ -4,6 +4,7 @@ import { getRouteApi } from '@tanstack/react-router';
 import { getCatalogStatsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { listLatestReviewsQuery } from '../../../../api/reviews/queries.gen';
 import { has } from '../../../../common/lib/conditions';
+import { usePageHead } from '../../../../common/lib/document';
 import type { DisplayField } from '../../../../common/sections/section-types';
 import { useSessionStore } from '../../../../common/stores/session.store';
 import { messages } from '../../messages.gen';
@@ -11,6 +12,11 @@ import { messages } from '../../messages.gen';
 const route = getRouteApi('/layout-app-main/');
 
 const texts = messages.pages.home.sections;
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useHomeHead() {
+  usePageHead(messages.pages.home.title);
+}
 
 /** Section "welcome" (hero). */
 export function useWelcomeSection() {

@@ -2,12 +2,18 @@
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { getProductQuery, listProductReviewsInfiniteQuery } from '../../../../api/catalog/queries.gen';
+import { usePageHead } from '../../../../common/lib/document';
 import type { DisplayField } from '../../../../common/sections/section-types';
 import { messages } from '../../messages.gen';
 
 const route = getRouteApi('/layout-app-main/catalog/$id');
 
 const texts = messages.pages.productDetail.sections;
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useProductDetailHead() {
+  usePageHead(messages.pages.productDetail.title);
+}
 
 /** Section "details" (tabs). */
 export function useDetailsTabs() {

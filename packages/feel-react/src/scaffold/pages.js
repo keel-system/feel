@@ -9,12 +9,13 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, templateParts, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
+import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
 import {
   HEADER,
   generated,
@@ -406,7 +407,8 @@ function messagesFor(model, module) {
     module.pages.map((page) => {
       const sections = Object.fromEntries(pageSections(page).map(({ section }) => [sectionKey(section), sectionTexts(section)]));
       const modals = Object.fromEntries((page.spec.modals ?? []).map((m) => [camelCase(m.id), { title: m.title ?? humanize(m.id) }]));
-      return [camelCase(page.name), { title: page.title ?? humanize(page.name), sections, ...(Object.keys(modals).length ? { modals } : {}) }];
+      const head = page.spec.document?.title ? { document: page.spec.document.title } : {};
+      return [camelCase(page.name), { title: page.title ?? humanize(page.name), ...head, sections, ...(Object.keys(modals).length ? { modals } : {}) }];
     })
   );
   return generated(
@@ -1528,6 +1530,7 @@ function pageHook(model, page) {
   const entries = pageSections(page).filter(({ section }) => section.type !== 'custom');
   const hooks = entries.map((entry) => ({ entry, ...sectionHook(ctx, entry, imports) }));
   imports.add(messagesFile(page.module), 'messages');
+  const head = needsHead(model, page) ? headHook(ctx, imports) : '';
 
   const blocks = [];
   if (ctx.needsRoute) {
@@ -1549,8 +1552,64 @@ function pageHook(model, page) {
 
 ${blocks.join('\n\n')}
 
-${hooks.map((h) => h.code).join('\n')}`;
+${head}${hooks.map((h) => h.code).join('\n')}`;
   return { file: generated(file, content), hooks };
+}
+
+export const headHookName = (page) => `use${pascalCase(page.name)}Head`;
+
+/**
+ * use<Página>Head (D5): el título del documento y el texto de la miga actual. Lee el registro de la página con
+ * useQuery (las mismas queryOptions que su sección: caché compartida, sin suspender la página).
+ */
+function headHook(ctx, imports) {
+  const { page } = ctx;
+  ctx.uses = { params: false, search: false };
+  const pageTexts = `messages.pages${prop(camelCase(page.name))}`;
+  const exprs = [
+    ...templateParts(page.spec.document?.title).filter((part) => part.expr).map((part) => part.parsed),
+    ...(breadcrumbOf(page.spec).from ? [parseExpression(breadcrumbOf(page.spec).from)] : [])
+  ];
+  const lines = [];
+  const record = pageRecord(page.spec);
+  const read = record && exprs.some((e) => e.source === 'item') ? readOf(ctx, record.section) : null;
+  if (read) {
+    const { call } = readCall(ctx, record.section, read, imports);
+    imports.add('@tanstack/react-query', 'useQuery');
+    lines.push(`  const { data: record } = useQuery(${call});`);
+  }
+  const valueOfExpr = (expr) => {
+    if (expr.source === 'item' && read) {
+      imports.add('src/common/lib/record.ts', 'fieldValue');
+      imports.add('src/common/lib/record.ts', 'textOf');
+      return `textOf(fieldValue(record ?? {}, ${str(expr.name)}))`;
+    }
+    if (expr.source === 'route' && page.routeParams.includes(expr.name)) {
+      ctx.uses.params = true;
+      return `params.${expr.name}`;
+    }
+    if (expr.source === 'query') {
+      ctx.uses.search = true;
+      return `search${prop(expr.name)} ?? ''`;
+    }
+    return "''";
+  };
+  const keys = [...new Map(exprs.map((e) => [`${e.source}.${e.name}`, e])).values()];
+  if (keys.length) lines.push(`  const values = { ${keys.map((e) => `${str(`${e.source}.${e.name}`)}: ${valueOfExpr(e)}`).join(', ')} };`);
+  const head = [];
+  if (ctx.uses.params) head.push('  const params = route.useParams();');
+  if (ctx.uses.search) head.push('  const search = route.useSearch();');
+  if (ctx.uses.params || ctx.uses.search) ctx.needsRoute = true;
+  imports.add(DOCUMENT_FILE, 'usePageHead');
+  const title = page.spec.document?.title ? `${imports.add(DOCUMENT_FILE, 'fillTemplate')}(${pageTexts}.document, values)` : `${pageTexts}.title`;
+  const from = breadcrumbOf(page.spec).from;
+  const crumb = from ? `values[${str(from)}] || null` : null;
+  return `/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function ${headHookName(page)}() {
+${[...head, ...lines].join('\n')}${head.length || lines.length ? '\n' : ''}  usePageHead(${title}${crumb ? `, ${crumb}` : ''});
+}
+
+`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1891,6 +1950,11 @@ ${inner.join('\n')}
       </Modal>`;
   });
   const spec = page.spec;
+  let headCall = '';
+  if (needsHead(model, page)) {
+    imports.add(pageHookFile(page), headHookName(page));
+    headCall = `  ${headHookName(page)}();\n`;
+  }
   const modalType = needsModalState ? `type ModalId = ${modals.map((m) => str(m.id)).join(' | ')};\n\n` : '';
   const content = `${imports.render()}
 
@@ -1901,7 +1965,7 @@ ${modalType}/**
  * (regenerated by \`feel-react build --refresh\`); texts in ../../messages.gen.ts.
  */
 export function ${pageComponent(page)}() {
-${needsModalState ? '  const [modal, setModal] = useState<ModalId | null>(null);\n' : ''}  return (
+${headCall}${needsModalState ? '  const [modal, setModal] = useState<ModalId | null>(null);\n' : ''}  return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages${prop(camelCase(page.name))}.title}</h1>
 ${top.join('\n')}
@@ -2086,6 +2150,7 @@ export function pageFiles(model) {
     for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
+  files.push(...headFiles(model, pageRouteId));
   const sections = model.pages.flatMap((page) => pageSections(page).map(({ section }) => section));
   if (sections.some((section) => section.type === 'table' && (section.columns ?? []).some((c) => c.toggleable))) files.push(columnsLibFile(model));
   if (sections.some((section) => [...(section.actions ?? []), ...(section.rowActions ?? []), ...(section.bulkActions ?? [])].some((a) => a.kind === 'download' && a.operation))) {

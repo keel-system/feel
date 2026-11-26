@@ -18,6 +18,11 @@ routing:
   home: storefront/home
   login: auth/login
   forbidden: auth/forbidden
+  error: storefront/server-error
+  redirects:
+    - { from: /products, to: catalog/product-list }
+document:
+  title: "{page} · Store"
 auth:
   signIn: identity.login
   signOut: identity.logout

@@ -3,6 +3,7 @@
 // de un módulo, en src/modules/<módulo>/layouts.
 
 import { SIGN_OUT_FILE } from './auth.js';
+import { BREADCRUMBS_FILE } from './head.js';
 import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
 
 const NAV_FILE = 'src/common/navigation.gen.ts';
@@ -89,9 +90,21 @@ ${pad}`);
         <p>{APP_TITLE}</p>
       </footer>`;
     case 'breadcrumbs':
-      return `      <div className="breadcrumbs px-4 text-sm">
-        {/* TODO(feel): breadcrumbs from the current route matches */}
-      </div>`;
+      return `      <nav aria-label={messages.breadcrumbs} className="breadcrumbs px-4 text-sm">
+        <ul>
+          {crumbs.map((crumb) => (
+            <li key={crumb.to}>
+              {crumb.current ? (
+                <span aria-current="page">{crumb.label}</span>
+              ) : (
+                <Link to={crumb.to} params={crumb.params as never}>
+                  {crumb.label}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </nav>`;
     case 'outlet':
       return `        <main className="min-w-0 flex-1 p-4">
           <Outlet />
@@ -115,9 +128,11 @@ function layoutView(model, layout) {
 
   const usesHeader = regions.some((r) => r.type === 'header');
   const usesFooter = regions.some((r) => r.type === 'footer');
+  const crumbs = regions.some((r) => r.type === 'breadcrumbs');
   const imports = [
-    `import { ${hasNav ? 'Link, ' : ''}Outlet } from '@tanstack/react-router';`,
-    usesHeader ? `import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};` : null,
+    `import { ${hasNav || crumbs ? 'Link, ' : ''}Outlet } from '@tanstack/react-router';`,
+    crumbs ? `import { useBreadcrumbs } from ${str(relativeImport(file, BREADCRUMBS_FILE))};` : null,
+    usesHeader || crumbs ? `import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};` : null,
     hasNav || usesFooter
       ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
@@ -130,6 +145,7 @@ function layoutView(model, layout) {
   const hooks = [];
   if (usesHeader || hasNav) hooks.push('  const user = useSessionStore((state) => state.user);');
   if (usesHeader) hooks.push('  const signOut = useSignOut();');
+  if (crumbs) hooks.push('  const crumbs = useBreadcrumbs();');
   if (hasNav) {
     hooks.push('  const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));');
   }

@@ -389,7 +389,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
 | D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
 | D4 — colecciones avanzadas | hecho | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c** (hecha): `selection`, `bulkActions` (expresión `selection.ids`), `kind: download` y columnas `hidden`/`toggleable`; ids `OBL-BULK-CONFIRM`, `CHK-SELECTION`, `CHK-DOWNLOAD`. feel-react: casillas en `DataTable`, `BulkBar`, `ColumnToggle` (elección en `ui.store`), `columns.ts` y `download.ts`. La fixture: el listado archiva en bloque, exporta a CSV y muestra la descripción a petición |
-| D5 — navegación, overlays y documento | pendiente | |
+| D5 — navegación, overlays y documento | en curso | En dos partes. **D5a** (hecha): `document.title` (plantilla de la app y de la página), `breadcrumb` (`label`, `from`), `routing.redirects` y `routing.error`; ids nuevos ninguno (`REF-EXPR`, `REF-PAGE`, `CHK-ROUTE-DUP`, `CHK-DETAIL-FIELD` amplían su alcance). feel-react: hook de cabecera por página (`usePageHead`), `head.store.ts`, `breadcrumbs.gen.ts` en la región `breadcrumbs` del layout (desaparece su TODO), redirecciones y `defaultErrorComponent`. La fixture: título en la app, la edición de productos con su nombre en el título y en las migas, `/products` → el listado y `storefront/server-error`. **D5b**: `modals[].kind` (drawer, sheet), modales con ruta y pestañas como subruta |
 | D6 — datos vivos y caché | pendiente | |
 | D7 — i18n y formato | pendiente | |
 | D8 — estado de cliente declarado | pendiente | |
@@ -397,6 +397,33 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D5
+
+- **Dos partes**: D5a (documento, migas, redirecciones, error) y D5b (drawers, modales con URL, pestañas con ruta).
+- **El registro de la página es neutral** (`pageRecord`): el primer `detail`/`stats` de primer nivel o los `defaults`
+  del primer formulario. Es lo que leen `item.*` en `document.title` y `breadcrumb.from`; no se inventa una raíz
+  nueva. Las plantillas son texto con `{expr}` (`templateParts`); `{page}` solo en la de la app.
+- **Las migas salen de las rutas** (`breadcrumbTrail`): las páginas cuya ruta es un prefijo de la de la página, por
+  segmentos (también `/`, la portada). No se declara un árbol aparte: anidar rutas es el diseño. TanStack Router no
+  las sabe (las páginas son hermanas bajo su layout), así que `breadcrumbs.gen.ts` lleva el rastro por id de ruta y
+  `useBreadcrumbs()` toma el de la última coincidencia, con los params actuales.
+- **Título y miga actual, desde la página**: `use<Página>Head()` (generado, en el archivo de la página; la vista lo
+  llama arriba) lee el registro con `useQuery` (las mismas queryOptions que su sección: no suspende la página ni pide
+  dos veces) y llama a `usePageHead(title, crumb)`, que pone `document.title` con la plantilla de la app y deja la
+  miga en `head.store.ts` para el layout. No usa `head` de TanStack Router: sus loaders solo precargan (no devuelven
+  datos) y el registro llega por Query. Una vista anterior a D5 sin la llamada no tiene título.
+- **Redirecciones**: una ruta hija de la raíz con `beforeLoad` que lanza `redirect({ replace: true })`. Sin
+  parámetros (`CHK-ROUTE-DUP` si los lleva, si tapa una página o se repite).
+- **`routing.error`** es el `defaultErrorComponent` del router (perezoso, como el resto de páginas): una ruta que
+  falla al pintar o al cargar. Las secciones siguen recogiendo sus errores en su `AsyncBoundary`. La aceptación no
+  puede provocar ese fallo sin tocar la app: se prueba la página en su propia ruta (`/error`). Una página de error no
+  debe leer la ruta ni la query (se pinta en la ruta que falló).
+- **Aceptación**: el caso de carga comprueba el título del documento (`toHaveTitle`, con el registro del mock), «las
+  migas llevan a X» (`labels.breadcrumbs`, cada miga y un clic en la primera) y «/antigua lleva aquí».
+- **Fixture**: `document.title: "{page} · Store"`, `routing.redirects` (`/products` → el listado), `routing.error`
+  (`storefront/server-error`, creada con `feel add page`) y la edición de productos con `document.title` y
+  `breadcrumb.from` (`item.name`); su layout `admin-shell` ya tenía la región `breadcrumbs`.
 
 ### D4
 

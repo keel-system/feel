@@ -19,4 +19,9 @@ describe('pages', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Productos' })).toBeTruthy();
     expect(await screen.findByText('Desk lamp')).toBeTruthy();
   });
+
+  it('renders storefront/server-error at /error', async () => {
+    renderAt('/error');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Algo falló' })).toBeTruthy();
+  });
 });

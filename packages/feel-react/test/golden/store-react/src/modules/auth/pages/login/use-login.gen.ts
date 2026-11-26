@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { safeRedirect, signIn } from '../../../../common/lib/auth.gen';
+import { usePageHead } from '../../../../common/lib/document';
 import { text } from '../../../../common/lib/form-schema';
 import { messages as common } from '../../../../common/messages';
 import { useToastStore } from '../../../../common/stores/toast.store';
@@ -14,6 +15,11 @@ import { messages } from '../../messages.gen';
 const route = getRouteApi('/layout-app-main/auth/login');
 
 const texts = messages.pages.login.sections;
+
+/** Document title and breadcrumb of the page (document.title, breadcrumb). */
+export function useLoginHead() {
+  usePageHead(messages.pages.login.title);
+}
 
 /** Validation of the "sign-in" form: rules of the spec and types of the contract. */
 export const signInSchema = z.object({

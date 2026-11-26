@@ -78,6 +78,14 @@
       "state": "loaded"
     },
     {
+      "unit": "page storefront/server-error",
+      "module": "storefront",
+      "screen": "accept/design-screens/storefront/server-error.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=2-9",
+      "image": null,
+      "state": "loaded"
+    },
+    {
       "unit": "layout app/main",
       "module": null,
       "screen": "accept/design-screens/auth/forbidden.png",

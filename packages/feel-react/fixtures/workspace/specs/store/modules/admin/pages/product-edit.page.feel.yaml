@@ -1,5 +1,7 @@
 page: product-edit
 title: Editar producto
+document: { title: "Editar {item.name}" }
+breadcrumb: { label: Editar producto, from: item.name }
 status: ready
 route: /products/:id/edit
 params: [{ name: id }]

@@ -15,6 +15,7 @@ test.describe("auth/login", () => {
     await expect(page.getByRole('heading', { level: 1, name: "Entrar" })).toBeVisible();
     await expect(field(page, "Email")).toBeVisible();
     await expect(field(page, "Contraseña")).toBeVisible();
+    await expect(page).toHaveTitle("Entrar · Store");
   });
 
   test("«sign-in» se envía", async ({ page }) => {

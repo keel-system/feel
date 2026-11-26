@@ -28,6 +28,18 @@ test.describe("admin/product-edit", () => {
     await expect(field(page, "Disponibilidad")).toBeVisible();
     await expect(field(page, "Producto relacionado")).toBeVisible();
     await expect(action(page, "Cancelar")).toBeVisible();
+    await expect(page).toHaveTitle("Editar Name 1 · Store");
+  });
+
+  test("las migas llevan a «Bienvenido»", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await expect(page.getByRole('navigation', { name: labels.breadcrumbs }).getByText("Bienvenido", { exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: labels.breadcrumbs }).getByText("Panel", { exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: labels.breadcrumbs }).getByText("Name 1", { exact: true })).toBeVisible();
+    await page.getByRole('navigation', { name: labels.breadcrumbs }).getByRole('link', { name: "Bienvenido", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   });
 
   test("un anónimo no entra", async ({ page }) => {

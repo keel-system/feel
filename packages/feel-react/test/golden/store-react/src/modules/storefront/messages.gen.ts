@@ -47,5 +47,18 @@ export const messages = {
         },
       },
     },
+    serverError: {
+      title: 'Algo falló',
+      sections: {
+        main: {
+          content: 'Vuelve a intentarlo en unos minutos.',
+          actions: {
+            goHome: {
+              label: 'Ir al inicio',
+            },
+          },
+        },
+      },
+    },
   },
 } as const;

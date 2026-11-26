@@ -40,14 +40,19 @@ function sectionsOf(spec) {
   return out;
 }
 
-/** Lo que D1 añadió, solo si se usa: una foto de antes no ve un cambio donde no lo hay. */
+/** Lo que D1 y D5 añadieron, solo si se usa: una foto de antes no ve un cambio donde no lo hay. */
 const unlessEmpty = (value) => (value == null || (Array.isArray(value) && value.length === 0) ? undefined : value);
 
 /** Foto compacta y serializable del modelo de `buildAppModel`, para guardarla en el manifiesto. */
 export function designSnapshot(model) {
-  const routing = { ...model.routing, forbidden: unlessEmpty(model.routing.forbidden) };
+  const routing = {
+    ...model.routing,
+    forbidden: unlessEmpty(model.routing.forbidden),
+    error: unlessEmpty(model.routing.error),
+    redirects: unlessEmpty(model.routing.redirects)
+  };
   return {
-    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth) }),
+    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document) }),
     navigation: hashOf(model.navigation.map((n) => ({ ...n, permissions: unlessEmpty(n.permissions) }))),
     modules: Object.fromEntries(
       model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, permissions: unlessEmpty(m.permissions), title: m.title })])
