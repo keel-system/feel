@@ -29,6 +29,14 @@ test.describe("catalog/product-detail", () => {
     await ready(page);
     await page.getByRole('tab', { name: "Opiniones", exact: true }).click();
     await expect(page.getByRole('tab', { name: "Opiniones", exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1/reviews");
+    await expect(page.getByText("Ada", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("la pestaña «Opiniones» se abre desde su dirección", async ({ page }) => {
+    await page.goto("/catalog/p-1/reviews");
+    await ready(page);
+    await expect(page.getByRole('tab', { name: "Opiniones", exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText("Ada", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 

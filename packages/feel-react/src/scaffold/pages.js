@@ -9,7 +9,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, templateParts, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, templateParts, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -62,6 +62,13 @@ const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search' };
 const visibleHookName = (section) => `use${pascalCase(section.id)}Visible`;
 /** Una condición declarada que no es un `true` fijo (`visible: true` es lo mismo que no ponerla). */
 const conditional = (raw) => raw !== undefined && raw !== true;
+
+/** Una subruta de la página (D5): el modal con route o la pestaña routed de ese id, o null. */
+const childOf = (page, kind, id) => childRoutes(page).find((c) => c.kind === kind && c.id === id) ?? null;
+const childRouteVar = (child) => camelCase(`${child.id}-${child.kind}-route`);
+const childRouteId = (page, child) => `${pageRouteId(page)}/${routerPath(child.segment)}`;
+/** Los parámetros de ruta que ve una sección: los de la página y, en un modal con route, los suyos. */
+const routeParamsOf = (ctx) => ctx.routeParams ?? ctx.page.routeParams;
 
 /** Todas las secciones de una página, con dónde están (pestaña, modal). */
 function pageSections(page) {
@@ -139,7 +146,7 @@ export function pageSearch(page) {
     if (paginated(section)) {
       entries.set(pageKey(section), 'z.number().int().positive().optional().catch(undefined)');
     }
-    if (section.type === 'tabs') entries.set(tabKey(section), 'z.string().optional()');
+    if (section.type === 'tabs' && !(section.routed && page.spec.sections.includes(section))) entries.set(tabKey(section), 'z.string().optional()');
     if (section.type === 'form' && section.steps?.length) entries.set(stepKey(section), 'z.string().optional()');
   }
   if (page.login) entries.set('redirect', 'z.string().optional()');
@@ -172,7 +179,7 @@ function valueOf(raw, kind, scope, ctx) {
   const parsed = parseExpression(raw);
   switch (parsed.source) {
     case 'route':
-      if (!ctx.page.routeParams.includes(parsed.name)) return null;
+      if (!routeParamsOf(ctx).includes(parsed.name)) return null;
       ctx.uses.params = true;
       return coerce(`params.${parsed.name}`, kind, 'text');
     case 'query':
@@ -220,7 +227,7 @@ function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, pagi
     const kind = op.kinds?.path?.[name] ?? { type: 'string' };
     let expr = given[name] !== undefined ? valueOf(given[name], kind, scope, ctx) : null;
     if (expr === null && given[name] === undefined) {
-      if (ctx.page.routeParams.includes(name)) expr = valueOf(`route.${name}`, kind, scope, ctx);
+      if (routeParamsOf(ctx).includes(name)) expr = valueOf(`route.${name}`, kind, scope, ctx);
       else if (rowHas(name)) expr = valueOf(`item.${name}`, kind, scope, ctx);
     }
     if (expr === null) {
@@ -271,7 +278,7 @@ function navigateTarget(ctx, ref, given = {}, scope = {}) {
   const todo = [];
   for (const name of target.routeParams) {
     let raw = given[name];
-    if (raw === undefined && ctx.page.routeParams.includes(name)) raw = `route.${name}`;
+    if (raw === undefined && routeParamsOf(ctx).includes(name)) raw = `route.${name}`;
     if (raw === undefined && scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample) raw = `item.${name}`;
     const expr = raw === undefined ? null : valueOf(raw, { type: 'string' }, scope, ctx);
     if (expr === null) todo.push(`route param "${name}" of ${ref}`);
@@ -634,9 +641,29 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
     case 'link':
       fields.push(`href: ${str(action.to)}`);
       break;
-    case 'open':
-      fields.push(`modal: ${str(action.to)} as const`);
+    case 'open': {
+      const child = childOf(ctx.page, 'modal', action.to);
+      if (!child) {
+        fields.push(`modal: ${str(action.to)} as const`);
+        break;
+      }
+      // Un modal con dirección propia (D5) se abre con un enlace: atrás lo cierra; los search params se quedan.
+      const todo = [];
+      const params = [...ctx.page.routeParams, ...child.params].map((name) => {
+        let raw = action.params?.[name];
+        if (raw === undefined && routeParamsOf(ctx).includes(name)) raw = `route.${name}`;
+        if (raw === undefined && scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample) raw = `item.${name}`;
+        const expr = raw === undefined ? null : valueOf(raw, { type: 'string' }, scope, ctx);
+        if (expr === null) todo.push(`route param "${name}" of modal ${action.to}`);
+        return `${objKey(name)}: ${expr ?? "''"}`;
+      });
+      if (todo.length) fields.push(`// TODO(feel): resolve ${todo.join(', ')}.`);
+      const link = `{ to: ${str(routerPath(child.path))} as const${params.length ? `, params: { ${params.join(', ')} }` : ''}, search: true as const }`;
+      const usesRow = rowArg && /\brow\b/.test(link);
+      if (usesRow) state.rowArgs.add(key);
+      fields.push(usesRow ? `link: (${rowArg}) => (${link})` : `link: ${link}`);
       break;
+    }
     case 'signOut':
       state.signOut = true;
       fields.push('run: signOut');
@@ -1015,13 +1042,33 @@ function sectionHook(ctx, entry, imports) {
   const textBase = `texts${prop(key)}`;
   const state = { mutations: [], queries: [], helpers: new Set(), rowArgs: new Set(), actionFlags: new Map(), cond: conditionUses(), ctx, imports };
   ctx.uses = { params: false, search: false };
+  // En un modal con dirección propia (D5), la sección lee la ruta del modal: sus parámetros y los de la página.
+  const own = modal ? childOf(ctx.page, 'modal', modal) : null;
+  ctx.routeParams = own ? [...ctx.page.routeParams, ...own.params] : null;
+  const routeApi = own ? childRouteVar(own) : 'route';
   const body = [];
   const ret = [`text: ${textBase}`];
   const I = '    ';
   const read = readOf(ctx, section);
   let summary = `${section.type}${section.operation ? ` ← ${section.operation}` : ''}`;
 
-  if (section.type === 'tabs') {
+  if (section.type === 'tabs' && section.routed && ctx.page.spec.sections.includes(section)) {
+    // routed (D5): cada pestaña salvo la primera es una subruta; la activa es la que coincide.
+    const children = childRoutes(ctx.page).filter((c) => c.kind === 'tab' && c.section === section);
+    imports.add('@tanstack/react-router', 'useMatch');
+    state.navigate = true;
+    for (const child of children) state.queries.push(`  const ${camelCase(`${child.id}-tab`)} = useMatch({ from: ${str(childRouteId(ctx.page, child))}, shouldThrow: false });`);
+    const first = section.tabs[0]?.id ?? '';
+    ret.push(`active: ${children.map((c) => `${camelCase(`${c.id}-tab`)} ? ${str(c.id)} : `).join('')}${str(first)}`);
+    const params = ctx.page.routeParams.length ? `, params: { ${ctx.page.routeParams.map((n) => `${objKey(n)}: params.${n}`).join(', ')} }` : '';
+    if (ctx.page.routeParams.length) ctx.uses.params = true;
+    const go = (path) => `void navigate({ to: ${str(routerPath(path))}${params}, search: true });`;
+    const branches = children.map((c, i) => `${I}  ${i ? 'else ' : ''}if (id === ${str(c.id)}) ${go(c.path)}`);
+    ret.push(`setActive: (id: string) => {\n${branches.join('\n')}\n${I}  else ${go(ctx.page.path)}\n${I}}`);
+    if (section.tabs.some((tab) => conditional(tab.visible))) {
+      ret.push(`visibleTabs: [${section.tabs.map((tab) => shownIf(tab.visible, str(tab.id), { asConst: false })).join(', ')}] as string[]`);
+    }
+  } else if (section.type === 'tabs') {
     ctx.uses.search = true;
     state.navigateSearch = true;
     ret.push(`active: search${prop(tabKey(section))} ?? ${str(section.tabs[0]?.id ?? '')}`);
@@ -1443,14 +1490,14 @@ function sectionHook(ctx, entry, imports) {
 
   // Estado y hooks, en el orden de las reglas de React (todos arriba, sin condiciones).
   const head = [];
-  if (ctx.uses.params) head.push('  const params = route.useParams();');
+  if (ctx.uses.params) head.push(`  const params = ${routeApi}.useParams();`);
   if (ctx.uses.search && state.deferSearch) {
     // Una búsqueda en vivo cambia la URL a cada pausa: con el valor diferido la tabla sigue a la vista mientras
     // carga la siguiente, en lugar de suspenderse (y perder el foco de la caja).
     imports.add('react', 'useDeferredValue');
-    head.push('  const search = useDeferredValue(route.useSearch());');
-  } else if (ctx.uses.search) head.push('  const search = route.useSearch();');
-  if (state.navigateSearch) head.push('  const navigateSearch = route.useNavigate();');
+    head.push(`  const search = useDeferredValue(${routeApi}.useSearch());`);
+  } else if (ctx.uses.search) head.push(`  const search = ${routeApi}.useSearch();`);
+  if (state.navigateSearch) head.push(`  const navigateSearch = ${routeApi}.useNavigate();`);
   if (state.navigate) {
     imports.add('@tanstack/react-router', 'useNavigate');
     head.push('  const navigate = useNavigate();');
@@ -1476,7 +1523,11 @@ function sectionHook(ctx, entry, imports) {
   if (state.confirm) imports.add('src/common/stores/confirm.store.ts', 'confirm');
   if (state.common) imports.add('src/common/messages.ts', 'messages as common');
   if (state.reload) ctx.needsReload = true;
-  if (ctx.uses.params || ctx.uses.search || state.navigateSearch) ctx.needsRoute = true;
+  if (ctx.uses.params || ctx.uses.search || state.navigateSearch) {
+    if (own) ctx.childApis.set(routeApi, childRouteId(ctx.page, own));
+    else ctx.needsRoute = true;
+  }
+  ctx.routeParams = null;
 
   const lines = [...head, ...body, ...state.queries, ...state.mutations.map((m) => `  ${m}`)];
   if (actions) ret.push(actions.trimStart());
@@ -1526,17 +1577,20 @@ function pageHook(model, page) {
   const file = pageHookFile(page);
   const imports = new Imports(file);
   const search = pageSearch(page);
-  const ctx = { model, page, search: new Map(search), needsReload: false, needsRoute: false, uses: {} };
+  const ctx = { model, page, search: new Map(search), needsReload: false, needsRoute: false, uses: {}, childApis: new Map() };
   const entries = pageSections(page).filter(({ section }) => section.type !== 'custom');
   const hooks = entries.map((entry) => ({ entry, ...sectionHook(ctx, entry, imports) }));
   imports.add(messagesFile(page.module), 'messages');
   const head = needsHead(model, page) ? headHook(ctx, imports) : '';
+  const modalHooks = childRoutes(page)
+    .filter((child) => child.kind === 'modal')
+    .map((child) => modalHook(ctx, child, imports))
+    .join('');
 
   const blocks = [];
-  if (ctx.needsRoute) {
-    imports.add('@tanstack/react-router', 'getRouteApi');
-    blocks.push(`const route = getRouteApi(${str(pageRouteId(page))});`);
-  }
+  if (ctx.needsRoute || ctx.childApis.size) imports.add('@tanstack/react-router', 'getRouteApi');
+  if (ctx.needsRoute) blocks.push(`const route = getRouteApi(${str(pageRouteId(page))});`);
+  for (const [name, id] of ctx.childApis) blocks.push(`const ${name} = getRouteApi(${str(id)});`);
   blocks.push(`const texts = messages.pages${prop(camelCase(page.name))}.sections;`);
   if (ctx.needsReload) {
     imports.add('@tanstack/react-query', 'QueryClient', { type: true });
@@ -1552,8 +1606,36 @@ function pageHook(model, page) {
 
 ${blocks.join('\n\n')}
 
-${head}${hooks.map((h) => h.code).join('\n')}`;
+${head}${modalHooks}${hooks.map((h) => h.code).join('\n')}`;
   return { file: generated(file, content), hooks };
+}
+
+export const modalHookName = (child) => `use${pascalCase(child.id)}Modal`;
+
+/** use<Modal>Modal (D5): un modal con dirección propia está abierto mientras coincide; cerrarlo vuelve a la página. */
+function modalHook(ctx, child, imports) {
+  const { page } = ctx;
+  imports.add('@tanstack/react-router', 'useMatch');
+  imports.add('@tanstack/react-router', 'useNavigate');
+  const lines = [`  const match = useMatch({ from: ${str(childRouteId(page, child))}, shouldThrow: false });`, '  const navigate = useNavigate();'];
+  if (page.routeParams.length) {
+    ctx.needsRoute = true;
+    lines.push('  const params = route.useParams();');
+  }
+  const params = page.routeParams.length ? `, params: { ${page.routeParams.map((n) => `${objKey(n)}: params.${n}`).join(', ')} }` : '';
+  return `/** Modal "${child.id}" (its own address: ${child.segment}): open while it matches; closing goes back to the page. */
+export function ${modalHookName(child)}() {
+${lines.join('\n')}
+  return {
+    open: match !== undefined,
+    // Closed with Back, the <dialog> reports its close once the route no longer matches: do not navigate again.
+    close: () => {
+      if (match) void navigate({ to: ${str(routerPath(page.path))}${params}, search: true });
+    },
+  };
+}
+
+`;
 }
 
 export const headHookName = (page) => `use${pascalCase(page.name)}Head`;
@@ -1665,7 +1747,12 @@ function actionJsx(ctx, action, key, opts) {
       break;
     }
     case 'open':
-      lines.push(`<Button${attrs(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
+      if (childOf(ctx.page, 'modal', action.to)) {
+        // Con dirección propia: un enlace, como una navegación.
+        view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
+        view.imports.add('@tanstack/react-router', 'Link');
+        lines.push(`<Link {...${ref}.link${passRow ? '(row)' : ''}} className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</Link>');
+      } else lines.push(`<Button${attrs(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
       break;
     case 'signOut':
       lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
@@ -1699,7 +1786,7 @@ function actionJsx(ctx, action, key, opts) {
       );
   }
   if (action.kind !== 'navigate' && action.kind !== 'link' && action.kind !== 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
-  if (action.kind === 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
+  if (action.kind === 'open' && !childOf(ctx.page, 'modal', action.to)) view.imports.add('src/common/components/button/button.tsx', 'Button');
   if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
   return lines;
 }
@@ -1908,10 +1995,13 @@ function pageView(model, page, hooks) {
   const infoOf = new Map(
     hooks.map(({ entry, suspense, close, alert, rowArgs, actionFlags, visibleHook }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs, actionFlags, visibleHook }])
   );
-  const opensIn = (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open');
+  // Solo los modales sin dirección se abren con estado de la vista; los que la tienen, con un enlace.
+  const opensIn = (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open' && !childOf(page, 'modal', a.to));
   const view = { imports, opensIn };
   const sections = pageSections(page);
   const modals = page.spec.modals ?? [];
+  const routed = new Map(childRoutes(page).filter((c) => c.kind === 'modal').map((c) => [c.id, `${camelCase(c.id)}Modal`]));
+  const local = modals.filter((m) => !routed.has(m.id));
 
   view.usage = (section) => {
     if (section.type === 'custom') {
@@ -1920,7 +2010,8 @@ function pageView(model, page, hooks) {
     }
     const info = infoOf.get(section);
     const entry = sections.find((e) => e.section === section);
-    const props = [entry?.modal && info?.close ? 'close={() => setModal(null)}' : null, opensIn(section) ? 'open={setModal}' : null].filter(Boolean);
+    const closer = entry?.modal && routed.has(entry.modal) ? `${routed.get(entry.modal)}.close` : '() => setModal(null)';
+    const props = [entry?.modal && info?.close ? `close={${closer}}` : null, opensIn(section) ? 'open={setModal}' : null].filter(Boolean);
     const element = `<${viewName(section)}${props.length ? ` ${props.join(' ')}` : ''} />`;
     if (!info?.suspense) return element;
     imports.add('src/common/components/async-boundary/async-boundary.tsx', 'AsyncBoundary');
@@ -1933,21 +2024,27 @@ function pageView(model, page, hooks) {
   }
   imports.add(messagesFile(page.module), 'messages');
 
-  const needsModalState = modals.length > 0;
-  if (needsModalState) {
-    imports.add('react', 'useState');
-    imports.add('src/common/components/modal/modal.tsx', 'Modal');
-  }
+  const needsModalState = local.length > 0;
+  if (needsModalState) imports.add('react', 'useState');
+  // kind (D5): modal centrado, drawer (panel lateral) o sheet (el modal desde abajo).
+  const overlay = (m) => {
+    if (m.kind === 'drawer') return { tag: 'Drawer', extra: '', file: 'src/common/components/drawer/drawer.tsx' };
+    return { tag: 'Modal', extra: m.kind === 'sheet' ? ' position="bottom"' : '', file: 'src/common/components/modal/modal.tsx' };
+  };
+  for (const m of modals) imports.add(overlay(m).file, overlay(m).tag);
   const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '));
   const modalBlocks = modals.map((m) => {
     const inner = sections.filter((e) => e.modal === m.id && e.tab === null).map((e) => indentBlock(view.usage(e.section), '          '));
-    return `      <Modal open={modal === ${str(m.id)}} onClose={() => setModal(null)} title={messages.pages${prop(camelCase(page.name))}.modals${prop(camelCase(m.id))}.title}>
-        {modal === ${str(m.id)} ? (
+    const { tag, extra } = overlay(m);
+    const name = routed.get(m.id);
+    const isOpen = name ? `${name}.open` : `modal === ${str(m.id)}`;
+    return `      <${tag}${extra} open={${isOpen}} onClose={${name ? `${name}.close` : '() => setModal(null)'}} title={messages.pages${prop(camelCase(page.name))}.modals${prop(camelCase(m.id))}.title}>
+        {${isOpen} ? (
           <>
 ${inner.join('\n')}
           </>
         ) : null}
-      </Modal>`;
+      </${tag}>`;
   });
   const spec = page.spec;
   let headCall = '';
@@ -1955,7 +2052,11 @@ ${inner.join('\n')}
     imports.add(pageHookFile(page), headHookName(page));
     headCall = `  ${headHookName(page)}();\n`;
   }
-  const modalType = needsModalState ? `type ModalId = ${modals.map((m) => str(m.id)).join(' | ')};\n\n` : '';
+  const modalType = needsModalState ? `type ModalId = ${local.map((m) => str(m.id)).join(' | ')};\n\n` : '';
+  for (const [id, name] of routed) {
+    imports.add(pageHookFile(page), modalHookName(childOf(page, 'modal', id)));
+    headCall += `  const ${name} = ${modalHookName(childOf(page, 'modal', id))}();\n`;
+  }
   const content = `${imports.render()}
 
 ${modalType}/**

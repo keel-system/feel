@@ -310,11 +310,12 @@ export function breadcrumbOf(spec) {
 
 /**
  * El registro de una página (lo que leen `item.*` en su `document.title` y en su `breadcrumb.from`, D5): la lectura
- * del primer `detail` o `stats` de primer nivel o, si no hay, la de `defaults` del primer formulario. Null si no
+ * del primer `detail` o `stats` que se ve al entrar o, si no hay, la de `defaults` del primer formulario. Null si no
  * carga ninguno. `section` es la sección y `read`, `{ operation, params }`.
  */
 export function pageRecord(spec) {
-  const sections = spec?.sections ?? [];
+  // Lo que se ve al entrar: las secciones de primer nivel y las de la primera pestaña de cada `tabs`.
+  const sections = (spec?.sections ?? []).flatMap((s) => (s.type === 'tabs' ? [s, ...(s.tabs?.[0]?.sections ?? [])] : [s]));
   const record = sections.find((s) => ['detail', 'stats'].includes(s.type) && s.operation);
   if (record) return { section: record, read: { operation: record.operation, params: record.params ?? {} } };
   const form = sections.find((s) => s.type === 'form' && s.defaults?.operation);
@@ -335,6 +336,28 @@ export function breadcrumbTrail(model, page) {
     })
     .sort((a, b) => segments(a).length - segments(b).length)
     .map((other) => ({ page: other, label: breadcrumbOf(other.spec).label }));
+}
+
+/** Un path con un tramo más: /catalog + preview/:id → /catalog/preview/:id. */
+const joinPath = (base, segment) => `${String(base).replace(/\/+$/, '')}/${String(segment).replace(/^\/+/, '')}`;
+
+/**
+ * Las subrutas de una página (D5): cada modal con `route` y cada pestaña, salvo la primera (que es la página), de
+ * una sección `tabs` de primer nivel con `routed`. Con su tramo, su path completo y sus parámetros propios.
+ * `page` es `{ path, spec }`.
+ */
+export function childRoutes(page) {
+  const out = [];
+  for (const modal of page.spec?.modals ?? []) {
+    if (modal.route) out.push({ kind: 'modal', id: modal.id, segment: modal.route, path: joinPath(page.path, modal.route), params: pathParams(modal.route), modal });
+  }
+  for (const section of page.spec?.sections ?? []) {
+    if (section.type !== 'tabs' || !section.routed) continue;
+    for (const tab of (section.tabs ?? []).slice(1)) {
+      out.push({ kind: 'tab', id: tab.id, segment: tab.id, path: joinPath(page.path, tab.id), params: [], section, tab });
+    }
+  }
+  return out;
 }
 
 /** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, params }` o null. */

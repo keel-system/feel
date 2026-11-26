@@ -125,6 +125,10 @@ Antes de ejecutar ningún `feel add`, enseña:
   de su listado (`/orders` → `/orders/:id`). Pregunta el texto de cada miga si no es el título, y si la actual
   enseña el dato del registro (`breadcrumb.from: item.number`).
 - **Direcciones antiguas** que deben seguir funcionando (enlaces de correos, marcadores): `routing.redirects`.
+- **¿Modal, drawer o página?** Un modal o un drawer cuando se vuelve a la lista al cerrarlo; si el diseño lo enlaza
+  desde fuera (un correo, otra página) o se comparte, `route` (dirección propia). Si tiene sus propias acciones,
+  pestañas o navegación, es una página. `drawer` para detalles al lado de una lista, `sheet` en móvil.
+- **Pestañas con dirección**: `routed` si cada pestaña se enlaza o se comparte (`/pedido/42/historial`).
 - **Error**: una página `routing.error` cuando el diseño tiene pantalla de «algo falló» (sin datos propios).
 
 Con el mapa confirmado, crea el esqueleto con `feel add` y registra lo descartado en `design.excluded` de

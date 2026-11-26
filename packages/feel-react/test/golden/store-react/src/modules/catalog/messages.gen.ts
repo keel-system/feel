@@ -64,6 +64,9 @@ export const messages = {
             goProductDetail: {
               label: 'Ver',
             },
+            openPreview: {
+              label: 'Vista rápida',
+            },
             deleteProduct: {
               label: 'Borrar',
               confirm: '¿Borrar el producto?',
@@ -114,10 +117,23 @@ export const messages = {
             },
           },
         },
+        previewDetail: {
+          fields: {
+            name: {
+              label: 'Nombre',
+            },
+            price: {
+              label: 'Precio',
+            },
+          },
+        },
       },
       modals: {
         quickCreate: {
           title: 'Alta rápida',
+        },
+        preview: {
+          title: 'Vista rápida',
         },
       },
     },

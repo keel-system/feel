@@ -22,14 +22,15 @@
 // elemento con `rowLink` lleva a su página al pulsarlo. Una fila seleccionable lleva un checkbox; el botón
 // `labels.columns` abre la lista de columnas que se muestran u ocultan, una casilla por columna con su etiqueta.
 // Documento (D5): el título de la pestaña es el de `document.title`; las migas son role=navigation con nombre
-// `labels.breadcrumbs`, un enlace por página antecesora y la actual como texto.
+// `labels.breadcrumbs`, un enlace por página antecesora y la actual como texto. Un modal con `route` o una pestaña
+// `routed` cambian la dirección; el botón atrás del navegador cierra el modal.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, breadcrumbOf, breadcrumbTrail, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -601,6 +602,24 @@ function outcomeSteps(model, outcome, { scope, values, rowGone, created }) {
   return steps;
 }
 
+/**
+ * Dirección de un modal con `route` abierto por una acción: sus parámetros salen de los `params` de la acción, de la
+ * ruta de la página o del campo de la fila que se llama igual. Null si falta alguno.
+ */
+function modalPath(child, action, row, values) {
+  const params = { ...values };
+  for (const name of child.params) {
+    const raw = action?.params?.[name];
+    const p = raw === undefined ? null : parseParam(raw);
+    if (p?.source === 'item') params[name] = row?.[p.name] != null ? String(row[p.name]) : undefined;
+    else if (p?.source === 'route') params[name] = values[p.name];
+    else if (p?.source === 'literal') params[name] = String(p.value);
+    else if (values[name] === undefined && row?.[name] != null) params[name] = String(row[name]);
+  }
+  if (pathParams(child.path).some((name) => params[name] === undefined)) return null;
+  return fill(child.path, params);
+}
+
 /** Dirección a la que lleva una acción `navigate`, con sus parámetros resueltos. */
 function navigatePath(model, action, row, values) {
   const target = model.page(action.to);
@@ -695,11 +714,17 @@ export function acceptancePlan(model) {
     // Pestañas: cada pestaña que no es la primera muestra lo suyo al seleccionarla.
     walkTop(page.spec, (section, tab) => {
       if (tab || section.type !== 'tabs') return;
+      const children = childRoutes({ path: page.path, spec: page.spec });
       for (const t of (section.tabs ?? []).slice(1)) {
         if (!shows(t.visible, reader({ ...ctx, route: values }))) continue;
-        const steps = [{ selectTab: t.label ?? t.id }];
-        walkTop(t, (inner) => steps.push(...sectionSteps(model, state, inner, values, 'page', ctx)), { tabs: 'first' });
-        add(`la pestaña «${t.label ?? t.id}» muestra lo suyo`, steps);
+        const inside = [];
+        walkTop(t, (inner) => inside.push(...sectionSteps(model, state, inner, values, 'page', ctx)), { tabs: 'first' });
+        const child = children.find((c) => c.kind === 'tab' && c.section === section && c.id === t.id);
+        const address = child ? fill(child.path, values) : null;
+        add(`la pestaña «${t.label ?? t.id}» muestra lo suyo`, [{ selectTab: t.label ?? t.id }, ...(address ? [{ path: address }] : []), ...inside]);
+        if (address) {
+          cases.push({ title: `la pestaña «${t.label ?? t.id}» se abre desde su dirección`, signIn, mocks: [], steps: [{ goto: address }, { tabSelected: t.label ?? t.id }, ...inside] });
+        }
       }
     }, { tabs: 'first' });
 
@@ -946,8 +971,15 @@ export function acceptancePlan(model) {
         } else if (action.kind === 'open') {
           const modal = (page.spec.modals ?? []).find((m) => m.id === action.to);
           if (!modal) continue;
-          const open = [press, { dialog: modal.title ?? null }];
+          const child = childRoutes({ path: page.path, spec: page.spec }).find((c) => c.kind === 'modal' && c.id === modal.id);
+          const address = child ? modalPath(child, action, onRow ? row : null, values) : null;
+          const open = [press, { dialog: modal.title ?? null }, ...(address ? [{ path: address }] : [])];
           add(`«${action.label}» abre el modal`, open);
+          if (address) {
+            // Con dirección propia: atrás lo cierra y la dirección lo abre.
+            add(`atrás cierra el modal «${modal.title ?? modal.id}»`, [...open, { back: true }, { dialogClosed: true }, { path: url.split('?')[0] }]);
+            cases.push({ title: `el modal «${modal.title ?? modal.id}» se abre desde su dirección`, signIn, mocks: [], steps: [{ goto: address }, { dialog: modal.title ?? null }] });
+          }
           for (const inner of modal.sections ?? []) if (inner.type === 'form') formCases(inner, 'dialog', open);
         } else if (action.kind === 'operation') {
           const op = model.operations.get(action.operation);
@@ -1019,6 +1051,8 @@ function stepCode(step) {
     const box = `page.getByRole('searchbox', { name: ${step.label ? q(step.label) : 'labels.search'}, exact: true })`;
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
+  if (step.back) return `await page.goBack();`;
+  if (step.tabSelected) return `await expect(page.getByRole('tab', { name: ${q(step.tabSelected)}, exact: true })).toHaveAttribute('aria-selected', 'true');`;
   if (step.title !== undefined) return `await expect(page).toHaveTitle(${q(step.title)});`;
   if (step.crumb) return `await expect(page.getByRole('navigation', { name: labels.breadcrumbs }).getByText(${q(step.crumb)}, { exact: true })).toBeVisible();`;
   if (step.openCrumb) return `await page.getByRole('navigation', { name: labels.breadcrumbs }).getByRole('link', { name: ${q(step.openCrumb)}, exact: true }).click();`;

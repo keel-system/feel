@@ -131,6 +131,19 @@
           "title": {
             "type": "string"
           },
+          "kind": {
+            "enum": [
+              "modal",
+              "drawer",
+              "sheet"
+            ],
+            "description": "DSL 0.2: modal (centrado, por defecto) · drawer (panel lateral) · sheet (desde abajo)."
+          },
+          "route": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(/(:[A-Za-z_][A-Za-z0-9_]*|[a-z0-9-]+))*$",
+            "description": "DSL 0.2: el modal tiene dirección propia, relativa a la de la página (preview/:id): se abre por URL y atrás lo cierra. Sus parámetros los leen sus secciones como route.*."
+          },
           "reference": {
             "$ref": "./common.schema.json#/definitions/reference"
           },
@@ -537,6 +550,10 @@
             }
           }
         },
+        "routed": {
+          "type": "boolean",
+          "description": "tabs (DSL 0.2): cada pestaña salvo la primera es una subruta de la página (/<página>/<id de la pestaña>)."
+        },
         "notes": {
           "type": "string"
         }
@@ -657,6 +674,23 @@
                     "bulkActions"
                   ]
                 }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tabs"
+              }
+            }
+          },
+          "then": {},
+          "else": {
+            "not": {
+              "required": [
+                "routed"
               ]
             }
           }

@@ -157,6 +157,29 @@ Las migas se pintan en la región `breadcrumbs` de un layout: son las páginas c
 página (`/catalog` → `/catalog/:id` → `/catalog/:id/edit`), de la más corta a ella. Cada una con su `breadcrumb`
 (texto, o `label`), o su `title`; la actual, con el valor de `breadcrumb.from` cuando lo tiene.
 
+### Modales, drawers y subrutas
+
+DSL 0.2. Un modal es `kind: modal` (centrado, por defecto), `drawer` (panel lateral) o `sheet` (desde abajo). Con
+`route`, tiene dirección propia relativa a la de la página: se abre por URL (un enlace, compartible), el botón atrás
+lo cierra y sus secciones leen sus parámetros como `route.*`. La acción que lo abre los da en `params` (o salen de la
+ruta de la página o del campo de la fila que se llama igual).
+
+```yaml
+modals:
+  - id: order-preview
+    title: Pedido
+    kind: drawer
+    route: preview/:orderId              # /orders/preview/42
+    sections:
+      - { id: order, type: detail, operation: orders.getOrder, params: { id: route.orderId }, fields: [...] }
+# en una fila
+- { label: Vista rápida, kind: open, to: order-preview, params: { orderId: item.id } }
+```
+
+Una sección `tabs` de primer nivel con `routed: true` lleva cada pestaña, salvo la primera, en su subruta
+(`/orders/42/history`); sin ella, la pestaña activa va en un search param. Una subruta no puede tener la forma de
+otra ruta (`CHK-MODAL-ROUTE`).
+
 ### Secciones
 
 | `type` | Para qué | Claves propias |
@@ -167,7 +190,7 @@ página (`/catalog` → `/catalog/:id` → `/catalog/:id/edit`), de la más cort
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Contenido estático | `content` |
-| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]` |
+| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
 | `custom` | Lo que el generador no sabe deducir | `description`, `notes` |
 
 Todas admiten `title`, `description`, `reference` (el nodo de Figma de la sección), `component` (componente de
@@ -537,6 +560,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
 | `CHK-SORT-PARAM` | aviso | DSL 0.2: una colección ordena (`sort` o columnas `sortable`) y su operación no es una lectura o no tiene el parámetro de query del orden; `sort.default` no está en las filas de la respuesta, o `sort` no tiene `default` ni columnas `sortable`. |
 | `CHK-PAGINATION` | aviso | DSL 0.2: la operación de una colección paginada no tiene el parámetro de query de la página (o del cursor, o el `sizeParam` declarado); `cursor` sin `mode: infinite`, o `cursor.next` no está en su respuesta. |
+| `CHK-MODAL-ROUTE` | error / aviso | DSL 0.2: la subruta de un modal o de una pestaña `routed` choca con otra ruta (error); una acción abre un modal con `route` sin dar sus parámetros, o `routed` fuera de una `tabs` de primer nivel o en dos (aviso). |
 | `CHK-SELECTION` | aviso | DSL 0.2: `bulkActions` sin `selection` (o al revés), o una acción masiva que no es `operation`, `download` ni `custom`. |
 | `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
 | `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |

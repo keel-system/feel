@@ -431,6 +431,24 @@
       }
     },
     {
+      "name": "drawer",
+      "import": "src/common/components/drawer/drawer",
+      "description": "Panel at a side of the page (modals with kind: drawer): a native dialog, like the modal.",
+      "aliases": [
+        "sidebar-panel",
+        "offcanvas"
+      ],
+      "variants": {
+        "side": [
+          "end",
+          "start"
+        ]
+      },
+      "defaults": {
+        "side": "end"
+      }
+    },
+    {
       "name": "bulk-bar",
       "import": "src/common/components/bulk-bar/bulk-bar",
       "description": "Bar of the selected rows of a table (selection): how many, the bulkActions and a way to clear them.",

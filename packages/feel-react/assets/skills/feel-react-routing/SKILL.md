@@ -34,6 +34,9 @@ this version, and follow the shape of `src/app/router.gen.tsx`.
   `use-<page>.gen.ts`, called at the top of the page view): keep that call, never set `document.title` by hand.
   Breadcrumbs are `useBreadcrumbs()` (`common/breadcrumbs.gen.ts`) in the layout region; redirects and the error
   page are routes of `router.gen.tsx`.
+- A modal with its own address (`modals[].route`) or a routed tab is a child route of its page: open it with the
+  link of its action, close it with `use<Modal>Modal().close` (Back closes it too). Never keep that state in
+  `useState`. `Drawer` and `Modal` are native dialogs; pick the one of the modal's `kind`.
 - The login form returns to `?redirect` by itself (`safeRedirect` in `common/lib/auth.gen.ts`); signing out is
   `useSignOut()` from `common/hooks/use-sign-out.ts`, which also clears the cache and leaves the page.
 

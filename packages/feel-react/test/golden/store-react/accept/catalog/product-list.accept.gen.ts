@@ -162,6 +162,31 @@ test.describe("catalog/product-list", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1");
   });
 
+  test("«Vista rápida» abre el modal", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Vista rápida").click();
+    await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/preview/p-1");
+  });
+
+  test("atrás cierra el modal «Vista rápida»", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Vista rápida").click();
+    await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/preview/p-1");
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+  });
+
+  test("el modal «Vista rápida» se abre desde su dirección", async ({ page }) => {
+    await page.goto("/catalog/preview/p-1");
+    await ready(page);
+    await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
+  });
+
   test("«Borrar» se ejecuta", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);

@@ -7,6 +7,7 @@ reference: { figma: "https://www.figma.com/design/fixture/store?node-id=4-1" }
 sections:
   - id: details
     type: tabs
+    routed: true
     tabs:
       - id: general
         label: General

@@ -389,7 +389,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
 | D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
 | D4 — colecciones avanzadas | hecho | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c** (hecha): `selection`, `bulkActions` (expresión `selection.ids`), `kind: download` y columnas `hidden`/`toggleable`; ids `OBL-BULK-CONFIRM`, `CHK-SELECTION`, `CHK-DOWNLOAD`. feel-react: casillas en `DataTable`, `BulkBar`, `ColumnToggle` (elección en `ui.store`), `columns.ts` y `download.ts`. La fixture: el listado archiva en bloque, exporta a CSV y muestra la descripción a petición |
-| D5 — navegación, overlays y documento | en curso | En dos partes. **D5a** (hecha): `document.title` (plantilla de la app y de la página), `breadcrumb` (`label`, `from`), `routing.redirects` y `routing.error`; ids nuevos ninguno (`REF-EXPR`, `REF-PAGE`, `CHK-ROUTE-DUP`, `CHK-DETAIL-FIELD` amplían su alcance). feel-react: hook de cabecera por página (`usePageHead`), `head.store.ts`, `breadcrumbs.gen.ts` en la región `breadcrumbs` del layout (desaparece su TODO), redirecciones y `defaultErrorComponent`. La fixture: título en la app, la edición de productos con su nombre en el título y en las migas, `/products` → el listado y `storefront/server-error`. **D5b**: `modals[].kind` (drawer, sheet), modales con ruta y pestañas como subruta |
+| D5 — navegación, overlays y documento | hecho | En dos partes. **D5a** (hecha): `document.title` (plantilla de la app y de la página), `breadcrumb` (`label`, `from`), `routing.redirects` y `routing.error`; ids nuevos ninguno (`REF-EXPR`, `REF-PAGE`, `CHK-ROUTE-DUP`, `CHK-DETAIL-FIELD` amplían su alcance). feel-react: hook de cabecera por página (`usePageHead`), `head.store.ts`, `breadcrumbs.gen.ts` en la región `breadcrumbs` del layout (desaparece su TODO), redirecciones y `defaultErrorComponent`. La fixture: título en la app, la edición de productos con su nombre en el título y en las migas, `/products` → el listado y `storefront/server-error`. **D5b** (hecha): `modals[].kind` (`modal`, `drawer`, `sheet`), `modals[].route` y `routed` en una sección `tabs`; id `CHK-MODAL-ROUTE`. feel-react: rutas hijas de la página, `use<Modal>Modal()` (abierto mientras coincide; cerrar vuelve), la acción `open` como enlace, pestañas por `useMatch`, componente `Drawer`. La fixture: el alta rápida es un drawer, una vista rápida con dirección (`preview/:id`) y las pestañas del detalle con subruta |
 | D6 — datos vivos y caché | pendiente | |
 | D7 — i18n y formato | pendiente | |
 | D8 — estado de cliente declarado | pendiente | |
@@ -421,9 +421,26 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
   debe leer la ruta ni la query (se pinta en la ruta que falló).
 - **Aceptación**: el caso de carga comprueba el título del documento (`toHaveTitle`, con el registro del mock), «las
   migas llevan a X» (`labels.breadcrumbs`, cada miga y un clic en la primera) y «/antigua lleva aquí».
+- **D5b, subrutas** (`childRoutes`): un modal con `route` y cada pestaña (salvo la primera) de una `tabs` de primer
+  nivel con `routed` son rutas hijas de la página, sin componente: la página pinta el modal o la pestaña según
+  coincidan (`useMatch` con `shouldThrow: false`); heredan la guarda y los search params. El plan decía
+  `tabs[].routed`; va en la sección, porque la primera pestaña es la propia página y mezclar pestañas con y sin ruta
+  no tiene una activa clara.
+- **D5b, modales con dirección**: la acción `open` es un enlace (`search: true` conserva filtros y orden); sus
+  secciones leen la ruta del modal (`getRouteApi` de la ruta hija: sus parámetros y los de la página). Cerrar navega
+  a la página, salvo si ya no coincide (atrás cierra el `<dialog>`, y su `onClose` no debe volver a navegar).
+  `CHK-MODAL-ROUTE`: una subruta con la forma de otra ruta (los parámetros cuentan como cualquier tramo), un `open`
+  sin los parámetros del modal, `routed` fuera de sitio.
+- **D5b, `kind`**: `drawer` es un componente sembrado nuevo (`<dialog>` nativo con `modal-end`); `sheet` es el `Modal`
+  con `position="bottom"`.
+- **D5b, aceptación**: abrir un modal con dirección comprueba la URL; «atrás cierra el modal» y «el modal se abre
+  desde su dirección»; una pestaña `routed` comprueba su dirección y «se abre desde su dirección».
+- **El registro de la página** también se busca en la primera pestaña (lo que se ve al entrar).
 - **Fixture**: `document.title: "{page} · Store"`, `routing.redirects` (`/products` → el listado), `routing.error`
   (`storefront/server-error`, creada con `feel add page`) y la edición de productos con `document.title` y
-  `breadcrumb.from` (`item.name`); su layout `admin-shell` ya tenía la región `breadcrumbs`.
+  `breadcrumb.from` (`item.name`); su layout `admin-shell` ya tenía la región `breadcrumbs`. D5b: el alta rápida del
+  listado es un `drawer`, «Vista rápida» abre `preview/:id` desde cada fila y las pestañas del detalle llevan
+  `routed` (`/catalog/:id/reviews`).
 
 ### D4
 

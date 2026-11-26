@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, breadcrumbOf, collectionOf, collectionQuery, formFields, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -419,6 +419,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   for (const { doc: page } of pages.values()) claim('page', page.data.reference?.figma, page.file);
 
   const routes = new Map();
+  const childPaths = [];
   const usedLayouts = new Set();
   for (const [key, { doc: page, module }] of pages) {
     const data = page.data;
@@ -452,6 +453,20 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
 
     checkReference(data.reference, file, '');
     for (const modal of data.modals ?? []) checkReference(modal.reference, file, `modals.${modal.id}.`);
+
+    // D5: las subrutas (modales con route, pestañas routed) no chocan con otra ruta; la de un modal da sus
+    // parámetros a sus secciones.
+    const children = childRoutes({ path: route, spec: data });
+    childPaths.push(...children.map((child) => ({ child, file, page: key })));
+    walkSections(data, (section, where) => {
+      if (section.routed && !(data.sections ?? []).includes(section)) {
+        add('warnings', 'CHK-MODAL-ROUTE', file, `${where}.routed: solo una sección tabs de primer nivel lleva sus pestañas en la ruta`);
+      }
+    });
+    if ((data.sections ?? []).filter((s) => s.type === 'tabs' && s.routed).length > 1) {
+      add('warnings', 'CHK-MODAL-ROUTE', file, 'dos secciones tabs con routed: solo una puede llevar sus pestañas en la ruta');
+    }
+    const modalParams = new Map(children.filter((c) => c.kind === 'modal').map((c) => [c.id, c.params]));
 
     // D5: el título del documento y la miga leen la ruta, la query o el registro de la página (item.*).
     const record = pageRecord(data);
@@ -497,8 +512,10 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       if (resolved && ['table', 'list', 'cards'].includes(section.type)) checkCollectionQuery(section, resolved, file, where);
 
       // Expresiones: el formulario se ve en lo que se envía, en su on, en sus condiciones y en las opciones de
-      // sus campos; la fila, en las rowActions.
-      const base = { route: routeParams, path: route };
+      // sus campos; la fila, en las rowActions. En un modal con route, sus parámetros también son route.*.
+      const inModal = /^modals\.([^.]+)\./.exec(where)?.[1];
+      const ownParams = inModal && modalParams.get(inModal);
+      const base = ownParams?.length ? { route: new Set([...routeParams, ...ownParams]), path: `${route}/${children.find((c) => c.id === inModal).segment}` } : { route: routeParams, path: route };
       const isForm = section.type === 'form';
       // Los campos como se envían: los de un group con su nombre completo (address.street).
       const leaves = isForm ? formFields(section.fields) : (section.fields ?? []);
@@ -628,6 +645,11 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (action.kind === 'open' && !modalIds.has(action.to)) {
           ref('REF-MODAL', file, `${at}: el modal «${action.to}» no existe en modals`);
         }
+        for (const name of action.kind === 'open' ? (modalParams.get(action.to) ?? []) : []) {
+          if (action.params?.[name] === undefined && !routeParams.has(name) && list !== 'rowActions') {
+            add('warnings', 'CHK-MODAL-ROUTE', file, `${at}.params.${name}: el modal «${action.to}» lo pide en su ruta y nada lo da`);
+          }
+        }
       }
 
       // Obligaciones de cierre por tipo de sección.
@@ -677,6 +699,15 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   for (const key of ['home', 'login', 'notFound', 'forbidden', 'error']) {
     if (routing[key] && !pages.has(routing[key])) ref('REF-PAGE', model.manifest.file, `routing.${key}: la página «${routing[key]}» no existe`);
   }
+  // D5: una subruta no tapa otra ruta (los parámetros cuentan como cualquier tramo).
+  const routeShape = (p) => p.replace(/:[A-Za-z_]\w*/g, ':');
+  const shapes = new Map([...routes.entries()].map(([r, page]) => [routeShape(r), page]));
+  for (const { child, file, page } of childPaths) {
+    const taken = shapes.get(routeShape(child.path));
+    if (taken) add('errors', 'CHK-MODAL-ROUTE', file, `${child.kind === 'modal' ? `modals.${child.id}.route` : `tabs.${child.id}`}: ${child.path} choca con ${taken}`);
+    else shapes.set(routeShape(child.path), `${page} (${child.kind === 'modal' ? 'modal' : 'pestaña'} ${child.id})`);
+  }
+
   // D5: una redirección lleva a una página y no tapa la ruta de otra.
   const redirected = new Set();
   for (const [i, redirect] of (routing.redirects ?? []).entries()) {

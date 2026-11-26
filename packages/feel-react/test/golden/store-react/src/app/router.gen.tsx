@@ -83,9 +83,6 @@ const authLoginRoute = createRoute({
 const catalogProductDetailRoute = createRoute({
   getParentRoute: () => layoutAppMainRoute,
   path: '/catalog/$id',
-  validateSearch: z.object({
-    detailsTab: z.string().optional(),
-  }),
   beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: false, roles: [], permissions: [] }),
   loader: async ({ context, params }) => {
     await Promise.all([
@@ -94,6 +91,11 @@ const catalogProductDetailRoute = createRoute({
     ]);
   },
   component: lazyRouteComponent(() => import('../modules/catalog/pages/product-detail/product-detail-page'), 'ProductDetailPage'),
+});
+
+const catalogProductDetailRouteReviewsTab = createRoute({
+  getParentRoute: () => catalogProductDetailRoute,
+  path: 'reviews',
 });
 
 const catalogProductListRoute = createRoute({
@@ -111,6 +113,11 @@ const catalogProductListRoute = createRoute({
     ]);
   },
   component: lazyRouteComponent(() => import('../modules/catalog/pages/product-list/product-list-page'), 'ProductListPage'),
+});
+
+const catalogProductListRoutePreviewModal = createRoute({
+  getParentRoute: () => catalogProductListRoute,
+  path: 'preview/$id',
 });
 
 const storefrontHomeRoute = createRoute({
@@ -151,7 +158,7 @@ const redirect1Route = createRoute({
 export const routeTree = rootRoute.addChildren([
   redirect1Route,
   layoutAdminAdminShellRoute.addChildren([adminDashboardRoute, adminProductEditRoute, adminProductNewRoute]),
-  layoutAppMainRoute.addChildren([authForbiddenRoute, authLoginRoute, catalogProductDetailRoute, catalogProductListRoute, storefrontHomeRoute, storefrontServerErrorRoute]),
+  layoutAppMainRoute.addChildren([authForbiddenRoute, authLoginRoute, catalogProductDetailRoute.addChildren([catalogProductDetailRouteReviewsTab]), catalogProductListRoute.addChildren([catalogProductListRoutePreviewModal]), storefrontHomeRoute, storefrontServerErrorRoute]),
 ]);
 
 export const router = createRouter({

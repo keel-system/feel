@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { AsyncBoundary } from '../../../../common/components/async-boundary/async-boundary';
 import { Button } from '../../../../common/components/button/button';
 import { buttonVariants } from '../../../../common/components/button/button.variants';
+import { Drawer } from '../../../../common/components/drawer/drawer';
 import { Modal } from '../../../../common/components/modal/modal';
+import { DetailSection } from '../../../../common/sections/detail-section';
 import { FormSection } from '../../../../common/sections/form-section';
 import { TableSection } from '../../../../common/sections/table-section';
 import { messages } from '../../messages.gen';
-import { useProductListHead, useProductsSection, useQuickFormSection } from './use-product-list.gen';
+import { usePreviewDetailSection, usePreviewModal, useProductListHead, useProductsSection, useQuickFormSection } from './use-product-list.gen';
 
 type ModalId = 'quick-create';
 
@@ -20,6 +22,7 @@ type ModalId = 'quick-create';
  */
 export function ProductListPage() {
   useProductListHead();
+  const previewModal = usePreviewModal();
   const [modal, setModal] = useState<ModalId | null>(null);
   return (
     <section className="flex flex-col gap-6">
@@ -27,11 +30,20 @@ export function ProductListPage() {
       <AsyncBoundary>
         <ProductsSection open={setModal} />
       </AsyncBoundary>
-      <Modal open={modal === 'quick-create'} onClose={() => setModal(null)} title={messages.pages.productList.modals.quickCreate.title}>
+      <Drawer open={modal === 'quick-create'} onClose={() => setModal(null)} title={messages.pages.productList.modals.quickCreate.title}>
         {modal === 'quick-create' ? (
           <>
           <AsyncBoundary>
             <QuickFormSection close={() => setModal(null)} />
+          </AsyncBoundary>
+          </>
+        ) : null}
+      </Drawer>
+      <Modal open={previewModal.open} onClose={previewModal.close} title={messages.pages.productList.modals.preview.title}>
+        {previewModal.open ? (
+          <>
+          <AsyncBoundary>
+            <PreviewDetailSection />
           </AsyncBoundary>
           </>
         ) : null}
@@ -60,6 +72,9 @@ function ProductsSection({ open }: { open: (modal: ModalId) => void }) {
         <>
           <Link {...section.rowActions.goProductDetail.link(row)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
             {section.rowActions.goProductDetail.label}
+          </Link>
+          <Link {...section.rowActions.openPreview.link(row)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            {section.rowActions.openPreview.label}
           </Link>
           {section.rowActions.deleteProduct.visible(row) ? (
             <Button size="sm" variant="error" loading={section.rowActions.deleteProduct.pending} onClick={() => void section.rowActions.deleteProduct.run(row)}>
@@ -106,6 +121,16 @@ function QuickFormSection({ close }: { close: () => void }) {
           </Button>
         </>
       }
+    />
+  );
+}
+
+function PreviewDetailSection() {
+  const section = usePreviewDetailSection();
+  return (
+    <DetailSection
+      fields={section.fields}
+      record={section.record}
     />
   );
 }

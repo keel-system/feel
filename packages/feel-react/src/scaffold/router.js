@@ -3,6 +3,7 @@
 // y sus textos viajan en chunks propios. Los layouts de la app van en el shell (se importan
 // estáticamente); los de un módulo, perezosos como sus páginas.
 
+import { childRoutes, pascalCase } from '@feel-system/feel-core/gen';
 import { Imports, pageLoader, pageSearch } from './pages.js';
 import { HEADER } from './render.js';
 import {
@@ -95,8 +96,19 @@ const indexRoute = createRoute({
   beforeLoad: ({ context, location }) => requireAccess(context, location, ${access}),${load}
   component: ${lazy(pageFile(page), pageComponent(page))},
 });`);
-    if (page.layout) byLayout.get(parent).push(routeVar(page));
-    else rootChildren.push(routeVar(page));
+    // Subrutas (D5): un modal con route o una pestaña routed. Sin componente: la página ve si coinciden y pinta el
+    // modal o la pestaña; heredan su guarda y sus search params.
+    const children = childRoutes(page).map((child) => {
+      const name = `${routeVar(page)}${pascalCase(`${child.id}-${child.kind}`)}`;
+      blocks.push(`const ${name} = createRoute({
+  getParentRoute: () => ${routeVar(page)},
+  path: ${str(routerPath(child.segment))},
+});`);
+      return name;
+    });
+    const entry = children.length ? `${routeVar(page)}.addChildren([${children.join(', ')}])` : routeVar(page);
+    if (page.layout) byLayout.get(parent).push(entry);
+    else rootChildren.push(entry);
   }
 
   // routing.redirects (D5): una dirección antigua lleva a su página.
