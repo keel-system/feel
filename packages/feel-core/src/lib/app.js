@@ -278,7 +278,8 @@ export function walkSections(page, visit) {
 export function sectionActions(section) {
   return [
     ...(section.actions ?? []).map((a) => ({ action: a, list: 'actions' })),
-    ...(section.rowActions ?? []).map((a) => ({ action: a, list: 'rowActions' }))
+    ...(section.rowActions ?? []).map((a) => ({ action: a, list: 'rowActions' })),
+    ...(section.bulkActions ?? []).map((a) => ({ action: a, list: 'bulkActions' }))
   ];
 }
 

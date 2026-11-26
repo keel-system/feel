@@ -14,9 +14,19 @@ sections:
     columns:
       - { field: name, label: Nombre, sortable: true }
       - { field: price, label: Precio, format: currency, sortable: true }
+      - { field: description, label: Descripción, hidden: true, toggleable: true }
+    selection: multiple
+    bulkActions:
+      - label: Archivar
+        kind: operation
+        operation: catalog.archiveProducts
+        params: { ids: selection.ids }
+        confirm: ¿Archivar los productos seleccionados?
+        on: { success: { toast: Productos archivados, reload: true } }
     empty: Aún no hay productos
     actions:
       - { label: Alta rápida, kind: open, to: quick-create, style: btn-primary }
+      - { label: Exportar, kind: download, operation: catalog.exportProducts, format: csv }
     rowActions:
       - { label: Ver, kind: navigate, to: catalog/product-detail, params: { id: item.id }, style: btn-ghost }
       - label: Borrar

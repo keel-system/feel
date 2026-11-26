@@ -10,6 +10,7 @@
 #   - uploadImage sube una imagen (multipart) y devuelve su id (imageId); checkProductName valida un nombre en el
 #     servidor: 200 si está libre, 409 si ya existe (D3).
 #   - listProducts busca con `q` y ordena con `sort` (`-price`) (D4).
+#   - archiveProducts archiva varios productos (body { ids }); exportProducts los descarga en CSV (D4).
 #   - listProductReviews pagina por cursor (`cursor`, `limit`; el siguiente en `nextCursor`) (D4).
 openapi: 3.1.0
 info: { title: catalog, version: 1.3.0 }
@@ -47,6 +48,32 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Problem" }
+  /products/archive:
+    post:
+      operationId: archiveProducts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } } } }
+      responses:
+        "200":
+          description: archived
+          content:
+            application/json:
+              schema: { type: object, properties: { archived: { type: integer } } }
+              example: { archived: 1 }
+  /products/export:
+    get:
+      operationId: exportProducts
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+      responses:
+        "200":
+          description: csv
+          content:
+            text/csv:
+              schema: { type: string }
   /products/search:
     get:
       operationId: searchProducts

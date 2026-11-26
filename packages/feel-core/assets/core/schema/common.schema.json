@@ -250,9 +250,10 @@
             "open",
             "link",
             "custom",
-            "signOut"
+            "signOut",
+            "download"
           ],
-          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login."
+          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login. · download (DSL 0.2): descarga lo que devuelve una lectura (operation) como archivo."
         },
         "style": {
           "type": "string",
@@ -270,6 +271,15 @@
         },
         "params": {
           "$ref": "#/definitions/params"
+        },
+        "format": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+$",
+          "description": "download: extensión del archivo (csv, pdf, xlsx). Por defecto, la del tipo de la respuesta del contrato."
+        },
+        "filename": {
+          "type": "string",
+          "description": "download: nombre del archivo sin extensión. Por defecto, el id de la sección. Si el servidor manda Content-Disposition, manda el suyo."
         },
         "confirm": {
           "type": "string",
@@ -356,6 +366,29 @@
             "properties": {
               "kind": {
                 "const": "operation"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "operation"
+                ]
+              },
+              {
+                "required": [
+                  "needs"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "download"
               }
             }
           },

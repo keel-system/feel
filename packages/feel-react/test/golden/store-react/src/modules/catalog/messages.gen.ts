@@ -47,6 +47,7 @@ export const messages = {
           columns: {
             name: 'Nombre',
             price: 'Precio',
+            description: 'Descripción',
           },
           search: {
             label: 'Buscar',
@@ -54,6 +55,9 @@ export const messages = {
           actions: {
             openQuickCreate: {
               label: 'Alta rápida',
+            },
+            downloadExportProducts: {
+              label: 'Exportar',
             },
           },
           rowActions: {
@@ -65,6 +69,15 @@ export const messages = {
               confirm: '¿Borrar el producto?',
               success: {
                 toast: 'Producto borrado',
+              },
+            },
+          },
+          bulkActions: {
+            archiveProducts: {
+              label: 'Archivar',
+              confirm: '¿Archivar los productos seleccionados?',
+              success: {
+                toast: 'Productos archivados',
               },
             },
           },

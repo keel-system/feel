@@ -307,6 +307,16 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/products/archive",
+      "success": {
+        "status": 200,
+        "body": {
+          "archived": 1
+        }
+      }
+    },
+    {
       "method": "GET",
       "path": "/products/check-name",
       "success": {
@@ -314,6 +324,14 @@
         "body": {
           "available": true
         }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/export",
+      "success": {
+        "status": 200,
+        "body": null
       }
     },
     {

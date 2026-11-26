@@ -17,9 +17,10 @@ const QUERY_METHODS = new Set(['GET', 'HEAD']);
 
 /**
  * Raíces de la gramática de expresiones del DSL. Las cuatro primeras son de 0.1; `session` lee el usuario de
- * la sesión (D1) y `state` y `env` las reserva 0.2 para el estado de cliente y la configuración.
+ * la sesión (D1), `selection` las filas seleccionadas de una tabla (D4) y `state` y `env` las reserva 0.2 para el
+ * estado de cliente y la configuración.
  */
-export const EXPRESSION_ROOTS = Object.freeze(['route', 'query', 'item', 'form', 'session', 'state', 'env']);
+export const EXPRESSION_ROOTS = Object.freeze(['route', 'query', 'item', 'form', 'session', 'selection', 'state', 'env']);
 const EXPRESSION = new RegExp(`^(${EXPRESSION_ROOTS.join('|')})\\.([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)$`);
 
 /**
@@ -84,6 +85,7 @@ function resolveOperations(root, services) {
       },
       request: requestBodyOf(contract.doc, operation),
       success: successResponse(contract.doc, operation),
+      responseMedia: responseMedia(contract.doc, operation),
       summary: operation.summary ?? null,
       usedBy: []
     };
@@ -118,6 +120,25 @@ function bodyKinds(doc, operation) {
   };
   walk(media?.schema);
   return kinds;
+}
+
+/** El tipo de medio de la respuesta de éxito (el primer 2xx), o null si no tiene cuerpo. */
+function responseMedia(doc, operation) {
+  const status = Object.keys(operation?.responses ?? {}).filter((code) => /^2\d\d$/.test(code)).sort()[0];
+  const content = deref(doc, operation?.responses?.[status])?.content;
+  return content ? (Object.keys(content)[0] ?? null) : null;
+}
+
+/** Extensión de un archivo por su tipo de medio. */
+const EXTENSIONS = { 'text/csv': 'csv', 'application/pdf': 'pdf', 'application/json': 'json', 'text/plain': 'txt', 'application/zip': 'zip', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' };
+
+/**
+ * El nombre del archivo de una acción `download` (D4): `filename` (o el id de la sección) y `format` (o la extensión
+ * del tipo de la respuesta). Si el servidor manda Content-Disposition, la app usa el suyo.
+ */
+export function downloadName(action, section, op = null) {
+  const ext = action.format ?? EXTENSIONS[String(op?.responseMedia ?? '').split(';')[0]] ?? 'bin';
+  return `${action.filename ?? section.id}.${ext}`;
 }
 
 /** Cuerpo de la petición: tipo de medio y si es obligatorio (aunque su forma no se pueda deducir). */

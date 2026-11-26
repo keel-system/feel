@@ -9,7 +9,7 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, camelCase, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -54,7 +54,7 @@ export function pageRouteId(page) {
 const COLLECTIONS = new Set(['table', 'list', 'cards']);
 const RECORDS = new Set(['detail', 'stats']);
 const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSection', 'CardsSection', 'DetailSection', 'StatsSection', 'ChartSection', 'HeroSection', 'ContentSection', 'TabsSection']);
-const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back']);
+const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back', 'selected', 'setSelected', 'allColumns', 'chosenColumns', 'setColumns']);
 const SESSION_STORE = 'src/common/stores/session.store.ts';
 /** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de useWatch). */
 const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search' };
@@ -193,6 +193,9 @@ function valueOf(raw, kind, scope, ctx) {
       if (!ctx.model.auth || parsed.path.length > 1 || !SESSION_FIELDS.includes(parsed.name)) return null;
       ctx.uses.session = true;
       return coerce(`(user?.${parsed.name} ?? ${['roles', 'permissions'].includes(parsed.name) ? '[]' : "''"})`, kind, 'value');
+    case 'selection':
+      // Las filas seleccionadas de la tabla (bulkActions): sus rowKey.
+      return scope.selection && parsed.name === 'ids' ? scope.selection : null;
     case 'state':
     case 'env':
       return null;
@@ -331,6 +334,7 @@ function actionKeys(actions) {
       (action.kind === 'open' && action.to && camelCase(`open-${action.to}`)) ||
       (action.kind === 'submit' && 'submit') ||
       (action.kind === 'signOut' && 'signOut') ||
+      (action.kind === 'download' && action.operation && camelCase(`download-${action.operation.split('.')[1]}`)) ||
       `${action.kind}${index + 1}`;
     if (action.kind === 'operation' && RESERVED.has(key)) key = `${key}Action`;
     while (used.has(key)) key = `${key}${index + 1}`;
@@ -392,6 +396,7 @@ function sectionTexts(section) {
   if (section.steps?.length) out.steps = Object.fromEntries(section.steps.map((s) => [s.id, s.title]));
   if (section.actions?.length) out.actions = actionTexts(section.actions);
   if (section.rowActions?.length) out.rowActions = actionTexts(section.rowActions);
+  if (section.bulkActions?.length) out.bulkActions = actionTexts(section.bulkActions);
   if (section.type === 'form') Object.assign(out, { on: outcomeTexts(section.on) });
   return out;
 }
@@ -539,7 +544,7 @@ function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
 }
 
 /** Entrada de una acción en lo que devuelve el hook. */
-function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, indent }) {
+function actionEntry(ctx, state, action, key, { list, section, textRef, scope, imports, indent }) {
   const fields = [`label: ${textRef}.label`];
   const i2 = `${indent}  `;
   const rowArg = list === 'rowActions' ? `row: ${scope.rowType}` : '';
@@ -606,6 +611,7 @@ function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, i
       body.push(...outcomeLines(ctx, state, action.on?.error, { textRef, phase: 'error', scope, indent: '  ' }));
       body.push('  return;');
       body.push('}');
+      if (list === 'bulkActions') body.push('setSelected([]);');
       body.push(...outcomeLines(ctx, state, action.on?.success, { textRef, phase: 'success', scope, indent: '' }));
       fields.push(`pending: ${mutationVar}.isPending`);
       const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
@@ -633,6 +639,29 @@ function actionEntry(ctx, state, action, key, { list, textRef, scope, imports, i
       state.signOut = true;
       fields.push('run: signOut');
       break;
+    case 'download': {
+      // download (D4): lo que devuelve una lectura, como archivo; si falla, el aviso común.
+      const op = action.operation ? ctx.model.operations.get(action.operation) : null;
+      if (!op) {
+        fields.push('// TODO(feel): no operation yet (needs): wire the download when its contract arrives.');
+        break;
+      }
+      const args = operationArgs(ctx, op, action.params, scope);
+      state.toast = true;
+      state.common = true;
+      const body = [
+        ...(args.todo.length ? [todoComment(args.todo, '').trimEnd()] : []),
+        'try {',
+        `  await ${imports.add(DOWNLOAD_FILE, 'downloadFile')}(${str(op.path)}, ${args.params ?? '{}'}, ${str(downloadName(action, section, op))});`,
+        '} catch {',
+        "  useToastStore.getState().show(common.error, 'error');",
+        '}'
+      ];
+      const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
+      if (usesRow) state.rowArgs.add(key);
+      fields.push(`run: async (${usesRow ? rowArg : ''}) => {\n${body.map((l) => `${i2}  ${l}`).join('\n')}\n${i2}}`);
+      break;
+    }
     default:
       break;
   }
@@ -644,7 +673,7 @@ function actionsBlock(ctx, state, section, list, { textBase, scope, imports, ind
   if (!actions.length) return null;
   const keys = actionKeys(actions);
   const entries = actions.map((action, i) =>
-    actionEntry(ctx, state, action, keys[i], { list, textRef: `${textBase}.${list}${prop(keys[i])}`, scope, imports, indent: `${indent}  ` })
+    actionEntry(ctx, state, action, keys[i], { list, section, textRef: `${textBase}.${list}${prop(keys[i])}`, scope, imports, indent: `${indent}  ` })
   );
   return `${indent}${list}: {\n${entries.join('\n')}\n${indent}},`;
 }
@@ -774,6 +803,78 @@ function zodObject(entries, indent = '') {
 function nestedLiteral(entries) {
   const render = (tree) => `{ ${[...tree].map(([key, value]) => `${objKey(key)}: ${value instanceof Map ? render(value) : value}`).join(', ')} }`;
   return render(nest(entries));
+}
+
+const UI_STORE = 'src/common/stores/ui.store.ts';
+/** src/common/lib/columns.ts: qué columnas se ven, con la elección del usuario (columns[].toggleable). */
+const COLUMNS_FILE = 'src/common/lib/columns.ts';
+/** src/common/lib/download.ts: una lectura que se guarda como archivo (kind: download). */
+const DOWNLOAD_FILE = 'src/common/lib/download.ts';
+
+function columnsLibFile(model) {
+  return generated(
+    COLUMNS_FILE,
+    `${HEADER(model.name)}import type { ColumnChoice, ColumnConfig } from '../sections/section-types';
+
+/** The columns shown: a toggleable one if the user chose it (or, without a choice, unless it starts hidden). */
+export function shownColumns(columns: readonly ColumnConfig[], chosen: readonly string[] | undefined): ColumnConfig[] {
+  return columns.filter((column) => (column.toggleable && chosen ? chosen.includes(column.field) : !column.hidden));
+}
+
+/** The toggleable columns and whether each one shows now. */
+export function columnChoices(columns: readonly ColumnConfig[], chosen: readonly string[] | undefined): ColumnChoice[] {
+  const shown = shownColumns(columns, chosen);
+  return columns.filter((column) => column.toggleable).map((column) => ({ field: column.field, label: column.label, visible: shown.includes(column) }));
+}
+
+/** The choice after showing or hiding one column. */
+export function toggleColumn(columns: readonly ColumnConfig[], chosen: readonly string[] | undefined, field: string): string[] {
+  const visible = columnChoices(columns, chosen).filter((column) => column.visible).map((column) => column.field);
+  return visible.includes(field) ? visible.filter((name) => name !== field) : [...visible, field];
+}
+`
+  );
+}
+
+function downloadLibFile(model) {
+  return generated(
+    DOWNLOAD_FILE,
+    `${HEADER(model.name)}import { useSessionStore } from '../stores/session.store';
+import { ApiError, apiUrl } from './http';
+
+/** The params of an operation, as the typed client takes them. */
+interface DownloadParams {
+  path?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+}
+
+/**
+ * Saves what an operation returns as a file, named as the server says (Content-Disposition) or by filename.
+ * Fails with an ApiError like the typed client.
+ */
+export async function downloadFile(path: string, params: DownloadParams, filename: string): Promise<void> {
+  const filled = path.replace(/\\{([^}]+)\\}/g, (_, name: string) => encodeURIComponent(String(params.path?.[name] ?? '')));
+  const url = new URL(apiUrl(filled), window.location.href);
+  for (const [key, value] of Object.entries(params.query ?? {})) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null && item !== '') url.searchParams.append(key, String(item));
+    }
+  }
+  const token = useSessionStore.getState().token;
+  const response = await fetch(url, { credentials: 'include', headers: token ? { Authorization: \`Bearer \${token}\` } : {} });
+  if (!response.ok) throw new ApiError(response.status, null, response.statusText);
+  const blob = await response.blob();
+  const named = /filename\\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get('content-disposition') ?? '');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = named ? decodeURIComponent(named[1] ?? filename) : filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 0);
+}
+`
+  );
 }
 
 /** src/common/lib/upload.ts: la subida de un archivo aparte (upload.operation), con progreso. */
@@ -973,14 +1074,35 @@ function sectionHook(ctx, entry, imports) {
     if (!read) body.push(`  // TODO(feel): ${section.needs ? 'no operation yet (needs)' : 'no operation'}: the rows come from the agent.\n  const rows: readonly Record<string, unknown>[] = [];`);
     if (section.type === 'table') {
       imports.add('src/common/sections/section-types.ts', 'ColumnConfig', { type: true });
-      const columns = section.columns.map((c) => {
-        const parts = [`field: ${str(c.field)}`, `label: ${textBase}.columns${prop(c.field)}`];
-        if (c.format) parts.push(`format: ${str(c.format)}`);
-        if (c.sortable) parts.push('sortable: true');
-        if (c.align) parts.push(`align: ${str(c.align)}`);
-        return `${I}  ${shownIf(c.visible, `{ ${parts.join(', ')} }`)},`;
-      });
-      ret.push(`columns: [\n${columns.join('\n')}\n${I}] satisfies ColumnConfig[]`);
+      // Una columna hidden sin toggleable no se pinta nunca; las toggleable las elige el usuario (ui.store).
+      const toggles = section.columns.some((c) => c.toggleable);
+      const columns = section.columns
+        .filter((c) => c.toggleable || !c.hidden)
+        .map((c) => {
+          const parts = [`field: ${str(c.field)}`, `label: ${textBase}.columns${prop(c.field)}`];
+          if (c.format) parts.push(`format: ${str(c.format)}`);
+          if (c.sortable) parts.push('sortable: true');
+          if (c.align) parts.push(`align: ${str(c.align)}`);
+          if (c.hidden) parts.push('hidden: true');
+          if (c.toggleable) parts.push('toggleable: true');
+          return `${toggles ? '  ' : I}  ${shownIf(c.visible, `{ ${parts.join(', ')} }`)},`;
+        });
+      if (toggles) {
+        const table = str(`${ctx.page.id}#${section.id}`);
+        imports.add(UI_STORE, 'useUiStore');
+        for (const name of ['shownColumns', 'columnChoices', 'toggleColumn']) imports.add(COLUMNS_FILE, name);
+        state.queries.push(`  const allColumns = [\n${columns.join('\n')}\n  ] satisfies ColumnConfig[];`);
+        state.queries.push(`  const chosenColumns = useUiStore((state) => state.columns[${table}]);`);
+        state.queries.push('  const setColumns = useUiStore((state) => state.setColumns);');
+        ret.push('columns: shownColumns(allColumns, chosenColumns)');
+        ret.push(`columnToggle: {\n${I}  columns: columnChoices(allColumns, chosenColumns),\n${I}  onToggle: (field: string) => setColumns(${table}, toggleColumn(allColumns, chosenColumns, field)),\n${I}}`);
+      } else ret.push(`columns: [\n${columns.join('\n')}\n${I}] satisfies ColumnConfig[]`);
+      if (section.selection && section.selection !== 'none') {
+        // selection (D4): las filas elegidas, por su rowKey; las bulkActions actúan sobre ellas.
+        imports.add('react', 'useState');
+        state.queries.push('  const [selected, setSelected] = useState<string[]>([]);');
+        ret.push(`selection: { mode: ${str(section.selection)} as const, selected, onChange: setSelected }`);
+      }
     } else {
       ret.push(`item: ${literal(section.item ?? {}, I)}`);
     }
@@ -1300,6 +1422,8 @@ function sectionHook(ctx, entry, imports) {
 
   const actions = actionsBlock(ctx, state, section, 'actions', { textBase, scope: section.type === 'form' ? { form: true } : {}, imports, indent: I });
   const rowActions = COLLECTIONS.has(section.type) ? actionsBlock(ctx, state, section, 'rowActions', { textBase, scope: rowScope, imports, indent: I }) : null;
+  const selecting = section.type === 'table' && section.selection && section.selection !== 'none';
+  const bulkActions = selecting ? actionsBlock(ctx, state, section, 'bulkActions', { textBase, scope: { selection: 'selected' }, imports, indent: I }) : null;
   if (state.alert) ret.push('alert');
 
   // Lo que leen las condiciones: la sesión, la ruta, la query y, en un formulario, sus valores (useWatch).
@@ -1355,6 +1479,7 @@ function sectionHook(ctx, entry, imports) {
   const lines = [...head, ...body, ...state.queries, ...state.mutations.map((m) => `  ${m}`)];
   if (actions) ret.push(actions.trimStart());
   if (rowActions) ret.push(rowActions.trimStart());
+  if (bulkActions) ret.push(bulkActions.trimStart());
   const signature = state.close ? 'options: { close: () => void }' : '';
   const returned = ret.map((r) => (r.endsWith(',') ? `${I}${r}` : `${I}${r},`)).join('\n');
   let visibleHook = '';
@@ -1485,6 +1610,10 @@ function actionJsx(ctx, action, key, opts) {
       break;
     case 'signOut':
       lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
+      break;
+    case 'download':
+      if (op) lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
+      else lines.push(`<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${action.needs ? 'needs' : 'download'} */}>`, `  {${ref}.label}`, '</Button>');
       break;
     case 'submit':
       if (opts.wizard) {
@@ -1617,6 +1746,12 @@ function sectionView(ctx, entry, info, view) {
       if (section.filters?.length) p.push(`filters={\n${filtersJsx(section, view, '        ')}\n      }`);
       const rowActions = actionsJsx(ctx, section, 'rowActions', { ...opts, list: 'rowActions', row: true }, '        ');
       if (rowActions) p.push(`rowActions={(row) => (\n${rowActions}\n      )}`);
+      if (section.type === 'table' && section.columns.some((c) => c.toggleable)) p.push('columnToggle={section.columnToggle}');
+      if (section.type === 'table' && section.selection && section.selection !== 'none') {
+        p.push('selection={section.selection}');
+        const bulk = actionsJsx(ctx, section, 'bulkActions', { ...opts, list: 'bulkActions' }, '        ');
+        if (bulk) p.push(`bulkActions={\n${bulk}\n      }`);
+      }
       break;
     }
     case 'detail':
@@ -1951,6 +2086,11 @@ export function pageFiles(model) {
     for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
+  const sections = model.pages.flatMap((page) => pageSections(page).map(({ section }) => section));
+  if (sections.some((section) => section.type === 'table' && (section.columns ?? []).some((c) => c.toggleable))) files.push(columnsLibFile(model));
+  if (sections.some((section) => [...(section.actions ?? []), ...(section.rowActions ?? []), ...(section.bulkActions ?? [])].some((a) => a.kind === 'download' && a.operation))) {
+    files.push(downloadLibFile(model));
+  }
   if (model.pages.some((page) => pageSections(page).some(({ section }) => infiniteOf(model, section)))) files.push(pagingLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => collectionOptions(section).sort))) files.push(sortLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.options?.search)))) files.push(debounceFile(model));

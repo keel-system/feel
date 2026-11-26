@@ -15,6 +15,9 @@ Mira los parámetros de query de la operación que carga la colección antes de 
 | Una caja «Buscar» sobre la colección | Un parámetro de texto libre (`q`, `search`…) | `search: { param }` |
 | Selectores o campos que acotan (estado, fecha, categoría) | Un parámetro por filtro | `filters` (un campo por parámetro) |
 | «Anterior / siguiente» o «cargar más» | Un parámetro de página (`page`…) o de cursor | `pagination` con `mode` y, si el diseño lo fija, `pageSize` |
+| Casillas por fila y botones que actúan sobre las marcadas | Una operación que recibe varios ids (`ids: [...]`) | `selection` y `bulkActions` con `params: { ids: selection.ids }` |
+| «Exportar», «Descargar PDF» | Una lectura que devuelve el archivo (`text/csv`, `application/pdf`…) | Una acción `kind: download` |
+| Un menú «Columnas» | — | `toggleable` (y `hidden` en las que empiezan ocultas) |
 | Filas o tarjetas que se pulsan para ver el detalle | Una página de detalle con su ruta | `rowLink: <módulo>/<página>` |
 
 Si el contrato no tiene el parámetro (`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `CHK-PAGINATION`), no lo inventes: o la colección es
@@ -35,6 +38,11 @@ backend (`needs` o una nota para quien mantiene el contrato). Pregunta cuál.
   página va en la URL): tablas de gestión. `infinite` para recorrer un feed (opiniones, actividad, catálogo en
   tarjetas): no hay número de página que compartir. Si el backend pagina por cursor, solo cabe `infinite`
   (`cursor.next` dice dónde viene el siguiente). Pregunta el tamaño de página si el diseño lo enseña.
+- **¿Acción masiva o por fila?** Masiva (`bulkActions`) solo si el backend recibe varios ids en una llamada; si no,
+  es una acción por fila (`rowActions`). Toda acción masiva que borra pide `confirm` (`OBL-BULK-CONFIRM`), y conviene
+  `reload` en su `on.success`.
+- **¿Qué columnas se ocultan?** Las secundarias que algunos usuarios quieren ver (notas, fechas técnicas):
+  `toggleable`, y `hidden` si empiezan ocultas. Una columna que nadie debe ver no se declara.
 - **¿Fila que se pulsa o acción «Ver»?** `rowLink` cuando pulsar el elemento entero es lo natural (listados,
   tarjetas de producto). Una acción `navigate` en `rowActions` cuando el diseño dibuja un botón; pueden convivir.
   Si la ruta de destino tiene `:id` y la fila tiene `id`, no hace falta `params`.

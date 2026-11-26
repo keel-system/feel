@@ -6,10 +6,12 @@ import { useDeferredValue, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { catalogKeys } from '../../../../api/catalog/keys.gen';
-import { createProductMutation, deleteProductMutation } from '../../../../api/catalog/mutations.gen';
+import { archiveProductsMutation, createProductMutation, deleteProductMutation } from '../../../../api/catalog/mutations.gen';
 import { listCategoriesQuery, listProductsQuery, searchProductsQuery } from '../../../../api/catalog/queries.gen';
 import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value';
+import { columnChoices, shownColumns, toggleColumn } from '../../../../common/lib/columns';
 import { same } from '../../../../common/lib/conditions';
+import { downloadFile } from '../../../../common/lib/download';
 import { dateRange, number, text } from '../../../../common/lib/form-schema';
 import { fieldValue, textOf } from '../../../../common/lib/record';
 import { parseSort, sortText } from '../../../../common/lib/sort';
@@ -17,6 +19,7 @@ import { messages as common } from '../../../../common/messages';
 import type { ColumnConfig, SortState } from '../../../../common/sections/section-types';
 import { confirm } from '../../../../common/stores/confirm.store';
 import { useToastStore } from '../../../../common/stores/toast.store';
+import { useUiStore } from '../../../../common/stores/ui.store';
 import { messages } from '../../messages.gen';
 
 const route = getRouteApi('/layout-app-main/catalog');
@@ -36,13 +39,24 @@ export function useProductsSection() {
   const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(listProductsQuery({ query: { q: search.q, sort: search.productsSort ?? 'name' } }));
   const rows = data;
+  const allColumns = [
+    { field: 'name', label: texts.products.columns.name, sortable: true },
+    { field: 'price', label: texts.products.columns.price, format: 'currency', sortable: true },
+    { field: 'description', label: texts.products.columns.description, hidden: true, toggleable: true },
+  ] satisfies ColumnConfig[];
+  const chosenColumns = useUiStore((state) => state.columns['catalog/product-list#products']);
+  const setColumns = useUiStore((state) => state.setColumns);
+  const [selected, setSelected] = useState<string[]>([]);
   const deleteProduct = useMutation(deleteProductMutation());
+  const archiveProducts = useMutation(archiveProductsMutation());
   return {
     text: texts.products,
-    columns: [
-      { field: 'name', label: texts.products.columns.name, sortable: true },
-      { field: 'price', label: texts.products.columns.price, format: 'currency', sortable: true },
-    ] satisfies ColumnConfig[],
+    columns: shownColumns(allColumns, chosenColumns),
+    columnToggle: {
+      columns: columnChoices(allColumns, chosenColumns),
+      onToggle: (field: string) => setColumns('catalog/product-list#products', toggleColumn(allColumns, chosenColumns, field)),
+    },
+    selection: { mode: 'multiple' as const, selected, onChange: setSelected },
     rows,
     rowKey: (row: (typeof rows)[number]) => String(row.id),
     empty: texts.products.empty,
@@ -64,6 +78,16 @@ export function useProductsSection() {
         label: texts.products.actions.openQuickCreate.label,
         modal: 'quick-create' as const,
       },
+      downloadExportProducts: {
+        label: texts.products.actions.downloadExportProducts.label,
+        run: async () => {
+          try {
+            await downloadFile('/products/export', { query: { q: search.q } }, 'products.csv');
+          } catch {
+            useToastStore.getState().show(common.error, 'error');
+          }
+        },
+      },
     },
     rowActions: {
       goProductDetail: {
@@ -84,6 +108,24 @@ export function useProductsSection() {
           }
           await reload(queryClient);
           useToastStore.getState().show(texts.products.rowActions.deleteProduct.success.toast);
+        },
+      },
+    },
+    bulkActions: {
+      archiveProducts: {
+        label: texts.products.bulkActions.archiveProducts.label,
+        pending: archiveProducts.isPending,
+        run: async () => {
+          if (!(await confirm(texts.products.bulkActions.archiveProducts.confirm))) return;
+          try {
+            await archiveProducts.mutateAsync({ body: { ids: selected } });
+          } catch {
+            useToastStore.getState().show(common.error, 'error');
+            return;
+          }
+          setSelected([]);
+          await reload(queryClient);
+          useToastStore.getState().show(texts.products.bulkActions.archiveProducts.success.toast);
         },
       },
     },

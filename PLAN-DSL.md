@@ -388,7 +388,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
 | D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
-| D4 — colecciones avanzadas | en curso | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c**: selección, `bulkActions`, `kind: download`, columnas `hidden`/`toggleable` |
+| D4 — colecciones avanzadas | hecho | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c** (hecha): `selection`, `bulkActions` (expresión `selection.ids`), `kind: download` y columnas `hidden`/`toggleable`; ids `OBL-BULK-CONFIRM`, `CHK-SELECTION`, `CHK-DOWNLOAD`. feel-react: casillas en `DataTable`, `BulkBar`, `ColumnToggle` (elección en `ui.store`), `columns.ts` y `download.ts`. La fixture: el listado archiva en bloque, exporta a CSV y muestra la descripción a petición |
 | D5 — navegación, overlays y documento | pendiente | |
 | D6 — datos vivos y caché | pendiente | |
 | D7 — i18n y formato | pendiente | |
@@ -444,10 +444,28 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
   `pageCount` o `pages` del ejemplo) o por cursor (el desplazamiento como texto, en `cursor.next`). Aceptación:
   «pasa a la página siguiente» (`labels.next`, la URL y otra fila) y «carga más al llegar al final» (baja al final:
   la fila de la segunda página se añade a la primera), también en una pestaña.
+- **D4c, la selección es estado del hook** (`useState` de los `rowKey`), no de la URL: es de la página y se vacía
+  tras una acción masiva correcta. `selection` y `bulkActions` solo en `table` (`SCHEMA` en otro sitio). Las
+  acciones masivas son `operation`, `download` o `custom` (`CHK-SELECTION`); `selection.ids` es una raíz nueva de la
+  gramática, solo válida en sus `params` (`REF-EXPR` fuera). `OBL-BULK-CONFIRM` es el `OBL-DELETE-CONFIRM` de las
+  masivas.
+- **D4c, columnas**: `hidden` sin `toggleable` no se genera; las `toggleable` se eligen en `ColumnToggle` y la
+  elección se guarda por tabla (`<página>#<sección>`) en `ui.store` (persistido), no en la URL: es una preferencia,
+  no algo que se comparta. `common/lib/columns.ts` decide cuáles se ven.
+- **D4c, `kind: download`** lee con un `fetch` propio (`common/lib/download.ts`, con la sesión y el error del
+  cliente), porque el cliente tipado espera JSON y la respuesta es un archivo. Nombre: `Content-Disposition` o
+  `downloadName` (`filename` o el id de la sección, y `format` o la extensión del tipo de la respuesta,
+  `op.responseMedia`). No pide `on.success`; si falla, el aviso común. La aceptación espera el evento de descarga y
+  su nombre.
+- **D4c, aceptación**: «X se ejecuta sobre lo seleccionado» (marca la primera fila, pulsa, confirma, outcome) y su
+  error, «X descarga el archivo» y «la columna Y se puede mostrar/ocultar» (`labels.columns`). Contrato de
+  accesibilidad: una casilla por fila en su `row` y el botón `labels.columns` que abre una casilla por columna.
 - **Fixture**: el listado cambia el filtro `q` por `search: { live: true }`, ordena por nombre (y precio) y enlaza
   cada fila al detalle; `listProducts` gana el parámetro `sort`. Las tarjetas de destacados de la portada enlazan.
   D4b: `listProductReviews` pagina por cursor (`cursor`, `limit`, `{ items, nextCursor }`) y las opiniones del detalle
-  la recorren en scroll infinito de una en una; los destacados de la portada pasan a `pageSize: 1`.
+  la recorren en scroll infinito de una en una; los destacados de la portada pasan a `pageSize: 1`. D4c: el listado selecciona varias filas y las archiva
+  (`archiveProducts`, con confirmación), exporta a CSV (`exportProducts`, `text/csv`) y tiene «Descripción» oculta
+  que se puede mostrar.
 
 ### D3
 

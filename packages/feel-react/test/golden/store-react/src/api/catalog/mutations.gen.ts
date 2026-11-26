@@ -3,7 +3,14 @@ import { mutationOptions } from '@tanstack/react-query';
 import { request, formData } from '../../common/lib/http';
 import { catalogApi } from './client.gen';
 import { catalogKeys } from './keys.gen';
-import type { CreateProductVariables, DeleteProductVariables, UpdateProductVariables, UploadImageVariables } from './types.gen';
+import type { ArchiveProductsVariables, CreateProductVariables, DeleteProductVariables, UpdateProductVariables, UploadImageVariables } from './types.gen';
+
+/** POST /products/archive */
+export const archiveProductsMutation = () =>
+  mutationOptions({
+    mutationKey: catalogKeys.archiveProducts,
+    mutationFn: ({ body }: ArchiveProductsVariables) => request(catalogApi.POST('/products/archive', { body })),
+  });
 
 /** POST /products */
 export const createProductMutation = () =>

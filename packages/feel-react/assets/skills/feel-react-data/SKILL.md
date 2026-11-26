@@ -20,9 +20,10 @@ reference shape. Do not write code from memory of an older major.
   its own.
 - Every data section stays inside an `AsyncBoundary`: one slow or failing section does not block the page.
 - **Collections** keep their sort (`<section>Sort`, as `-price`), search and page in the URL: the hook returns
-  `sort`/`setSort`, `searchBox`, `rowLink`, `pagination` and, for `pagination: infinite`, `more` (its read is
+  `sort`/`setSort`, `searchBox`, `rowLink`, `pagination`, `selection`, `bulkActions`, `columnToggle` and, for
+  `pagination: infinite`, `more` (its read is
   `useSuspenseInfiniteQuery` over `<op>InfiniteQuery`). Pass them to the section (`sort`, `onSortChange`,
-  `search`, `rowLink`, `pagination`, `more`); never sort, filter or debounce in the view unless a
+  `search`, `rowLink`, `pagination`, `more`, `selection`, `bulkActions`, `columnToggle`); never sort, filter or debounce in the view unless a
   `TODO(feel)` says the contract cannot.
 
 ## Rules

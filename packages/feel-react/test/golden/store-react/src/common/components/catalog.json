@@ -431,6 +431,46 @@
       }
     },
     {
+      "name": "bulk-bar",
+      "import": "src/common/components/bulk-bar/bulk-bar",
+      "description": "Bar of the selected rows of a table (selection): how many, the bulkActions and a way to clear them.",
+      "aliases": [
+        "bulk",
+        "selection"
+      ],
+      "variants": {
+        "appearance": [
+          "soft",
+          "border"
+        ]
+      },
+      "defaults": {
+        "appearance": "soft"
+      }
+    },
+    {
+      "name": "column-toggle",
+      "import": "src/common/components/column-toggle/column-toggle",
+      "description": "Menu to show or hide the toggleable columns of a table; the choice is remembered (ui.store).",
+      "aliases": [
+        "columns"
+      ],
+      "variants": {
+        "appearance": [
+          "outline",
+          "ghost"
+        ],
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "defaults": {
+        "appearance": "ghost",
+        "size": "sm"
+      }
+    },
+    {
       "name": "load-more",
       "import": "src/common/components/load-more/load-more",
       "description": "End of an endless collection (pagination: infinite): loads the next page when it scrolls into view, or on click.",

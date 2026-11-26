@@ -144,7 +144,7 @@ sections:
 | `type` | Para qué | Claves propias |
 |---|---|---|
 | `form` | Capturar y enviar | `fields` (obligatorio), `operation` (la que envía), `on` |
-| `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
+| `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `selection`, `bulkActions`, `empty` |
 | `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
@@ -200,6 +200,7 @@ backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las 
 | `link` | `to: <url>` | Abre una URL externa |
 | `custom` | — | Lógica que escribe el agente (descríbela en `description`) |
 | `signOut` | — | Cierra la sesión (`auth.signOut`) y vuelve a `routing.login` (DSL 0.2) |
+| `download` | `operation` (una lectura) | Guarda lo que devuelve como archivo: `filename` (por defecto, el id de la sección) y `format` (por defecto, la extensión del tipo de la respuesta); manda el nombre del servidor (`Content-Disposition`) (DSL 0.2) |
 
 `access` (roles, basta uno) y `permissions` (todos) limitan quién ve una acción.
 
@@ -218,6 +219,7 @@ gramática. Cada raíz solo vale donde hay de dónde leerla; fuera de su sitio e
 | `query.<param>` | Un search param de la URL (se añade a los de la página) | En toda la página |
 | `item.<campo>` | La fila de una colección | En `rowActions` (y sus `on`) y en los `params` de `rowLink` |
 | `form.<campo>` | Los valores del formulario | En una sección `form`, con un campo suyo: su `params` y su `on` (al enviar), sus condiciones y las `options.params` de sus campos (no el propio campo) |
+| `selection.ids` | Las filas seleccionadas de una tabla (su id) | En los `params` de `bulkActions` (DSL 0.2) |
 | `session.<id\|name\|roles\|permissions>` | El usuario de la sesión | En toda la página, si la app declara `auth` (`permissions`, con `auth.user.permissions`) |
 | `state.*` · `env.*` | Estado de cliente y configuración | Reservadas: aún no hay de dónde leerlas |
 
@@ -367,6 +369,29 @@ puede compartir y el botón atrás lo deshace) y llega a la lectura como paráme
 | `pagination` | `none`, `pages` (anterior / siguiente; la página va en la URL, en `<sección>Page`) o `infinite` (al llegar al final se cargan más y se añaden). Como objeto: `mode`, `pageSize` (va en `sizeParam` si el contrato lo tiene, y sin el total de páginas decide cuándo no hay más), `param` y `sizeParam` (por defecto los del contrato: `page`/`pageNumber`/`page_number` y `size`/`pageSize`/`page_size`/`limit`/`perPage`/`per_page`) y `cursor: { param, next }` (solo `infinite`: el parámetro que recibe el cursor, por defecto `cursor`, y dónde viene el siguiente en la respuesta; vacío o `null`, no hay más). |
 | `rowLink` | La página a la que lleva un clic en un elemento: `<módulo>/<página>`, o `{ to, params }` con `item.<campo>`. Los parámetros de ruta que no se declaran salen del campo de la fila que se llama igual. |
 
+**Selección, acciones masivas y columnas** (solo `table`):
+
+```yaml
+- id: orders
+  type: table
+  operation: orders.listOrders
+  selection: multiple                   # single | multiple: una casilla por fila
+  bulkActions:                          # se ven en una barra mientras hay filas seleccionadas
+    - { label: Archivar, kind: operation, operation: orders.archiveOrders, params: { ids: selection.ids },
+        confirm: ¿Archivar los pedidos seleccionados?, on: { success: { toast: Archivados, reload: true } } }
+  actions:
+    - { label: Exportar, kind: download, operation: orders.exportOrders, format: csv }
+  columns:
+    - { field: number, label: Número }
+    - { field: internalNotes, label: Notas, hidden: true, toggleable: true }   # oculta; el usuario la puede mostrar
+```
+
+| Clave | Qué hace |
+|---|---|
+| `selection` | Las filas se pueden seleccionar (`single` o `multiple`, con una casilla para todas). La selección es de la página: se vacía tras una acción masiva correcta. |
+| `bulkActions` | Acciones `operation`, `download` o `custom` sobre las filas seleccionadas; `selection.ids` son sus ids. Borrar sin `confirm` es `OBL-BULK-CONFIRM`. |
+| `columns[].hidden` · `toggleable` | `hidden` empieza oculta (sin `toggleable`, no se ve nunca); `toggleable` la pone en el menú de columnas, y lo que elige el usuario se recuerda en su navegador. |
+
 Cambiar el orden o la búsqueda vuelve a la primera página. Si el contrato no tiene dónde recibirlos
 (`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `CHK-PAGINATION`), el generador deja el estado en la URL y un `TODO(feel)` para ordenar o
 filtrar en el cliente.
@@ -494,6 +519,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
 | `CHK-SORT-PARAM` | aviso | DSL 0.2: una colección ordena (`sort` o columnas `sortable`) y su operación no es una lectura o no tiene el parámetro de query del orden; `sort.default` no está en las filas de la respuesta, o `sort` no tiene `default` ni columnas `sortable`. |
 | `CHK-PAGINATION` | aviso | DSL 0.2: la operación de una colección paginada no tiene el parámetro de query de la página (o del cursor, o el `sizeParam` declarado); `cursor` sin `mode: infinite`, o `cursor.next` no está en su respuesta. |
+| `CHK-SELECTION` | aviso | DSL 0.2: `bulkActions` sin `selection` (o al revés), o una acción masiva que no es `operation`, `download` ni `custom`. |
+| `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
 | `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
@@ -528,6 +555,7 @@ Es un derivado: se regenera y no se edita.
 | `OBL-COLLECTION-EMPTY` | pendiente | Una colección con datos no declara su estado vacío (`empty`). |
 | `OBL-ACTION-OUTCOME` | pendiente | Una acción `operation` no declara `on.success`. |
 | `OBL-DELETE-CONFIRM` | pendiente | Una acción que llama a un `DELETE` no pide confirmación. |
+| `OBL-BULK-CONFIRM` | pendiente | DSL 0.2: una acción masiva (`bulkActions`) que llama a un `DELETE` no pide confirmación. |
 | `OBL-UPLOAD-LIMITS` | pendiente | DSL 0.2: un campo `file` no dice qué archivos admite ni de qué tamaño (`upload.accept`, `upload.maxSize`). |
 
 \* Con `--wip` son avisos. Los **pendientes** no fallan `feel validate`, pero con `--ready` son errores: son

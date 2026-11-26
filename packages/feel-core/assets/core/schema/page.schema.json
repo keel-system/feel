@@ -441,6 +441,21 @@
           },
           "description": "table/list/cards: acciones por elemento (params con item.<campo>)."
         },
+        "selection": {
+          "enum": [
+            "none",
+            "single",
+            "multiple"
+          ],
+          "description": "table (DSL 0.2): las filas se pueden seleccionar (una o varias) para las bulkActions."
+        },
+        "bulkActions": {
+          "type": "array",
+          "items": {
+            "$ref": "./common.schema.json#/definitions/action"
+          },
+          "description": "table (DSL 0.2): acciones sobre las filas seleccionadas (params con selection.ids)."
+        },
         "on": {
           "$ref": "./common.schema.json#/definitions/on",
           "description": "form: qué pasa al enviar."
@@ -582,6 +597,32 @@
                 {
                   "required": [
                     "rowLink"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            }
+          },
+          "then": {},
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "selection"
+                  ]
+                },
+                {
+                  "required": [
+                    "bulkActions"
                   ]
                 }
               ]
@@ -909,6 +950,14 @@
         "visible": {
           "$ref": "./common.schema.json#/definitions/condition",
           "description": "Cuándo se ve la columna (session.*, route.*, query.*)."
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "DSL 0.2: la columna empieza oculta (con toggleable, el usuario puede mostrarla)."
+        },
+        "toggleable": {
+          "type": "boolean",
+          "description": "DSL 0.2: el usuario puede mostrar u ocultar la columna; su elección se recuerda."
         }
       }
     },

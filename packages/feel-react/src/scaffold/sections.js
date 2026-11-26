@@ -255,8 +255,8 @@ function RepeaterField({ form, field, name, formId }: FieldControlProps) {
 }
 `;
 
-const collection = (name, component, propsName, extra = '') => `import type { ReactNode } from 'react';
-import { ${component}, type ${propsName} } from '../components/${kebab(component)}/${kebab(component)}';
+const collection = (name, component, propsName, extra = '', { table = false } = {}) => `import type { ReactNode } from 'react';
+${table ? "import { BulkBar } from '../components/bulk-bar/bulk-bar';\nimport { ColumnToggle, type ColumnToggleProps } from '../components/column-toggle/column-toggle';\n" : ''}import { ${component}, type ${propsName} } from '../components/${kebab(component)}/${kebab(component)}';
 import { LoadMore, type LoadMoreProps } from '../components/load-more/load-more';
 import { Pagination, type PaginationProps } from '../components/pagination/pagination';
 import { SearchBox, type SearchBoxProps } from '../components/search-box/search-box';
@@ -269,18 +269,32 @@ export interface ${name}Props<Row extends object> extends ${propsName}<Row>, Omi
   filters?: ReactNode;
   pagination?: PaginationProps | null;
   /** Endless collection (pagination: infinite): the end that loads the next page. */
-  more?: LoadMoreProps | null;
+  more?: LoadMoreProps | null;${table ? `
+  /** Buttons that act on the selected rows (bulkActions), in a bar shown while there is a selection. */
+  bulkActions?: ReactNode;
+  /** Menu of the columns that can be shown or hidden. */
+  columnToggle?: ColumnToggleProps | null;` : ''}
 }
 
-${extra}export function ${name}<Row extends object>({ title, description, actions, className, search, filters, pagination, more, ...collection }: ${name}Props<Row>) {
+${extra}export function ${name}<Row extends object>({ title, description, actions, className, search, filters, pagination, more, ${table ? 'bulkActions, columnToggle, ' : ''}...collection }: ${name}Props<Row>) {
   return (
     <Section title={title} description={description} actions={actions} className={className}>
-      {search || filters ? (
+      {search || filters${table ? ' || columnToggle' : ''} ? (
         <div className="flex flex-wrap items-end gap-3">
           {search ? <SearchBox {...search} /> : null}
-          {filters}
+          {filters}${table ? `
+          {columnToggle ? (
+            <div className="ms-auto">
+              <ColumnToggle {...columnToggle} />
+            </div>
+          ) : null}` : ''}
         </div>
-      ) : null}
+      ) : null}${table ? `
+      {collection.selection && bulkActions ? (
+        <BulkBar count={collection.selection.selected.length} onClear={() => collection.selection?.onChange([])}>
+          {bulkActions}
+        </BulkBar>
+      ) : null}` : ''}
       <${component} {...collection} />
       {pagination ? (
         <div className="flex justify-end">
@@ -409,7 +423,7 @@ export function sectionFiles() {
   return [
     seed(`${dir}/section.tsx`, shell),
     seed(`${dir}/form-section.tsx`, form),
-    seed(`${dir}/table-section.tsx`, collection('TableSection', 'DataTable', 'DataTableProps')),
+    seed(`${dir}/table-section.tsx`, collection('TableSection', 'DataTable', 'DataTableProps', '', { table: true })),
     seed(`${dir}/list-section.tsx`, collection('ListSection', 'ItemList', 'ItemListProps')),
     seed(`${dir}/cards-section.tsx`, collection('CardsSection', 'CardGrid', 'CardGridProps')),
     seed(`${dir}/detail-section.tsx`, detail),

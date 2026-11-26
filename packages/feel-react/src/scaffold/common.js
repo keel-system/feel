@@ -143,6 +143,22 @@ export const COMPONENTS = [
     defaults: { size: 'sm' }
   },
   {
+    name: 'bulk-bar',
+    base: 'flex flex-wrap items-center gap-3 rounded-box p-3',
+    description: 'Bar of the selected rows of a table (selection): how many, the bulkActions and a way to clear them.',
+    aliases: ['bulk', 'selection'],
+    variants: { appearance: { soft: 'bg-base-200', border: 'border border-base-300' } },
+    defaults: { appearance: 'soft' }
+  },
+  {
+    name: 'column-toggle',
+    base: 'btn',
+    description: 'Menu to show or hide the toggleable columns of a table; the choice is remembered (ui.store).',
+    aliases: ['columns'],
+    variants: { appearance: { outline: 'btn-outline', ghost: 'btn-ghost' }, size: { sm: 'btn-sm', md: 'btn-md' } },
+    defaults: { appearance: 'ghost', size: 'sm' }
+  },
+  {
     name: 'load-more',
     base: 'btn',
     description: 'End of an endless collection (pagination: infinite): loads the next page when it scrolls into view, or on click.',
@@ -826,7 +842,7 @@ export function FormField({ id, label, help, error, required = false, group = fa
 import { cn } from '../../lib/cn';
 import { fieldValue } from '../../lib/record';
 import { messages } from '../../messages';
-import type { ColumnConfig, SortState } from '../../sections/section-types';
+import type { ColumnConfig, SelectionState, SortState } from '../../sections/section-types';
 import { EmptyState } from '../empty-state/empty-state';
 import { FormattedValue } from '../formatted-value/formatted-value';
 import { dataTableVariants, type DataTableVariants } from './data-table.variants';
@@ -839,6 +855,8 @@ export interface DataTableProps<Row extends object> extends DataTableVariants {
   rowActions?: (row: Row) => ReactNode;
   /** Where a row leads (rowLink): wraps its first cell in a link that stretches over the whole row. */
   rowLink?: (row: Row, content: ReactNode) => ReactNode;
+  /** Rows that can be selected (selection): a checkbox each, and one for all of them with mode multiple. */
+  selection?: SelectionState | null;
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
   empty?: ReactNode;
@@ -847,16 +865,39 @@ export interface DataTableProps<Row extends object> extends DataTableVariants {
 
 const ALIGN = { start: 'text-start', center: 'text-center', end: 'text-end' } as const;
 
-export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, rowLink, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
+export function DataTable<Row extends object>({ columns, rows, rowKey, rowActions, rowLink, selection, sort, onSortChange, empty, caption, size, zebra }: DataTableProps<Row>) {
   if (rows.length === 0) return <EmptyState message={empty ?? messages.empty} />;
   const toggle = (field: string) =>
     onSortChange?.({ field, direction: sort?.field === field && sort.direction === 'asc' ? 'desc' : 'asc' });
+  const keys = rows.map(rowKey);
+  const allSelected = Boolean(selection) && keys.every((key) => selection?.selected.includes(key));
+  const select = (key: string) => {
+    if (!selection) return;
+    const on = selection.selected.includes(key);
+    if (selection.mode === 'single') selection.onChange(on ? [] : [key]);
+    else selection.onChange(on ? selection.selected.filter((k) => k !== key) : [...selection.selected, key]);
+  };
   return (
     <div className="overflow-x-auto">
       <table className={cn(dataTableVariants({ size, zebra }))}>
         {caption ? <caption className="sr-only">{caption}</caption> : null}
         <thead>
           <tr>
+            {selection ? (
+              <th scope="col" className="w-0">
+                {selection.mode === 'multiple' ? (
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-sm"
+                    aria-label={messages.selectAll}
+                    checked={allSelected}
+                    onChange={() => selection.onChange(allSelected ? [] : keys)}
+                  />
+                ) : (
+                  <span className="sr-only">{messages.selectRow}</span>
+                )}
+              </th>
+            ) : null}
             {columns.map((column) => (
               <th
                 key={column.field}
@@ -883,6 +924,17 @@ export function DataTable<Row extends object>({ columns, rows, rowKey, rowAction
         <tbody>
           {rows.map((row) => (
             <tr key={rowKey(row)} className={rowLink ? 'hover relative' : undefined}>
+              {selection ? (
+                <td className="relative z-10">
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-sm"
+                    aria-label={messages.selectRow}
+                    checked={selection.selected.includes(rowKey(row))}
+                    onChange={() => select(rowKey(row))}
+                  />
+                </td>
+              ) : null}
               {columns.map((column, index) => {
                 const value = <FormattedValue value={fieldValue(row, column.field)} format={column.format} />;
                 return (
@@ -932,6 +984,72 @@ export function Pagination({ page, pageCount = null, hasNext, onPageChange, size
         {messages.next}
       </button>
     </nav>
+  );
+}
+`,
+  'bulk-bar': `import type { ReactNode } from 'react';
+import { cn } from '../../lib/cn';
+import { messages } from '../../messages';
+import { bulkBarVariants, type BulkBarVariants } from './bulk-bar.variants';
+
+export interface BulkBarProps extends BulkBarVariants {
+  /** How many rows are selected: with none, the bar is not shown. */
+  count: number;
+  /** The bulkActions of the design. */
+  children?: ReactNode;
+  onClear?: () => void;
+  className?: string;
+}
+
+export function BulkBar({ count, children, onClear, appearance, className }: BulkBarProps) {
+  if (count === 0) return null;
+  return (
+    <div role="region" aria-label={messages.selected} className={cn(bulkBarVariants({ appearance }), className)}>
+      <span className="font-medium">
+        {count} {messages.selected}
+      </span>
+      <div className="flex flex-wrap gap-2">{children}</div>
+      {onClear ? (
+        <button type="button" className="btn btn-ghost btn-sm ms-auto" onClick={onClear}>
+          {messages.clearSelection}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+`,
+  'column-toggle': `import { useId, useState } from 'react';
+import { messages } from '../../messages';
+import type { ColumnChoice } from '../../sections/section-types';
+import { columnToggleVariants, type ColumnToggleVariants } from './column-toggle.variants';
+
+export interface ColumnToggleProps extends ColumnToggleVariants {
+  columns: readonly ColumnChoice[];
+  onToggle: (field: string) => void;
+}
+
+/** The toggleable columns of a table, one checkbox each, behind a button. */
+export function ColumnToggle({ columns, onToggle, appearance, size }: ColumnToggleProps) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="relative">
+      <button type="button" className={columnToggleVariants({ appearance, size })} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {messages.columns}
+      </button>
+      {open ? (
+        <ul id={id} className="menu absolute end-0 z-20 mt-1 w-56 rounded-box bg-base-100 shadow-sm">
+          {columns.map((column) => (
+            <li key={column.field}>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" className="checkbox checkbox-sm" checked={column.visible} onChange={() => onToggle(column.field)} />
+                {column.label}
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 `,
@@ -1549,6 +1667,24 @@ export interface ColumnConfig {
   format?: Format;
   sortable?: boolean;
   align?: 'start' | 'center' | 'end';
+  /** Starts hidden; with toggleable, the user can show it. */
+  hidden?: boolean;
+  /** The user can show or hide it (the choice lives in ui.store). */
+  toggleable?: boolean;
+}
+
+/** A toggleable column and whether it shows now. */
+export interface ColumnChoice {
+  field: string;
+  label: string;
+  visible: boolean;
+}
+
+/** The selected rows of a table (by rowKey) and how they change. */
+export interface SelectionState {
+  mode: 'single' | 'multiple';
+  selected: readonly string[];
+  onChange: (keys: string[]) => void;
 }
 
 /** Which field of each item fills each slot of a list or cards section. */

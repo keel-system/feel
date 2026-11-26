@@ -67,10 +67,22 @@ function ProductsSection({ open }: { open: (modal: ModalId) => void }) {
           ) : null}
         </>
       )}
+      columnToggle={section.columnToggle}
+      selection={section.selection}
+      bulkActions={
+        <>
+          <Button loading={section.bulkActions.archiveProducts.pending} onClick={() => void section.bulkActions.archiveProducts.run()}>
+            {section.bulkActions.archiveProducts.label}
+          </Button>
+        </>
+      }
       actions={
         <>
           <Button variant="primary" onClick={() => open(section.actions.openQuickCreate.modal)}>
             {section.actions.openQuickCreate.label}
+          </Button>
+          <Button onClick={() => void section.actions.downloadExportProducts.run()}>
+            {section.actions.downloadExportProducts.label}
           </Button>
         </>
       }

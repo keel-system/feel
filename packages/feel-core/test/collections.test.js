@@ -1,11 +1,11 @@
-// DSL 0.2, colecciones avanzadas (D4): orden, búsqueda, enlace de cada elemento (rowLink) y paginación.
+// DSL 0.2, colecciones avanzadas (D4): orden, búsqueda, rowLink, paginación, selección, acciones masivas y descarga.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
+import { acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, downloadName, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -257,4 +257,98 @@ test('aceptación: página siguiente y cargar más', () => {
     { text: 'Ada', scope: 'page' }
   ]);
   assert.ok(acceptanceLabels(model).includes('next'));
+});
+
+// Selección, acciones masivas, descarga y columnas que se muestran u ocultan (D4c).
+const BULK = `openapi: 3.1.0
+info: { title: catalog, version: 1.0.0 }
+paths:
+  /products:
+    get: { operationId: listProducts, responses: { "200": { description: ok, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Product" } }, example: [{ id: p-1, name: Desk lamp, notes: x }] } } } } }
+    delete:
+      operationId: deleteProducts
+      requestBody: { content: { application/json: { schema: { type: object, properties: { ids: { type: array, items: { type: string } } } } } } }
+      responses: { "204": { description: deleted } }
+  /products/archive:
+    post:
+      operationId: archiveProducts
+      requestBody: { content: { application/json: { schema: { type: object, properties: { ids: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: ok, content: { application/json: { schema: { type: object }, example: { archived: 1 } } } } }
+  /products/export:
+    get: { operationId: exportProducts, responses: { "200": { description: csv, content: { text/csv: { schema: { type: string } } } } } }
+components:
+  schemas:
+    Product: { type: object, properties: { id: { type: string }, name: { type: string }, notes: { type: string } } }
+`;
+
+const BULK_LIST = {
+  page: 'product-list',
+  title: 'Productos',
+  status: 'ready',
+  route: '/',
+  sections: [
+    {
+      id: 'products',
+      type: 'table',
+      operation: 'catalog.listProducts',
+      selection: 'multiple',
+      columns: [
+        { field: 'name', label: 'Nombre' },
+        { field: 'notes', label: 'Notas', hidden: true, toggleable: true }
+      ],
+      bulkActions: [
+        { label: 'Archivar', kind: 'operation', operation: 'catalog.archiveProducts', params: { ids: 'selection.ids' }, on: { success: { toast: 'Archivados' } } }
+      ],
+      actions: [{ label: 'Exportar', kind: 'download', operation: 'catalog.exportProducts' }],
+      empty: 'Nada'
+    }
+  ]
+};
+
+function bulkWorkspace(list = BULK_LIST) {
+  const ws = workspace();
+  fs.writeFileSync(path.join(ws, 'contracts', 'catalog', 'openapi.yaml'), BULK);
+  writeYamlFile(pageFile(ws, 'catalog', 'product-list'), list);
+  return ws;
+}
+
+test('una tabla con selección, acciones masivas y descarga valida', () => {
+  const report = run(bulkWorkspace());
+  assert.deepEqual(report.errors, []);
+  for (const id of ['CHK-SELECTION', 'CHK-DOWNLOAD', 'OBL-ACTION-OUTCOME']) assert.deepEqual(messages([...report.warnings, ...report.pending], id), [], id);
+});
+
+test('OBL-BULK-CONFIRM, CHK-SELECTION, CHK-DOWNLOAD y selection.ids fuera de su sitio', () => {
+  const list = structuredClone(BULK_LIST);
+  const [table] = list.sections;
+  table.bulkActions.push({ label: 'Borrar', kind: 'operation', operation: 'catalog.deleteProducts', params: { ids: 'selection.ids' }, on: { success: { toast: 'Borrados' } } });
+  table.bulkActions.push({ label: 'Ver', kind: 'navigate', to: 'catalog/product-list' });
+  table.actions.push({ label: 'Mal', kind: 'download', operation: 'catalog.archiveProducts', params: { ids: 'selection.ids' } });
+  const report = run(bulkWorkspace(list));
+  assert.ok(messages(report.pending, 'OBL-BULK-CONFIRM').some((m) => /bulkActions\.Borrar: borra las filas seleccionadas/.test(m)));
+  assert.ok(messages(report.warnings, 'CHK-SELECTION').some((m) => /una acción masiva es operation, download o custom \(es navigate\)/.test(m)));
+  assert.ok(messages(report.warnings, 'CHK-DOWNLOAD').some((m) => /actions\.Mal: catalog\.archiveProducts no es una lectura \(POST\)/.test(m)));
+  assert.ok(report.errors.some((e) => e.id === 'REF-EXPR' && /actions\.Mal\.params\.ids: «selection\.ids» solo vale en bulkActions/.test(e.message)));
+
+  delete table.selection;
+  table.bulkActions = [BULK_LIST.sections[0].bulkActions[0]];
+  table.actions = [];
+  assert.ok(messages(run(bulkWorkspace(list)).warnings, 'CHK-SELECTION').some((m) => /no declara selection/.test(m)));
+  const card = structuredClone(BULK_LIST);
+  card.sections[0] = { id: 'products', type: 'cards', operation: 'catalog.listProducts', item: { title: 'name' }, selection: 'single', empty: 'Nada' };
+  assert.ok(run(bulkWorkspace(card)).errors.some((e) => e.id === 'SCHEMA'), 'selection fuera de una tabla');
+});
+
+test('aceptación: acción masiva, descarga y columnas que se muestran', () => {
+  const ws = bulkWorkspace();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const plan = acceptancePlan(model).find((p) => p.page === 'catalog/product-list');
+  const find = (title) => plan.cases.find((c) => c.title === title);
+  assert.ok(!find('muestra sus secciones con los datos').steps.some((s) => s.columnheader === 'Notas'), 'empieza oculta');
+  assert.deepEqual(find('«Archivar» se ejecuta sobre lo seleccionado').steps.slice(1), [{ selectRow: 'Desk lamp' }, { press: 'Archivar', scope: 'page' }, { toast: 'Archivados' }]);
+  assert.ok(find('«Archivar» sobre lo seleccionado con error del servidor lo avisa'));
+  assert.deepEqual(find('«Exportar» descarga el archivo').steps.slice(1), [{ download: 'Exportar', row: false, file: 'products.csv' }]);
+  assert.deepEqual(find('la columna «Notas» se puede mostrar').steps.slice(1), [{ noColumnheader: 'Notas' }, { columnsMenu: true }, { toggleColumn: 'Notas' }, { columnheader: 'Notas' }]);
+  assert.ok(acceptanceLabels(model).includes('columns'));
+  assert.equal(downloadName({ filename: 'catalogo', format: 'xlsx' }, { id: 'products' }), 'catalogo.xlsx');
 });

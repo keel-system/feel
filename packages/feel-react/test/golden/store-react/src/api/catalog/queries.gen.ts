@@ -4,13 +4,20 @@ import { request } from '../../common/lib/http';
 import { type Paging, nextPage, withPage } from '../../common/lib/paging';
 import { catalogApi } from './client.gen';
 import { catalogKeys } from './keys.gen';
-import type { CheckProductNameParams, GetProductParams, ListProductReviewsParams, ListProductsParams, ListSubcategoriesParams, SearchProductsParams } from './types.gen';
+import type { CheckProductNameParams, ExportProductsParams, GetProductParams, ListProductReviewsParams, ListProductsParams, ListSubcategoriesParams, SearchProductsParams } from './types.gen';
 
 /** GET /products/check-name */
 export const checkProductNameQuery = (params: CheckProductNameParams) =>
   queryOptions({
     queryKey: catalogKeys.checkProductName(params),
     queryFn: ({ signal }) => request(catalogApi.GET('/products/check-name', { params, signal })),
+  });
+
+/** GET /products/export */
+export const exportProductsQuery = (params: ExportProductsParams = {}) =>
+  queryOptions({
+    queryKey: catalogKeys.exportProducts(params),
+    queryFn: ({ signal }) => request(catalogApi.GET('/products/export', { params, signal })),
   });
 
 /** GET /stats */

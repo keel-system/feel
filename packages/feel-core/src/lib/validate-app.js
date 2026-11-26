@@ -155,6 +155,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     if (expr.source === 'session' && !app.auth) return 'lee la sesión y la app no declara auth';
     if (expr.source === 'session' && (expr.path.length > 1 || !SESSION_FIELDS.includes(expr.name))) return `no es un campo de la sesión (${SESSION_FIELDS.join(', ')})`;
     if (expr.source === 'session' && expr.name === 'permissions' && !app.auth.user?.permissions) return 'lee los permisos y auth.user.permissions no dice dónde están';
+    if (expr.source === 'selection' && !scope.selection) return 'solo vale en bulkActions (las filas seleccionadas de una tabla)';
+    if (expr.source === 'selection' && expr.name !== 'ids') return 'no es de la selección (selection.ids)';
     if (['state', 'env'].includes(expr.source)) return `usa la raíz ${expr.source}.*, reservada: aún no hay de dónde leerla`;
     return null;
   };
@@ -548,7 +550,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (tab.visible !== undefined) checkCondition(tab.visible, { ...base, only: ['session', 'route', 'query'] }, file, `${where}.tabs.${tab.id}.visible`);
       }
       for (const { action, list } of sectionActions(section)) {
-        const scope = list === 'rowActions' ? { ...base, item: true } : base;
+        const scope = list === 'rowActions' ? { ...base, item: true } : list === 'bulkActions' ? { ...base, selection: true } : base;
         const at = `${where}.${list}.${action.id ?? action.label}`;
         checkExpressions(action.params, scope, file, at);
         for (const outcome of ['success', 'error']) checkExpressions(action.on?.[outcome]?.params, scope, file, `${at}.on.${outcome}`);
@@ -593,9 +595,12 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (action.operation) {
           const op = resolveOperation(action.operation, file, at);
           if (op?.method === 'DELETE' && !action.confirm) {
-            add('pending', 'OBL-DELETE-CONFIRM', file, `${at}: borra (${action.operation}) sin pedir confirmación`);
+            if (list === 'bulkActions') add('pending', 'OBL-BULK-CONFIRM', file, `${at}: borra las filas seleccionadas (${action.operation}) sin pedir confirmación`);
+            else add('pending', 'OBL-DELETE-CONFIRM', file, `${at}: borra (${action.operation}) sin pedir confirmación`);
           }
-          if (!action.on?.success) add('pending', 'OBL-ACTION-OUTCOME', file, `${at}: falta on.success`);
+          if (action.kind === 'download') {
+            if (op && op.method !== 'GET') add('warnings', 'CHK-DOWNLOAD', file, `${at}: ${action.operation} no es una lectura (${op.method}): una descarga lee`);
+          } else if (!action.on?.success) add('pending', 'OBL-ACTION-OUTCOME', file, `${at}: falta on.success`);
         }
         if (action.needs) add('pending', 'OBL-DATA-NEED', file, needMessage(at, action.needs));
         if (action.kind === 'open' && !modalIds.has(action.to)) {
@@ -611,6 +616,13 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (sends && (!section.on?.success || !section.on?.error)) {
           add('pending', 'OBL-FORM-OUTCOME', file, `${where}: declara on.success y on.error (qué ve el usuario)`);
         }
+      }
+      // CHK-SELECTION: seleccionar filas sirve a las acciones masivas, y estas necesitan filas seleccionadas.
+      const selects = section.selection && section.selection !== 'none';
+      if (section.bulkActions?.length && !selects) add('warnings', 'CHK-SELECTION', file, `${where}.bulkActions: la tabla no declara selection: no hay filas que elegir`);
+      if (selects && !section.bulkActions?.length) add('warnings', 'CHK-SELECTION', file, `${where}.selection: sin bulkActions, seleccionar no sirve para nada`);
+      for (const action of section.bulkActions ?? []) {
+        if (!['operation', 'download', 'custom'].includes(action.kind)) add('warnings', 'CHK-SELECTION', file, `${where}.bulkActions.${action.id ?? action.label}: una acción masiva es operation, download o custom (es ${action.kind})`);
       }
       if (['table', 'list', 'cards'].includes(section.type) && (section.operation || section.needs) && !section.empty) {
         add('pending', 'OBL-COLLECTION-EMPTY', file, `${where}: falta el texto del estado vacío (empty)`);

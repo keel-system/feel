@@ -6,8 +6,11 @@ import type { ThemeMode } from '../lib/themes.gen';
 export interface UiState {
   theme: ThemeMode;
   sidebarOpen: boolean;
+  /** Columns the user chose to show, per table ("<module>/<page>#<section>"). */
+  columns: Record<string, string[]>;
   setTheme: (theme: ThemeMode) => void;
   toggleSidebar: () => void;
+  setColumns: (table: string, fields: string[]) => void;
 }
 
 /** Interface preferences. Select single fields: useUiStore((s) => s.theme). */
@@ -16,9 +19,11 @@ export const useUiStore = create<UiState>()(
     (set) => ({
       theme: 'system',
       sidebarOpen: false,
+      columns: {},
       setTheme: (theme) => set({ theme }),
       toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
+      setColumns: (table, fields) => set((state) => ({ columns: { ...state.columns, [table]: fields } })),
     }),
-    { name: 'store.ui', partialize: (state) => ({ theme: state.theme }) },
+    { name: 'store.ui', partialize: (state) => ({ theme: state.theme, columns: state.columns }) },
   ),
 );

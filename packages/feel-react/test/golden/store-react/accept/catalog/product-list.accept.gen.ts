@@ -17,6 +17,7 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('columnheader', { name: "Precio", exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByRole('cell', { name: "Desk lamp", exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(action(page, "Alta rápida")).toBeVisible();
+    await expect(action(page, "Exportar")).toBeVisible();
   });
 
   test("«products» vacía muestra su estado vacío", async ({ page }) => {
@@ -56,6 +57,38 @@ test.describe("catalog/product-list", () => {
     await ready(page);
     await page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first().click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1");
+  });
+
+  test("«Archivar» se ejecuta sobre lo seleccionado", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await page.getByRole('row').filter({ hasText: "Desk lamp" }).first().getByRole('checkbox').check();
+    await action(page, "Archivar").click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByText("¿Archivar los productos seleccionados?")).toBeVisible();
+    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
+    await expect(toast(page, "Productos archivados")).toBeVisible();
+  });
+
+  test("«Archivar» sobre lo seleccionado con error del servidor lo avisa", async ({ page }) => {
+    await mocks.scenario({"operation":"POST /products/archive","status":500});
+    await page.goto("/catalog");
+    await ready(page);
+    await page.getByRole('row').filter({ hasText: "Desk lamp" }).first().getByRole('checkbox').check();
+    await action(page, "Archivar").click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByText("¿Archivar los productos seleccionados?")).toBeVisible();
+    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
+    await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("la columna «Descripción» se puede mostrar", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await expect(page.getByRole('columnheader', { name: "Descripción", exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: labels.columns, exact: true }).click();
+    await page.getByRole('checkbox', { name: "Descripción", exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: "Descripción", exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 
   test("«Alta rápida» abre el modal", async ({ page }) => {
@@ -105,6 +138,14 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
     await action(dialog(page), "Crear").click();
     await expect(field(dialog(page), "Nombre")).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test("«Exportar» descarga el archivo", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    const downloaded = page.waitForEvent('download');
+    await action(page, "Exportar").click();
+    expect((await downloaded).suggestedFilename()).toBe("products.csv");
   });
 
   test("«Ver» navega", async ({ page }) => {

@@ -19,14 +19,15 @@
 // «<etiqueta> <labels.until>». `labels` los da el adaptador de cada generador (acceptanceLabels).
 // Colecciones (D4): una columna que ordena es un button dentro de su columnheader, que lleva aria-sort cuando
 // ordena; la caja de búsqueda es role=searchbox con su etiqueta (o `labels.search`); el texto del título de un
-// elemento con `rowLink` lleva a su página al pulsarlo.
+// elemento con `rowLink` lleva a su página al pulsarlo. Una fila seleccionable lleva un checkbox; el botón
+// `labels.columns` abre la lista de columnas que se muestran u ocultan, una casilla por columna con su etiqueta.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, collectionKeys, collectionOf, collectionQuery, encodeSort, formFields, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf } from './model.js';
+import { allFields, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -172,13 +173,15 @@ export function acceptanceLabels(model) {
   let next = false; // un asistente o una paginación por páginas: el botón «siguiente»
   for (const page of model.pages) walkSections(page.spec, (section) => (next ||= Boolean(section.steps?.length)));
   let search = false;
+  let columns = false;
   for (const page of model.pages) {
     walkSections(page.spec, (section) => {
       search ||= Boolean(section.search && !section.search.label);
+      columns ||= (section.columns ?? []).some((c) => c.toggleable);
       next ||= paginationOf(section)?.mode === 'pages';
     });
   }
-  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : [])];
+  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(next ? ['next'] : []), ...(search ? ['search'] : []), ...(columns ? ['columns'] : [])];
 }
 
 /**
@@ -306,7 +309,7 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
       break;
     }
     case 'table': {
-      for (const column of section.columns ?? []) if (shows(column.visible, read)) steps.push({ columnheader: column.label ?? column.field });
+      for (const column of section.columns ?? []) if (!column.hidden && shows(column.visible, read)) steps.push({ columnheader: column.label ?? column.field });
       const label = rowLabel(section, firstRow(model, state, section, values));
       if (label) steps.push({ cell: label });
       break;
@@ -728,6 +731,41 @@ export function acceptancePlan(model) {
       }
     }, { tabs: 'first' });
 
+    // Selección y acciones masivas (D4): se marca la primera fila y se pulsa la acción; columnas que se muestran u
+    // ocultan desde su lista.
+    walkTop(page.spec, (section, tab) => {
+      if (tab || section.type !== 'table' || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      const label = rowLabel(section, firstRow(model, state, section, values));
+      if (label && section.selection && section.selection !== 'none') {
+        for (const action of section.bulkActions ?? []) {
+          if (gated(action, reader({ ...ctx, route: values }))) continue;
+          const op = action.operation ? model.operations.get(action.operation) : null;
+          if (!op) continue;
+          const select = [{ selectRow: label }];
+          if (action.kind === 'download') {
+            add(`«${action.label}» descarga lo seleccionado`, [...select, { download: action.label, file: downloadName(action, section, op) }]);
+            continue;
+          }
+          if (action.kind !== 'operation') continue;
+          const press = { press: action.label, scope: 'page' };
+          const confirm = action.confirm ? [{ confirm: typeof action.confirm === 'string' ? action.confirm : null }] : [];
+          const success = outcomeSteps(model, action.on?.success, { scope: 'page', values });
+          add(`«${action.label}» se ejecuta sobre lo seleccionado`, [...select, press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
+          const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : [{ alert: null, scope: 'page' }];
+          add(`«${action.label}» sobre lo seleccionado con error del servidor lo avisa`, [...select, press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
+        }
+      }
+      for (const column of (section.columns ?? []).filter((c) => c.toggleable && shows(c.visible, reader({ ...ctx, route: values })))) {
+        const name = column.label ?? column.field;
+        add(column.hidden ? `la columna «${name}» se puede mostrar` : `la columna «${name}» se puede ocultar`, [
+          column.hidden ? { noColumnheader: name } : { columnheader: name },
+          { columnsMenu: true },
+          { toggleColumn: name },
+          column.hidden ? { columnheader: name } : { noColumnheader: name }
+        ]);
+      }
+    });
+
     // Paginación (D4): con el tamaño de la página, la siguiente trae otras filas. Por páginas, «siguiente» cambia la
     // URL y las filas; en scroll infinito, al llegar al final se añaden a las que había. También en una pestaña.
     walkTop(page.spec, (section, tab) => {
@@ -850,7 +888,7 @@ export function acceptancePlan(model) {
       const label = rowLabel(section, row);
       for (const { action, list } of sectionActions(section)) {
         const onRow = list === 'rowActions';
-        if (onRow && !row) continue;
+        if (list === 'bulkActions' || (onRow && !row)) continue;
         const read = reader({ ...ctx, route: values, row: onRow ? row : null, form: section.type === 'form' ? formDefaults(section, prefillOf(model, state, section, values)) : null });
         if (gated(action, read)) continue;
         const press = { press: action.label, scope: 'page', row: onRow };
@@ -872,6 +910,9 @@ export function acceptancePlan(model) {
           add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : [{ alert: null, scope: 'page' }];
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
+        } else if (action.kind === 'download') {
+          const op = model.operations.get(action.operation);
+          if (op) add(`«${action.label}» descarga el archivo`, [{ download: action.label, row: onRow, file: downloadName(action, section, op) }]);
         } else if (action.kind === 'signOut') {
           // Se entra con sesión (aunque la página sea pública) y se sale al login.
           add(`«${action.label}» cierra la sesión`, [press, { path: signedOut }], { signIn: signIn ?? { roles: [], permissions: [] } });
@@ -930,6 +971,15 @@ function stepCode(step) {
     const box = `page.getByRole('searchbox', { name: ${step.label ? q(step.label) : 'labels.search'}, exact: true })`;
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
+  if (step.selectRow) return `await page.getByRole('row').filter({ hasText: ${q(step.selectRow)} }).first().getByRole('checkbox').check();`;
+  if (step.download) {
+    return `const downloaded = page.waitForEvent('download');
+    await action(page, ${q(step.download)}).click();
+    expect((await downloaded).suggestedFilename()).toBe(${q(step.file)});`;
+  }
+  if (step.columnsMenu) return `await page.getByRole('button', { name: labels.columns, exact: true }).click();`;
+  if (step.toggleColumn) return `await page.getByRole('checkbox', { name: ${q(step.toggleColumn)}, exact: true }).click();`;
+  if (step.noColumnheader) return `await expect(page.getByRole('columnheader', { name: ${q(step.noColumnheader)}, exact: true })).toHaveCount(0);`;
   if (step.nextPage) return `await action(page, labels.next).click();`;
   if (step.scrollEnd) return `await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));`;
   if (step.openRow) return `await page.getByText(${q(step.openRow)}, { exact: true }).filter({ visible: true }).first().click();`;

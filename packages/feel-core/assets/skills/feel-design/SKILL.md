@@ -181,7 +181,7 @@ Por cada página, mirando su captura:
    `defaults`, `steps` y `unsaved`.
 7. Si una colección (`table`, `list`, `cards`) **se ordena, se busca o lleva a cada elemento** (cabeceras que
    ordenan, una caja de búsqueda, filas o tarjetas que se pulsan), lee `references/collections.md` antes de
-   declarar `sort`, `search`, `filters`, `pagination` o `rowLink`.
+   declarar `sort`, `search`, `filters`, `pagination`, `rowLink`, `selection`, `bulkActions` o una descarga.
 8. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
    una `description` precisa y `notes`: no fuerces el DSL.
 9. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),

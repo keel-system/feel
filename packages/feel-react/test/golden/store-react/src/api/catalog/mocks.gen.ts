@@ -7,6 +7,12 @@ import { apiUrl } from '../../common/lib/http';
  * schemas). Only the operations the design uses are mocked.
  */
 export const catalogHandlers = [
+  // POST /products/archive (archiveProducts)
+  http.post(apiUrl('/products/archive'), () =>
+    HttpResponse.json({
+      archived: 1,
+    }, { status: 200 }),
+  ),
   // GET /products/check-name (checkProductName)
   http.get(apiUrl('/products/check-name'), () =>
     HttpResponse.json({
@@ -55,6 +61,22 @@ export const catalogHandlers = [
       id: '1',
     }, { status: 201 }),
   ),
+  // GET /products/export (exportProducts)
+  http.get(apiUrl('/products/export'), () =>
+    new HttpResponse(null, { status: 200 }),
+  ),
+  // DELETE /products/{id} (deleteProduct)
+  http.delete(apiUrl('/products/:id'), () =>
+    new HttpResponse(null, { status: 204 }),
+  ),
+  // GET /stats (getCatalogStats)
+  http.get(apiUrl('/stats'), () =>
+    HttpResponse.json({
+      products: 42,
+      categories: 5,
+      revenue: 1234.5,
+    }, { status: 200 }),
+  ),
   // GET /stats/sales (getSalesByMonth)
   http.get(apiUrl('/stats/sales'), () =>
     HttpResponse.json([
@@ -71,40 +93,6 @@ export const catalogHandlers = [
         total: 95,
       },
     ], { status: 200 }),
-  ),
-  // DELETE /products/{id} (deleteProduct)
-  http.delete(apiUrl('/products/:id'), () =>
-    new HttpResponse(null, { status: 204 }),
-  ),
-  // GET /stats (getCatalogStats)
-  http.get(apiUrl('/stats'), () =>
-    HttpResponse.json({
-      products: 42,
-      categories: 5,
-      revenue: 1234.5,
-    }, { status: 200 }),
-  ),
-  // GET /products/search (searchProducts)
-  http.get(apiUrl('/products/search'), () =>
-    HttpResponse.json({
-      items: [
-        {
-          id: 'p-1',
-          name: 'Desk lamp',
-          price: 39.9,
-          categoryId: 'c-1',
-          featured: true,
-        },
-        {
-          id: 'p-3',
-          name: 'Fountain pen',
-          price: 25,
-          categoryId: 'c-2',
-          featured: false,
-        },
-      ],
-      totalPages: 3,
-    }, { status: 200 }),
   ),
   // GET /products/{id} (getProduct)
   http.get(apiUrl('/products/:id'), () =>
@@ -160,6 +148,28 @@ export const catalogHandlers = [
         name: 'Stationery',
       },
     ], { status: 200 }),
+  ),
+  // GET /products/search (searchProducts)
+  http.get(apiUrl('/products/search'), () =>
+    HttpResponse.json({
+      items: [
+        {
+          id: 'p-1',
+          name: 'Desk lamp',
+          price: 39.9,
+          categoryId: 'c-1',
+          featured: true,
+        },
+        {
+          id: 'p-3',
+          name: 'Fountain pen',
+          price: 25,
+          categoryId: 'c-2',
+          featured: false,
+        },
+      ],
+      totalPages: 3,
+    }, { status: 200 }),
   ),
   // GET /products/{id}/reviews (listProductReviews)
   http.get(apiUrl('/products/:id/reviews'), () =>

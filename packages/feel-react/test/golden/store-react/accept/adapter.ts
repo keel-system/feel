@@ -7,7 +7,7 @@ import { messages } from '../src/common/messages';
 export const MOCKS_URL = 'http://localhost:4318';
 
 /** Texts of the shared components the tests press. */
-export const labels = { confirm: messages.confirm, add: messages.add, remove: messages.remove, until: messages.until, next: messages.next };
+export const labels = { confirm: messages.confirm, add: messages.add, remove: messages.remove, until: messages.until, next: messages.next, columns: messages.columns };
 
 /** The page has loaded its route and its data. */
 export async function ready(page: Page) {

@@ -72,6 +72,24 @@ export interface ColumnConfig {
   format?: Format;
   sortable?: boolean;
   align?: 'start' | 'center' | 'end';
+  /** Starts hidden; with toggleable, the user can show it. */
+  hidden?: boolean;
+  /** The user can show or hide it (the choice lives in ui.store). */
+  toggleable?: boolean;
+}
+
+/** A toggleable column and whether it shows now. */
+export interface ColumnChoice {
+  field: string;
+  label: string;
+  visible: boolean;
+}
+
+/** The selected rows of a table (by rowKey) and how they change. */
+export interface SelectionState {
+  mode: 'single' | 'multiple';
+  selected: readonly string[];
+  onChange: (keys: string[]) => void;
 }
 
 /** Which field of each item fills each slot of a list or cards section. */

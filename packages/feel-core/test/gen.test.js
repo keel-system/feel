@@ -111,7 +111,7 @@ test('parseExpression: las siete raíces, rutas con punto y literales', () => {
   assert.deepEqual(parseExpression('route.id'), { source: 'route', name: 'id', path: ['id'] });
   assert.deepEqual(parseExpression('item.category.name'), { source: 'item', name: 'category.name', path: ['category', 'name'] });
   for (const root of ['query', 'form', 'session', 'state', 'env']) assert.equal(parseExpression(`${root}.x`).source, root);
-  assert.deepEqual(EXPRESSION_ROOTS, ['route', 'query', 'item', 'form', 'session', 'state', 'env']);
+  assert.deepEqual(EXPRESSION_ROOTS, ['route', 'query', 'item', 'form', 'session', 'selection', 'state', 'env']);
   assert.deepEqual(parseExpression('draft'), { source: 'literal', value: 'draft' });
   assert.deepEqual(parseExpression('other.id'), { source: 'literal', value: 'other.id' });
   assert.deepEqual(parseExpression('item.'), { source: 'literal', value: 'item.' });

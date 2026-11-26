@@ -26,4 +26,9 @@ export const messages = {
   tooLarge: 'The file is too large',
   uploadFailed: 'The file could not be uploaded',
   loadMore: 'Load more',
+  selectRow: 'Select',
+  selectAll: 'Select all',
+  selected: 'selected',
+  clearSelection: 'Clear selection',
+  columns: 'Columns',
 } as const;
