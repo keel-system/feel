@@ -174,8 +174,9 @@ Por cada página, mirando su captura:
    hay páginas `authenticated` o la página es el login, lee `references/auth.md` antes de declarar `auth`, roles y
    permisos.
 5. Si algo **aparece, se exige o se desactiva según otra cosa** (un campo por lo elegido en otro, un select que
-   depende de otro, un botón según el permiso o el estado de la fila), lee `references/behavior.md` antes de
-   escribir la condición.
+   depende de otro, un botón según el permiso o el estado de la fila), o si unos datos **cambian solos** mientras
+   se miran (un panel, un estado que avanza, una acción de fila que debe sentirse inmediata), lee
+   `references/behavior.md` antes de escribir la condición o la política de datos.
 6. Si un formulario **edita** un registro, captura **objetos o listas** (una dirección, líneas, etiquetas, un
    periodo), elige entre **muchas** opciones o va **por pasos**, lee `references/forms.md` antes de elegir widget,
    `defaults`, `steps` y `unsaved`.

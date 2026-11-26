@@ -285,6 +285,47 @@
           "type": "string",
           "description": "Pregunta de confirmación antes de ejecutar."
         },
+        "optimistic": {
+          "description": "operation en rowActions (DSL 0.2): la fila cambia al momento, sin esperar al servidor, y vuelve atrás si falla. true: un DELETE la quita y, si no, se le ponen los campos del cuerpo enviado · { remove: true }: la quita · { set: { campo: valor } }: le pone esos valores.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "required": [
+                "remove"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "remove": {
+                  "const": true
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "set"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "set": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
         "on": {
           "$ref": "#/definitions/on"
         },

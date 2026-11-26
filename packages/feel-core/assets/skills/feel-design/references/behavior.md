@@ -35,3 +35,21 @@ Pregunta con `AskUserQuestion` qué pasa en cada rama: qué se ve, qué se exige
 - `visible` en el campo que aparece, no en el que lo dispara. Un `required` condicional solo lee `form.*` y
   `session.*`: se comprueba al enviar.
 - Un campo oculto no se valida: no hace falta repetir la condición de `visible` en `required`.
+
+## Datos vivos: cuándo se refrescan y qué cambia al momento
+
+`refresh`, `cache`, `realtime` en una sección que lee y `optimistic` en una `rowAction` (DSL 0.2; formato en
+`{{feel:docs}}/dsl-reference.md`, *Datos vivos y caché*). Por defecto los datos se piden al entrar y tras un
+`reload`: propón algo más solo si hay una señal, y pregunta con `AskUserQuestion` la frecuencia.
+
+| Señal | Se escribe |
+|---|---|
+| Datos que cambian solos mientras se miran (un panel de pedidos, el estado de un envío) | `refresh: { every: 30s }`: la frecuencia que el negocio tolera, no la más baja posible |
+| Se trabaja en varias pestañas y al volver debe verse lo último | `refresh: { onFocus: true }` |
+| Datos casi fijos (categorías, países, la ficha de un producto) | `cache: { fresh: 5m }` |
+| El backend avisa de los cambios (un flujo SSE) | `realtime: { sse: /events/... }` en lugar de un `every` corto; `invalidates` para otras lecturas que el evento deja viejas |
+| Una acción de fila que casi nunca falla y debe sentirse inmediata (borrar, marcar, archivar) | `optimistic` (`true` si borra o envía los campos de la fila; si no, `set` con lo que cambia) |
+
+- `realtime` es del backend: no lo declares sin saber que el flujo existe (o pídelo como una demanda más).
+- No uses `optimistic` cuando el servidor decide el resultado (un pago, una aprobación con reglas): la fila
+  volvería atrás a menudo. Su `on.error` debe decir qué no se pudo hacer.

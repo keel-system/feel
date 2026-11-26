@@ -431,5 +431,8 @@
       "roles": "roles",
       "permissions": "permissions"
     }
-  }
+  },
+  "events": [
+    "/events/products"
+  ]
 }

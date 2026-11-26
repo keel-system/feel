@@ -12,9 +12,15 @@
 // Sesión (si los datos traen `auth`): el login la abre y devuelve un token; `me` y `refresh` responden 401 sin
 // ella; el logout la cierra. El usuario es el del ejemplo con los roles y permisos que fije la prueba.
 //
+// Eventos del servidor (si los datos traen `events`, rutas SSE): un GET a una de ellas recibe los eventos que la
+// prueba emitió desde la última conexión y se cierra con `retry`, así el navegador vuelve a conectar al poco. Una
+// conexión que no se cierra nunca no deja a la página quedarse en reposo (la prueba espera a la red quieta).
+//
 // Control, solo para las pruebas:
 //   POST /__feel/reset                                  → estado inicial
-//   POST /__feel/scenario { operation, status|empty }   → fuerza un estado ('GET /products/{id}')
+//   POST /__feel/scenario { operation, status|empty, delay } → fuerza un estado ('GET /products/{id}'); delay
+//                                                          (ms) retrasa la respuesta
+//   POST /__feel/emit { path, event }                    → un evento en el flujo SSE de path
 //   POST /__feel/session { roles, permissions, signedIn } → el usuario de la sesión (y si ya está abierta)
 //
 //   node mock-server.mjs [puerto]       (o FEEL_MOCKS_PORT; por defecto 4318)
@@ -79,7 +85,7 @@ export function createMockState(data) {
     const rows = clone(at ? op.success.body[at] : op.success.body);
     collections.set(op.path, { rows, key: recordKey(rows[0]) ?? 'id', created: 0 });
   }
-  return { operations, collections, scenarios: new Map(), auth: data.auth ?? null, session: { signedIn: false, user: {} } };
+  return { operations, collections, scenarios: new Map(), auth: data.auth ?? null, session: { signedIn: false, user: {} }, events: new Map((data.events ?? []).map((p) => [p, []])) };
 }
 
 /** Escribe un valor en una ruta con puntos (profile.roles), creando los objetos que falten. */
@@ -165,7 +171,7 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
   if (!op) return json(404, { title: `Sin mock para ${verb} ${pathname}` });
 
   const scenario = state.scenarios.get(`${op.method} ${op.path}`);
-  if (scenario?.status) return json(scenario.status, { title: 'Error forzado por la prueba', status: scenario.status });
+  if (scenario?.status) return { ...json(scenario.status, { title: 'Error forzado por la prueba', status: scenario.status }), delay: scenario.delay };
 
   const sample = clone(op.success.body);
   const status = op.success.status;
@@ -260,13 +266,31 @@ export function startMockServer(data, port) {
       body = null; // multipart u otro medio: el mock no lo interpreta
     }
     const { pathname, searchParams } = new URL(req.url, 'http://mock');
+    if (req.method === 'GET' && state.events.has(pathname)) {
+      // Los eventos pendientes y fuera: el navegador reconecta tras retry.
+      const pending = state.events.get(pathname).splice(0);
+      const frames = pending.map((e) => `${e.event && e.event !== 'message' ? `event: ${e.event}
+` : ''}data: ${JSON.stringify(e.data ?? {})}
+
+`);
+      res.writeHead(200, { ...cors, 'content-type': 'text/event-stream', 'cache-control': 'no-cache' }).end(`retry: 1000
+
+${frames.join('')}`);
+      return;
+    }
+    if (req.method === 'POST' && pathname === '/__feel/emit') {
+      if (!state.events.has(body?.path)) state.events.set(body?.path, []);
+      state.events.get(body.path).push({ event: body.event ?? 'message', data: body.data ?? {} });
+      send(res, json(204, null));
+      return;
+    }
     if (req.method === 'POST' && pathname === '/__feel/reset') {
       state = createMockState(data);
       send(res, json(204, null));
       return;
     }
     if (req.method === 'POST' && pathname === '/__feel/scenario') {
-      state.scenarios.set(body.operation, { status: body.status ?? null, empty: Boolean(body.empty) });
+      state.scenarios.set(body.operation, { status: body.status ?? null, empty: Boolean(body.empty), delay: Number(body.delay) || 0 });
       send(res, json(204, null));
       return;
     }
@@ -275,7 +299,10 @@ export function startMockServer(data, port) {
       send(res, json(204, null));
       return;
     }
-    send(res, mockRespond(state, { method: req.method, pathname, query: Object.fromEntries(searchParams), body }));
+    const answer = mockRespond(state, { method: req.method, pathname, query: Object.fromEntries(searchParams), body });
+    const delay = answer.delay ?? 0;
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    send(res, answer);
   });
   return new Promise((resolve) => server.listen(port, () => resolve(server)));
 }

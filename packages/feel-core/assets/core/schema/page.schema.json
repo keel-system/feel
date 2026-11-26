@@ -501,6 +501,62 @@
           },
           "description": "table (DSL 0.2): acciones sobre las filas seleccionadas (params con selection.ids)."
         },
+        "refresh": {
+          "type": "object",
+          "description": "Lecturas (DSL 0.2): cuándo se vuelven a pedir los datos solos.",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "every": {
+              "$ref": "#/definitions/duration",
+              "description": "Cada cuánto (30s, 1m), mientras la página está abierta y a la vista."
+            },
+            "onFocus": {
+              "type": "boolean",
+              "description": "Al volver a la pestaña, si ya no están frescos (cache.fresh)."
+            }
+          }
+        },
+        "cache": {
+          "type": "object",
+          "description": "Lecturas (DSL 0.2): cuánto tiempo valen los datos sin volver a pedirlos (al entrar de nuevo, al volver a la pestaña).",
+          "required": [
+            "fresh"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "fresh": {
+              "$ref": "#/definitions/duration"
+            }
+          }
+        },
+        "realtime": {
+          "type": "object",
+          "description": "Lecturas (DSL 0.2): un flujo de eventos del servidor (SSE); cada evento vuelve a pedir la sección (y lo que diga invalidates).",
+          "required": [
+            "sse"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "sse": {
+              "type": "string",
+              "pattern": "^/",
+              "description": "Ruta del flujo, relativa a la URL base de la API (/events/orders)."
+            },
+            "event": {
+              "type": "string",
+              "description": "Tipo de evento que escucha. Por defecto, message (los eventos sin tipo)."
+            },
+            "invalidates": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "./common.schema.json#/definitions/operationRef"
+              },
+              "description": "Otras lecturas que el evento deja viejas, además de la de la sección."
+            }
+          }
+        },
         "on": {
           "$ref": "./common.schema.json#/definitions/on",
           "description": "form: qué pasa al enviar."
@@ -691,6 +747,42 @@
             "not": {
               "required": [
                 "routed"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "form",
+                  "hero",
+                  "content",
+                  "tabs",
+                  "custom"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "refresh"
+                  ]
+                },
+                {
+                  "required": [
+                    "cache"
+                  ]
+                },
+                {
+                  "required": [
+                    "realtime"
+                  ]
+                }
               ]
             }
           }
@@ -1041,6 +1133,11 @@
         "link",
         "email"
       ]
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^[0-9]+(ms|s|m|h)$",
+      "description": "Una duración: 500ms, 30s, 5m, 1h."
     }
   }
 }

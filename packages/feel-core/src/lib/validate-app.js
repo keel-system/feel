@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { successResponse } from '../gen/samples.js';
 import { isProvisional } from './provisional.js';
@@ -667,6 +667,40 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       if (selects && !section.bulkActions?.length) add('warnings', 'CHK-SELECTION', file, `${where}.selection: sin bulkActions, seleccionar no sirve para nada`);
       for (const action of section.bulkActions ?? []) {
         if (!['operation', 'download', 'custom'].includes(action.kind)) add('warnings', 'CHK-SELECTION', file, `${where}.bulkActions.${action.id ?? action.label}: una acción masiva es operation, download o custom (es ${action.kind})`);
+      }
+      // CHK-LIVE-DATA (D6): refrescar, cachear o escuchar al servidor es de una sección que lee.
+      const live = liveDataOf(section);
+      if (live) {
+        if (!section.operation && !section.needs) add('warnings', 'CHK-LIVE-DATA', file, `${where}: refresh, cache y realtime son de una sección que carga datos (no tiene operation)`);
+        else if (resolved && resolved.method !== 'GET') add('warnings', 'CHK-LIVE-DATA', file, `${where}: ${section.operation} no es una lectura (${resolved.method}): no hay nada que refrescar`);
+        if (section.refresh && !live.every && !live.onFocus) add('warnings', 'CHK-LIVE-DATA', file, `${where}.refresh: sin every ni onFocus, no refresca nunca`);
+        for (const ref of live.realtime?.invalidates ?? []) {
+          const op = resolveOperation(ref, file, `${where}.realtime.invalidates`);
+          if (op && op.method !== 'GET') add('warnings', 'CHK-LIVE-DATA', file, `${where}.realtime.invalidates: ${ref} no es una lectura (${op.method})`);
+        }
+      }
+      // CHK-OPTIMISTIC (D6): un cambio al momento es de una fila que la sección ya pinta, y debe saberse cuál.
+      for (const { action, list } of sectionActions(section)) {
+        if (!action.optimistic) continue;
+        const at = `${where}.${list}.${action.id ?? action.label}.optimistic`;
+        if (list !== 'rowActions' || !['table', 'list', 'cards'].includes(section.type)) {
+          add('warnings', 'CHK-OPTIMISTIC', file, `${at}: solo vale en las rowActions de una colección (la fila que cambia)`);
+          continue;
+        }
+        if (action.kind !== 'operation') {
+          add('warnings', 'CHK-OPTIMISTIC', file, `${at}: solo vale en una acción operation (es ${action.kind})`);
+          continue;
+        }
+        if (resolved && resolved.method !== 'GET') add('warnings', 'CHK-OPTIMISTIC', file, `${at}: la sección no carga filas que actualizar (${section.operation} es ${resolved.method})`);
+        // Ya resuelta (y avisada si no existe) en las acciones de la sección.
+        const [service, operationId] = String(action.operation ?? '').split('.');
+        const found = contracts.get(service)?.operations?.get(operationId);
+        const op = found ? { ...found, doc: contracts.get(service).doc } : null;
+        if (!op) continue;
+        const shape = requestBodyShape(op.doc, op.operation);
+        if (optimisticOf(action, { method: op.method, body: shape ? { properties: [...shape.properties] } : null })?.undecided) {
+          add('warnings', 'CHK-OPTIMISTIC', file, `${at}: ${action.operation} ni borra ni envía campos de la fila: declara optimistic.remove u optimistic.set`);
+        }
       }
       if (['table', 'list', 'cards'].includes(section.type) && (section.operation || section.needs) && !section.empty) {
         add('pending', 'OBL-COLLECTION-EMPTY', file, `${where}: falta el texto del estado vacío (empty)`);

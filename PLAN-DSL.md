@@ -390,13 +390,49 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D3 — formularios avanzados | hecho | En tres partes. **D3a**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH`, `CHK-FORM-FIELD` en campos anidados. **D3b**: `steps` (paso en la URL) y `unsaved: confirm`; id `CHK-FORM-STEP`. **D3c**: `upload` (límites, subida aparte con progreso) y `validation.remote`; ids `OBL-UPLOAD-LIMITS`, `CHK-UPLOAD`, `CHK-REMOTE-VALIDATION`. feel-react: `FormSection` con grupos, filas, `Combobox`, `MultiSelect`, rango, `Steps` y `FileUpload`; `upload.ts`, `remoteValid`, `useDebouncedValue`; `format: binary` como `Blob`. La fixture `store` prellena y avisa en la edición, y gana `admin/product-new` (asistente con imagen y nombre comprobado en el servidor) |
 | D4 — colecciones avanzadas | hecho | En tres partes. **D4a** (hecha): `sort` (`param`, `default`, `format`), `columns[].sortable` cableado, `search` (`param`, `live`, `label`) y `rowLink`; ids `CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `REF-PAGE`/`REF-EXPR` en `rowLink`. feel-react: orden y búsqueda en la URL y en la lectura, `SearchBox`, `sort.ts`, enlace estirado en `DataTable`, `ItemList` y `CardGrid`. La fixture `store` ordena, busca en vivo y enlaza en el listado, y enlaza las tarjetas de la portada. **D4b** (hecha): `pagination` como objeto (`mode`, `pageSize`, `param`, `sizeParam`, `cursor`), scroll infinito por número o por cursor; id `CHK-PAGINATION`. feel-react: `<op>InfiniteQuery` en `api/`, `paging.ts`, `useSuspenseInfiniteQuery` y `prefetchInfiniteQuery`, componente `LoadMore`; desaparece el TODO de `infinite`. La fixture: las opiniones del detalle, por cursor; los destacados de la portada, de uno en uno. **D4c** (hecha): `selection`, `bulkActions` (expresión `selection.ids`), `kind: download` y columnas `hidden`/`toggleable`; ids `OBL-BULK-CONFIRM`, `CHK-SELECTION`, `CHK-DOWNLOAD`. feel-react: casillas en `DataTable`, `BulkBar`, `ColumnToggle` (elección en `ui.store`), `columns.ts` y `download.ts`. La fixture: el listado archiva en bloque, exporta a CSV y muestra la descripción a petición |
 | D5 — navegación, overlays y documento | hecho | En dos partes. **D5a** (hecha): `document.title` (plantilla de la app y de la página), `breadcrumb` (`label`, `from`), `routing.redirects` y `routing.error`; ids nuevos ninguno (`REF-EXPR`, `REF-PAGE`, `CHK-ROUTE-DUP`, `CHK-DETAIL-FIELD` amplían su alcance). feel-react: hook de cabecera por página (`usePageHead`), `head.store.ts`, `breadcrumbs.gen.ts` en la región `breadcrumbs` del layout (desaparece su TODO), redirecciones y `defaultErrorComponent`. La fixture: título en la app, la edición de productos con su nombre en el título y en las migas, `/products` → el listado y `storefront/server-error`. **D5b** (hecha): `modals[].kind` (`modal`, `drawer`, `sheet`), `modals[].route` y `routed` en una sección `tabs`; id `CHK-MODAL-ROUTE`. feel-react: rutas hijas de la página, `use<Modal>Modal()` (abierto mientras coincide; cerrar vuelve), la acción `open` como enlace, pestañas por `useMatch`, componente `Drawer`. La fixture: el alta rápida es un drawer, una vista rápida con dirección (`preview/:id`) y las pestañas del detalle con subruta |
-| D6 — datos vivos y caché | pendiente | |
+| D6 — datos vivos y caché | hecho | `refresh` (`every`, `onFocus`), `cache.fresh` y `realtime` (`sse`, `event`, `invalidates`) en las secciones que leen; `optimistic` (`true`, `remove`, `set`) en las `rowActions` `operation`; ids `CHK-LIVE-DATA` y `CHK-OPTIMISTIC`. feel-react: opciones de la query de la sección, `realtime.ts` (`useRealtime`) y `optimistic.ts` (`changeRows`, `withoutRow`, `patchRow`). Mocks: flujos SSE (`/__feel/emit`) y `delay` en los escenarios. La fixture: el listado escucha `/events/products` y borra al momento; el panel refresca sus indicadores cada minuto y al volver |
 | D7 — i18n y formato | pendiente | |
 | D8 — estado de cliente declarado | pendiente | |
 | D9 — política global de errores | pendiente | |
 | D10 — analítica y feature flags | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### D6
+
+- **Una sola parte.** Las claves son opciones de la lectura que ya existe; no hay componentes nuevos ni cambios
+  en las vistas sembradas (la guía del constructor solo dice que no se duplica en la vista).
+- **La política de datos es neutral** (`liveDataOf`, `durationMs`: `500ms`, `30s`, `1m`, `2h`). Solo en secciones que
+  leen: `form`, `hero`, `content`, `tabs` y `custom` la rechazan en el schema (`custom` porque su hook lo escribe el
+  agente: el generador la ignoraría en silencio). `CHK-LIVE-DATA`, id nuevo fuera del plan: sin operación, una
+  operación que no lee, `refresh` sin `every` ni `onFocus` o un `invalidates` que no lee.
+- **feel-react**: `refresh`/`cache` son `refetchInterval`, `refetchOnWindowFocus` y `staleTime` sobre las queryOptions
+  de la sección, solo en el hook: el loader precarga con las de siempre (misma clave). `onFocus` respeta
+  `cache.fresh` (por defecto, los 30 s de `query-client.ts`): al volver, solo se pide lo que ya no está fresco.
+- **`realtime`**: el evento solo avisa; los datos llegan por la lectura de siempre. `useRealtime(path, event, keys)`
+  comparte un `EventSource` por flujo (relativo a la URL base de la API, con cookies; `EventSource` no manda la
+  cabecera `Authorization`) e invalida por prefijo de operación (`[...catalogKeys.all, 'listProducts']`: todas sus
+  variantes de búsqueda, orden y página), la de la sección más las de `invalidates`, que cuentan como usadas por la
+  página (evolución). El plan decía SSE «con `invalidates`»; se añade `event` (por defecto, `message`).
+- **`optimistic` es de las `rowActions` `operation`** de una colección (la fila que cambia es la de la sección; en
+  otro sitio o en otra clase de acción, `CHK-OPTIMISTIC`). `optimisticOf` decide qué cambia: `remove` quita la fila,
+  `set` le pone valores literales y `true` lo deduce (un `DELETE` quita; si la acción envía campos del cuerpo, se le
+  ponen esos). Si no se puede deducir, `CHK-OPTIMISTIC` y un `TODO(feel)`. Las acciones masivas no son optimistas
+  (por ahora).
+- **El cambio no vive en `mutations.gen.ts`** (como decía el plan): las mutaciones son por servicio y no saben qué
+  lectura pinta la página. Vive en el `run` de la acción, en el hook: `changeRows` cancela las lecturas en curso,
+  cambia las filas de todas las variantes en caché (lista, sobre `{ items }` o páginas de un scroll infinito) y
+  devuelve cómo deshacerlo; en el `catch`, `undo()` antes del `on.error`. Tras el éxito se invalida la operación
+  (salvo que `on.success.reload` ya lo haga).
+- **Mocks**: un flujo SSE no se queda abierto (la aceptación espera a la red quieta, `networkidle`): cada GET
+  entrega los eventos pendientes de `/__feel/emit` y se cierra con `retry: 1000`, y el navegador vuelve a conectar.
+  `mockData.events` lista las rutas. Un escenario lleva `delay` (ms) para que la prueba vea el estado intermedio.
+- **Aceptación**: «X se vuelve a pedir cada N» instala el reloj de Playwright antes de entrar y salta el intervalo
+  (`clock.fastForward`) esperando la petición; «un evento de /ruta vuelve a pedir X» emite y espera la petición;
+  «Y quita la fila al momento y la devuelve si falla» (solo `remove`: lo que pone `set` depende del formato con que
+  se pinte) con un 500 que tarda 1,5 s. `onFocus` y `cache` no tienen caso: los cubre el código generado.
+- **Fixture**: el listado escucha `/events/products` y «Borrar» es optimista; el panel refresca los indicadores
+  cada minuto y al volver a la pestaña, frescos 30 s.
 
 ### D5
 

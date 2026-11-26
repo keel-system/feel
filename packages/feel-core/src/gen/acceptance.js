@@ -30,7 +30,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -60,8 +60,11 @@ export function mockData(model) {
   // Con qué parámetros de query buscan, ordenan y paginan las colecciones que lee cada operación (D4). Paginar
   // pide saber el tamaño de la página (pageSize).
   const query = new Map();
+  // Los flujos de eventos del servidor que escuchan las secciones (D6).
+  const events = new Set();
   for (const page of model.pages) {
     walkSections(page.spec, (section) => {
+      if (section.realtime?.sse) events.add(section.realtime.sse);
       const op = section.operation ? model.operations.get(section.operation) : null;
       if (!op || op.kind !== 'query') return;
       const { sort, search } = collectionQuery(section, op);
@@ -79,7 +82,8 @@ export function mockData(model) {
     operations: [...model.operations.values()]
       .map((op) => ({ method: op.method, path: op.path, success: op.success, ...(query.has(op.ref) ? { query: query.get(op.ref) } : {}) }))
       .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method)),
-    ...(auth ? { auth } : {})
+    ...(auth ? { auth } : {}),
+    ...(events.size ? { events: [...events].sort() } : {})
   };
 }
 
@@ -739,6 +743,25 @@ export function acceptancePlan(model) {
       add(`«${section.id}» con error del servidor lo avisa`, [...reach, { alert: null, scope: 'page' }], { mocks: [{ operation: opKey(op), status: 500 }] });
     });
 
+    // Datos vivos (D6): la lectura se vuelve a pedir pasado su intervalo (con el reloj de la prueba) y cuando el
+    // servidor emite un evento en su flujo.
+    walkTop(page.spec, (section, tab) => {
+      const op = section.operation ? model.operations.get(section.operation) : null;
+      const live = liveDataOf(section);
+      if (tab || !live || !op || op.kind !== 'query' || !shows(section.visible, reader({ ...ctx, route: values }))) return;
+      if (live.every) {
+        cases.push({
+          title: `«${section.id}» se vuelve a pedir cada ${section.refresh.every}`,
+          signIn,
+          mocks: [],
+          steps: [{ clock: true }, { goto: url }, { refetch: op.path, tick: live.every }]
+        });
+      }
+      if (live.realtime) {
+        add(`un evento de ${live.realtime.sse} vuelve a pedir «${section.id}»`, [{ refetch: op.path, emit: live.realtime.sse, event: live.realtime.event }]);
+      }
+    });
+
     // Filtros: aplicarlos los lleva a la URL.
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
@@ -990,6 +1013,12 @@ export function acceptancePlan(model) {
           add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : [{ alert: null, scope: 'page' }];
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
+          // optimistic (D6): la fila se va antes de que responda el servidor (que tarda) y vuelve cuando falla.
+          if (onRow && label && optimisticOf(action, op)?.remove) {
+            add(`«${action.label}» quita la fila al momento y la devuelve si falla`, [press, ...confirm, { gone: label }, ...error, { text: label, scope: 'page' }], {
+              mocks: [{ operation: opKey(op), status: 500, delay: 1500 }]
+            });
+          }
         } else if (action.kind === 'download') {
           const op = model.operations.get(action.operation);
           if (op) add(`«${action.label}» descarga el archivo`, [{ download: action.label, row: onRow, file: downloadName(action, section, op) }]);
@@ -1052,6 +1081,18 @@ function stepCode(step) {
     return `await ${box}.fill(${q(step.search)});${step.submit ? `\n    await ${box}.press('Enter');` : ''}`;
   }
   if (step.back) return `await page.goBack();`;
+  if (step.clock) return `await page.clock.install();`;
+  if (step.refetch) {
+    // La lectura otra vez: tras el intervalo (el reloj salta) o tras un evento del servidor.
+    const pattern = `^${step.refetch
+      .split('/')
+      .map((segment) => (/^\{[^}]+\}$/.test(segment) ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      .join('/')}$`;
+    const trigger = step.tick ? `await page.clock.fastForward(${step.tick});` : `await mocks.emit(${q(step.emit)}, ${q(step.event)});`;
+    return `const refetched = page.waitForRequest((request) => request.method() === 'GET' && new RegExp(${q(pattern)}).test(new URL(request.url()).pathname));
+    ${trigger}
+    await refetched;`;
+  }
   if (step.tabSelected) return `await expect(page.getByRole('tab', { name: ${q(step.tabSelected)}, exact: true })).toHaveAttribute('aria-selected', 'true');`;
   if (step.title !== undefined) return `await expect(page).toHaveTitle(${q(step.title)});`;
   if (step.crumb) return `await expect(page.getByRole('navigation', { name: labels.breadcrumbs }).getByText(${q(step.crumb)}, { exact: true })).toBeVisible();`;
@@ -1154,8 +1195,12 @@ export const mocks = {
   async reset() {
     await fetch(\`\${MOCKS_URL}/__feel/reset\`, { method: 'POST' });
   },
-  async scenario(scenario: { operation: string; status?: number; empty?: boolean }) {
+  async scenario(scenario: { operation: string; status?: number; empty?: boolean; delay?: number }) {
     await fetch(\`\${MOCKS_URL}/__feel/scenario\`, { method: 'POST', body: JSON.stringify(scenario) });
+  },
+  /** An event on a server-sent event stream: the app hears it when it reconnects (within a second). */
+  async emit(path: string, event = 'message') {
+    await fetch(\`\${MOCKS_URL}/__feel/emit\`, { method: 'POST', body: JSON.stringify({ path, event }) });
   },${session}
 };
 

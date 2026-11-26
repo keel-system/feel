@@ -14,6 +14,8 @@ import { same } from '../../../../common/lib/conditions';
 import { usePageHead } from '../../../../common/lib/document';
 import { downloadFile } from '../../../../common/lib/download';
 import { dateRange, number, text } from '../../../../common/lib/form-schema';
+import { changeRows, withoutRow } from '../../../../common/lib/optimistic';
+import { useRealtime } from '../../../../common/lib/realtime';
 import { fieldValue, textOf } from '../../../../common/lib/record';
 import { parseSort, sortText } from '../../../../common/lib/sort';
 import { messages as common } from '../../../../common/messages';
@@ -60,6 +62,7 @@ export function useProductsSection() {
   const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(listProductsQuery({ query: { q: search.q, sort: search.productsSort ?? 'name' } }));
   const rows = data;
+  useRealtime('/events/products', 'message', [[...catalogKeys.all, 'listProducts']]);
   const allColumns = [
     { field: 'name', label: texts.products.columns.name, sortable: true },
     { field: 'price', label: texts.products.columns.price, format: 'currency', sortable: true },
@@ -125,9 +128,11 @@ export function useProductsSection() {
         pending: deleteProduct.isPending,
         run: async (row: (typeof rows)[number]) => {
           if (!(await confirm(texts.products.rowActions.deleteProduct.confirm, 'error'))) return;
+          const undo = await changeRows(queryClient, [...catalogKeys.all, 'listProducts'], '', withoutRow('id', String(row.id)));
           try {
             await deleteProduct.mutateAsync({ params: { path: { id: String(row.id) } } });
           } catch {
+            undo();
             useToastStore.getState().show(common.error, 'error');
             return;
           }

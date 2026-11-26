@@ -9,13 +9,14 @@
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, templateParts, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, downloadName, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, templateParts, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
+import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
 import {
   HEADER,
   generated,
@@ -452,6 +453,11 @@ function pageReads(ctx) {
     .filter(({ read }) => read);
 }
 
+/** La clave de caché de todas las lecturas de una operación (con cualquier params): `[...catalogKeys.all, 'listProducts']`. */
+function operationPrefix(op, imports) {
+  return `[...${imports.add(`src/api/${op.service}/keys.gen.ts`, keysVar(op.service))}.all, ${str(op.operationId)}]`;
+}
+
 /** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
 function readCall(ctx, section, read, imports) {
   const pageParam = paginated(section) ? pageKey(section) : null;
@@ -552,6 +558,31 @@ function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
   return lines.map((l) => indent + l);
 }
 
+/**
+ * Lo que una acción optimista (D6) cambia en la caché de la lectura de su sección: `{ key, items, change }` (la clave
+ * de la operación, dónde están las filas y la llamada a withoutRow o patchRow), `{ todo }` si no se puede deducir, o
+ * null si no es optimista.
+ */
+function optimisticChange(ctx, state, section, action, op, args, imports) {
+  const what = optimisticOf(action, op);
+  if (!what) return null;
+  const read = COLLECTIONS.has(section.type) ? readOf(ctx, section) : null;
+  const field = read ? recordKey(read.collection.row) : null;
+  if (!read || !read.collection.found || !field) return { todo: 'optimistic: no rows of this section to change at once (no read, or rows without an id).' };
+  if (what.undecided) return { todo: `optimistic: ${action.operation} neither deletes nor sends fields of the row: declare optimistic.remove or optimistic.set.` };
+  state.queryClient = true;
+  const id = `String(row${prop(field)})`;
+  let change;
+  if (what.remove) change = `${imports.add(OPTIMISTIC_FILE, 'withoutRow')}(${str(field)}, ${id})`;
+  else {
+    const values = what.set
+      ? Object.entries(what.set).map(([name, value]) => `${objKey(name)}: ${value === null ? 'null' : typeof value === 'string' ? str(value) : String(value)}`)
+      : args.body.filter((entry) => what.body.some((name) => entry.startsWith(`${objKey(name)}:`)));
+    change = `${imports.add(OPTIMISTIC_FILE, 'patchRow')}(${str(field)}, ${id}, { ${values.join(', ')} })`;
+  }
+  return { key: operationPrefix(read.op, imports), items: read.collection.path ?? '', change };
+}
+
 /** Entrada de una acción en lo que devuelve el hook. */
 function actionEntry(ctx, state, action, key, { list, section, textRef, scope, imports, indent }) {
   const fields = [`label: ${textRef}.label`];
@@ -614,13 +645,19 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
       if (todoComment(args.todo, '')) body.push(todoComment(args.todo, '').trimEnd());
       const alertBefore = action.on?.success?.alert || action.on?.error?.alert;
       if (alertBefore) body.push('setAlert(null);');
+      const optimistic = list === 'rowActions' ? optimisticChange(ctx, state, section, action, op, args, imports) : null;
+      if (optimistic?.todo) body.push(`// TODO(feel): ${optimistic.todo}`);
+      if (optimistic?.change) body.push(`const undo = await ${imports.add(OPTIMISTIC_FILE, 'changeRows')}(queryClient, ${optimistic.key}, ${str(optimistic.items)}, ${optimistic.change});`);
       body.push('try {');
       body.push(`  await ${mutationVar}.mutateAsync(${variables.length ? `{ ${variables.join(', ')} }` : ''});`);
       body.push('} catch {');
+      if (optimistic?.change) body.push('  undo();');
       body.push(...outcomeLines(ctx, state, action.on?.error, { textRef, phase: 'error', scope, indent: '  ' }));
       body.push('  return;');
       body.push('}');
       if (list === 'bulkActions') body.push('setSelected([]);');
+      // Tras un cambio optimista, la lectura vuelve a pedirse para quedarse con lo que dice el servidor.
+      if (optimistic?.change && !action.on?.success?.reload) body.push(`void queryClient.invalidateQueries({ queryKey: ${optimistic.key} });`);
       body.push(...outcomeLines(ctx, state, action.on?.success, { textRef, phase: 'success', scope, indent: '' }));
       fields.push(`pending: ${mutationVar}.isPending`);
       const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
@@ -1077,7 +1114,9 @@ function sectionHook(ctx, entry, imports) {
       ret.push(`visibleTabs: [${section.tabs.map((tab) => shownIf(tab.visible, str(tab.id), { asConst: false })).join(', ')}] as string[]`);
     }
   } else if (read && section.type !== 'form') {
-    const { call, todo, infinite } = readCall(ctx, section, read, imports);
+    const { call: plainCall, todo, infinite } = readCall(ctx, section, read, imports);
+    // refresh y cache (D6): opciones de la query de la sección; el loader precarga con las de siempre.
+    const call = withLiveOptions(plainCall, section);
     imports.add('@tanstack/react-query', infinite ? 'useSuspenseInfiniteQuery' : 'useSuspenseQuery');
     state.suspense = true;
     const collection = read.collection;
@@ -1104,6 +1143,13 @@ function sectionHook(ctx, entry, imports) {
         body.push(`  // TODO(feel): ${section.operation} does not return one record: pick it from the response.`);
         body.push('  const record = {};');
       }
+    }
+    // realtime (D6): cada evento del flujo deja vieja la lectura de la sección (y las de invalidates).
+    const realtime = liveDataOf(section)?.realtime;
+    if (realtime) {
+      const refs = [read.op.ref, ...realtime.invalidates];
+      const keys = refs.map((ref) => ctx.model.operations.get(ref)).filter(Boolean).map((op) => operationPrefix(op, imports));
+      body.push(`  ${imports.add(REALTIME_FILE, 'useRealtime')}(${str(realtime.sse)}, ${str(realtime.event)}, [${keys.join(', ')}]);`);
     }
   } else if (section.operation && section.type !== 'form') {
     summary += ' (not a read)';
@@ -1595,7 +1641,7 @@ function pageHook(model, page) {
   if (ctx.needsReload) {
     imports.add('@tanstack/react-query', 'QueryClient', { type: true });
     const reads = [...new Map(pageReads(ctx).map(({ read }) => [read.op.ref, read.op])).values()];
-    const invalidations = reads.map((op) => `    queryClient.invalidateQueries({ queryKey: [...${imports.add(`src/api/${op.service}/keys.gen.ts`, keysVar(op.service))}.all, ${str(op.operationId)}] }),`);
+    const invalidations = reads.map((op) => `    queryClient.invalidateQueries({ queryKey: ${operationPrefix(op, imports)} }),`);
     blocks.push(
       invalidations.length
         ? `/** on.success.reload: refetch what this page reads. */\nconst reload = (queryClient: QueryClient) =>\n  Promise.all([\n${invalidations.join('\n')}\n  ]);`
@@ -2258,6 +2304,8 @@ export function pageFiles(model) {
     files.push(downloadLibFile(model));
   }
   if (model.pages.some((page) => pageSections(page).some(({ section }) => infiniteOf(model, section)))) files.push(pagingLibFile(model));
+  if (usesRealtime(model)) files.push(realtimeLibFile(model));
+  if (usesOptimistic(model)) files.push(optimisticLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => collectionOptions(section).sort))) files.push(sortLibFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.options?.search)))) files.push(debounceFile(model));
   if (model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.widget === 'file' && f.upload?.operation)))) files.push(uploadLibFile(model));

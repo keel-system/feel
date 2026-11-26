@@ -41,6 +41,14 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("un evento de /events/products vuelve a pedir «products»", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    const refetched = page.waitForRequest((request) => request.method() === 'GET' && new RegExp("^/products$").test(new URL(request.url()).pathname));
+    await mocks.emit("/events/products", "message");
+    await refetched;
+  });
+
   test("ordenar por «Nombre» va a la URL y ordena las filas", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
@@ -207,5 +215,18 @@ test.describe("catalog/product-list", () => {
     await expect(dialog(page).getByText("¿Borrar el producto?")).toBeVisible();
     await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("«Borrar» quita la fila al momento y la devuelve si falla", async ({ page }) => {
+    await mocks.scenario({"operation":"DELETE /products/{id}","status":500,"delay":1500});
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Borrar").click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page).getByText("¿Borrar el producto?")).toBeVisible();
+    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 });

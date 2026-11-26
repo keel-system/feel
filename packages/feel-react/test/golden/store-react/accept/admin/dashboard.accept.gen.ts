@@ -59,4 +59,14 @@ test.describe("admin/dashboard", () => {
     await ready(page);
     await expect(page.getByRole('alert').filter({ visible: true }).first()).toBeVisible();
   });
+
+  test("«kpis» se vuelve a pedir cada 1m", async ({ page }) => {
+    await signIn(page, ["admin"]);
+    await page.clock.install();
+    await page.goto("/admin");
+    await ready(page);
+    const refetched = page.waitForRequest((request) => request.method() === 'GET' && new RegExp("^/stats$").test(new URL(request.url()).pathname));
+    await page.clock.fastForward(60000);
+    await refetched;
+  });
 });

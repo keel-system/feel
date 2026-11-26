@@ -8,8 +8,12 @@ export const mocks = {
   async reset() {
     await fetch(`${MOCKS_URL}/__feel/reset`, { method: 'POST' });
   },
-  async scenario(scenario: { operation: string; status?: number; empty?: boolean }) {
+  async scenario(scenario: { operation: string; status?: number; empty?: boolean; delay?: number }) {
     await fetch(`${MOCKS_URL}/__feel/scenario`, { method: 'POST', body: JSON.stringify(scenario) });
+  },
+  /** An event on a server-sent event stream: the app hears it when it reconnects (within a second). */
+  async emit(path: string, event = 'message') {
+    await fetch(`${MOCKS_URL}/__feel/emit`, { method: 'POST', body: JSON.stringify({ path, event }) });
   },
   /** The user the mock server answers for the session (sign-in and me), without signing in. */
   async session(user: { roles: string[]; permissions: string[] }) {

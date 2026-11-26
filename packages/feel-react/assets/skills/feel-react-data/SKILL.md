@@ -29,8 +29,10 @@ reference shape. Do not write code from memory of an older major.
 ## Rules
 
 - Never copy server data into Zustand or `useState`; derive during render.
-- After a mutation, invalidate; patch the cache by hand only when the design asks for optimistic updates
-  (`onMutate` + `setQueryData`, rollback in `onError`).
+- After a mutation, invalidate. **Live data is generated**: `refresh` and `cache` of the spec are options of the
+  section's query (`refetchInterval`, `refetchOnWindowFocus`, `staleTime`), `realtime` is `useRealtime` in the
+  hook, and an `optimistic` row action changes the cached rows itself (`changeRows`, undone if it fails). Never
+  poll, open an `EventSource` or patch the cache from a view; if the design wants it, it goes in the spec.
 - TanStack Query v5: object signatures only, `isPending` for the first load, `gcTime`, `queryOptions` /
   `mutationOptions` shared between loader and hook so the cache key matches.
 - Mocks are stateless; never edit `mocks.gen.ts`. In a test, override a handler with `server.use(...)`.

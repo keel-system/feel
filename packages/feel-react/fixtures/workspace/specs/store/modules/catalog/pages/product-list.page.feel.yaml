@@ -11,6 +11,7 @@ sections:
     sort: { default: name }
     search: { param: q, live: true, label: Buscar }
     rowLink: catalog/product-detail
+    realtime: { sse: /events/products }
     columns:
       - { field: name, label: Nombre, sortable: true }
       - { field: price, label: Precio, format: currency, sortable: true }
@@ -36,6 +37,7 @@ sections:
         params: { id: item.id }
         visible: { when: item.featured, ne: true }
         confirm: ¿Borrar el producto?
+        optimistic: true
         on: { success: { reload: true, toast: Producto borrado } }
 modals:
   - id: quick-create

@@ -366,6 +366,49 @@ export function rowLinkOf(section) {
   return typeof section.rowLink === 'string' ? { to: section.rowLink, params: {} } : { to: section.rowLink.to, params: section.rowLink.params ?? {} };
 }
 
+const DURATIONS = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+
+/** `30s` → milisegundos (también `500ms`, `1m`, `2h`), o null si no es una duración. */
+export function durationMs(text) {
+  const match = /^([0-9]+)(ms|s|m|h)$/.exec(String(text ?? ''));
+  return match ? Number(match[1]) * DURATIONS[match[2]] : null;
+}
+
+/**
+ * La política de datos de una sección (D6) como datos, o null si no declara ninguna: cada cuánto se vuelve a pedir
+ * (`every`, ms), si se pide al volver a la pestaña (`onFocus`, cuando ya no está fresca), cuánto tiempo está fresca
+ * (`fresh`, ms) y qué eventos del servidor la invalidan (`realtime`: la ruta SSE, el tipo de evento y las otras
+ * lecturas que invalida además de la suya).
+ */
+export function liveDataOf(section) {
+  if (!section.refresh && !section.cache && !section.realtime) return null;
+  const realtime = section.realtime
+    ? { sse: section.realtime.sse, event: section.realtime.event ?? 'message', invalidates: [...(section.realtime.invalidates ?? [])] }
+    : null;
+  return {
+    every: durationMs(section.refresh?.every),
+    onFocus: Boolean(section.refresh?.onFocus),
+    fresh: durationMs(section.cache?.fresh),
+    realtime
+  };
+}
+
+/**
+ * Qué cambia al momento una acción optimista (D6) en las filas que ya se ven, o null si no lo es: `remove` quita la
+ * fila; `set`, los campos que se ponen en ella (el `set` declarado o, con `optimistic: true`, los del cuerpo que la
+ * acción envía). Con `true`, un DELETE quita la fila. `undecided`: es optimista pero no se sabe qué cambiar.
+ */
+export function optimisticOf(action, op = null) {
+  const raw = action.optimistic;
+  if (!raw) return null;
+  if (raw.remove) return { remove: true, set: null, body: [] };
+  if (raw.set) return { remove: false, set: { ...raw.set }, body: [] };
+  if (op?.method === 'DELETE') return { remove: true, set: null, body: [] };
+  const body = Object.keys(action.params ?? {}).filter((name) => op?.body?.properties.includes(name));
+  if (body.length) return { remove: false, set: null, body };
+  return { undecided: true, remove: false, set: null, body: [] };
+}
+
 /** Tipo del valor de los widgets que no dependen de `type`. */
 const WIDGET_VALUES = { checkbox: 'boolean', toggle: 'boolean', file: 'file', multiselect: 'list', repeater: 'rows', daterange: 'daterange' };
 
@@ -490,6 +533,8 @@ export function buildAppModel({ root, appDir }) {
             for (const column of section.columns ?? []) use(`format:${column.format ?? 'text'}`, m.name);
             const paging = paginationOf(section);
             if (paging) use(`pagination:${paging.mode}`, m.name);
+            // Las lecturas que invalida un evento del servidor (D6) también son de la página.
+            for (const ref of section.realtime?.invalidates ?? []) useOperation(ref, id);
             for (const { action } of sectionActions(section)) {
               use(`action:${action.kind}`, m.name);
               if (action.confirm) use('confirm', m.name);

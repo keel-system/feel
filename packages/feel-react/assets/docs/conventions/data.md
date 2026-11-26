@@ -29,8 +29,9 @@ write a request by hand: the contract types would not protect it.
 - Mutations run through the generated hook; outcomes from the spec are already wired: `reload` invalidates
   the queries of the page, then toast, alert, close, navigate. Errors without `on.error` show the generic
   toast.
-- After a mutation, invalidate; never patch a list by hand unless the design asks for optimistic updates
-  (then use `onMutate`/`setQueryData` with rollback in `onError`).
+- After a mutation, invalidate; never patch a list by hand. Optimistic updates, polling, freshness and server
+  events come from the spec (`optimistic`, `refresh`, `cache`, `realtime`) and are generated in the section hook
+  (`common/lib/optimistic.ts`, `common/lib/realtime.ts`).
 
 ## Mocks
 

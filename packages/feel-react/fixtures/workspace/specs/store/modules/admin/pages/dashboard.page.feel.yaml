@@ -7,6 +7,8 @@ sections:
   - id: kpis
     type: stats
     operation: catalog.getCatalogStats
+    refresh: { every: 1m, onFocus: true }
+    cache: { fresh: 30s }
     fields:
       - { name: products, label: Productos, widget: text, format: number }
       - { name: revenue, label: Ingresos, widget: text, format: currency }

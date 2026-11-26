@@ -194,7 +194,8 @@ otra ruta (`CHK-MODAL-ROUTE`).
 | `custom` | Lo que el generador no sabe deducir | `description`, `notes` |
 
 Todas admiten `title`, `description`, `reference` (el nodo de Figma de la sección), `component` (componente de
-`@feel-system/ui` sugerido), `actions` y `notes`.
+`@feel-system/ui` sugerido), `actions` y `notes`. Las que leen datos, también `refresh`, `cache` y `realtime` (DSL 0.2,
+*Datos vivos y caché*).
 
 ### `needs`: datos que aún no ofrece ningún contrato
 
@@ -236,7 +237,7 @@ backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las 
 |---|---|---|
 | `submit` | — | Envía el formulario de la sección |
 | `navigate` | `to: <módulo>/<página>` | Va a otra página (`params` para los de ruta) |
-| `operation` | `operation` o `needs` | Llama a una operación (`params`, `confirm`, `on`) |
+| `operation` | `operation` o `needs` | Llama a una operación (`params`, `confirm`, `on`; en `rowActions`, `optimistic`: ver *Datos vivos y caché*) |
 | `open` | `to: <id de modal>` | Abre un modal de `modals` de la página |
 | `link` | `to: <url>` | Abre una URL externa |
 | `custom` | — | Lógica que escribe el agente (descríbela en `description`) |
@@ -437,6 +438,33 @@ Cambiar el orden o la búsqueda vuelve a la primera página. Si el contrato no t
 (`CHK-SORT-PARAM`, `CHK-SEARCH-PARAM`, `CHK-PAGINATION`), el generador deja el estado en la URL y un `TODO(feel)` para ordenar o
 filtrar en el cliente.
 
+### Datos vivos y caché
+
+DSL 0.2: cuándo se vuelve a pedir lo que lee una sección (`table`, `list`, `cards`, `detail`, `stats`, `chart`)
+y qué cambia al momento, sin esperar al servidor.
+
+```yaml
+- id: live-orders
+  type: table
+  operation: orders.listOrders
+  refresh: { every: 30s, onFocus: true }    # cada 30 s y al volver a la pestaña
+  cache: { fresh: 1m }                      # durante 1 min no se vuelve a pedir al entrar o al volver
+  realtime: { sse: /events/orders, invalidates: [orders.getOrderStats] }
+  rowActions:
+    - { label: Marcar enviado, kind: operation, operation: orders.shipOrder, params: { id: item.id },
+        optimistic: { set: { status: shipped } }, on: { success: { toast: Enviado }, error: { toast: No se pudo marcar } } }
+```
+
+| Clave | Qué hace |
+|---|---|
+| `refresh` | `every`: cada cuánto se vuelve a pedir mientras la página está a la vista (`30s`, `1m`; también `ms` y `h`). `onFocus`: al volver a la pestaña, si los datos ya no están frescos. |
+| `cache.fresh` | Cuánto tiempo valen los datos sin volver a pedirlos (por defecto, lo que decida el generador: 30 s en feel-react). |
+| `realtime` | Un flujo de eventos del servidor (SSE) en `sse`, relativo a la URL base de la API: cada evento (del tipo `event`, por defecto los que no lo llevan) vuelve a pedir la sección y las lecturas de `invalidates`. El evento avisa; los datos se piden con la operación de siempre. |
+| `optimistic` | En una acción `operation` de `rowActions`: la fila cambia al momento y vuelve como estaba si el servidor falla (y se avisa con `on.error`). `true`: un `DELETE` la quita y, si no, se le ponen los campos del cuerpo que envía la acción · `{ remove: true }`: la quita · `{ set: { campo: valor } }`: le pone esos valores. Al terminar, la sección se vuelve a pedir. |
+
+Sin `refresh`, `cache` ni `realtime`, los datos se piden al entrar y tras un `reload`. El sondeo y el flujo no se
+duplican en la vista: los generadores los cablean en la lectura de la sección.
+
 ## Fragmentos
 
 Un grupo de campos o de secciones que varias páginas repiten (una dirección, un resumen) se escribe una vez en
@@ -563,6 +591,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-MODAL-ROUTE` | error / aviso | DSL 0.2: la subruta de un modal o de una pestaña `routed` choca con otra ruta (error); una acción abre un modal con `route` sin dar sus parámetros, o `routed` fuera de una `tabs` de primer nivel o en dos (aviso). |
 | `CHK-SELECTION` | aviso | DSL 0.2: `bulkActions` sin `selection` (o al revés), o una acción masiva que no es `operation`, `download` ni `custom`. |
 | `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
+| `CHK-LIVE-DATA` | aviso | DSL 0.2: `refresh`, `cache` o `realtime` en una sección sin operación o cuya operación no es una lectura; `refresh` sin `every` ni `onFocus`; una operación de `realtime.invalidates` que no es una lectura. |
+| `CHK-OPTIMISTIC` | aviso | DSL 0.2: `optimistic` fuera de las `rowActions` de una colección que lee filas, en una acción que no es `operation`, o con `true` en una operación que ni borra ni envía campos de la fila (declara `remove` o `set`). |
 | `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |

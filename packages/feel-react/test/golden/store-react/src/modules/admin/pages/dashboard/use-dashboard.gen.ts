@@ -17,7 +17,7 @@ export function useDashboardHead() {
 
 /** Section "kpis" (stats ← catalog.getCatalogStats). */
 export function useKpisSection() {
-  const { data: record } = useSuspenseQuery(getCatalogStatsQuery());
+  const { data: record } = useSuspenseQuery({ ...getCatalogStatsQuery(), refetchInterval: 60_000, refetchOnWindowFocus: true, staleTime: 30_000 });
   return {
     text: texts.kpis,
     fields: [
