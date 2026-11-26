@@ -183,6 +183,14 @@ export const COMPONENTS = [
     defaults: { appearance: 'border', size: 'md' }
   },
   {
+    name: 'steps',
+    base: 'steps',
+    description: 'Progress of a multi-step form (form steps): the step titles, the reached ones highlighted.',
+    aliases: ['stepper', 'wizard'],
+    variants: { direction: { horizontal: 'steps-horizontal', vertical: 'steps-vertical' } },
+    defaults: { direction: 'horizontal' }
+  },
+  {
     name: 'bar-chart',
     base: 'w-full',
     description: 'Bars of label / value pairs in plain SVG (section chart). Replace it with a chart library if the design needs more.',
@@ -1023,6 +1031,35 @@ export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsPr
         </div>
       ) : null}
     </div>
+  );
+}
+`,
+  steps: `import { cn } from '../../lib/cn';
+import { stepsVariants, type StepsVariants } from './steps.variants';
+
+export interface StepItem {
+  id: string;
+  title: string;
+}
+
+export interface StepsProps extends StepsVariants {
+  steps: readonly StepItem[];
+  /** id of the current step: it and the ones before it are highlighted. */
+  active: string;
+  className?: string;
+}
+
+/** Where a multi-step form is: the current step has aria-current="step". */
+export function Steps({ steps, active, direction, className }: StepsProps) {
+  const at = steps.findIndex((step) => step.id === active);
+  return (
+    <ul className={cn(stepsVariants({ direction }), 'w-full', className)}>
+      {steps.map((step, index) => (
+        <li key={step.id} aria-current={index === at ? 'step' : undefined} className={cn('step', index <= at && 'step-primary')}>
+          {step.title}
+        </li>
+      ))}
+    </ul>
   );
 }
 `,

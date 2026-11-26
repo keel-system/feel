@@ -177,7 +177,8 @@ Por cada página, mirando su captura:
    depende de otro, un botón según el permiso o el estado de la fila), lee `references/behavior.md` antes de
    escribir la condición.
 6. Si un formulario **edita** un registro, captura **objetos o listas** (una dirección, líneas, etiquetas, un
-   periodo) o elige entre **muchas** opciones, lee `references/forms.md` antes de elegir widget y `defaults`.
+   periodo), elige entre **muchas** opciones o va **por pasos**, lee `references/forms.md` antes de elegir widget,
+   `defaults`, `steps` y `unsaved`.
 7. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
    una `description` precisa y `notes`: no fuerces el DSL.
 8. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),

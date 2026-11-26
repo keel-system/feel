@@ -112,5 +112,54 @@ export const messages = {
         },
       },
     },
+    productNew: {
+      title: 'Nuevo producto',
+      sections: {
+        newProduct: {
+          fields: {
+            name: {
+              label: 'Nombre',
+            },
+            price: {
+              label: 'Precio',
+            },
+            categoryId: {
+              label: 'Categoría',
+            },
+            description: {
+              label: 'Descripción',
+            },
+            tags: {
+              label: 'Etiquetas',
+              options: {
+                new: 'Novedad',
+                sale: 'Oferta',
+                eco: 'Ecológico',
+              },
+            },
+          },
+          steps: {
+            basics: 'Datos',
+            details: 'Detalles',
+          },
+          actions: {
+            submit: {
+              label: 'Crear',
+            },
+            goDashboard: {
+              label: 'Cancelar',
+            },
+          },
+          on: {
+            success: {
+              toast: 'Producto creado',
+            },
+            error: {
+              alert: 'No se pudo crear el producto',
+            },
+          },
+        },
+      },
+    },
   },
 } as const;

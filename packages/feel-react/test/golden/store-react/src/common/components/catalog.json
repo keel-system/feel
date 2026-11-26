@@ -531,6 +531,24 @@
       }
     },
     {
+      "name": "steps",
+      "import": "src/common/components/steps/steps",
+      "description": "Progress of a multi-step form (form steps): the step titles, the reached ones highlighted.",
+      "aliases": [
+        "stepper",
+        "wizard"
+      ],
+      "variants": {
+        "direction": [
+          "horizontal",
+          "vertical"
+        ]
+      },
+      "defaults": {
+        "direction": "horizontal"
+      }
+    },
+    {
       "name": "bar-chart",
       "import": "src/common/components/bar-chart/bar-chart",
       "description": "Bars of label / value pairs in plain SVG (section chart). Replace it with a chart library if the design needs more.",

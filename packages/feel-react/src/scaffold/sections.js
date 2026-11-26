@@ -62,6 +62,8 @@ export interface FormSectionProps<Values extends FieldValues, Output = Values> e
   actions?: ReactNode;
   /** Error of the last submit (on.error.alert). */
   error?: ReactNode;
+  /** Above the fields: the steps of a multi-step form. */
+  header?: ReactNode;
 }
 
 /** HTML input type of a field; datetime is datetime-local. */
@@ -85,6 +87,7 @@ export function FormSection<Values extends FieldValues, Output = Values>({
   onSubmit,
   actions,
   error,
+  header,
   ...section
 }: FormSectionProps<Values, Output>) {
   const formId = useId();
@@ -93,6 +96,7 @@ export function FormSection<Values extends FieldValues, Output = Values>({
   return (
     <Section {...section}>
       <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex max-w-2xl flex-col gap-2">
+        {header}
         {error ? <Alert tone="error">{error}</Alert> : null}
         {fields.map((field) => (
           <FieldControl key={field.name} form={control} field={field} name={field.name} formId={formId} />

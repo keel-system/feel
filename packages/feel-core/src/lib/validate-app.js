@@ -385,6 +385,20 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       checkExpressions(section.params, sending, file, where);
       for (const outcome of ['success', 'error']) checkExpressions(section.on?.[outcome]?.params, sending, file, `${where}.on.${outcome}`);
       if (section.defaults) checkDefaults(section, leaves, isForm, base, file, where);
+      if (isForm && section.steps) {
+        // CHK-FORM-STEP: cada campo de primer nivel (no oculto) en un paso, y solo en uno.
+        const placed = new Map();
+        for (const step of section.steps) {
+          for (const name of step.fields) {
+            if (!(section.fields ?? []).some((f) => f.name === name)) add('warnings', 'CHK-FORM-STEP', file, `${where}.steps.${step.id}: «${name}» no es un campo del formulario`);
+            else if (placed.has(name)) add('warnings', 'CHK-FORM-STEP', file, `${where}.steps.${step.id}: «${name}» ya está en el paso «${placed.get(name)}»`);
+            else placed.set(name, step.id);
+          }
+        }
+        for (const field of section.fields ?? []) {
+          if (field.widget !== 'hidden' && !placed.has(field.name)) add('warnings', 'CHK-FORM-STEP', file, `${where}.fields.${field.name}: no está en ningún paso (steps): no se verá`);
+        }
+      }
       for (const field of leaves.filter((f) => f.widget === 'repeater')) {
         // Las filas de un repeater no se generan con condiciones, opciones que dependen del formulario ni reset.
         for (const row of formFields(field.fields)) {

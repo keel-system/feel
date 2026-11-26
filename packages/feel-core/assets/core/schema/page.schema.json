@@ -209,6 +209,42 @@
           },
           "description": "form: campos a capturar · detail: campos a mostrar."
         },
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "description": "form (DSL 0.2): asistente por pasos. Cada campo (por su nombre de primer nivel) va en un paso; no se avanza con errores y el paso va en la URL.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "fields"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "./common.schema.json#/definitions/name"
+              },
+              "title": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "./common.schema.json#/definitions/fieldName"
+                }
+              }
+            }
+          }
+        },
+        "unsaved": {
+          "enum": [
+            "confirm"
+          ],
+          "description": "form (DSL 0.2): salir de la página con cambios sin enviar pide confirmación."
+        },
         "defaults": {
           "type": "object",
           "description": "form (DSL 0.2): la lectura que prellena el formulario (una edición): cada campo toma su valor de la respuesta.",
@@ -350,6 +386,22 @@
             "required": [
               "fields"
             ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "steps"
+                  ]
+                },
+                {
+                  "required": [
+                    "unsaved"
+                  ]
+                }
+              ]
+            }
           }
         },
         {

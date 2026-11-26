@@ -1,4 +1,4 @@
-# Formularios: qué widget, cuándo prellenar
+# Formularios: qué widget, cuándo prellenar, pasos
 
 Criterios para los formularios del DSL 0.2: campos compuestos (`group`, `repeater`), listas (`multiselect`), rangos
 (`daterange`), búsqueda (`combobox`) y el prellenado de una edición (`defaults`). Formato:
@@ -33,6 +33,13 @@ pregunta y, si hace falta otro cuerpo, es una demanda al backend (`needs`).
 - **¿Se prellena?** Una edición casi siempre: `defaults: { operation: <la lectura del registro>, params: { id:
   route.id } }`. Cada campo toma el valor de su ruta en la respuesta; el que no esté empieza vacío
   (`CHK-FORM-DEFAULTS`). Un alta no lleva `defaults`; sus valores fijos van en `default` de cada campo.
+
+- **¿Asistente o varias páginas?** `steps` cuando es **un** envío partido para no abrumar (alta, registro): los
+  datos viajan juntos al final y el usuario puede volver atrás. Si cada parte se guarda por su cuenta (perfil,
+  luego dirección, luego pago con su propia operación), son páginas o formularios distintos. Cada campo va en un
+  paso; los obligatorios, en el paso donde el usuario los entiende.
+- **¿Avisar al salir?** `unsaved: confirm` en formularios largos o de edición, donde perder lo escrito duele. En un
+  filtro o un formulario de dos campos sobra.
 
 ## Cómo escribirlos
 

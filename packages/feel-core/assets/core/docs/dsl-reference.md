@@ -301,6 +301,22 @@ DSL 0.2: campos compuestos, búsqueda y el prellenado de una edición.
 | `daterange` | `{ from, to }` | `to` no puede ser anterior a `from`; `required` pide los dos. |
 | `combobox` | un valor | Un select en el que se escribe: con `options` fijas o de una operación filtra lo que hay; con `options.search` busca en el servidor (parámetro de query `q`). |
 
+**`steps`** (en un `form`): un asistente por pasos. Cada campo de primer nivel va en un paso (`CHK-FORM-STEP`);
+«siguiente» valida solo los campos del paso, el paso va en la URL y el formulario se envía en el último.
+
+```yaml
+- id: signup
+  type: form
+  operation: identity.register
+  unsaved: confirm                     # salir con cambios sin enviar pide confirmación
+  steps:
+    - { id: account, title: Cuenta, fields: [email, password] }
+    - { id: profile, title: Perfil, fields: [name, address] }
+```
+
+**`unsaved: confirm`** (en un `form`): salir de la página (a otra ruta) con cambios sin enviar pide confirmación,
+y el navegador avisa al cerrar la pestaña. Tras un envío correcto no se pregunta.
+
 **`defaults`** (en un `form`): la lectura que prellena el formulario antes de pintarlo. Cada campo toma el valor de su
 ruta en la respuesta (`dimensions.width`); el que no está empieza vacío. Sus `params` leen `route.*`, `query.*` y
 `session.*`.
@@ -422,6 +438,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
 | `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
 | `CHK-FORM-FIELD` | aviso | Un campo del formulario no está en el cuerpo de la operación (también los de un `group`, las filas de un `repeater` y el `from`/`to` de un `daterange`), o falta uno obligatorio. |
+| `CHK-FORM-STEP` | aviso | Un paso de `steps` cita algo que no es un campo del formulario, o un campo está en dos pasos o en ninguno (no se vería). |
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |

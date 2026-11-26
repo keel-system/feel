@@ -387,7 +387,7 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D0 — cimientos 0.2 (expresiones, contraste con la respuesta, fragmentos, migrate) | hecho | `feel: "0.2"`, `feel migrate`, `feel add fragment`; ids `REF-EXPR`, `REF-FRAGMENT`, `CHK-COLUMN-FIELD`, `CHK-ITEM-FIELD`, `CHK-DETAIL-FIELD`, `CHK-DSL-VERSION`. La fixture `store` usa el fragmento `product-fields`; el golden no cambia |
 | D1 — autenticación y sesión | hecho | `auth` (signIn, signOut, me, refresh, token, user), `routing.forbidden`, `permissions` en módulo, página y acción, `kind: signOut`, `session.*`; ids `OBL-AUTH-SIGNIN`, `REF-AUTH-FIELD`, `CHK-AUTH-FORM`. feel-react: `auth.gen.ts`, `use-sign-out.ts`, refresco en 401, 403 y vuelta a `?redirect`. La fixture `store` gana el módulo `auth` (login y 403) y el contrato `identity` |
 | D2 — comportamiento condicional | hecho | `visible`, `disabled`, `readonly`, `required` con condiciones (`when` + `eq|ne|in|has|empty`, `all`/`any`/`not`) en campos, secciones, acciones, columnas y pestañas; `options.params` con `form.*` y `reset`; id `CHK-CONDITION`. feel-react: `conditions.ts`, `useWatch`, `refine` condicional, opciones con `useQuery` que esperan, sección oculta sin cargar. La fixture `store` lo usa en la edición de productos, el listado, la portada y el panel |
-| D3 — formularios avanzados | en curso | Se cierra en tres partes. **D3a hecha**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH` y `CHK-FORM-FIELD` en campos anidados. feel-react: `FormSection` con grupos, filas (`useFieldArray`), `Combobox`, `MultiSelect` y rango; `valueOr`, `dateRange`, `useDebouncedValue`. La fixture `store` prellena la edición de productos y usa los cinco widgets (y el alta rápida, combobox y rango). Pendientes: D3b (`steps`, `unsaved`) y D3c (`upload`, `validation.remote`) |
+| D3 — formularios avanzados | en curso | Se cierra en tres partes. **D3a hecha**: `widget: group \| repeater \| multiselect \| daterange \| combobox`, `options.search`, `defaults`; ids `CHK-FORM-DEFAULTS`, `CHK-OPTIONS-SEARCH` y `CHK-FORM-FIELD` en campos anidados. feel-react: `FormSection` con grupos, filas (`useFieldArray`), `Combobox`, `MultiSelect` y rango; `valueOr`, `dateRange`, `useDebouncedValue`. La fixture `store` prellena la edición de productos y usa los cinco widgets (y el alta rápida, combobox y rango). **D3b hecha**: `steps` (paso en la URL, «siguiente» valida el paso) y `unsaved: confirm` (`useBlocker`); id `CHK-FORM-STEP`; componente `Steps`; la fixture gana `admin/product-new` (asistente) y la edición avisa al salir. Pendiente: D3c (`upload`, `validation.remote`) |
 | D4 — colecciones avanzadas | pendiente | |
 | D5 — navegación, overlays y documento | pendiente | |
 | D6 — datos vivos y caché | pendiente | |
@@ -430,12 +430,25 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 - **`FormSection` y `form-controls` son sembrados**: un proyecto anterior a D3 sigue compilando (su
   `FormSection` ignora `fields` anidados) pero no pinta los widgets nuevos hasta que su agente copie las piezas.
   Los textos comunes nuevos (`add`, `remove`, `until`, `noOptions`) van en `src/common/messages.ts` (sembrado).
+- **D3b, `steps`**: cada campo de primer nivel en un paso (`CHK-FORM-STEP`; un group va entero). El paso es un
+  search param (`<sección>Step`); el hook filtra `fields` al paso actual, `next()` hace `form.trigger` de sus campos
+  y `back()` vuelve; los campos de otros pasos conservan su valor y el schema entero se comprueba al enviar en el
+  último. La vista pinta `Steps` en el hueco nuevo `header` de `FormSection` y cambia el envío por «siguiente» hasta
+  el último paso. Aceptación: lo que se ve al entrar es el primer paso, el envío rellena paso a paso
+  (`labels.next`) y «no se envía sin» pasa a «no pasa de <paso> sin» en el primero.
+- **D3b, `unsaved: confirm`**: `useBlocker` con el `confirm` común solo al cambiar de ruta (un paso o un filtro
+  cambian el search param, no se bloquean) y aviso del navegador al cerrar. `isDirty` sale de `useFormState` (leído
+  de `form.formState` en el callback no se calcula) y una marca `sent` deja pasar la navegación de `on.success`;
+  después, lo enviado pasa a ser el valor inicial. Caso nuevo: «pide confirmación al salir con cambios» (escribe en
+  el primer campo de texto y pulsa una navegación de la sección). `steps` y `unsaved` fuera de un `form` son
+  `SCHEMA`.
 - **Fixture**: la edición de productos se prellena con `catalog.getProduct` y gana etiquetas (multiselect),
   medidas (group), variantes (repeater, máx. 5), disponibilidad (daterange) y producto relacionado (combobox que
   busca con `searchProducts`); el alta rápida, una categoría (combobox que filtra en el cliente), una disponibilidad y un
   producto relacionado obligatorios, para que la aceptación los rellene en el navegador. `ProductInput` gana esos campos y `featured` con `example: false` (el ejemplo del mock no
   lo marca y el caso «aparece» sigue; un `default` lo volvería obligatorio en los tipos generados). El caso «Subcategoría espera a Categoría» ya no se emite en esta página: la
-  categoría llega prellenada (lo sigue cubriendo `conditions.test.js`).
+  categoría llega prellenada (lo sigue cubriendo `conditions.test.js`). D3b: `admin/product-new` (creada con `feel
+  add page`) es un alta en dos pasos con `unsaved`; la edición también lleva `unsaved`.
 
 ### D2
 

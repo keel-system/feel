@@ -28,6 +28,13 @@ test.describe('design-screens', () => {
     await page.screenshot({ path: "accept/design-screens/admin/product-edit.png", fullPage: true, animations: 'disabled' });
   });
 
+  test("admin/product-new", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/new");
+    await ready(page);
+    await page.screenshot({ path: "accept/design-screens/admin/product-new.png", fullPage: true, animations: 'disabled' });
+  });
+
   test("auth/forbidden", async ({ page }) => {
     await page.goto("/auth/forbidden");
     await ready(page);

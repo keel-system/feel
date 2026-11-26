@@ -22,4 +22,5 @@ export const messages = {
   remove: 'Remove',
   until: 'to',
   noOptions: 'No matches',
+  unsaved: 'You have changes that were not saved. Leave anyway?',
 } as const;

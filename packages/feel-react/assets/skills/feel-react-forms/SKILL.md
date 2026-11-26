@@ -30,6 +30,10 @@ the types under `node_modules/<package>` or the docs of exactly that version; ne
   pieces, but keep a group and each repeater row as a `fieldset` named by its label («Variants 2»), the add /
   remove buttons with the common `add` / `remove` texts and the combobox as `role="combobox"` with `role="option"`
   items — the acceptance finds them by those roles.
+- **Steps and unsaved changes too.** A multi-step form (`wizard` in the hook) already filters `fields` to the
+  current step (kept in the URL), validates the step on `next()` and exposes `first`/`last`/`back()`; the view only
+  shows `Steps`, Previous / Next (the common `previous` / `next` texts) and the submit on the last step. A form with
+  `unsaved` blocks leaving the page with `useBlocker` in the hook: never add a second guard in the view.
 
 ## Rules
 

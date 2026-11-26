@@ -22,6 +22,14 @@
       "state": "loaded"
     },
     {
+      "unit": "page admin/product-new",
+      "module": "admin",
+      "screen": "accept/design-screens/admin/product-new.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=6-2",
+      "image": null,
+      "state": "loaded"
+    },
+    {
       "unit": "page auth/forbidden",
       "module": "auth",
       "screen": "accept/design-screens/auth/forbidden.png",

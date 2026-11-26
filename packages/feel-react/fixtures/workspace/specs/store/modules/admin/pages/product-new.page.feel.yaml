@@ -1,0 +1,31 @@
+# Página. Describe qué hay y qué hace; nada de framework. Referencia: docs/dsl-reference.md
+page: product-new
+title: Nuevo producto
+description: Alta completa de un producto, en dos pasos.
+status: ready
+route: /products/new
+permissions: [catalog:write]
+reference:
+  figma: https://www.figma.com/design/fixture/store?node-id=6-2
+sections:
+  - id: new-product
+    type: form
+    operation: catalog.createProduct
+    unsaved: confirm
+    steps:
+      - { id: basics, title: Datos, fields: [name, price, categoryId] }
+      - { id: details, title: Detalles, fields: [description, tags] }
+    fields:
+      - use: product-fields
+      - { name: categoryId, label: Categoría, widget: select, options: { operation: catalog.listCategories, value: id, label: name } }
+      - { name: description, label: Descripción, widget: textarea, required: true }
+      - name: tags
+        label: Etiquetas
+        widget: multiselect
+        options: [{ value: new, label: Novedad }, { value: sale, label: Oferta }, { value: eco, label: Ecológico }]
+    actions:
+      - { label: Crear, kind: submit, style: btn-primary }
+      - { label: Cancelar, kind: navigate, to: admin/dashboard, style: btn-ghost }
+    on:
+      success: { toast: Producto creado, navigate: admin/dashboard }
+      error: { alert: No se pudo crear el producto }

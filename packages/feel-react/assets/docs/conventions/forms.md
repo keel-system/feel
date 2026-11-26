@@ -19,6 +19,11 @@ For each `form` section the hook `use<Section>Section` in `use-<page>.gen.ts` de
   `z.array(…)` (the contract's enum, if any); a `daterange` is `dateRange()` (`{ from, to }`, `to` not before
   `from`); a `combobox` with `options.search` keeps what is typed in state, debounces it
   (`src/common/hooks/use-debounced-value.ts`) and queries with it as `q`.
+- `steps`: the step is a search param (`<section>Step`); `wizard.next()` runs `form.trigger` on the fields of the
+  step before moving on, and `fields` only holds those of the current step (the others keep their values). The
+  whole schema is checked on the last step's submit.
+- `unsaved: confirm`: `useBlocker` asks (the common `confirm` dialog, `messages.unsaved`) before leaving to
+  another path while the form is dirty, and the browser warns on unload; a successful submit is not blocked.
 - `defaults`: the read that prefills the form, with `useSuspenseQuery` before `useForm`; each default value is
   `valueOr(initial, '<path>', <empty value>)` (`src/common/lib/record.ts`), so a missing or mistyped value falls
   back to empty. The route loader prefetches it.

@@ -79,6 +79,8 @@ function pageSections(page) {
 const sectionKey = (section) => camelCase(section.id);
 const pageKey = (section) => `${sectionKey(section)}Page`;
 const tabKey = (section) => `${sectionKey(section)}Tab`;
+/** El search param del paso de un asistente (steps). */
+const stepKey = (section) => `${sectionKey(section)}Step`;
 export const hookName = (section) => `use${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
 function viewName(section) {
   const name = `${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
@@ -128,6 +130,7 @@ export function pageSearch(page) {
       entries.set(pageKey(section), 'z.number().int().positive().optional().catch(undefined)');
     }
     if (section.type === 'tabs') entries.set(tabKey(section), 'z.string().optional()');
+    if (section.type === 'form' && section.steps?.length) entries.set(stepKey(section), 'z.string().optional()');
   }
   if (page.login) entries.set('redirect', 'z.string().optional()');
   return [...entries.entries()];
@@ -367,6 +370,7 @@ function sectionTexts(section) {
   if (section.fields?.length) out.fields = fieldTexts(section.fields, { display: section.type !== 'form' });
   if (section.filters?.length) out.filters = fieldTexts(section.filters);
   if (section.tabs?.length) out.tabs = Object.fromEntries(section.tabs.map((t) => [t.id, t.label]));
+  if (section.steps?.length) out.steps = Object.fromEntries(section.steps.map((s) => [s.id, s.title]));
   if (section.actions?.length) out.actions = actionTexts(section.actions);
   if (section.rowActions?.length) out.rowActions = actionTexts(section.rowActions);
   if (section.type === 'form') Object.assign(out, { on: outcomeTexts(section.on) });
@@ -990,7 +994,40 @@ function sectionHook(ctx, entry, imports) {
     };
     const configs = (section.fields ?? []).map((field) => `${I}  ${configOf(field, { prefix: '', texts: `${textBase}.fields`, row: false })},`);
     ret.push('form');
-    ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
+    if (section.steps?.length) {
+      // steps (D3): el paso va en la URL; «siguiente» valida solo los campos del paso y la vista pinta solo esos.
+      ctx.uses.search = true;
+      state.navigateSearch = true;
+      const ids = section.steps.map((s) => s.id);
+      const go = (expr) => `void navigateSearch({ search: (prev) => ({ ...prev, ${stepKey(section)}: ${expr} }) })`;
+      body.push(
+        `  const stepFields = { ${section.steps.map((s) => `${objKey(s.id)}: [${s.fields.map(str).join(', ')}]`).join(', ')} } as const;`,
+        `  const stepOrder = [${ids.map(str).join(', ')}] as const;`,
+        `  const requested = search${prop(stepKey(section))};`,
+        `  const step = stepOrder.find((id) => id === requested) ?? ${str(ids[0])};`,
+        '  const stepAt = stepOrder.indexOf(step);'
+      );
+      ret.push(`fields: ([\n${configs.join('\n')}\n${I}] as const).filter((field) => (stepFields[step] as readonly string[]).includes(field.name))`);
+      ret.push(
+        `wizard: {\n${I}  steps: stepOrder.map((id) => ({ id, title: ${textBase}.steps[id] })),\n${I}  active: step,\n${I}  first: stepAt === 0,\n${I}  last: stepAt === stepOrder.length - 1,\n` +
+          `${I}  next: async () => {\n${I}    const following = stepOrder[stepAt + 1];\n${I}    if (following && (await form.trigger([...stepFields[step]]))) ${go('following')};\n${I}  },\n` +
+          `${I}  back: () => {\n${I}    const previous = stepOrder[stepAt - 1];\n${I}    if (previous) ${go('previous')};\n${I}  },\n${I}}`
+      );
+    } else ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
+    if (section.unsaved === 'confirm') {
+      // unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña).
+      imports.add('@tanstack/react-router', 'useBlocker');
+      imports.add('react-hook-form', 'useFormState');
+      imports.add('react', 'useRef');
+      state.confirm = true;
+      state.common = true;
+      body.push(
+        '  // unsaved: leaving with changes that were not sent asks first (not after a successful submit).',
+        '  const { isDirty } = useFormState({ control: form.control });',
+        '  const sent = useRef(false);',
+        "  useBlocker({\n    // Only leaving the page: a step or a filter changes the search params of the same path.\n    shouldBlockFn: async ({ current, next }) =>\n      current.pathname !== next.pathname && isDirty && !sent.current && !(await confirm(common.unsaved)),\n    enableBeforeUnload: () => isDirty && !sent.current,\n  });"
+      );
+    }
 
     const submit = [];
     // El formulario de auth.signIn no llama a la operación: abre la sesión (token, usuario) con auth.gen.ts.
@@ -1018,6 +1055,10 @@ function sectionHook(ctx, entry, imports) {
       submit.push(...outcomeLines(ctx, state, section.on?.error, { textRef: `${textBase}.on`, phase: 'error', scope, indent: '  ' }));
       submit.push('  return;');
       submit.push('}');
+      // unsaved: lo enviado ya no está pendiente: la navegación de on.success no se bloquea y, si se queda en la
+      // página, lo enviado pasa a ser el valor inicial.
+      const unsaved = section.unsaved === 'confirm';
+      if (unsaved) submit.push('sent.current = true;');
       if (signsIn && ctx.page.login) {
         // Tras el login se vuelve a la página protegida de ?redirect; si no hay, al destino de on.success (o a /).
         const { navigate: to, params, ...rest } = section.on?.success ?? {};
@@ -1031,6 +1072,7 @@ function sectionHook(ctx, entry, imports) {
       } else {
         submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
       }
+      if (unsaved) submit.push('form.reset(form.getValues());', 'sent.current = false;');
       ret.push('pending: mutation.isPending');
       const usesValues = submit.some((l) => /\bvalues\b/.test(l));
       ret.push(`submit: async (${usesValues ? `values: z.output<typeof ${schemaName}>` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
@@ -1185,7 +1227,8 @@ function buttonProps(action, { row, method }) {
 const jsxProps = (props) => Object.entries(props).map(([k, v]) => ` ${k}="${v}"`).join('');
 const objProps = (props) => `{ ${Object.entries(props).map(([k, v]) => `${k}: ${str(v)}`).join(', ')} }`;
 
-function actionJsx(ctx, action, key, { list, sectionVar, row, view, info }) {
+function actionJsx(ctx, action, key, opts) {
+  const { list, sectionVar, row, view, info } = opts;
   const passRow = row && info?.rowArgs.has(key);
   const ref = `${sectionVar}.${list}${prop(key)}`;
   const op = action.operation ? ctx.model.operations.get(action.operation) : null;
@@ -1226,7 +1269,21 @@ function actionJsx(ctx, action, key, { list, sectionVar, row, view, info }) {
       lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
       break;
     case 'submit':
-      lines.push(`<Button type="submit"${attrs(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
+      if (opts.wizard) {
+        // Un asistente envía en su último paso; antes, «siguiente».
+        view.imports.add('src/common/messages.ts', 'messages as common');
+        lines.push(
+          `{${sectionVar}.wizard.last ? (`,
+          `  <Button type="submit"${attrs(props)} loading={${sectionVar}.pending}>`,
+          `    {${ref}.label}`,
+          '  </Button>',
+          ') : (',
+          `  <Button variant="primary" onClick={() => void ${sectionVar}.wizard.next()}>`,
+          '    {common.next}',
+          '  </Button>',
+          ')}'
+        );
+      } else lines.push(`<Button type="submit"${attrs(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
       break;
     default:
       lines.push(
@@ -1246,6 +1303,18 @@ function actionsJsx(ctx, section, list, opts, indent) {
   if (!actions.length) return null;
   const keys = actionKeys(actions);
   const lines = actions.flatMap((action, i) => actionJsx(ctx, action, keys[i], { list, ...opts }));
+  if (opts.wizard) {
+    // «Anterior» antes de los botones del formulario, salvo en el primer paso.
+    opts.view.imports.add('src/common/components/button/button.tsx', 'Button');
+    opts.view.imports.add('src/common/messages.ts', 'messages as common');
+    lines.unshift(
+      `{${opts.sectionVar}.wizard.first ? null : (`,
+      `  <Button appearance="outline" onClick={${opts.sectionVar}.wizard.back}>`,
+      '    {common.previous}',
+      '  </Button>',
+      ')}'
+    );
+  }
   return ['<>', ...lines.map((l) => `  ${l}`), '</>'].map((l) => indent + l).join('\n');
 }
 
@@ -1339,7 +1408,12 @@ function sectionView(ctx, entry, info, view) {
     case 'form': {
       p.push('form={section.form}', 'fields={section.fields}', 'onSubmit={section.submit}');
       if (info.hasAlert) p.push('error={section.alert}');
-      const buttons = actionsJsx(ctx, section, 'actions', { ...opts, list: 'actions' }, '        ');
+      const wizard = Boolean(section.steps?.length);
+      if (wizard) {
+        view.imports.add('src/common/components/steps/steps.tsx', 'Steps');
+        p.push('header={<Steps steps={section.wizard.steps} active={section.wizard.active} />}');
+      }
+      const buttons = actionsJsx(ctx, section, 'actions', { ...opts, list: 'actions', wizard }, '        ');
       if (buttons) p.push(`actions={\n${buttons}\n      }`);
       break;
     }

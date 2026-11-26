@@ -11,6 +11,7 @@ sections:
     operation: catalog.updateProduct
     params: { id: route.id }
     defaults: { operation: catalog.getProduct, params: { id: route.id } }
+    unsaved: confirm
     fields:
       - use: product-fields
       - name: categoryId

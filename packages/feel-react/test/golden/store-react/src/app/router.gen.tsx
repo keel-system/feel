@@ -53,6 +53,16 @@ const adminProductEditRoute = createRoute({
   component: lazyRouteComponent(() => import('../modules/admin/pages/product-edit/product-edit-page'), 'ProductEditPage'),
 });
 
+const adminProductNewRoute = createRoute({
+  getParentRoute: () => layoutAdminAdminShellRoute,
+  path: '/admin/products/new',
+  validateSearch: z.object({
+    newProductStep: z.string().optional(),
+  }),
+  beforeLoad: ({ context, location }) => requireAccess(context, location, { authenticated: true, roles: ['admin'], permissions: ['catalog:write'] }),
+  component: lazyRouteComponent(() => import('../modules/admin/pages/product-new/product-new-page'), 'ProductNewPage'),
+});
+
 const authForbiddenRoute = createRoute({
   getParentRoute: () => layoutAppMainRoute,
   path: '/auth/forbidden',
@@ -122,7 +132,7 @@ const storefrontHomeRoute = createRoute({
 
 /** Exported for tests, which mount it on a memory history. */
 export const routeTree = rootRoute.addChildren([
-  layoutAdminAdminShellRoute.addChildren([adminDashboardRoute, adminProductEditRoute]),
+  layoutAdminAdminShellRoute.addChildren([adminDashboardRoute, adminProductEditRoute, adminProductNewRoute]),
   layoutAppMainRoute.addChildren([authForbiddenRoute, authLoginRoute, catalogProductDetailRoute, catalogProductListRoute, storefrontHomeRoute]),
 ]);
 

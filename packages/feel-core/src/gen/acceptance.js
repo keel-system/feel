@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sectionActions } from '../lib/app.js';
+import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, collectionOf, formFields, parseExpression, parseParam, pathParams } from './model.js';
 import { createMockState, mockRespond } from './mock-server.js';
@@ -117,7 +117,20 @@ const prefillOf = (model, state, section, values) => (section.defaults ? section
 /** Los textos de los componentes compartidos que pulsan o leen las pruebas: el adaptador debe darlos. */
 export function acceptanceLabels(model) {
   const widgets = new Set(model.pages.flatMap((page) => page.sections.flatMap((s) => s.rules.map((r) => r.valueType))));
-  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : [])];
+  let wizard = false;
+  for (const page of model.pages) walkSections(page.spec, (section) => (wizard ||= Boolean(section.steps?.length)));
+  return ['confirm', ...(widgets.has('rows') ? ['add', 'remove'] : []), ...(widgets.has('daterange') ? ['until'] : []), ...(wizard ? ['next'] : [])];
+}
+
+/**
+ * En qué paso está cada campo de un asistente (`steps`, D3): índice del paso por nombre de primer nivel, o null si
+ * el formulario no tiene pasos. Un campo de un group va en el paso del group.
+ */
+function stepIndex(section) {
+  if (!section.steps?.length) return null;
+  const index = new Map();
+  section.steps.forEach((step, i) => step.fields.forEach((name) => index.set(name, i)));
+  return (field) => index.get(String(field.name).split('.')[0]) ?? -1;
 }
 
 function firstRow(model, state, section, values) {
@@ -247,11 +260,14 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
     }
     case 'form': {
       const form = reader({ ...ctx, route: values, form: formDefaults(section, prefillOf(model, state, section, values)) });
+      // Un asistente enseña solo los campos de su primer paso.
+      const stepOf = stepIndex(section);
+      const shown = (f) => !stepOf || stepOf(f) === 0;
       for (const group of (section.fields ?? []).filter((f) => f.widget === 'group')) {
-        if (shows(group.visible, form)) steps.push({ group: group.label ?? group.name, scope });
+        if (shown(group) && shows(group.visible, form)) steps.push({ group: group.label ?? group.name, scope });
       }
       for (const field of formFields(section.fields)) {
-        if (field.widget === 'hidden' || !shows(field.visible, form)) continue;
+        if (field.widget === 'hidden' || !shown(field) || !shows(field.visible, form)) continue;
         steps.push(field.widget === 'repeater' ? { group: field.label ?? field.name, scope } : { field: field.label ?? field.name, scope });
       }
       break;
@@ -326,7 +342,16 @@ function fillForm(section, rulesOf, scope, ctx = {}, initial = formDefaults(sect
   const values = {};
   const form = { ...initial };
   const read = reader({ ...ctx, form });
-  for (const field of formFields(section.fields)) {
+  // Un asistente se rellena paso a paso: los campos de cada paso y «siguiente» hasta el último.
+  const stepOf = stepIndex(section);
+  let at = 0;
+  const reach = (index) => {
+    for (; at < index; at++) steps.push({ nextStep: true, scope });
+  };
+  const leaves = formFields(section.fields);
+  const ordered = stepOf ? leaves.filter((f) => stepOf(f) >= 0).sort((a, b) => stepOf(a) - stepOf(b)) : leaves;
+  for (const field of ordered) {
+    if (stepOf) reach(stepOf(field));
     if (field.widget === 'hidden' || !shows(field.visible, read)) continue;
     if (mayHold(field.disabled, read) || mayHold(field.readonly, read)) continue;
     if (dependsOn(field).some((name) => form[name]?.known && (form[name].value === '' || form[name].value === undefined))) continue;
@@ -355,6 +380,7 @@ function fillForm(section, rulesOf, scope, ctx = {}, initial = formDefaults(sect
     for (const name of field.reset ?? []) form[name] = initial[name];
     steps.push({ fill: field.label ?? field.name, kind: value.kind, value: value.value ?? null, ...(value.to ? { to: value.to } : {}), scope });
   }
+  if (stepOf) reach(section.steps.length - 1);
   return { steps, values };
 }
 
@@ -381,7 +407,9 @@ function fillRow(field, rules, within, scope) {
  * Cada caso es [título, pasos].
  */
 function behaviorCases(section, rulesOf, scope, ctx = {}, initial = formDefaults(section)) {
-  const fields = formFields(section.fields);
+  // En un asistente, lo que se ve al entrar: el primer paso.
+  const stepOf = stepIndex(section);
+  const fields = formFields(section.fields).filter((f) => !stepOf || stepOf(f) === 0);
   const byName = new Map(fields.map((f) => [f.name, f]));
   const read = reader({ ...ctx, form: initial });
   const label = (f) => f.label ?? f.name;
@@ -611,10 +639,13 @@ export function acceptancePlan(model) {
         mocks: [{ operation: opKey(op), status: signsIn ? 401 : 500 }]
       });
       // Un campo obligatorio vacío (o que la prueba puede vaciar, si viene prellenado) impide el envío.
+      // En un asistente, en el primer paso: «siguiente» no avanza.
+      const stepOf = stepIndex(section);
       const start = reader({ ...ctx, route: values, form: initial });
       const required = formFields(section.fields).find(
         (f) =>
           !['hidden', 'repeater'].includes(f.widget) &&
+          (!stepOf || stepOf(f) === 0) &&
           rulesFor(section)(f.name).required &&
           shows(f.visible, start) &&
           !mayHold(f.disabled, start) &&
@@ -624,12 +655,30 @@ export function acceptancePlan(model) {
       );
       if (required) {
         const label = required.label ?? required.name;
-        add(`«${section.id}» no se envía sin «${label}»`, [
+        add(stepOf ? `«${section.id}» no pasa de «${section.steps[0].title}» sin «${label}»` : `«${section.id}» no se envía sin «${label}»`, [
           ...prefix,
           ...(filledAt(initial, required) ? [{ clear: label, scope }] : []),
-          { press: submit.label, scope },
+          stepOf ? { nextStep: true, scope } : { press: submit.label, scope },
           { invalid: label, scope }
         ]);
+      }
+
+      // unsaved: con un cambio sin enviar, salir por una navegación de la sección pide confirmación.
+      if (section.unsaved === 'confirm' && scope === 'page') {
+        const read = reader({ ...ctx, route: values, form: initial });
+        const leave = (section.actions ?? []).find((a) => a.kind === 'navigate' && !gated(a, read) && navigatePath(model, a, null, values));
+        const change = formFields(section.fields).find(
+          (f) => TEXT_WIDGETS.has(f.widget ?? 'input') && (!stepOf || stepOf(f) === 0) && shows(f.visible, read) && !mayHold(f.disabled, read) && !mayHold(f.readonly, read)
+        );
+        if (leave && change) {
+          add(`«${section.id}» pide confirmación al salir con cambios`, [
+            ...prefix,
+            { fill: change.label ?? change.name, kind: 'text', value: 'Sin guardar', scope },
+            { press: leave.label, scope },
+            { confirm: null },
+            { path: navigatePath(model, leave, null, values) }
+          ]);
+        }
       }
     };
 
@@ -706,6 +755,7 @@ function stepCode(step) {
     if (step.kind === 'range') return `await ${field}.fill(${q(step.value)});\n    await field(${scopeOf(step)}, \`\${${q(step.fill)}} \${labels.until}\`).fill(${q(step.to)});`;
     return `await ${field}.fill(${q(step.value)});${step.submit ? `\n    await ${field}.press('Enter');` : ''}`;
   }
+  if (step.nextStep) return `await action(${scopeOf(step)}, labels.next).click();`;
   if (step.clear) return `await field(${scopeOf(step)}, ${q(step.clear)}).fill('');`;
   if (step.addRow) return `await group(${scopeOf(step)}, ${q(step.addRow)}).getByRole('button', { name: labels.add, exact: true }).click();`;
   if (step.removeRow) return `await group(${scopeOf(step)}, ${q(step.removeRow)}).getByRole('button', { name: labels.remove, exact: true }).click();`;

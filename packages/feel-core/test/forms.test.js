@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { acceptancePlan, buildAppModel, fieldRules, formFields } from '../src/gen/index.js';
+import { acceptanceLabels, acceptancePlan, buildAppModel, fieldRules, formFields } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -205,4 +205,72 @@ test('aceptación: prellenado, grupos, filas, búsqueda y rango', () => {
   // «No se envía sin Nombre»: prellenado, la prueba lo vacía antes.
   const invalid = find('«product-form» no se envía sin «Nombre»').steps.slice(1);
   assert.deepEqual(invalid.map((s) => Object.keys(s)[0]), ['clear', 'press', 'invalid']);
+});
+
+// D3b: asistente por pasos y cambios sin guardar.
+const WIZARD = {
+  page: 'product-new',
+  title: 'Nuevo producto',
+  status: 'ready',
+  route: '/new',
+  sections: [
+    {
+      id: 'new-product',
+      type: 'form',
+      operation: 'catalog.updateProduct',
+      params: { id: 'p-1' },
+      unsaved: 'confirm',
+      steps: [
+        { id: 'basics', title: 'Datos', fields: ['name', 'size'] },
+        { id: 'more', title: 'Más', fields: ['period'] }
+      ],
+      fields: [
+        { name: 'name', label: 'Nombre', widget: 'input', required: true },
+        { name: 'size', label: 'Medidas', widget: 'group', fields: [{ name: 'width', label: 'Ancho', widget: 'input', type: 'number' }] },
+        { name: 'period', label: 'Periodo', widget: 'daterange', required: true }
+      ],
+      actions: [
+        { label: 'Crear', kind: 'submit' },
+        { label: 'Cancelar', kind: 'navigate', to: 'catalog/product-list' }
+      ],
+      on: { success: { toast: 'Creado' }, error: { alert: 'No se pudo crear' } }
+    }
+  ]
+};
+
+test('CHK-FORM-STEP: cada campo en un paso, y solo en uno; steps y unsaved solo en un formulario', () => {
+  const page = structuredClone(WIZARD);
+  const [form] = page.sections;
+  form.steps[1].fields.push('name', 'ghost');
+  form.fields.push({ name: 'relatedId', label: 'Relacionado', widget: 'input' });
+  const ws = formsWorkspace(page);
+  const report = run(ws);
+  const steps = messages(report.warnings, 'CHK-FORM-STEP');
+  assert.ok(steps.some((m) => /steps\.more: «name» ya está en el paso «basics»/.test(m)), steps.join('\n'));
+  assert.ok(steps.some((m) => /steps\.more: «ghost» no es un campo del formulario/.test(m)));
+  assert.ok(steps.some((m) => /fields\.relatedId: no está en ningún paso/.test(m)));
+  const list = structuredClone(WIZARD);
+  list.sections.push({ id: 'list', type: 'list', operation: 'catalog.listProducts', unsaved: 'confirm', empty: 'Nada' });
+  assert.ok(messages(run(formsWorkspace(list)).errors, 'SCHEMA').some((m) => /sections\.1/.test(m)), 'unsaved fuera de un formulario');
+});
+
+test('aceptación de un asistente: paso a paso, no avanza con errores, confirma al salir con cambios', () => {
+  const ws = formsWorkspace(WIZARD);
+  assert.deepEqual(run(ws).warnings.filter((w) => w.id === 'CHK-FORM-STEP'), []);
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const plan = acceptancePlan(model).find((p) => p.page === 'catalog/product-edit');
+  const find = (title) => plan.cases.find((c) => c.title === title);
+
+  const load = find('muestra sus secciones con los datos').steps;
+  assert.deepEqual(load.filter((s) => s.field).map((s) => s.field), ['Nombre', 'Ancho'], 'solo el primer paso');
+
+  const sent = find('«new-product» se envía').steps.slice(1).map((s) => (s.nextStep ? 'next' : (s.fill ?? s.press ?? Object.keys(s)[0])));
+  assert.deepEqual(sent.slice(0, 5), ['Nombre', 'Ancho', 'next', 'Periodo', 'Crear']);
+
+  assert.deepEqual(find('«new-product» no pasa de «Datos» sin «Nombre»').steps.slice(1).map((s) => Object.keys(s)[0]), ['nextStep', 'invalid']);
+  assert.equal(find('«new-product» no se envía sin «Nombre»'), undefined);
+
+  const leave = find('«new-product» pide confirmación al salir con cambios').steps.slice(1);
+  assert.deepEqual(leave.map((s) => Object.keys(s)[0]), ['fill', 'press', 'confirm', 'path']);
+  assert.ok(acceptanceLabels(model).includes('next'));
 });

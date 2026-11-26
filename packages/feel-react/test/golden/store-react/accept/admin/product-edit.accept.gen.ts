@@ -2,7 +2,7 @@
 // Acceptance of page "admin/product-edit", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready, signIn } from '../adapter';
-import { action, chooseFirst, chooseNext, field, group, mocks, toast } from '../feel.gen';
+import { action, chooseFirst, chooseNext, dialog, field, group, mocks, toast } from '../feel.gen';
 
 test.describe("admin/product-edit", () => {
   test.beforeEach(async () => {
@@ -120,5 +120,16 @@ test.describe("admin/product-edit", () => {
     await field(page, "Nombre").fill('');
     await action(page, "Guardar").click();
     await expect(field(page, "Nombre")).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test("«product-form» pide confirmación al salir con cambios", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await field(page, "Nombre").fill("Sin guardar");
+    await action(page, "Cancelar").click();
+    await expect(dialog(page)).toBeVisible();
+    await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
   });
 });
