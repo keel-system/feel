@@ -8,6 +8,7 @@ import {
   EXPRESSION_ROOTS,
   GENERATED_MANIFEST,
   acceptanceFiles,
+  maestroFlows,
   acceptancePlan,
   applyMaterialize,
   buildAppModel,
@@ -390,6 +391,23 @@ test('aceptación: casos de cada página derivados del spec', () => {
   assert.ok(index.screens.some((s) => s.unit === 'layout app/main' && s.screen?.startsWith('accept/design-screens/')), 'un layout se verifica en una página que lo usa');
   assert.equal(index.screens.find((s) => s.unit === 'page admin/product-new').module, 'admin');
   assert.equal(index.screens.find((s) => s.unit === 'layout app/main').module, null, 'los layouts de la app son del shell');
+
+  // Un dialecto (otra plataforma) escribe a su modo los pasos que quiera, omite los que no tienen equivalente, deja
+  // fuera casos enteros, importa lo que exporta su adaptador y fija el ancho de las capturas.
+  const dialect = {
+    screenWidth: 400,
+    adapter: ['seeField'],
+    skipCase: (c) => c.title === 'un anónimo no entra',
+    step: (step, scope) => (step.field ? `await seeField(${scope}, ${JSON.stringify(step.field)});` : step.columnheader ? null : undefined)
+  };
+  const own = acceptanceFiles(model, { dialect });
+  const code = own.find((f) => f.path === 'accept/admin/product-new.accept.gen.ts').content;
+  assert.match(code, /await seeField\(page, "Nombre"\);/);
+  assert.match(code, /import \{ [^}]*seeField[^}]* \} from '\.\.\/adapter';/);
+  assert.doesNotMatch(code, /columnheader|un anónimo no entra/);
+  assert.match(code, /await page\.goto\("\/admin\/products\/new"\);/, 'lo demás, como en la web');
+  assert.equal(JSON.parse(own.find((f) => f.path === 'accept/design-screens.gen.json').content).width.default, 400);
+  assert.match(own.find((f) => f.path === 'accept/design-screens.gen.ts').content, /FEEL_SCREEN_WIDTH \?\? 400\)/);
 });
 
 test('evolución de contratos: provisional → real, operaciones cambiadas y páginas afectadas', () => {
@@ -427,4 +445,29 @@ test('gen/ es neutral: no nombra frameworks ni librerías de interfaz', () => {
     const hit = text.split('\n').find((line) => banned.test(line) && !line.includes('Regla: nada de este directorio'));
     assert.equal(hit, undefined, `${file}: ${hit}`);
   }
+});
+
+test('maestro: un flujo por caso traducible, con el servidor de mocks por script y sin nombrar plataforma', async () => {
+  const { parseAllDocuments } = await import('yaml');
+  const ws = readyWorkspace();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const { files, skipped } = maestroFlows(model, { appId: 'com.example.shop', link: (p) => `shop://${p.slice(1)}`, labels: { next: 'Next', confirm: 'OK' }, header: '# gen\n' });
+  const flows = files.filter((f) => /^\.maestro\/[^/]+\/[^/]+\/\d\d-.+\.yaml$/.test(f.path));
+  const total = acceptancePlan(model).flatMap((p) => p.cases).length;
+  assert.equal(flows.length + skipped.length, total, 'cada caso es un flujo o se dice por qué no');
+  for (const flow of flows) {
+    const docs = parseAllDocuments(flow.content);
+    assert.equal(docs.length, 2, flow.path);
+    assert.ok(docs.every((d) => d.errors.length === 0), flow.path);
+    assert.equal(docs[0].toJSON().appId, 'com.example.shop');
+    const commands = docs[1].toJSON();
+    assert.deepEqual(commands[0], { launchApp: { clearState: true } });
+    assert.equal(commands[1].runScript.env.ACTION, 'reset');
+    assert.ok(commands.some((c) => c.openLink?.startsWith('shop://')), flow.path);
+  }
+  // Los selectores son regex: el texto va escapado.
+  assert.ok(flows.every((f) => !/tapOn: "[^"]*[^\]\([^"]*"/.test(f.content)));
+  assert.ok(skipped.every((s) => s.page && s.case && s.why));
+  assert.ok(files.some((f) => f.path === '.maestro/scripts/mocks.js' && f.content.startsWith('// gen') && /http\.post\(base \+ paths\[ACTION\]/.test(f.content)));
+  assert.match(files.find((f) => f.path === '.maestro/config.yaml').content, /flows:\n {2}- "\*\/\*\/\*"/);
 });

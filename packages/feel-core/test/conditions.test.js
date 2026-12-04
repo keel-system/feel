@@ -115,7 +115,7 @@ test('aceptación: aparece, espera y se vacía; el envío sigue las condiciones'
 
   assert.deepEqual(find('al elegir «Tipo» aparece «Unidades»').steps.slice(1), [
     { hiddenField: 'Unidades', scope: 'page' },
-    { fill: 'Tipo', scope: 'page', kind: 'option', value: 'pack' },
+    { fill: 'Tipo', scope: 'page', kind: 'option', value: 'pack', option: 'Pack' },
     { field: 'Unidades', scope: 'page' }
   ]);
   assert.deepEqual(find('«Estante» espera a «Tipo»').steps.slice(1).map((s) => Object.keys(s)[0]), ['disabledField', 'fill', 'enabledField']);

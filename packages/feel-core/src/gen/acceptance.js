@@ -628,7 +628,9 @@ function behaviorCases(section, rulesOf, scope, ctx = {}, initial = formDefaults
     const at = { fill: label(field), scope };
     if (field.widget === 'select') {
       if (value === undefined) return { ...at, kind: 'select', value: null };
-      return Array.isArray(field.options) && field.options.some((o) => String(o.value) === String(value)) ? { ...at, kind: 'option', value: String(value) } : null;
+      // `option`: su texto, para las plataformas que eligen por lo que se ve (una hoja de opciones, no un <select>).
+      const option = Array.isArray(field.options) ? field.options.find((o) => String(o.value) === String(value)) : null;
+      return option ? { ...at, kind: 'option', value: String(value), option: String(option.label ?? option.value) } : null;
     }
     if (BOOLEAN_WIDGETS.has(field.widget)) return value === undefined || value === true ? { ...at, kind: 'check', value: null } : null;
     if ((field.widget ?? 'input') !== 'input') return null;
@@ -1359,7 +1361,15 @@ const scopeOf = (step) => {
   return step.within ? `group(${base}, ${q(step.within)})` : base;
 };
 
-function stepCode(step) {
+/**
+ * Un paso como código de Playwright. Un dialecto (el de un generador cuyas vistas no son las de la web: tarjetas en
+ * lugar de tablas, hojas en lugar de `<select>`) puede escribirlo a su modo: `dialect.step(step, scope)` devuelve el
+ * código, `null` si el paso no tiene sentido en su plataforma (se omite) o `undefined` para el de siempre. `scope` es
+ * la expresión de dónde se busca (la página, el diálogo o la fila de un repeater).
+ */
+function stepCode(step, dialect = null) {
+  const own = dialect?.step?.(step, scopeOf(step));
+  if (own !== undefined) return own;
   if (step.goto) return `await page.goto(${q(step.goto)});\n    await ready(page);`;
   if (step.noHeading) return `await expect(page.getByRole('heading', { level: 1, name: ${q(step.noHeading)} })).toHaveCount(0);`;
   if (step.tracked) {
@@ -1480,7 +1490,7 @@ function stepCode(step) {
 /** Entrar con una sesión: los permisos solo si los hay (el adaptador los toma como opcionales). */
 const signInCode = (session) => `await signIn(page, ${q(session.roles)}${session.permissions.length ? `, ${q(session.permissions)}` : ''});`;
 
-function caseCode(c) {
+function caseCode(c, dialect = null) {
   const setup = [
     ...(c.features ? [`await features(page, ${q(c.features)});`] : []),
     ...(c.steps.some((s) => s.tracked) ? ['await recordTracking(page);'] : []),
@@ -1488,15 +1498,21 @@ function caseCode(c) {
     ...(c.session ? [`await mocks.session(${q(c.session)});`] : []),
     ...(c.signIn ? [signInCode(c.signIn)] : [])
   ];
-  const body = [...setup, ...c.steps.map(stepCode)].map((line) => `    ${line}`).join('\n');
+  const steps = c.steps.map((step) => stepCode(step, dialect)).filter((code) => code !== null);
+  const body = [...setup, ...steps].map((line) => `    ${line}`).join('\n');
   return `  test(${q(c.title)}, async ({ page }) => {\n${body}\n  });`;
 }
 
-function pageTest(plan, header) {
-  const cases = plan.cases.map(caseCode).join('\n\n');
-  // Solo lo que se usa: el lint del proyecto no admite imports muertos.
+/** Los casos de una página que valen en la plataforma del dialecto (`dialect.skipCase`: los que no tienen equivalente). */
+const casesOf = (plan, dialect) => plan.cases.filter((c) => !dialect?.skipCase?.(c));
+
+function pageTest(plan, header, dialect = null) {
+  const cases = casesOf(plan, dialect)
+    .map((c) => caseCode(c, dialect))
+    .join('\n\n');
+  // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
-  const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn']);
+  const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
   const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'pickOption', 'recordTracking', 'toast', 'tracked'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
@@ -1629,10 +1645,14 @@ export async function chooseNext(select: Locator) {
 
 /**
  * Archivos de aceptación de un generador, sin cabecera de propiedad propia: `header` es el comentario
- * @generated del generador (JSON no lleva). El generador añade `accept/adapter.ts` y su configuración.
+ * @generated del generador (JSON no lleva). El generador añade `accept/adapter.ts` y su configuración. `dialect`:
+ * cómo se escriben los pasos en una plataforma cuyas vistas no son las de la web (ver `stepCode`), qué casos no
+ * tienen equivalente en ella (`skipCase`), qué más exporta su adaptador (`adapter`) y el ancho de sus capturas
+ * (`screenWidth`). Sin él, la web de siempre.
  */
-export function acceptanceFiles(model, { header = '' } = {}) {
+export function acceptanceFiles(model, { header = '', dialect = null } = {}) {
   const plans = acceptancePlan(model);
+  const width = dialect?.screenWidth ?? DEFAULT_SCREEN_WIDTH;
   const server = fs.readFileSync(path.join(here, 'mock-server.js'), 'utf8');
   const screens = screensPlan(model, plans);
   return [
@@ -1647,9 +1667,11 @@ export function acceptanceFiles(model, { header = '' } = {}) {
     },
     { path: `${ACCEPT_DIR}/mock-server.mjs`, content: `${header}${server}` },
     { path: `${ACCEPT_DIR}/mocks.gen.json`, content: `${JSON.stringify(mockData(model), null, 2)}\n` },
-    ...plans.map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header) })),
-    { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header) },
-    { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens), null, 2)}\n` }
+    ...plans
+      .filter((plan) => casesOf(plan, dialect).length > 0)
+      .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect) })),
+    { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },
+    { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` }
   ];
 }
 
@@ -1661,6 +1683,8 @@ export function acceptanceFiles(model, { header = '' } = {}) {
 // datos y la misma sesión que la aceptación, y el índice unidad → frame → captura.
 
 export const SCREENS_DIR = `${ACCEPT_DIR}/design-screens`;
+/** Ancho de las capturas si no se pide otro (FEEL_SCREEN_WIDTH): el de un escritorio; un dialecto móvil da el suyo. */
+const DEFAULT_SCREEN_WIDTH = 1440;
 
 /** Pantallas a capturar: cada página y cada modal abierto desde ella. */
 export function screensPlan(model, plans = acceptancePlan(model)) {
@@ -1693,14 +1717,14 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
 }
 
 /** Índice para el agente de verificación: qué frame y qué captura corresponden a cada unidad (`module` null: el shell). */
-function screensIndex(model, screens) {
+function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
   const layouts = model.layouts.map((layout) => {
     const page = model.pages.find((p) => p.layout?.name === layout.name && p.layout?.scope === layout.scope);
     const shot = page ? screens.find((s) => s.id === page.id) : null;
     return { unit: `layout ${layout.scope}/${layout.name}`, module: layout.scope === 'app' ? null : layout.scope, screen: shot?.file ?? null, figma: layout.reference?.figma ?? null, image: layout.reference?.image ?? null };
   });
   return {
-    width: { env: 'FEEL_SCREEN_WIDTH', default: 1440 },
+    width: { env: 'FEEL_SCREEN_WIDTH', default: width },
     design: model.design.figma,
     screens: [
       ...screens.map((s) => ({ unit: s.unit, module: s.module, screen: s.file, figma: s.figma, image: s.image, state: s.open ? `modal «${s.open.dialog ?? s.open.press}» open` : 'loaded' })),
@@ -1709,7 +1733,7 @@ function screensIndex(model, screens) {
   };
 }
 
-function screensTest(screens, header) {
+function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
   const cases = screens.map((s) => {
     const lines = [
       ...(s.signIn ? [signInCode(s.signIn)] : []),
@@ -1733,7 +1757,7 @@ import { ${screens.some((s) => s.open) ? 'expect, test' : 'test'} } from '@playw
 import { ${adapter.join(', ')} } from './adapter';
 import { ${helpers.join(', ')} } from './feel.gen';
 
-const width = Number(process.env.FEEL_SCREEN_WIDTH ?? 1440);
+const width = Number(process.env.FEEL_SCREEN_WIDTH ?? ${width});
 
 test.describe('design-screens', () => {
   test.use({ viewport: { width, height: 900 } });
