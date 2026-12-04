@@ -251,7 +251,7 @@ paso a paso con el agente.
 | E1 — extraer lo compartido de feel-react | hecho | `@feel-system/feel-react/shared` (`src/shared.js`): capa de API (`apiFiles`, con `http.ts` y los mocks MSW), store de sesión, estado declarado, condiciones, paginación y optimistas; `src/scaffold/platform.js` (`WEB`: almacenamiento de los stores persistidos) y `rebrand` en `render.js`. `test/shared.test.js`: con una plataforma nativa no queda nada de la web ni del router, y con la web sale lo mismo que en feel-react. Golden sin cambios |
 | E2 — paquete y proyecto que arranca | hecho | CLI `feel-expo build`/`check` (`--app-id`, `--refresh`, `--prune`), `src/scaffold/` (`project`, `theme`, `app`, `routes`, `screens`, `shared`, `tests`, `docs`), `docs/expo/` niveles 0–2; `expo` en `KNOWN_GENERATORS`; `record.ts` pasa a lo compartido de feel-react. Probado sobre la fixture `store`: `npm install`, typecheck con rutas tipadas, lint, jest (4), `expo export -p web`, `expo-doctor` 20/20, `expo prebuild` de Android y navegación en Chromium (portada, detalle, redirección, guarda → login, 404) contra el servidor de mocks; tests en `test/scaffold.test.js` |
 | E3 — DSL: bloque `mobile` (D11) | hecho | feel-core: `mobile.navigation` en la app y en los layouts, `modals[].mobile.presentation`, `gen/mobile.js` (heurística), `CHK-MOBILE-NAV`/`CHK-MOBILE-TABS`, `feel describe`, `references/mobile.md` de `/feel-design`; D11 en `completed_plans/PLAN-DSL.md`. feel-expo: cada página en el subgrupo de su módulo; el `_layout` del grupo es `Stack`, `Tabs` o `Drawer` (`navigation.gen.ts`, `NavigationMenu` sembrado, `DrawerButton`), con una pila por módulo. La fixture `store` sale en drawer. Probado sobre ella en drawer y con `mobile: { navigation: tabs }`: typecheck, lint, jest, `expo export -p web`, `expo-doctor` 20/20 y en Chromium (menú y pestañas sin Administración sin sesión, navegación, enlace profundo, guarda → login) |
-| E4 — tema y `common` | pendiente | |
+| E4 — tema y `common` | hecho | `src/scaffold/common.js` (`COMPONENTS` con piezas y `compoundVariants`, `catalog.json`) y las vistas en `assets/common/` (21 componentes, 11 secciones, infraestructura generada: `cn`, interop de `expo-image`, `useThemeColor`, `AsyncBoundary`); de feel-react/shared, `commonInfrastructure` (formato, tipos de sección con `PickedFile`, stores de toasts y confirmaciones) y `commonMessagesContent`; `i18n.ts` mínimo (idioma del teléfono); `ThemeScope`; `Toaster` y `ConfirmDialog` en el layout raíz. Probado sobre `store`: typecheck, lint, jest (11), `expo export -p web`, `expo-doctor` 20/20 y una pantalla de muestra en Chromium en claro y oscuro (tonos, controles, modal, tabla en tarjetas, formatos en es/EUR). `scripts/dump-store.mjs` vuelca el proyecto para iterar |
 | E5 — páginas, formularios y estado | pendiente | |
 | E6 — aceptación web y Maestro | pendiente | |
 | E7 — EAS Build y Submit | pendiente | |
@@ -288,6 +288,40 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E4
+
+- **Un componente son varias piezas (slots), cada una con su cva**: en React Native el color del texto no se hereda de
+  la vista, así que la caja y su texto llevan clases aparte (`buttonVariants`, `buttonTextVariants`). Los ejes son
+  comunes a las piezas y `<X>Variants` es la intersección de sus `VariantProps`.
+- **Nunca dos clases para la misma propiedad**: NativeWind no resuelve conflictos por orden como el CSS. Lo que combina
+  dos ejes (tono × apariencia, marcado × inválido) va en `compoundVariants`; los ejes sueltos no llevan color.
+- **Mismos nombres y props que feel-react** (`DataTable`, `ItemList`, `FormSection`…, `section-types.ts` compartido):
+  los hooks de página de E5 alimentan a los dos igual. Lo que cambia en el móvil: la tabla es una lista de tarjetas (la
+  primera columna es el título; las ordenables, una barra de chips), las cuadrículas tienen una o dos columnas,
+  `Select`/`MultiSelect`/`Combobox` abren una hoja inferior, `Range` es un paso a paso (−/+, `adjustable` para lectores
+  de pantalla), `FormSection` no tiene `<form>` (sus `actions` reciben `submit`) y liga cada campo con `Controller`.
+- **Las colecciones pintan todas sus filas** (van dentro del `ScrollView` de la pantalla, junto a otras secciones); una
+  pantalla que solo es una lista larga o infinita puede pasarla a FlashList. `BarChart` son vistas con ancho en %:
+  `react-native-svg` queda para gráficos de verdad.
+- **Las vistas son archivos reales** (`assets/common/`), no plantillas: no dependen del modelo. Lo generado lleva la
+  cabecera al emitirse.
+- **`role` y `aria-*`** (RN ≥ 0.71, RN Web 0.19+) en los componentes nuevos; los controles se nombran con
+  `aria-label` = etiqueta del campo (no hay `<label for>`). En la web RN Web ya hace `dialog` el modal de arriba (con
+  las props sobrantes, así que se nombra con `aria-label` en `<Modal>`): el panel solo es `dialog` en el móvil. Medido:
+  sin eso salían tres `dialog`, uno de ellos el de una hoja cerrándose.
+- **`ThemeScope`**: en la web `<Modal>` se monta en un portal, fuera de las variables CSS de `ThemeProvider`, y salía
+  sin estilos; el modal vuelve a poner los tokens. En el móvil las variables de NativeWind viajan por contexto.
+- **`useThemeColor`** para las pocas props que piden un color y no una clase (`ActivityIndicator`,
+  `placeholderTextColor`); `cssInterop` de `expo-image` para que `Image` acepte `className`.
+- **i18n adelantado a lo mínimo**: `format.ts` y `messages.ts` (compartidos) leen `./i18n`, así que feel-expo emite ya
+  `i18n.ts` con los idiomas, moneda, zona e idioma del teléfono (`expo-localization`). Cambiar de idioma en la app llega
+  con E5. Los textos propios de feel-expo (`goHome`, `choose`…) se añaden a los comunes con `extra`.
+- **Archivos subidos**: `FieldConfig.upload` recibe un `PickedFile` (uri, nombre, tipo, tamaño), no un `File`; el
+  selector (expo-document-picker / expo-image-picker) llega con las subidas en E5.
+- **Sin `feel:catalog`/`feel:check` todavía**: el catálogo se siembra y el agente lo mantiene; su sincronización y la
+  regla de colores fuera del tema llegan con `feel-check.js` (E11). Mientras, `test/common.test.js` vigila que las
+  vistas solo usen colores del tema.
 
 ### E3
 

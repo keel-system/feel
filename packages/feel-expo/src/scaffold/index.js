@@ -3,6 +3,7 @@
 
 import { stackFileContent } from '@feel-system/feel-core/gen';
 import { appFiles } from './app.js';
+import { commonFiles } from './common.js';
 import { docsFiles } from './docs.js';
 import { navigationFiles } from './navigation.js';
 import { projectFiles } from './project.js';
@@ -18,6 +19,7 @@ export async function scaffoldApp(model, { stack }) {
     ...projectFiles(model, stack),
     ...(await themeFiles(model)),
     ...appFiles(model),
+    ...commonFiles(model),
     ...(await sharedFiles(model)),
     ...routeFiles(model),
     ...navigationFiles(model),

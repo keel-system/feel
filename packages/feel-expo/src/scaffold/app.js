@@ -2,14 +2,13 @@
 // QueryClient, el entorno tipado, el almacenamiento (MMKV, SecureStore, memoria) y la guarda de acceso. Junto a
 // ellos, lo que se comparte con feel-react (capa de API, sesión, estado declarado…) con la plataforma nativa.
 
-import { HEADER, ROUTES_DIR, generated, seed } from './render.js';
+import { HEADER, ROUTES_DIR, generated, str } from './render.js';
 
 export const STORAGE_FILE = 'src/common/lib/storage.ts';
 export const ENV_FILE = 'src/common/lib/env.ts';
 export const QUERY_CLIENT_FILE = 'src/common/lib/query-client.ts';
 export const GUARD_FILE = 'src/common/navigation/guard.tsx';
 export const NOT_FOUND_FILE = 'src/common/navigation/not-found.tsx';
-export const MESSAGES_FILE = 'src/common/messages.ts';
 
 /**
  * Dónde guarda un store persistido (contrato de `platform` en feel-react/shared). En el móvil no hay pestañas: lo
@@ -158,12 +157,15 @@ function rootLayout(model) {
   return generated(
     `${ROUTES_DIR}/_layout.tsx`,
     `${HEADER(model.name)}import '../global.css';
+import '../common/lib/interop';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useSyncExternalStore } from 'react';
+import { ConfirmDialog } from '../common/components/confirm-dialog/confirm-dialog';
+import { Toaster } from '../common/components/toaster/toaster';
 import { queryClient } from '../common/lib/query-client';
 import { useSessionStore } from '../common/stores/session.store';
 import { ThemeProvider } from '../theme/theme-provider';
@@ -185,6 +187,8 @@ export default function RootLayout() {
       <ThemeProvider>
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false }} />
+        <Toaster />
+        <ConfirmDialog />
       </ThemeProvider>
     </QueryClientProvider>
   );
@@ -267,16 +271,49 @@ export default function NotFoundRoute() {
   return [component, route];
 }
 
-function messagesFile(model) {
-  return seed(
-    MESSAGES_FILE,
-    `// Texts shared by the whole app (not the ones of a page: those come from the spec). Yours: translate or reword.
-export const messages = {
-  notFound: 'Page not found',
-  goHome: 'Go to the start',
-} as const;
+export const I18N_FILE = 'src/common/lib/i18n.ts';
+
+/**
+ * Los idiomas de la app (i18n del diseño): el de la carga es el primero del teléfono que la app ofrece. Lo leen los
+ * formatos (format.ts) y los textos comunes (messages.ts), igual que en feel-react.
+ */
+function i18nFiles(model) {
+  if (!model.i18n) return [];
+  const { locales, currency, timeZone } = model.i18n;
+  return [
+    generated(
+      I18N_FILE,
+      `${HEADER(model.name)}import { getLocales } from 'expo-localization';
+
+/** The languages of the app (i18n.locales): the texts of the spec are in the first one. */
+export const LOCALES = [${locales.map(str).join(', ')}] as const;
+export type Locale = (typeof LOCALES)[number];
+export const DEFAULT_LOCALE: Locale = ${str(locales[0])};
+
+/** Currency of the values with format: currency (i18n.currency). */
+export const CURRENCY = ${str(currency ?? 'USD')};
+/** Time zone of the formatted dates (i18n.timeZone); undefined: the one of the phone. */
+export const TIME_ZONE: string | undefined = ${timeZone ? str(timeZone) : 'undefined'};
+
+/** The first language of the phone's settings that the app offers, else the default. */
+function deviceLocale(): Locale {
+  for (const { languageTag, languageCode } of getLocales()) {
+    const match = LOCALES.find((locale) => locale === languageTag) ?? LOCALES.find((locale) => locale === languageCode);
+    if (match) return match;
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** The language of this launch: every text and format is read in it once. */
+export const LOCALE: Locale = deviceLocale();
+
+/** The value of the current language among those of every language: localized({ es: …, en: … }). */
+export function localized<T>(values: Readonly<Record<Locale, T>>): T {
+  return values[LOCALE];
+}
 `
-  );
+    )
+  ];
 }
 
 export function appFiles(model) {
@@ -287,6 +324,6 @@ export function appFiles(model) {
     rootLayout(model),
     guardFile(model),
     ...notFoundFiles(model),
-    messagesFile(model)
+    ...i18nFiles(model)
   ];
 }

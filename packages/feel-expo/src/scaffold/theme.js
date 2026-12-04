@@ -74,6 +74,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     </View>
   );
 }
+
+/**
+ * The tokens again, for what is drawn outside the root view: on the web a <Modal> is mounted in a portal, out of
+ * reach of the variables of ThemeProvider. Wrap the content of anything portaled with it.
+ */
+export function ThemeScope({ children, className }: { children: ReactNode; className?: string }) {
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  return (
+    <View style={themes[scheme]} className={className ?? 'flex-1'}>
+      {children}
+    </View>
+  );
+}
 `;
 
   const tailwind = `${HEADER(model.name)}// Every class comes from a token of src/theme/tokens.ts: add a token there, then run \`feel-expo build --refresh\`.

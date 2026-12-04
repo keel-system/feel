@@ -1,0 +1,47 @@
+import type { ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { tabsTabVariants, tabsTextVariants, tabsVariants, type TabsVariants } from './tabs.variants';
+
+export interface TabItem {
+  id: string;
+  label: string;
+  content: ReactNode;
+}
+
+export interface TabsProps extends Omit<TabsVariants, 'active'> {
+  tabs: readonly TabItem[];
+  /** Controlled by the screen (a route param, so a link can open a tab). */
+  active: string;
+  onChange: (id: string) => void;
+  label?: string;
+}
+
+export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsProps) {
+  const current = tabs.find((tab) => tab.id === active) ?? tabs[0];
+  return (
+    <View>
+      <View role="tablist" aria-label={label} className={tabsVariants({ appearance, size })}>
+        {tabs.map((tab) => {
+          const selected = tab.id === current?.id;
+          return (
+            <Pressable
+              key={tab.id}
+              role="tab"
+              aria-selected={selected}
+              aria-label={tab.label}
+              onPress={() => onChange(tab.id)}
+              className={tabsTabVariants({ appearance, size, active: selected })}
+            >
+              <Text className={tabsTextVariants({ size, active: selected })}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {current ? (
+        <View role="tabpanel" aria-label={current.label} className="pt-4">
+          {current.content}
+        </View>
+      ) : null}
+    </View>
+  );
+}

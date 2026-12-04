@@ -247,7 +247,9 @@ npm run build:dev  # a development build for your phone, built by EAS (needs you
 |---|---|
 | \`src/app/\` | Expo Router: one file per route (generated, no logic). Every file in it is a route. |
 | \`src/theme/tokens.ts\` | The design system: colors and radii, light and dark. The only place with colors. |
-| \`src/common/\` | Everything shared: navigation guard, stores, typed env, storage, HTTP. |
+| \`src/common/components/\` | Base components with their variants (\`*.variants.ts\`) and \`catalog.json\`: look there before creating one. |
+| \`src/common/sections/\` | One renderer per section type of the design (form, table, list, cards, detail…). |
+| \`src/common/\` | Everything else shared: navigation guard, stores, typed env, storage, HTTP, formats, texts. |
 | \`src/api/<service>/\` | Typed client, queries and mutations of each backend contract. |
 | \`src/modules/<module>/\` | One folder per module: its screens, components and texts. |
 | \`app.config.ts\` · \`eas.json\` | The native app per variant (development, preview, production) and its EAS build profiles. |

@@ -45,6 +45,9 @@ export const DEPENDENCIES = {
   'react-native-worklets': { version: '0.13.0', license: 'MIT', sdk: true },
   '@shopify/flash-list': { version: '~2.3.2', license: 'MIT', sdk: true },
   nativewind: { version: '4.2.7', license: 'MIT' },
+  // Variantes de los componentes de common (las mismas versiones que feel-react).
+  'class-variance-authority': { version: '0.7.1', license: 'Apache-2.0' },
+  clsx: { version: '2.1.1', license: 'MIT' },
   tailwindcss: { version: '3.4.19', license: 'MIT' },
   '@tanstack/react-query': { version: '5.108.4', license: 'MIT' },
   zustand: { version: '5.1.0', license: 'MIT' },

@@ -38,6 +38,8 @@ tiendas.
 | `src/app/` | generador | Rutas de Expo Router: una por página, agrupadas por layout, con guarda de acceso |
 | `src/modules/<m>/pages/<p>/<p>-screen.tsx` | agente | La pantalla de cada página |
 | `src/theme/tokens.ts` | agente | Design system: tokens de `@feel-system/ui` en RGB (claro y oscuro) |
+| `src/common/components/`, `src/common/sections/` | agente | Componentes base (NativeWind + cva, variantes literales del tema), su `catalog.json` y un renderizador por tipo de sección |
+| `src/common/lib/format.ts`, `section-types.ts`, stores de toasts y confirmaciones | generador | Infraestructura de `common` compartida con feel-react |
 | `src/api/`, `src/common/lib/http.ts`, stores | generador | Compartidos con feel-react (`@feel-system/feel-react/shared`) |
 | `app.config.ts` | generador | La app nativa por variante (development, preview, production) |
 | `eas.json`, `eas-project.json` | usuario | Perfiles de EAS Build y el proyecto de EAS |
