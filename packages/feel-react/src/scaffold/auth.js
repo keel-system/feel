@@ -29,6 +29,12 @@ export function signedOutPath(model) {
 
 const segments = (field) => `[${String(field).split('.').map(str).join(', ')}]`;
 
+/** auth.gen.ts (sin router ni navegador: lo comparte feel-expo); null si la app no declara auth. */
+export function authLibFile(model) {
+  const auth = authOf(model);
+  return auth ? authFile(model, auth) : null;
+}
+
 function authFile(model, auth) {
   const { signIn, signOut, me, refresh } = auth.ops;
   const api = (op) => `${camelCase(op.service)}Api`;

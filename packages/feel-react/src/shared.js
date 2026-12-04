@@ -1,18 +1,24 @@
 // `@feel-system/feel-react/shared`: los renderizadores de feel-react cuyo código emitido no depende del navegador ni
 // del router, para otros generadores React (feel-expo). Escriben en las mismas rutas (`src/api/<servicio>/`,
-// `src/common/lib/`, `src/common/stores/`), así que el otro proyecto sigue esa forma. Lo vigila test/shared.test.js.
+// `src/common/lib/`, `src/common/stores/`, `src/modules/<m>/`), así que el otro proyecto sigue esa forma. Lo vigila
+// test/shared.test.js.
 //
-// Uso: llamar con `{ platform }` donde se acepte (almacenamiento de los stores persistidos) y pasar el resultado por
-// `rebrand(files, model.name, '<generador>')` para que la cabecera @generated nombre al generador que los emite.
+// Uso: llamar con `{ platform }` donde se acepte (almacenamiento de los stores persistidos, router de los hooks de
+// página, archivo elegido en un campo file) y pasar el resultado por `rebrand(files, model.name, '<generador>')`
+// para que la cabecera @generated nombre al generador que los emite.
 //
-// No se comparten (cada generador emite los suyos con la misma API): env.ts, i18n.ts, features.gen.ts,
-// analytics.ts, realtime.ts, upload.ts, download.ts, use-online.ts, lo del router (navegación, migas, cabecera de
-// documento, use-sign-out, hooks de página) y los componentes. De common sí se comparten la infraestructura sin DOM
-// (`commonInfrastructure`: formato, tipos de las secciones, stores de toasts y confirmaciones) y sus textos
+// Los hooks de página (`pageHook`) importan de la plataforma `getRouteApi`, `useNavigate`, `useMatch` y
+// `useBlocker` con la API de TanStack Router: el otro generador los implementa sobre su router. Importan además
+// archivos que cada plataforma emite con la misma API (`pageNeeds`): document.ts (usePageHead), use-sign-out.ts,
+// ui.store.ts (columnas), download.ts, upload.ts y realtime.ts.
+//
+// No se comparten: env.ts, i18n.ts, analytics.ts (del agente), use-online.ts, lo del router (navegación, migas,
+// cabecera de documento, use-sign-out) y los componentes y vistas. De common sí se comparten la infraestructura sin
+// DOM (`commonInfrastructure`: formato, tipos de las secciones, stores de toasts y confirmaciones) y sus textos
 // (`commonMessagesContent`).
 
-export { WEB } from './scaffold/platform.js';
-export { HEADER, apiFile, generated, literal, rebrand, relativeImport, seed, str } from './scaffold/render.js';
+export { TANSTACK_ROUTER, WEB } from './scaffold/platform.js';
+export { HEADER, apiFile, generated, literal, messagesFile, rebrand, relativeImport, seed, str } from './scaffold/render.js';
 export { apiFiles, keysVar, mutationName, probeQuery, queryName } from './scaffold/api.js';
 export { SESSION_STORE_FILE, sessionStoreFile } from './scaffold/app.js';
 export { CLIENT_STATE_FILE, stateFiles, stateHookName, stateStoreFile } from './scaffold/state.js';
@@ -21,4 +27,21 @@ export { PAGING_FILE, infiniteQueryName, pagingLibFile } from './scaffold/paging
 export { OPTIMISTIC_FILE, optimisticLibFile } from './scaffold/live.js';
 export { RECORD_FILE, commonInfrastructure, recordLibFile } from './scaffold/common.js';
 export { commonMessagesContent } from './scaffold/i18n.js';
+export { AUTH_FILE, SIGN_OUT_FILE, authLibFile, authOf, signedOutPath } from './scaffold/auth.js';
+export { ERRORS_FILE, errorsLib, reportsErrors } from './scaffold/errors.js';
+export { ANALYTICS_FILE, ANALYTICS_GEN_FILE, FEATURES_FILE, analyticsLib, featuresLib, usesFeatures, usesTracking } from './scaffold/features.js';
+export { DOCUMENT_FILE, needsHead } from './scaffold/head.js';
+export {
+  Imports,
+  customSectionFiles,
+  headHookName,
+  hookName,
+  modalHookName,
+  pageHook,
+  pageHookFile,
+  pageNeeds,
+  pageSearch,
+  pageSupportFiles,
+  pageView
+} from './scaffold/pages.js';
 export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';

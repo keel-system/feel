@@ -67,3 +67,40 @@ test('shared: rebrand cambia solo la cabecera @generated', async () => {
   const untouched = shared.rebrand([shared.seed('a.ts', 'export {};\n')], model.name, 'feel-expo');
   assert.equal(untouched[0].content, 'export {};\n');
 });
+
+// E5: los hooks de página con el router y el archivo de otra plataforma.
+const NATIVE_PAGES = {
+  ...NATIVE,
+  router: {
+    module: 'src/common/navigation/router.ts',
+    path: (p) => p.replace(/:([A-Za-z_]\w*)/g, '[$1]'),
+    routeId: (page) => page.path.replace(/:([A-Za-z_]\w*)/g, '[$1]'),
+    childRouteId: (page, child) => child.path.replace(/:([A-Za-z_]\w*)/g, '[$1]')
+  },
+  file: { type: 'PickedFile', from: 'src/common/sections/section-types.ts', schema: (message, imports) => `${imports.add('src/common/lib/picked-file.ts', 'pickedFile')}(${message ?? ''})` }
+};
+
+test('shared: los hooks de página importan el router de la plataforma, no TanStack Router', () => {
+  for (const page of model.pages) {
+    const { file } = shared.pageHook(model, page, { platform: NATIVE_PAGES });
+    assert.doesNotMatch(file.content, /@tanstack\/react-router|\bFile\b(?!s)|z\.instanceof/, file.path);
+  }
+  const list = shared.pageHook(model, model.page('catalog/product-list'), { platform: NATIVE_PAGES }).file.content;
+  assert.match(list, /import \{ getRouteApi, useMatch, useNavigate \} from '\.\.\/\.\.\/\.\.\/\.\.\/common\/navigation\/router';/);
+  assert.match(list, /const route = getRouteApi\('\/catalog'\);/);
+  assert.match(list, /rowLink: \(row: \(typeof rows\)\[number\]\) => \(\{ to: '\/catalog\/\[id\]' as const, params: \{ id: String\(row\.id\) \} \}\)/);
+  const upload = shared.pageHook(model, model.page('admin/product-new'), { platform: NATIVE_PAGES }).file.content;
+  assert.match(upload, /upload: \(file: PickedFile, onProgress/);
+  assert.match(upload, /import type \{ PickedFile \} from '\.\.\/\.\.\/\.\.\/\.\.\/common\/sections\/section-types';/);
+});
+
+test('shared: sin plataforma, pageHook y pageView emiten lo mismo que feel-react', async () => {
+  const react = new Map((await scaffoldApp(model, { stack: {} })).map((f) => [f.path, f.content]));
+  for (const page of model.pages) {
+    const { file, hooks } = shared.pageHook(model, page);
+    assert.equal(file.content, react.get(file.path), file.path);
+    const view = shared.pageView(model, page, hooks);
+    assert.equal(view.content, react.get(view.path), view.path);
+  }
+  for (const file of shared.pageSupportFiles(model)) assert.equal(file.content, react.get(file.path), file.path);
+});

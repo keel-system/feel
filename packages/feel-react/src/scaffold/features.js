@@ -43,7 +43,8 @@ export function featureCode(node) {
   return feature ? `${feature.on ? '' : '!'}isOn(${str(feature.id)})` : null;
 }
 
-function featuresLib(model) {
+/** `envVar`: la variable de entorno de las flags del build; `override`: cómo se nombra la lista que las sustituye. */
+export function featuresLib(model, { envVar = 'VITE_FEATURES', override = 'localStorage' } = {}) {
   const ids = model.features.map((f) => f.id);
   const defaults = model.features.filter((f) => f.default).map((f) => f.id);
   return generated(
@@ -63,7 +64,7 @@ const STORAGE_KEY = ${str(featuresStorageKey(model.name))};
 
 const isFeature = (value: unknown): value is Feature => FEATURES.some((feature) => feature === value);
 
-/** The flags on for this load: localStorage, else VITE_FEATURES, else the defaults. */
+/** The flags on for this load: ${override}, else ${envVar}, else the defaults. */
 function enabledFeatures(): ReadonlySet<Feature> {
   try {
     const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
@@ -83,7 +84,7 @@ export const isOn = (feature: Feature): boolean => enabled.has(feature);
   );
 }
 
-function analyticsLib(model) {
+export function analyticsLib(model) {
   const events = [...new Set(trackedNodes(model).map((node) => trackOf(node).event))].sort();
   return generated(
     ANALYTICS_GEN_FILE,

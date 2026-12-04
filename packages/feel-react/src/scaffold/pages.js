@@ -21,17 +21,16 @@ import { ANALYTICS_GEN_FILE, FEATURES_FILE, featureCode, trackCall } from './fea
 import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { CLIENT_STATE_FILE, stateHookName, stateIn, stateRead, stateStoreFile, stateVar } from './state.js';
 import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
+import { WEB } from './platform.js';
 import {
   HEADER,
   generated,
-  layoutRouteId,
   literal,
   messagesFile,
   pageComponent,
   pageDir,
   pageFile,
   relativeImport,
-  routerPath,
   seed,
   str
 } from './render.js';
@@ -52,9 +51,21 @@ const objKey = (key) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : str(key)
 export const pageHookFile = (page) => `${pageDir(page)}/use-${page.name}.gen.ts`;
 
 /** Id de la ruta de TanStack Router de una página (con el layout sin path delante). */
-export function pageRouteId(page) {
-  const path = routerPath(page.path);
-  return page.layout ? `/${layoutRouteId(page.layout)}${path}` : path;
+export const pageRouteId = (page) => WEB.router.routeId(page);
+
+/** El router de los hooks (plataforma): TanStack Router en la web. */
+const routerOf = (ctx) => ctx.platform?.router ?? WEB.router;
+
+/**
+ * El archivo elegido en un campo file (plataforma; File en la web): `type()` da su tipo (importándolo si no es
+ * global) y `schema(message)` su schema Zod, con sus imports.
+ */
+function fileOf(ctx, imports) {
+  const file = ctx.platform?.file ?? WEB.file;
+  return {
+    type: () => (file.from ? imports.add(file.from, file.type, { type: true }) : file.type),
+    schema: (message) => file.schema(message, imports)
+  };
 }
 
 const COLLECTIONS = new Set(['table', 'list', 'cards']);
@@ -71,7 +82,6 @@ const conditional = (raw) => raw !== undefined && raw !== true;
 /** Una subruta de la página (D5): el modal con route o la pestaña routed de ese id, o null. */
 const childOf = (page, kind, id) => childRoutes(page).find((c) => c.kind === kind && c.id === id) ?? null;
 const childRouteVar = (child) => camelCase(`${child.id}-${child.kind}-route`);
-const childRouteId = (page, child) => `${pageRouteId(page)}/${routerPath(child.segment)}`;
 /** Los parámetros de ruta que ve una sección: los de la página y, en un modal con route, los suyos. */
 const routeParamsOf = (ctx) => ctx.routeParams ?? ctx.page.routeParams;
 
@@ -298,7 +308,7 @@ function navigateTarget(ctx, ref, given = {}, scope = {}) {
     .filter(([name]) => !target.routeParams.includes(name) && searchKeys.has(name))
     .map(([name, raw]) => `${objKey(name)}: ${valueOf(raw, { type: 'string' }, scope, ctx) ?? 'undefined'}`);
   return {
-    to: str(routerPath(target.path)),
+    to: str(routerOf(ctx).path(target.path)),
     params: params.length ? `{ ${params.join(', ')} }` : null,
     search: search.length ? `{ ${search.join(', ')} }` : null,
     todo
@@ -386,7 +396,7 @@ function moduleMessages(module, texts) {
   return { title: own.title, pages };
 }
 
-function messagesFor(model, module) {
+export function messagesFor(model, module) {
   const file = messagesFile(module.name);
   const value = localizedLiteral(model, (texts) => moduleMessages(module, texts));
   const content = multiLocale(model)
@@ -687,7 +697,7 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
         return `${objKey(name)}: ${expr ?? "''"}`;
       });
       if (todo.length) fields.push(`// TODO(feel): resolve ${todo.join(', ')}.`);
-      const link = `{ to: ${str(routerPath(child.path))} as const${params.length ? `, params: { ${params.join(', ')} }` : ''}, search: true as const }`;
+      const link = `{ to: ${str(routerOf(ctx).path(child.path))} as const${params.length ? `, params: { ${params.join(', ')} }` : ''}, search: true as const }`;
       const usesRow = rowArg && /\brow\b/.test(link);
       if (usesRow) state.rowArgs.add(key);
       fields.push(usesRow ? `link: (${rowArg}) => (${link})` : `link: ${link}`);
@@ -839,13 +849,14 @@ function fieldSchema(field, rules, kind, state) {
   const upload = rules.upload;
   if (rules.valueType === 'file' && !upload?.operation) {
     // Un archivo que viaja en el cuerpo multipart del formulario: el File (o los File) tal cual.
+    const picked = fileOf(state.ctx, state.imports);
     if (upload?.multiple) {
       state.common = true;
-      return `z.array(z.instanceof(File))${v.required ? `.min(1, ${custom ?? 'common.required'})` : ''}`;
+      return `z.array(${picked.schema(null)})${v.required ? `.min(1, ${custom ?? 'common.required'})` : ''}`;
     }
-    if (!v.required) return 'z.instanceof(File).optional()';
+    if (!v.required) return `${picked.schema(null)}.optional()`;
     state.common = true;
-    return `z.instanceof(File, { error: ${custom ?? 'common.required'} })`;
+    return picked.schema(custom ?? 'common.required');
   }
   if (rules.valueType === 'file' && upload.multiple) {
     // Varios archivos subidos aparte: la lista de sus referencias.
@@ -1051,7 +1062,7 @@ function fileConfig(ctx, upload, imports) {
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
   parts.push(
-    `upload: (file: File, onProgress: (fraction: number) => void) => uploadFile(${str(op.method)}, ${str(op.path)}, ${str(part)}, file, onProgress).then((response) => textOf(fieldValue(response ?? {}, ${str(upload.value)})))`
+    `upload: (file: ${fileOf(ctx, imports).type()}, onProgress: (fraction: number) => void) => uploadFile(${str(op.method)}, ${str(op.path)}, ${str(part)}, file, onProgress).then((response) => textOf(fieldValue(response ?? {}, ${str(upload.value)})))`
   );
   return parts;
 }
@@ -1177,14 +1188,14 @@ function sectionHook(ctx, entry, imports) {
   if (section.type === 'tabs' && section.routed && ctx.page.spec.sections.includes(section)) {
     // routed (D5): cada pestaña salvo la primera es una subruta; la activa es la que coincide.
     const children = childRoutes(ctx.page).filter((c) => c.kind === 'tab' && c.section === section);
-    imports.add('@tanstack/react-router', 'useMatch');
+    imports.add(routerOf(ctx).module, 'useMatch');
     state.navigate = true;
-    for (const child of children) state.queries.push(`  const ${camelCase(`${child.id}-tab`)} = useMatch({ from: ${str(childRouteId(ctx.page, child))}, shouldThrow: false });`);
+    for (const child of children) state.queries.push(`  const ${camelCase(`${child.id}-tab`)} = useMatch({ from: ${str(routerOf(ctx).childRouteId(ctx.page, child))}, shouldThrow: false });`);
     const first = section.tabs[0]?.id ?? '';
     ret.push(`active: ${children.map((c) => `${camelCase(`${c.id}-tab`)} ? ${str(c.id)} : `).join('')}${str(first)}`);
     const params = ctx.page.routeParams.length ? `, params: { ${ctx.page.routeParams.map((n) => `${objKey(n)}: params.${n}`).join(', ')} }` : '';
     if (ctx.page.routeParams.length) ctx.uses.params = true;
-    const go = (path) => `void navigate({ to: ${str(routerPath(path))}${params}, search: true });`;
+    const go = (path) => `void navigate({ to: ${str(routerOf(ctx).path(path))}${params}, search: true });`;
     const branches = children.map((c, i) => `${I}  ${i ? 'else ' : ''}if (id === ${str(c.id)}) ${go(c.path)}`);
     ret.push(`setActive: (id: string) => {\n${branches.join('\n')}\n${I}  else ${go(ctx.page.path)}\n${I}}`);
     if (section.tabs.some((tab) => conditional(tab.visible))) {
@@ -1543,7 +1554,7 @@ function sectionHook(ctx, entry, imports) {
     } else ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
     if (section.unsaved === 'confirm') {
       // unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña).
-      imports.add('@tanstack/react-router', 'useBlocker');
+      imports.add(routerOf(ctx).module, 'useBlocker');
       imports.add('react-hook-form', 'useFormState');
       imports.add('react', 'useRef');
       state.confirm = true;
@@ -1649,7 +1660,7 @@ function sectionHook(ctx, entry, imports) {
   } else if (ctx.uses.search) head.push(`  const search = ${routeApi}.useSearch();`);
   if (state.navigateSearch) head.push(`  const navigateSearch = ${routeApi}.useNavigate();`);
   if (state.navigate) {
-    imports.add('@tanstack/react-router', 'useNavigate');
+    imports.add(routerOf(ctx).module, 'useNavigate');
     head.push('  const navigate = useNavigate();');
   }
   if (state.queryClient) {
@@ -1677,7 +1688,7 @@ function sectionHook(ctx, entry, imports) {
   if (state.common) imports.add('src/common/messages.ts', 'messages as common');
   if (state.reload) ctx.needsReload = true;
   if (ctx.uses.params || ctx.uses.search || state.navigateSearch) {
-    if (own) ctx.childApis.set(routeApi, childRouteId(ctx.page, own));
+    if (own) ctx.childApis.set(routeApi, routerOf(ctx).childRouteId(ctx.page, own));
     else ctx.needsRoute = true;
   }
   ctx.routeParams = null;
@@ -1730,11 +1741,16 @@ ${returned}
   };
 }
 
-function pageHook(model, page) {
+/**
+ * use-<página>.gen.ts: la lógica de la página, un hook por sección. `platform` (feel-react/shared) decide el router
+ * del que importa y el tipo de los archivos elegidos; sin ella, la web. Devuelve el archivo y, por sección, lo que
+ * la vista necesita saber de su hook.
+ */
+export function pageHook(model, page, { platform = WEB } = {}) {
   const file = pageHookFile(page);
   const imports = new Imports(file);
   const search = pageSearch(page);
-  const ctx = { model, page, search: new Map(search), needsReload: false, needsRoute: false, uses: {}, childApis: new Map() };
+  const ctx = { model, page, platform, search: new Map(search), needsReload: false, needsRoute: false, uses: {}, childApis: new Map() };
   const entries = pageSections(page).filter(({ section }) => section.type !== 'custom');
   const hooks = entries.map((entry) => ({ entry, ...sectionHook(ctx, entry, imports) }));
   imports.add(messagesFile(page.module), 'messages');
@@ -1745,8 +1761,8 @@ function pageHook(model, page) {
     .join('');
 
   const blocks = [];
-  if (ctx.needsRoute || ctx.childApis.size) imports.add('@tanstack/react-router', 'getRouteApi');
-  if (ctx.needsRoute) blocks.push(`const route = getRouteApi(${str(pageRouteId(page))});`);
+  if (ctx.needsRoute || ctx.childApis.size) imports.add(routerOf(ctx).module, 'getRouteApi');
+  if (ctx.needsRoute) blocks.push(`const route = getRouteApi(${str(routerOf(ctx).routeId(page))});`);
   for (const [name, id] of ctx.childApis) blocks.push(`const ${name} = getRouteApi(${str(id)});`);
   blocks.push(`const texts = messages.pages${prop(camelCase(page.name))}.sections;`);
   if (ctx.needsReload) {
@@ -1772,9 +1788,9 @@ export const modalHookName = (child) => `use${pascalCase(child.id)}Modal`;
 /** use<Modal>Modal (D5): un modal con dirección propia está abierto mientras coincide; cerrarlo vuelve a la página. */
 function modalHook(ctx, child, imports) {
   const { page } = ctx;
-  imports.add('@tanstack/react-router', 'useMatch');
-  imports.add('@tanstack/react-router', 'useNavigate');
-  const lines = [`  const match = useMatch({ from: ${str(childRouteId(page, child))}, shouldThrow: false });`, '  const navigate = useNavigate();'];
+  imports.add(routerOf(ctx).module, 'useMatch');
+  imports.add(routerOf(ctx).module, 'useNavigate');
+  const lines = [`  const match = useMatch({ from: ${str(routerOf(ctx).childRouteId(page, child))}, shouldThrow: false });`, '  const navigate = useNavigate();'];
   if (page.routeParams.length) {
     ctx.needsRoute = true;
     lines.push('  const params = route.useParams();');
@@ -1787,7 +1803,7 @@ ${lines.join('\n')}
     open: match !== undefined,
     // Closed with Back, the <dialog> reports its close once the route no longer matches: do not navigate again.
     close: () => {
-      if (match) void navigate({ to: ${str(routerPath(page.path))}${params}, search: true });
+      if (match) void navigate({ to: ${str(routerOf(ctx).path(page.path))}${params}, search: true });
     },
   };
 }
@@ -1868,8 +1884,57 @@ function buttonProps(action, { row, method }) {
 const jsxProps = (props) => Object.entries(props).map(([k, v]) => ` ${k}="${v}"`).join('');
 const objProps = (props) => `{ ${Object.entries(props).map(([k, v]) => `${k}: ${str(v)}`).join(', ')} }`;
 
+/**
+ * Las piezas de la vista sembrada que cambian con la plataforma (`platform.view`): el evento de pulsar, los enlaces,
+ * el botón de enviar, los filtros, el enlace de una fila, el marco de la página y cómo se pinta un modal. Esta es la
+ * de la web (TanStack Router, HTML); feel-expo da la suya. Cada método devuelve líneas o texto de JSX y añade sus
+ * importaciones a `view.imports`.
+ */
+const WEB_VIEW = {
+  /** El evento de pulsar un botón. */
+  press: 'onClick',
+  /** Un enlace con aspecto de botón (navigate, open de un modal con route): `target` es el objeto del enlace. */
+  link(view, target, props, label) {
+    view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
+    view.imports.add('@tanstack/react-router', 'Link');
+    return [`<Link {...${target}} className={buttonVariants(${objProps(props)})}>`, `  ${label}`, '</Link>'];
+  },
+  /** Un enlace externo (kind: link). */
+  external(view, href, props, label) {
+    view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
+    return [`<a href={${href}} target="_blank" rel="noreferrer" className={buttonVariants(${objProps(props)})}>`, `  ${label}`, '</a>'];
+  },
+  /** La etiqueta de apertura del botón que envía un formulario (`attrs`: sus props, ya con espacio delante). */
+  submit: (attrs, loading) => `<Button type="submit"${attrs} loading={${loading}}>`,
+  /** El prop `actions` de un formulario con sus botones. */
+  formActions: (buttons) => `actions={\n${buttons}\n      }`,
+  /** El prop `rowLink` de una colección: el título de cada elemento lleva a `section.rowLink(row)`. */
+  rowLink(view) {
+    view.imports.add('@tanstack/react-router', 'Link');
+    return 'rowLink={(row, content) => (\n        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">\n          {content}\n        </Link>\n      )}';
+  },
+  filters: (section, view, indent) => filtersJsx(section, view, indent),
+  /** Un modal del diseño: el componente que lo pinta según su kind (D5). */
+  overlay(modal) {
+    if (modal.kind === 'drawer') return { tag: 'Drawer', extra: '', file: 'src/common/components/drawer/drawer.tsx' };
+    return { tag: 'Modal', extra: modal.kind === 'sheet' ? ' position="bottom"' : '', file: 'src/common/components/modal/modal.tsx' };
+  },
+  /** Los modales con route (D5) se pintan en la página (true) o son pantallas aparte (false). */
+  routedModalsInPage: true,
+  /** El marco de la página: el título y lo que lleva dentro (líneas ya sangradas). */
+  page: ({ title, body }) => `    <section className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">{${title}}</h1>
+${body}    </section>`,
+  /** Lo que el comentario de la vista dice que la regenera. */
+  generator: 'feel-react'
+};
+
+const viewOf = (ctx) => ctx.platform?.view ?? WEB_VIEW;
+
 function actionJsx(ctx, action, key, opts) {
   const { list, sectionVar, row, view, info } = opts;
+  const V = viewOf(ctx);
+  const press = V.press;
   const passRow = row && info?.rowArgs.has(key);
   const ref = `${sectionVar}.${list}${prop(key)}`;
   const op = action.operation ? ctx.model.operations.get(action.operation) : null;
@@ -1879,50 +1944,44 @@ function actionJsx(ctx, action, key, opts) {
   // Los botones reciben disabled como expresión; los enlaces, si pueden desactivarse, se pintan como botón desactivado.
   const props = baseProps;
   const attrs = (p) => `${jsxProps(p)}${disabled ? ` disabled={${disabled}}` : ''}`;
+  const label = `{${ref}.label}`;
   const lines = [];
   if (unknown.length) lines.push(`{/* TODO(feel): style "${unknown.join(' ')}" is no variant of Button: add one in button.variants.ts or drop it. */}`);
   switch (action.kind) {
     case 'operation':
       if (op?.kind === 'mutation') {
-        lines.push(`<Button${attrs(props)} loading={${ref}.pending} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
+        lines.push(`<Button${attrs(props)} loading={${ref}.pending} ${press}={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  ${label}`, '</Button>');
       } else {
-        lines.push(`<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${action.operation ?? 'needs'} */}>`, `  {${ref}.label}`, '</Button>');
+        lines.push(`<Button${attrs(props)} ${press}={() => undefined /* TODO(feel): ${action.operation ?? 'needs'} */}>`, `  ${label}`, '</Button>');
       }
       break;
     case 'navigate':
     case 'link': {
-      view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
-      const link =
-        action.kind === 'navigate'
-          ? [`<Link {...${ref}.link${passRow ? '(row)' : ''}} className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</Link>']
-          : [`<a href={${ref}.href} target="_blank" rel="noreferrer" className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</a>'];
-      if (action.kind === 'navigate') view.imports.add('@tanstack/react-router', 'Link');
+      const link = action.kind === 'navigate' ? V.link(view, `${ref}.link${passRow ? '(row)' : ''}`, props, label) : V.external(view, `${ref}.href`, props, label);
       if (disabled) {
         view.imports.add('src/common/components/button/button.tsx', 'Button');
-        lines.push(`{${disabled} ? (`, `  <Button${jsxProps(props)} disabled>`, `    {${ref}.label}`, '  </Button>', ') : (', ...link.map((l) => `  ${l}`), ')}');
+        lines.push(`{${disabled} ? (`, `  <Button${jsxProps(props)} disabled>`, `    ${label}`, '  </Button>', ') : (', ...link.map((l) => `  ${l}`), ')}');
       } else lines.push(...link);
       break;
     }
     case 'open':
       if (childOf(ctx.page, 'modal', action.to)) {
         // Con dirección propia: un enlace, como una navegación.
-        view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
-        view.imports.add('@tanstack/react-router', 'Link');
-        lines.push(`<Link {...${ref}.link${passRow ? '(row)' : ''}} className={buttonVariants(${objProps(props)})}>`, `  {${ref}.label}`, '</Link>');
-      } else lines.push(`<Button${attrs(props)} onClick={() => open(${ref}.modal)}>`, `  {${ref}.label}`, '</Button>');
+        lines.push(...V.link(view, `${ref}.link${passRow ? '(row)' : ''}`, props, label));
+      } else lines.push(`<Button${attrs(props)} ${press}={() => open(${ref}.modal)}>`, `  ${label}`, '</Button>');
       break;
     case 'signOut':
-      lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run()}>`, `  {${ref}.label}`, '</Button>');
+      lines.push(`<Button${attrs(props)} ${press}={() => void ${ref}.run()}>`, `  ${label}`, '</Button>');
       break;
     case 'set':
     case 'add':
     case 'remove':
       // D8: cambia el estado de cliente; solo es async si confirma o navega después.
-      lines.push(`<Button${attrs(props)} onClick={() => ${flags.sync ? '' : 'void '}${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
+      lines.push(`<Button${attrs(props)} ${press}={() => ${flags.sync ? '' : 'void '}${ref}.run(${passRow ? 'row' : ''})}>`, `  ${label}`, '</Button>');
       break;
     case 'download':
-      if (op) lines.push(`<Button${attrs(props)} onClick={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  {${ref}.label}`, '</Button>');
-      else lines.push(`<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${action.needs ? 'needs' : 'download'} */}>`, `  {${ref}.label}`, '</Button>');
+      if (op) lines.push(`<Button${attrs(props)} ${press}={() => void ${ref}.run(${passRow ? 'row' : ''})}>`, `  ${label}`, '</Button>');
+      else lines.push(`<Button${attrs(props)} ${press}={() => undefined /* TODO(feel): ${action.needs ? 'needs' : 'download'} */}>`, `  ${label}`, '</Button>');
       break;
     case 'submit':
       if (opts.wizard) {
@@ -1930,31 +1989,30 @@ function actionJsx(ctx, action, key, opts) {
         view.imports.add('src/common/messages.ts', 'messages as common');
         lines.push(
           `{${sectionVar}.wizard.last ? (`,
-          `  <Button type="submit"${attrs(props)} loading={${sectionVar}.pending}>`,
-          `    {${ref}.label}`,
+          `  ${V.submit(attrs(props), `${sectionVar}.pending`)}`,
+          `    ${label}`,
           '  </Button>',
           ') : (',
-          `  <Button variant="primary" onClick={() => void ${sectionVar}.wizard.next()}>`,
+          `  <Button variant="primary" ${press}={() => void ${sectionVar}.wizard.next()}>`,
           '    {common.next}',
           '  </Button>',
           ')}'
         );
-      } else lines.push(`<Button type="submit"${attrs(props)} loading={${sectionVar}.pending}>`, `  {${ref}.label}`, '</Button>');
+      } else lines.push(V.submit(attrs(props), `${sectionVar}.pending`), `  ${label}`, '</Button>');
       break;
     default:
       lines.push(
-        `<Button${attrs(props)} onClick={() => undefined /* TODO(feel): ${(action.description ?? 'custom action').replace(/\*\//g, '* /')} */}>`,
-        `  {${ref}.label}`,
+        `<Button${attrs(props)} ${press}={() => undefined /* TODO(feel): ${(action.description ?? 'custom action').replace(/\*\//g, '* /')} */}>`,
+        `  ${label}`,
         '</Button>'
       );
   }
-  if (action.kind !== 'navigate' && action.kind !== 'link' && action.kind !== 'open') view.imports.add('src/common/components/button/button.tsx', 'Button');
-  if (action.kind === 'open' && !childOf(ctx.page, 'modal', action.to)) view.imports.add('src/common/components/button/button.tsx', 'Button');
+  if (lines.some((l) => /^\s*<Button[ >]/.test(l))) view.imports.add('src/common/components/button/button.tsx', 'Button');
   if (flags.badge) {
     // badge (D8): el número tras la etiqueta, dentro del botón o enlace (forma parte de su nombre); con 0 no se ve.
     view.imports.add('src/common/components/badge/badge.tsx', 'Badge');
     for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i].trim() !== `{${ref}.label}`) continue;
+      if (lines[i].trim() !== label) continue;
       const pad = lines[i].slice(0, lines[i].indexOf('{'));
       lines.splice(i + 1, 0, `${pad}{${ref}.badge ? <Badge size="sm">{${ref}.badge}</Badge> : null}`);
     }
@@ -1962,11 +2020,12 @@ function actionJsx(ctx, action, key, opts) {
   if (flags.track) {
     // track (D10): el evento al pulsar un enlace, abrir un modal, cerrar sesión o una acción custom.
     const call = `${ref}.track(${flags.trackRow ? 'row' : ''})`;
+    const handler = new RegExp(`${press}=\\{\\(\\) => (.*)\\}>$`);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (/^\s*<(Link|a) /.test(line)) lines[i] = line.replace(/<(Link|a) /, `<$1 onClick={() => ${call}} `);
-      else if (/onClick=\{\(\) => undefined /.test(line)) lines[i] = line.replace('onClick={() => undefined ', `onClick={() => ${call} `);
-      else if (/onClick=\{\(\) => .*\}>$/.test(line)) lines[i] = line.replace(/onClick=\{\(\) => (.*)\}>$/, `onClick={() => { ${call}; $1; }}>`);
+      if (/^\s*<(Link|a) /.test(line)) lines[i] = line.replace(/<(Link|a) /, `<$1 ${press}={() => ${call}} `);
+      else if (line.includes(`${press}={() => undefined `)) lines[i] = line.replace(`${press}={() => undefined `, `${press}={() => ${call} `);
+      else if (handler.test(line)) lines[i] = line.replace(handler, `${press}={() => { ${call}; $1; }}>`);
     }
   }
   if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
@@ -1984,7 +2043,7 @@ function actionsJsx(ctx, section, list, opts, indent) {
     opts.view.imports.add('src/common/messages.ts', 'messages as common');
     lines.unshift(
       `{${opts.sectionVar}.wizard.first ? null : (`,
-      `  <Button appearance="outline" onClick={${opts.sectionVar}.wizard.back}>`,
+      `  <Button appearance="outline" ${viewOf(ctx).press}={${opts.sectionVar}.wizard.back}>`,
       '    {common.previous}',
       '  </Button>',
       ')}'
@@ -2044,6 +2103,7 @@ const RENDERER_OF = {
 /** Componente de una sección en la vista: llama a su hook y pinta su renderer de common. */
 function sectionView(ctx, entry, info, view) {
   const { section } = entry;
+  const V = viewOf(ctx);
   const renderer = RENDERER_OF[section.type];
   view.imports.add(`src/common/sections/${section.type}-section.tsx`, renderer);
   view.imports.add(pageHookFile(ctx.page), hookName(section));
@@ -2062,16 +2122,11 @@ function sectionView(ctx, entry, info, view) {
       const { sort, search } = collectionOptions(section);
       if (sort && section.type === 'table') p.push('sort={section.sort}', 'onSortChange={section.setSort}');
       if (search) p.push('search={section.searchBox}');
-      if (rowLinkOf(section) && ctx.model.page(rowLinkOf(section).to)) {
-        view.imports.add('@tanstack/react-router', 'Link');
-        p.push(
-          'rowLink={(row, content) => (\n        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">\n          {content}\n        </Link>\n      )}'
-        );
-      }
+      if (rowLinkOf(section) && ctx.model.page(rowLinkOf(section).to)) p.push(V.rowLink(view));
       if (section.empty) p.push('empty={section.empty}');
       if (paginated(section)) p.push('pagination={section.pagination}');
       if (infiniteOf(ctx.model, section)) p.push('more={section.more}');
-      if (section.filters?.length) p.push(`filters={\n${filtersJsx(section, view, '        ')}\n      }`);
+      if (section.filters?.length) p.push(`filters={\n${V.filters(section, view, '        ')}\n      }`);
       const rowActions = actionsJsx(ctx, section, 'rowActions', { ...opts, list: 'rowActions', row: true }, '        ');
       if (rowActions) p.push(`rowActions={(row) => (\n${rowActions}\n      )}`);
       if (section.type === 'table' && section.columns.some((c) => c.toggleable)) p.push('columnToggle={section.columnToggle}');
@@ -2105,7 +2160,7 @@ function sectionView(ctx, entry, info, view) {
         p.push('header={<Steps steps={section.wizard.steps} active={section.wizard.active} />}');
       }
       const buttons = actionsJsx(ctx, section, 'actions', { ...opts, list: 'actions', wizard }, '        ');
-      if (buttons) p.push(`actions={\n${buttons}\n      }`);
+      if (buttons) p.push(V.formActions(buttons));
       break;
     }
     case 'tabs': {
@@ -2170,10 +2225,21 @@ export function ${pascalCase(section.id)}() {
   );
 }
 
-function pageView(model, page, hooks) {
-  const file = pageFile(page);
+/** Los stubs de las secciones custom de una página (del agente: el generador no puede derivarlas). */
+export const customSectionFiles = (page) =>
+  pageSections(page)
+    .filter(({ section }) => section.type === 'custom')
+    .map(({ section }) => customStub(page, section));
+
+/**
+ * La vista sembrada de una página (\`<página>-page.tsx\` en la web). Con \`platform\` (feel-react/shared), sus
+ * piezas de plataforma (\`platform.view\`): \`file\` es el archivo de la vista y \`component\` su nombre. Si la
+ * plataforma pinta los modales con route como pantallas aparte, devuelve también el JSX de cada uno en \`screens\`.
+ */
+export function pageView(model, page, hooks, { platform = WEB, file = pageFile(page), component = pageComponent(page) } = {}) {
   const imports = new Imports(file);
-  const ctx = { model, page, search: new Map(pageSearch(page)), uses: {} };
+  const ctx = { model, page, platform, search: new Map(pageSearch(page)), uses: {} };
+  const V = viewOf(ctx);
   const infoOf = new Map(
     hooks.map(({ entry, suspense, close, alert, rowArgs, actionFlags, visibleHook }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs, actionFlags, visibleHook }])
   );
@@ -2184,6 +2250,8 @@ function pageView(model, page, hooks) {
   const modals = page.spec.modals ?? [];
   const routed = new Map(childRoutes(page).filter((c) => c.kind === 'modal').map((c) => [c.id, `${camelCase(c.id)}Modal`]));
   const local = modals.filter((m) => !routed.has(m.id));
+  // En una pantalla aparte, el modal con route se cierra con \`close\` (lo da la pantalla); en la página, con su hook.
+  const screenModals = V.routedModalsInPage ? [] : modals.filter((m) => routed.has(m.id));
 
   view.usage = (section) => {
     if (section.type === 'custom') {
@@ -2192,7 +2260,8 @@ function pageView(model, page, hooks) {
     }
     const info = infoOf.get(section);
     const entry = sections.find((e) => e.section === section);
-    const closer = entry?.modal && routed.has(entry.modal) ? `${routed.get(entry.modal)}.close` : '() => setModal(null)';
+    const inScreen = entry?.modal && screenModals.some((m) => m.id === entry.modal);
+    const closer = inScreen ? 'close' : entry?.modal && routed.has(entry.modal) ? `${routed.get(entry.modal)}.close` : '() => setModal(null)';
     const props = [entry?.modal && info?.close ? `close={${closer}}` : null, opensIn(section) ? 'open={setModal}' : null].filter(Boolean);
     const element = `<${viewName(section)}${props.length ? ` ${props.join(' ')}` : ''} />`;
     if (!info?.suspense) return element;
@@ -2208,19 +2277,16 @@ function pageView(model, page, hooks) {
 
   const needsModalState = local.length > 0;
   if (needsModalState) imports.add('react', 'useState');
-  // kind (D5): modal centrado, drawer (panel lateral) o sheet (el modal desde abajo).
-  const overlay = (m) => {
-    if (m.kind === 'drawer') return { tag: 'Drawer', extra: '', file: 'src/common/components/drawer/drawer.tsx' };
-    return { tag: 'Modal', extra: m.kind === 'sheet' ? ' position="bottom"' : '', file: 'src/common/components/modal/modal.tsx' };
-  };
-  for (const m of modals) imports.add(overlay(m).file, overlay(m).tag);
+  const inPage = modals.filter((m) => !screenModals.includes(m));
+  for (const m of inPage) imports.add(V.overlay(m).file, V.overlay(m).tag);
+  const pageTexts = `messages.pages${prop(camelCase(page.name))}`;
   const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '));
-  const modalBlocks = modals.map((m) => {
+  const modalBlocks = inPage.map((m) => {
     const inner = sections.filter((e) => e.modal === m.id && e.tab === null).map((e) => indentBlock(view.usage(e.section), '          '));
-    const { tag, extra } = overlay(m);
+    const { tag, extra } = V.overlay(m);
     const name = routed.get(m.id);
     const isOpen = name ? `${name}.open` : `modal === ${str(m.id)}`;
-    return `      <${tag}${extra} open={${isOpen}} onClose={${name ? `${name}.close` : '() => setModal(null)'}} title={messages.pages${prop(camelCase(page.name))}.modals${prop(camelCase(m.id))}.title}>
+    return `      <${tag}${extra} open={${isOpen}} onClose={${name ? `${name}.close` : '() => setModal(null)'}} title={${pageTexts}.modals${prop(camelCase(m.id))}.title}>
         {${isOpen} ? (
           <>
 ${inner.join('\n')}
@@ -2228,6 +2294,11 @@ ${inner.join('\n')}
         ) : null}
       </${tag}>`;
   });
+  const screens = screenModals.map((m) => ({
+    modal: m,
+    title: `${pageTexts}.modals${prop(camelCase(m.id))}.title`,
+    body: sections.filter((e) => e.modal === m.id && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '))
+  }));
   const spec = page.spec;
   let headCall = '';
   if (needsHead(model, page)) {
@@ -2236,26 +2307,28 @@ ${inner.join('\n')}
   }
   const modalType = needsModalState ? `type ModalId = ${local.map((m) => str(m.id)).join(' | ')};\n\n` : '';
   for (const [id, name] of routed) {
+    if (screenModals.some((m) => m.id === id)) continue;
     imports.add(pageHookFile(page), modalHookName(childOf(page, 'modal', id)));
     headCall += `  const ${name} = ${modalHookName(childOf(page, 'modal', id))}();\n`;
   }
+  const body = `${top.join('\n')}\n${modalBlocks.join('\n')}${modalBlocks.length ? '\n' : ''}`;
+  const screenCode = V.modalScreens ? V.modalScreens(view, screens, { page, ctx }) : '';
+  // Antes de pintar los imports: el marco y las pantallas de los modales añaden los suyos.
+  const pageJsx = V.page({ title: `${pageTexts}.title`, body, view });
   const content = `${imports.render()}
 
 ${modalType}/**
  * Page ${page.id} — ${page.path}${spec.reference?.figma ? `\n * Design: ${spec.reference.figma}` : ''}${spec.reference?.image ? `\n * Image: specs/${model.name}/modules/${page.module}/pages/${spec.reference.image.replace(/^\.\//, '')}` : ''}
  *
  * The view is yours: compose it to match the design. The logic lives in ./use-${page.name}.gen.ts
- * (regenerated by \`feel-react build --refresh\`); texts in ../../messages.gen.ts.
+ * (regenerated by \`${V.generator} build --refresh\`); texts in ../../messages.gen.ts.
  */
-export function ${pageComponent(page)}() {
+export function ${component}() {
 ${headCall}${needsModalState ? '  const [modal, setModal] = useState<ModalId | null>(null);\n' : ''}  return (
-    <section className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">{messages.pages${prop(camelCase(page.name))}.title}</h1>
-${top.join('\n')}
-${modalBlocks.join('\n')}${modalBlocks.length ? '\n' : ''}    </section>
+${pageJsx}
   );
 }
-${components.length ? `\n${components.join('\n')}` : ''}`;
+${screenCode}${components.length ? `\n${components.join('\n')}` : ''}`;
   return seed(file, content.replace(/\n{3,}/g, '\n\n'));
 }
 
@@ -2423,6 +2496,38 @@ export function renderAt(path: string, { user = null }: { user?: SessionUser | n
 }
 `
   );
+}
+
+/**
+ * Lo que los hooks de página necesitan y no depende de la plataforma (feel-react/shared): el schema de los
+ * formularios, los textos de cada módulo y las librerías de columnas, paginación infinita, optimistas, orden,
+ * condiciones y respiro de búsqueda, cada una si alguna página la usa. Descargas, subidas, tiempo real, cabecera
+ * y sesión los emite cada plataforma con la misma API (`pageNeeds` dice cuáles).
+ */
+export function pageSupportFiles(model) {
+  const sections = model.pages.flatMap((page) => pageSections(page).map(({ section }) => section));
+  const fields = sections.flatMap((section) => allFields(section.fields));
+  return [
+    formSchemaFile(model),
+    ...model.modules.map((m) => messagesFor(model, m)),
+    usesConditions(model) ? conditionsFile(model) : null,
+    sections.some((s) => s.type === 'table' && (s.columns ?? []).some((c) => c.toggleable)) ? columnsLibFile(model) : null,
+    sections.some((s) => infiniteOf(model, s)) ? pagingLibFile(model) : null,
+    usesOptimistic(model) ? optimisticLibFile(model) : null,
+    sections.some((s) => collectionOptions(s).sort) ? sortLibFile(model) : null,
+    fields.some((f) => f.options?.search) ? debounceFile(model) : null
+  ].filter(Boolean);
+}
+
+/** Qué piezas de plataforma importan los hooks de página: descargas, subidas y tiempo real. */
+export function pageNeeds(model) {
+  const sections = model.pages.flatMap((page) => pageSections(page).map(({ section }) => section));
+  return {
+    download: sections.some((s) => [...(s.actions ?? []), ...(s.rowActions ?? []), ...(s.bulkActions ?? [])].some((a) => a.kind === 'download' && a.operation)),
+    upload: sections.some((s) => allFields(s.fields).some((f) => f.widget === 'file' && f.upload?.operation)),
+    realtime: usesRealtime(model),
+    columns: sections.some((s) => s.type === 'table' && (s.columns ?? []).some((c) => c.toggleable))
+  };
 }
 
 export function pageFiles(model) {

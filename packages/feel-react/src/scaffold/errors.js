@@ -24,7 +24,7 @@ export const expiresSession = (model) => Boolean(model.errors?.unauthorized && m
 
 const pathOf = (model, id) => (id ? (model.page(id)?.path ?? null) : null);
 
-function errorsLib(model) {
+export function errorsLib(model) {
   const policy = model.errors;
   const file = ERRORS_FILE;
   const multi = multiLocale(model);
