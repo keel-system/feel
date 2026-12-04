@@ -266,6 +266,17 @@ function commonLiteral(texts, indent, { language }) {
 }
 
 /**
+ * Los textos comunes en el idioma por defecto de la app (en inglés sin i18n), como objeto: los que ve quien prueba la
+ * app desde fuera (los flujos de Maestro de feel-expo). `extra`: como en `commonMessagesContent`.
+ */
+export function commonTexts(model, { extra = {} } = {}) {
+  const locale = model.i18n?.default ?? 'en';
+  const known = model.i18n ? commonTextsOf(locale) : null;
+  const own = model.i18n ? (extra[locale] ?? extra[locale.split('-')[0]] ?? {}) : {};
+  return { ...COMMON_TEXTS.en, ...(extra.en ?? {}), ...(known ?? {}), ...own };
+}
+
+/**
  * common/messages.ts (sembrado): los textos de los componentes compartidos, en el idioma de la app o en todos.
  * `extra`: textos propios de otro generador, por idioma (`{ en: {...}, es: {...} }`); los de `en` valen para el resto.
  */

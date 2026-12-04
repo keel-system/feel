@@ -26,10 +26,10 @@ export { CONDITIONS_FILE, conditionsFile } from './scaffold/conditions.js';
 export { PAGING_FILE, infiniteQueryName, pagingLibFile } from './scaffold/paging.js';
 export { OPTIMISTIC_FILE, optimisticLibFile } from './scaffold/live.js';
 export { RECORD_FILE, commonInfrastructure, recordLibFile } from './scaffold/common.js';
-export { commonMessagesContent } from './scaffold/i18n.js';
+export { commonMessagesContent, commonTexts } from './scaffold/i18n.js';
 export { AUTH_FILE, SIGN_OUT_FILE, authLibFile, authOf, signedOutPath } from './scaffold/auth.js';
 export { ERRORS_FILE, errorsLib, reportsErrors } from './scaffold/errors.js';
-export { ANALYTICS_FILE, ANALYTICS_GEN_FILE, FEATURES_FILE, analyticsLib, featuresLib, usesFeatures, usesTracking } from './scaffold/features.js';
+export { ANALYTICS_FILE, ANALYTICS_GEN_FILE, FEATURES_FILE, analyticsLib, featureCode, featuresLib, trackCall, usesFeatures, usesTracking } from './scaffold/features.js';
 export { DOCUMENT_FILE, needsHead } from './scaffold/head.js';
 export {
   Imports,
