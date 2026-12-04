@@ -24,16 +24,16 @@ versiones compatibles de cada módulo), `npx expo-doctor` en CI y subir de SDK u
 | Pieza | Versión | Nota |
 |---|---|---|
 | Node | **22 LTS** (≥ 22.13, lo exige el SDK 58) | El repo pide hoy ≥ 20.12: `feel-expo` comprueba la versión al arrancar |
-| Expo SDK | **58** (`expo ~58.0.x`) | React Native 0.88, React 19.3 (la misma que feel-react), RN Web 0.21 |
+| Expo SDK | **58** (`expo ~58.1.1`) | React Native 0.88.1, React 19.3.0, RN Web 0.21, TypeScript 6.0 |
 | Arquitectura | **New Architecture** (Fabric/TurboModules, por defecto desde SDK 53) | Sin opción de desactivarla en lo generado |
 | Router | **Expo Router** (rutas por archivo, deep links y web gratis) | Sustituye a TanStack Router |
 | Datos | TanStack Query 5 + `openapi-fetch` + `openapi-typescript` | Igual que feel-react; `fetch` nativo; `expo/fetch` para SSE (streaming) |
 | Estado | Zustand 5; `persist` sobre **`expo-secure-store`** (token) y **MMKV** (resto) | `localStorage` no existe en nativo |
 | Formularios | React Hook Form + Zod 4 | Iguales; controles nativos |
-| Estilos | **NativeWind** (Tailwind para RN) + `tailwind-variants`/cva | La versión exacta (v4 con Tailwind 3 o v5 con Tailwind 4) se **mide en E0** con el SDK 58 |
+| Estilos | **NativeWind 4.2.7** + Tailwind CSS 3.4 + cva | Medido en E0: la v5 (Tailwind 4) sigue en RC; tokens de feel-ui convertidos a RGB |
 | Listas | `@shopify/flash-list` | Tablas del DSL → listas de tarjetas |
 | Gráficos | `react-native-svg` | Port del `BarChart` SVG de feel-react |
-| Pruebas | Jest + `jest-expo` + RNTL; Playwright (web); **Maestro** (nativo) | Vitest no es el estándar en RN: jest-expo sí |
+| Pruebas | Jest 30 + `jest-expo` + RNTL 14; Playwright (web); **Maestro** (nativo) | Vitest no es el estándar en RN: jest-expo sí |
 | Calidad | TypeScript strict, ESLint (`eslint-config-expo` flat), `expo-doctor` | |
 
 Las versiones exactas viven en `packages/feel-expo/src/lib/stack-catalog.js` (como el de feel-react) y se
@@ -69,14 +69,14 @@ validan con `npm run expo-check`.
 ## Arquitectura del proyecto generado (`apps/<app>-expo/`)
 
 ```
-app/                               Expo Router (rutas por archivo; generadas, sin lógica)
-  _layout.tsx                      providers (Query, tema, i18n, toasts), fuentes, splash
-  (auth)/login.tsx …               grupo sin pestañas
-  (tabs)/_layout.tsx               Tabs | Drawer según `mobile.navigation`
-  (tabs)/<module>/<page>.tsx       reexporta la página del módulo
-  <module>/[id].tsx                rutas con parámetros; modales con presentation: modal|formSheet
-  +not-found.tsx
 src/
+  app/                             Expo Router (rutas por archivo; generadas, sin lógica)
+    _layout.tsx                    providers (Query, tema, i18n, toasts), fuentes, splash
+    (auth)/login.tsx …             grupo sin pestañas
+    (tabs)/_layout.tsx             Tabs | Drawer según `mobile.navigation`
+    (tabs)/<module>/<page>.tsx     reexporta la página del módulo
+    <module>/[id].tsx              rutas con parámetros; modales con presentation: modal|formSheet
+    +not-found.tsx
   common/                          components (variantes NativeWind), sections, stores, lib (http, env, format…)
   api/<service>/                   igual que feel-react (tipos, cliente, keys, queries, mutations)
   modules/<module>/pages/<page>/   use-<page>.gen.ts (lógica) + <page>-screen.tsx (vista del agente)
@@ -247,7 +247,7 @@ paso a paso con el agente.
 
 | Incremento | Estado | Notas |
 |---|---|---|
-| E0 — spike y catálogo | pendiente | |
+| E0 — spike y catálogo | hecho | Spike SDK 58 (en local, fuera del repo): NativeWind con los tokens de feel-ui en claro y oscuro, Expo Router, Query, Zustand + MMKV; `tsc`, `expo lint`, `expo-doctor` 20/20, jest-expo, `expo export -p web` probado en Chromium y `expo prebuild` de Android. En el repo: `packages/feel-expo` con `src/lib/stack-catalog.js`, `src/lib/color.js` y sus tests |
 | E1 — extraer lo compartido de feel-react | pendiente | |
 | E2 — paquete y proyecto que arranca | pendiente | |
 | E3 — DSL: bloque `mobile` (D11) | pendiente | |
@@ -263,4 +263,30 @@ paso a paso con el agente.
 
 ## Decisiones tomadas durante la implementación
 
-(vacío)
+### E0
+
+- **NativeWind 4.2.7 con Tailwind CSS 3.4**, no la v5: la v5 (Tailwind 4) está en RC y no se genera sobre una RC. La
+  guía oficial de 4.2.7 es para el SDK 57; con el 58 funciona igual (metro `withNativeWind`, babel con
+  `jsxImportSource: 'nativewind'` + `nativewind/babel`, `nativewind/preset`). Revisar al salir la v5 estable.
+- **El daisyUI de feel-ui no corre en nativo**, pero sus tokens sí: los colores van en `oklch()`, que React Native no
+  entiende, y el generador los convierte a canales RGB (`--color-primary: 45 105 222`) con `culori` (ya lo usa el
+  repo), ajustando la gama en oklch. Tailwind los lee como `rgb(var(--color-x) / <alpha-value>)`, así funcionan las
+  opacidades (`bg-primary/50`). Radios tal cual (`rounded-box`, `rounded-field`, `rounded-selector`).
+- **Tema por `vars()` de NativeWind en la vista raíz**, elegido con `useColorScheme()`: el mismo código en nativo y
+  en web. Medido en Chromium: el botón primario es `rgb(45, 105, 222)` en claro y `rgb(96, 149, 250)` en oscuro.
+- **La plantilla del SDK 58 pone las rutas en `src/app/`** y trae `typedRoutes` y `reactCompiler` en
+  `experiments`: el proyecto generado sigue esa forma.
+- **Accesibilidad en web**: `accessibilityRole` llega a ARIA (`header` → `heading`, `button` → `button`). Un
+  `<Link asChild>` expone a su hijo como `link`, igual que las acciones de navegación de feel-react, así que la
+  aceptación por rol y nombre sirve tal cual.
+- **TypeScript 6 cambia dos cosas**: exige declarar los imports de efecto (`declare module '*.css'` en
+  `nativewind-env.d.ts`) y ya no carga los `@types` globales (`"types": ["jest"]` en el tsconfig).
+- **Testing Library 14: `render` es asíncrono** (`await render(...)`).
+- **MMKV 4** necesita `react-native-nitro-modules` como dependencia directa; en web persiste sobre `localStorage`
+  (comprobado: el estado de Zustand sobrevive a una recarga).
+- **Versiones de los módulos del SDK como las escribe `npx expo install`** (`~58.0.x`): es el contrato de
+  compatibilidad de Expo y `expo-doctor` lo vigila; el lockfile fija la exacta. El resto, exactas.
+- **Web con `output: single`** (SPA estática) para la aceptación: la plantilla trae `server`, que necesita un
+  servidor de Expo para servir la app.
+- **En Windows `expo prebuild` solo genera Android**: la configuración de iOS se valida en EAS Build o en macOS.
+  Esta máquina no tiene Android SDK, así que el primer build nativo (E2/E7) se hará en EAS con la cuenta del usuario.

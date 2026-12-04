@@ -1,0 +1,71 @@
+// Lo que instala el proyecto generado, con su licencia (SPDX). Expo no tiene LTS: se fija el último SDK
+// estable (58) y se sube una vez por SDK, medido con `npm run expo-check`.
+//
+// Dos clases de versión:
+//   - Módulos del SDK de Expo (`sdk: true`): el rango que escribe `npx expo install` (`~58.0.x`, o exacta si
+//     Expo la fija). Es el contrato de compatibilidad de Expo: `expo install --fix` y `expo-doctor` lo
+//     vigilan, y el package-lock fija la exacta. No se suben a mano: se suben con el SDK.
+//   - El resto: versión exacta, como en feel-react.
+//
+// Restricciones medidas (E0, spike sobre SDK 58.1.1):
+//   - SDK 58 = React Native 0.88.1 + React 19.3.0 + RN Web 0.21; Node >= 22.13.
+//   - NativeWind 4.2.7 (estable) va con Tailwind CSS 3.4: la v5 (Tailwind 4) sigue en RC.
+//   - react-native-mmkv 4 necesita react-native-nitro-modules como dependencia directa (autolinking).
+//   - TypeScript 6.0: la plantilla del SDK 58 ya lo trae (igual que feel-react).
+//   - Jest 30 + jest-expo y Testing Library 14 (`render` es asíncrono). Vitest no es el estándar en RN.
+
+export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22.13' };
+
+export const DEPENDENCIES = {
+  expo: { version: '~58.1.1', license: 'MIT', sdk: true },
+  'expo-constants': { version: '~58.0.16', license: 'MIT', sdk: true },
+  'expo-dev-client': { version: '~58.0.22', license: 'MIT', sdk: true },
+  'expo-font': { version: '~58.0.12', license: 'MIT', sdk: true },
+  'expo-image': { version: '~58.0.19', license: 'MIT', sdk: true },
+  'expo-linking': { version: '~58.0.17', license: 'MIT', sdk: true },
+  'expo-localization': { version: '~58.0.5', license: 'MIT', sdk: true },
+  'expo-router': { version: '~58.0.34', license: 'MIT', sdk: true },
+  'expo-secure-store': { version: '~58.0.3', license: 'MIT', sdk: true },
+  'expo-splash-screen': { version: '~58.0.15', license: 'MIT', sdk: true },
+  'expo-status-bar': { version: '~58.0.5', license: 'MIT', sdk: true },
+  'expo-symbols': { version: '~58.0.5', license: 'MIT', sdk: true },
+  'expo-system-ui': { version: '~58.0.7', license: 'MIT', sdk: true },
+  'expo-updates': { version: '~58.0.23', license: 'MIT', sdk: true },
+  react: { version: '19.3.0', license: 'MIT', sdk: true },
+  'react-dom': { version: '19.3.0', license: 'MIT', sdk: true },
+  'react-native': { version: '0.88.1', license: 'MIT', sdk: true },
+  'react-native-gesture-handler': { version: '~3.3.0', license: 'MIT', sdk: true },
+  'react-native-reanimated': { version: '4.7.1', license: 'MIT', sdk: true },
+  'react-native-safe-area-context': { version: '~5.11.1', license: 'MIT', sdk: true },
+  'react-native-screens': { version: '~4.30.1', license: 'MIT', sdk: true },
+  'react-native-svg': { version: '15.16.0', license: 'MIT', sdk: true },
+  'react-native-web': { version: '~0.21.4', license: 'MIT', sdk: true },
+  'react-native-worklets': { version: '0.13.0', license: 'MIT', sdk: true },
+  '@shopify/flash-list': { version: '~2.3.2', license: 'MIT', sdk: true },
+  nativewind: { version: '4.2.7', license: 'MIT' },
+  tailwindcss: { version: '3.4.19', license: 'MIT' },
+  '@tanstack/react-query': { version: '5.108.4', license: 'MIT' },
+  zustand: { version: '5.1.0', license: 'MIT' },
+  'react-native-mmkv': { version: '4.3.2', license: 'MIT' },
+  'react-native-nitro-modules': { version: '0.37.2', license: 'MIT' },
+  zod: { version: '4.6.7', license: 'MIT' },
+  'react-hook-form': { version: '7.92.0', license: 'MIT' },
+  '@hookform/resolvers': { version: '7.0.10', license: 'MIT' },
+  'openapi-fetch': { version: '0.17.0', license: 'MIT' }
+};
+
+export const DEV_DEPENDENCIES = {
+  typescript: { version: '~6.0.3', license: 'Apache-2.0', sdk: true },
+  '@types/react': { version: '~19.3.0', license: 'MIT', sdk: true },
+  'jest-expo': { version: '~58.0.16', license: 'MIT', sdk: true },
+  jest: { version: '~30.5.2', license: 'MIT', sdk: true },
+  'eslint-config-expo': { version: '~58.0.4', license: 'MIT', sdk: true },
+  eslint: { version: '9.39.5', license: 'MIT' },
+  '@types/jest': { version: '30.0.0', license: 'MIT' },
+  '@testing-library/react-native': { version: '14.1.1', license: 'MIT' },
+  // Aceptación web (npm run accept): la misma versión que feel-react.
+  '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' }
+};
+
+export const versionsOf = (catalog) =>
+  Object.fromEntries(Object.entries(catalog).sort(([a], [b]) => a.localeCompare(b)).map(([name, { version }]) => [name, version]));

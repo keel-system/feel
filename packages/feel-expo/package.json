@@ -1,0 +1,38 @@
+{
+  "name": "@feel-system/feel-expo",
+  "version": "0.1.0",
+  "description": "Generador móvil para diseños feel: convierte el diseño agnóstico en apps/<app>-expo/, una app Expo + React Native para Android e iOS, con los servicios de EAS cableados para publicar en las tiendas.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "files": [
+    "src",
+    "assets"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "keywords": [
+    "feel",
+    "expo",
+    "react-native",
+    "codegen",
+    "agents",
+    "dsl",
+    "mobile"
+  ],
+  "author": "asuridev",
+  "license": "MIT",
+  "dependencies": {
+    "@feel-system/feel-core": "^0.1.0",
+    "culori": "4.0.2"
+  }
+}

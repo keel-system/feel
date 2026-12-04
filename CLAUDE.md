@@ -4,7 +4,8 @@ Monorepo de feel: diseñar una app web sin framework (DSL YAML validado) y gener
 archivo es para trabajar **en el repo**; los workspaces que siembra `feel init` y los proyectos que genera
 `feel-react` llevan su propio `CLAUDE.md`/`AGENTS.md`. Uso de punta a punta: [`README.md`](README.md). Estado de
 los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md). Plan del DSL 0.2 (características
-de SPA que faltan, cada una con su soporte en feel-react): [`PLAN-DSL.md`](PLAN-DSL.md).
+de SPA que faltan, cada una con su soporte en feel-react): [`PLAN-DSL.md`](PLAN-DSL.md). Plan y estado del
+generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md).
 
 ## Mapa
 
@@ -12,6 +13,7 @@ de SPA que faltan, cada una con su soporte en feel-react): [`PLAN-DSL.md`](PLAN-
 |---|---|
 | `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-sync-contract`) |
 | `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, skills de la pila, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
+| `packages/feel-expo/` | Generador móvil (Expo SDK 58), en construcción: hoy `src/lib/stack-catalog.js` (versiones medidas) y `src/lib/color.js` (tokens de feel-ui a RGB para NativeWind) |
 | `packages/feel-ui/` | `@feel-system/ui`: fork-snapshot de daisyUI. Reglas de cambio en [`UPSTREAM.md`](UPSTREAM.md), en la raíz |
 | `apps/playground/`, `examples/` | Banco de trabajo y ejemplo de `@feel-system/ui` |
 
