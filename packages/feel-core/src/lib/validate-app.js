@@ -18,6 +18,7 @@ import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuer
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { declaredStates, readState, stateChange, valueType } from '../gen/state.js';
 import { errorPolicy } from '../gen/errors.js';
+import { MAX_TABS, mobileNavigation, showsNavigation } from '../gen/mobile.js';
 import { declaredFeatures, featureOf, trackOf } from '../gen/features.js';
 import { successResponse } from '../gen/samples.js';
 import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
@@ -909,6 +910,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   checkStates();
   checkErrors();
   checkFeatures();
+  checkMobile();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -1083,6 +1085,53 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       for (const layout of layouts.filter((l) => usedLayouts.has(l) && !regions(l).length)) {
         add('warnings', 'CHK-ERRORS', layout.file, 'otros layouts tienen la región notifications y este no: sus páginas no verán el aviso sin conexión');
       }
+    }
+  }
+
+  // La navegación móvil (D11): pestañas y drawer necesitan entradas de la navegación (CHK-MOBILE-NAV); una barra
+  // de pestañas solo cambia entre páginas de su layout, caben MAX_TABS y cada una lleva su icono (CHK-MOBILE-TABS).
+  function checkMobile() {
+    const file = model.manifest.file;
+    const all = [...model.layouts.map((l) => ({ doc: l, scope: 'app' })), ...modules.flatMap((m) => m.layouts.map((l) => ({ doc: l, scope: m.name })))].filter((l) => valid.has(l.doc));
+    const declared = Boolean(app.mobile) || all.some((l) => l.doc.data.mobile);
+    if (!declared) return;
+    if (app.feel === '0.1') add('warnings', 'CHK-DSL-VERSION', file, 'declara mobile, del DSL 0.2, y la app declara feel 0.1: feel migrate');
+    // El layout de una página: el del módulo tapa al de la app con el mismo nombre.
+    const layoutOfPage = (key) => {
+      const entry = pages.get(key);
+      if (!entry) return null;
+      const { name } = effectiveLayout(entry.doc.data, entry.module.data, app);
+      if (!name || name === 'none') return null;
+      return entry.module.layouts.some((l) => l.name === name) ? `${entry.module.name}:${name}` : `app:${name}`;
+    };
+    const entries = modules
+      .filter((m) => m.data.navigation && !m.data.navigation.hidden)
+      .map((m) => {
+        const target = m.data.navigation.page ? `${m.name}/${m.data.navigation.page}` : [...pages.keys()].find((k) => k.startsWith(`${m.name}/`) && pages.get(k).doc.data.route === '/') ?? [...pages.keys()].find((k) => k.startsWith(`${m.name}/`));
+        return { module: m.name, icon: m.data.navigation.icon ?? null, order: m.data.navigation.order ?? Number.MAX_SAFE_INTEGER, layout: layoutOfPage(target), file: m.file };
+      })
+      .sort((a, b) => a.order - b.order || a.module.localeCompare(b.module));
+    if (app.mobile?.navigation && app.mobile.navigation !== 'stack' && !all.some((l) => showsNavigation(l.doc.data.regions))) {
+      add('warnings', 'CHK-MOBILE-NAV', file, `mobile.navigation: ${app.mobile.navigation} vale para los layouts con una región source: navigation y no hay ninguno`);
+    }
+    for (const { doc, scope } of all) {
+      const nav = mobileNavigation({ layout: { key: `${scope}:${doc.name}`, regions: doc.data.regions, mobile: doc.data.mobile }, appMobile: app.mobile, entries });
+      if (nav.source !== 'layout' && nav.source !== 'app') continue;
+      const where = nav.source === 'layout' ? doc.file : file;
+      const at = nav.source === 'layout' ? 'mobile.navigation' : `mobile.navigation (en ${doc.name})`;
+      const declared = nav.source === 'layout' ? doc.data.mobile.navigation : app.mobile.navigation;
+      if (declared !== 'stack' && !showsNavigation(doc.data.regions)) {
+        const what = declared === 'tabs' ? 'no tiene entradas que poner en la barra: queda en stack' : 'su menú llevará la navegación de la app, que la web no pinta en este layout';
+        add('warnings', 'CHK-MOBILE-NAV', where, `${at}: ${declared} sin una región source: navigation; ${what}`);
+        continue;
+      }
+      if (nav.kind === 'stack') continue;
+      if (!nav.tabs.length && !nav.outside.length) add('warnings', 'CHK-MOBILE-NAV', where, `${at}: ${nav.kind} y ningún módulo declara navigation`);
+      if (nav.kind !== 'tabs') continue;
+      if (nav.tabs.length > MAX_TABS) add('errors', 'CHK-MOBILE-TABS', where, `${at}: ${nav.tabs.length} pestañas y caben ${MAX_TABS}: usa drawer u oculta entradas (navigation.hidden)`);
+      else if (nav.tabs.length < 2) add('warnings', 'CHK-MOBILE-TABS', where, `${at}: tabs con ${nav.tabs.length} pestaña: una barra de una sola no navega; usa stack`);
+      for (const entry of nav.outside) add('warnings', 'CHK-MOBILE-TABS', where, `${at}: la entrada de «${entry.module}» lleva a una página de otro layout y no será una pestaña: usa drawer, o pon sus páginas en este layout`);
+      for (const entry of nav.tabs.filter((e) => !e.icon)) add('warnings', 'CHK-MOBILE-TABS', entry.file, `navigation.icon: «${entry.module}» es una pestaña en el móvil y no tiene icono (nombre de Material Symbols)`);
     }
   }
 

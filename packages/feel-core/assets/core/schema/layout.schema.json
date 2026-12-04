@@ -11,6 +11,7 @@
     "description": { "type": "string" },
     "status": { "$ref": "./common.schema.json#/definitions/status" },
     "reference": { "$ref": "./common.schema.json#/definitions/reference" },
+    "mobile": { "$ref": "./common.schema.json#/definitions/mobileNavigation", "description": "DSL 0.2 (D11): cómo se navega entre las páginas de este layout en un móvil; manda sobre el mobile de la app." },
     "regions": {
       "type": "array",
       "minItems": 1,

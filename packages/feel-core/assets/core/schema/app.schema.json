@@ -392,6 +392,10 @@
     },
     "state": {
       "$ref": "./common.schema.json#/definitions/clientState"
+    },
+    "mobile": {
+      "$ref": "./common.schema.json#/definitions/mobileNavigation",
+      "description": "DSL 0.2 (D11): la navegación móvil por defecto de los layouts con una región source: navigation (un layout la cambia con su propio mobile)."
     }
   },
   "definitions": {

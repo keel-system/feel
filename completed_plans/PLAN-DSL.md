@@ -360,6 +360,26 @@ track: { event: checkout_started, props: { total: form.total } }
   `env.ts` (`VITE_FEATURES`); guardas de ruta y `visible` derivados.
 - **Guía**: constructor — una sección en `docs/feel/architecture.md` (dónde conectar el proveedor). Sin skill.
 
+### D11 — Navegación móvil
+
+Añadido con el generador móvil (`PLAN-FEEL-EXPO.md`, E3). Su generador es feel-expo: feel-react lo ignora.
+
+```yaml
+# app.feel.yaml (para los layouts con región source: navigation) o un layout (manda)
+mobile: { navigation: tabs }          # tabs | drawer | stack
+# un modal
+modals:
+  - { id: quick-add, kind: drawer, mobile: { presentation: sheet }, sections: [...] }   # modal | sheet | fullscreen
+```
+
+- **DSL**: `mobile.navigation` en la app y en los layouts; `modals[].mobile.presentation`; `navigation.icon` pasa
+  a ser un nombre de Material Symbols.
+- **Validación**: `CHK-MOBILE-NAV` y `CHK-MOBILE-TABS`.
+- **Neutral**: `gen/mobile.js` (`mobileNavigation` con la heurística, `modalPresentation`); `layouts[].mobile` y
+  `mobile` en el modelo; la foto de evolución lo incluye.
+- **feel-expo**: el `_layout` de cada grupo es `Stack`, `Tabs` o `Drawer`; una pila por módulo.
+- **Guía**: diseñador — `references/mobile.md`.
+
 ### Fuera de alcance (después de 0.2)
 
 SSR y SEO (decisión de cada generador), PWA y offline completo, WebSocket bidireccional, temas por tenant y el
@@ -395,8 +415,30 @@ Cada incremento es una versión menor del DSL documentada en *Estado*; los ids n
 | D8 — estado de cliente declarado | hecho | `state` en la app o en un módulo (`persist`: none, session, local; `shape`), acciones `set`, `add` (con `key`, sin repetir) y `remove`, `badge` en las acciones, `source` en `table`/`list`/`cards` y `state.*` en condiciones, `params` y `value`; ids `REF-STATE`, `CHK-STATE` y `CHK-STATE-SERVER`. feel-react: un store Zustand por estado (`update`, `reset`, persist), `client-state.ts` (`addTo`, `removeFrom`, `removeBy`), hooks suscritos y `Badge` en el botón o enlace. La fixture `store`: el carrito (`storefront/cart`), «Añadir al carrito» y «Carrito» con su número en el listado |
 | D9 — política global de errores | hecho | `errors` en la app (`401`: signOut o `{ toast }`; `403` y `5xx`: forbidden/error, toast, `{ toast }` o `{ navigate }`; `offline`: banner o toast), región de layout `source: notifications` y `confirm` como objeto (`title`, `message`, `tone`, `confirmLabel`, `cancelLabel`); id `CHK-ERRORS`. feel-core: `gen/errors.js` (`errorPolicy`, `failurePolicy`, `confirmOf`). feel-react: `errors.gen.ts` (`reportError` en las acciones sin `on.error`, `reportReadError` en la `QueryCache`, sesión caducada que revalida las guardas, toast sin red), `onSessionExpired` en `http.ts`, `useOnline` y `OfflineBanner` (sembrado; en la región o en los providers), `ConfirmDialog` con título, botones y tono `warning`. La fixture `store`: 401 con aviso, 403 a `auth/forbidden`, 5xx con su toast, aviso sin red en sus dos layouts y el borrado del listado con su título y su botón |
 | D10 — analítica y feature flags | hecho | `features` en la app (ids o `{ id, description, default }`), `feature` (`<id>` o `{ not: <id> }`) y `track` (`<evento>` o `{ event, props }`) en páginas, secciones y acciones; ids `REF-FEATURE`, `CHK-FEATURE` y `CHK-TRACK-DUP`. feel-core: `gen/features.js` (`withFeatures`, `featureShows`, `trackOf`, el contrato de `localStorage['<app>.features']` y del `CustomEvent` `feel:track`). feel-react: `features.gen.ts` (`isOn`, `VITE_FEATURES` en `env.ts`), `notFound` en la guarda y fuera de la navegación, `visible` derivado en secciones y acciones; `analytics.gen.ts` (`track`, `useTrackOnce`) y `analytics.ts` (del agente: `sendEvent`), eventos en `onEnter` de la ruta, al verse la sección y al pulsar la acción o enviar el formulario; sección en `docs/feel/architecture.md`. La fixture `store`: las opiniones de la portada tras `reviews` (encendida), «Pagar ahora» del carrito tras `new-checkout` (apagada), y eventos al ver un producto, al añadir al carrito y al verse los destacados |
+| D11 — navegación móvil | hecho | `mobile.navigation` (`tabs`, `drawer`, `stack`) en la app y en los layouts, `modals[].mobile.presentation` (`modal`, `sheet`, `fullscreen`); ids `CHK-MOBILE-NAV` y `CHK-MOBILE-TABS`. feel-core: `gen/mobile.js`, la navegación de cada layout en `feel describe`. feel-expo (E3 de `PLAN-FEEL-EXPO.md`): pila, pestañas (`Tabs`, iconos con expo-symbols) o drawer (`NavigationMenu` sembrado, `DrawerButton`), cada módulo con su pila. feel-react no cambia (golden intacto). La fixture `store` no se toca: su heurística da drawer |
 
 ## Decisiones tomadas durante la implementación
+
+### D11
+
+- **Es diseño, no plataforma**: el bloque dice cómo se navega en un teléfono; cómo se pinta lo decide cada generador
+  móvil. Los web lo ignoran, así que su golden no cambia.
+- **Heurística sin bloque** (`mobileNavigation`): sin región `source: navigation` o sin entradas, `stack`; todas
+  las entradas en el propio layout y entre 2 y 5, `tabs`; alguna en otro layout o más de 5, `drawer`; una sola,
+  `stack`. Una barra de pestañas solo cambia entre lo suyo: una entrada de otro layout se perdería, el drawer
+  puede llevar a cualquier sitio. La fixture `store` (Administración está en `admin-shell`) da `drawer`.
+- **`mobile` de la app solo vale para los layouts con navegación**: uno sin ella (un login, un asistente) sigue
+  en pila aunque la app pida pestañas. El del layout manda siempre; si pide pestañas o drawer sin la región, es
+  `CHK-MOBILE-NAV`: las pestañas quedan en pila (no hay qué poner en la barra) y el drawer se mantiene (su menú
+  lleva toda la navegación de la app).
+- **5 pestañas como máximo** (`MAX_TABS`): es el límite de la barra de Android; pasarse es error. Una sola, una
+  de otro layout o sin icono, aviso (`CHK-MOBILE-TABS`).
+- **Iconos de Material Symbols**: `navigation.icon` es su nombre (`shopping_cart`). Es el vocabulario de diseño
+  más extendido y lo pinta expo-symbols en Android y en la web; la tabla a SF Symbols (iOS) vive en feel-expo.
+- **El modal en el móvil**: `sheet` para `kind: sheet` y `drawer` (no cabe un panel lateral); `modal` si no. Lo
+  generará feel-expo en E5, con las páginas.
+- **Evolución**: el `mobile` de la app y el de cada layout entran en la foto solo si se declaran (las fotos de
+  antes no cambian).
 
 ### D10
 

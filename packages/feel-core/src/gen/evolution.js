@@ -40,7 +40,7 @@ function sectionsOf(spec) {
   return out;
 }
 
-/** Lo que D1 y D5 añadieron, solo si se usa: una foto de antes no ve un cambio donde no lo hay. */
+/** Lo que D1, D5 y D11 añadieron, solo si se usa: una foto de antes no ve un cambio donde no lo hay. */
 const unlessEmpty = (value) => (value == null || (Array.isArray(value) && value.length === 0) ? undefined : value);
 
 /** Los idiomas de la app (D7) sin sus traducciones: traducir un texto no cambia nada que el agente escriba. */
@@ -55,12 +55,12 @@ export function designSnapshot(model) {
     redirects: unlessEmpty(model.routing.redirects)
   };
   return {
-    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), errors: unlessEmpty(model.errors), features: unlessEmpty(model.features), i18n: i18nOf(model), state: unlessEmpty(model.state) }),
+    app: hashOf({ app: model.app, theme: model.theme, routing, services: model.services, auth: unlessEmpty(model.auth), document: unlessEmpty(model.document), errors: unlessEmpty(model.errors), features: unlessEmpty(model.features), i18n: i18nOf(model), state: unlessEmpty(model.state), mobile: unlessEmpty(model.mobile?.navigation) }),
     navigation: hashOf(model.navigation.map((n) => ({ ...n, permissions: unlessEmpty(n.permissions) }))),
     modules: Object.fromEntries(
       model.modules.map((m) => [m.name, hashOf({ basePath: m.basePath, access: m.access, roles: m.roles, permissions: unlessEmpty(m.permissions), title: m.title })])
     ),
-    layouts: Object.fromEntries(model.layouts.map((l) => [`${l.scope}/${l.name}`, hashOf({ title: l.title, regions: l.regions })])),
+    layouts: Object.fromEntries(model.layouts.map((l) => [`${l.scope}/${l.name}`, hashOf({ title: l.title, regions: l.regions, mobile: unlessEmpty(l.spec?.mobile?.navigation) })])),
     // Por servicio: si es provisional y la huella de cada operación que el diseño usa (método, ruta, cuerpo,
     // respuesta de ejemplo), con las páginas que la usan. Cambiar el contrato sin tocar el spec también cuenta.
     contracts: Object.fromEntries(

@@ -2,6 +2,17 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Definiciones comunes del DSL feel",
   "definitions": {
+    "mobileNavigation": {
+      "type": "object",
+      "description": "DSL 0.2 (D11): cómo se navega en un móvil. Lo leen los generadores móviles; los web lo ignoran.",
+      "additionalProperties": false,
+      "properties": {
+        "navigation": {
+          "enum": ["tabs", "drawer", "stack"],
+          "description": "tabs: barra de pestañas abajo, una por entrada de la navegación (máximo 5) · drawer: menú lateral con todas las entradas · stack: pila con cabecera y botón atrás. Sin declarar, lo decide la heurística (docs/dsl-reference.md, Móvil)."
+        }
+      }
+    },
     "name": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$",

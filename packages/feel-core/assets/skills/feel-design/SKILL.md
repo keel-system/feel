@@ -192,7 +192,10 @@ Por cada página, mirando su captura:
     zona horaria, lee `references/i18n.md` antes de declarar `i18n` y de traducir.
 11. Si la interfaz **recuerda algo que no es del servidor** (un carrito, unos favoritos, una preferencia, un
     contador en la cabecera), lee `references/state.md` antes de declarar `state`.
-12. `feel validate <app> --wip` y corrige.
+12. Si la app también se generará para **móvil** (Android/iOS con `feel-expo`), o el diseño trae frames de
+    teléfono (barra de pestañas abajo, menú hamburguesa, hojas que suben), lee `references/mobile.md` antes de
+    declarar `mobile` en la app, los layouts o los modales.
+13. `feel validate <app> --wip` y corrige.
 
 Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 

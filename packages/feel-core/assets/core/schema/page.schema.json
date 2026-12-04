@@ -145,6 +145,17 @@
             ],
             "description": "DSL 0.2: modal (centrado, por defecto) · drawer (panel lateral) · sheet (desde abajo)."
           },
+          "mobile": {
+            "type": "object",
+            "description": "DSL 0.2 (D11): el modal en un móvil.",
+            "additionalProperties": false,
+            "properties": {
+              "presentation": {
+                "enum": ["modal", "sheet", "fullscreen"],
+                "description": "modal: sube y tapa casi toda la página · sheet: hoja desde abajo, de la altura de su contenido · fullscreen: toda la pantalla. Sin declarar: sheet si kind es sheet o drawer; si no, modal."
+              }
+            }
+          },
           "route": {
             "type": "string",
             "pattern": "^[a-z0-9-]+(/(:[A-Za-z_][A-Za-z0-9_]*|[a-z0-9-]+))*$",

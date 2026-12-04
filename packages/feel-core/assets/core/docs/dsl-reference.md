@@ -177,8 +177,11 @@ layout: main                   # opcional: el del módulo o el de la app
 access: authenticated          # public | authenticated
 roles: [admin, editor]           # basta uno
 permissions: [catalog:read]      # DSL 0.2: hacen falta todos (auth.user.permissions)
-navigation: { label: Catálogo, icon: box, order: 20, page: product-list }
+navigation: { label: Catálogo, icon: inventory_2, order: 20, page: product-list }
 ```
+
+`navigation.icon` es un nombre de [Material Symbols](https://fonts.google.com/icons) (`inventory_2`, `shopping_cart`):
+un generador móvil lo usa en la pestaña o en el drawer (ver *Móvil*).
 
 ## `*.layout.feel.yaml`
 
@@ -200,6 +203,34 @@ con la navegación de los módulos; `source: notifications` (DSL 0.2) es donde v
 `module.feel.yaml`), si no el de la app (`routing.layout`). El nombre se busca primero entre los layouts del
 módulo (`modules/<m>/layouts/`) y después entre los de la app (`layouts/`). `feel describe` muestra el layout
 efectivo de cada página, de dónde sale y qué cubre cada layout.
+
+### Móvil (`mobile`)
+
+DSL 0.2. Cómo se navega en un teléfono cuando la app se genera para móvil (`feel-expo`); los generadores web lo
+ignoran. Se declara en el layout o, para todos los que tienen una región `source: navigation`, en la app:
+
+```yaml
+# app.feel.yaml
+mobile: { navigation: tabs }          # tabs | drawer | stack
+# un layout
+mobile: { navigation: drawer }        # manda sobre el de la app
+# un modal de una página
+modals:
+  - { id: quick-add, kind: drawer, mobile: { presentation: sheet }, sections: [...] }   # modal | sheet | fullscreen
+```
+
+- `tabs`: barra de pestañas abajo, una por entrada de la navegación cuya página está en el layout (cada una con
+  su pila y botón atrás). Caben 5 y cada pestaña lleva su `navigation.icon`. Una entrada que lleva a otro layout
+  no puede ser pestaña (`CHK-MOBILE-TABS`).
+- `drawer`: menú lateral con todas las entradas, también las de otros layouts.
+- `stack`: pila con cabecera; la navegación de la app no se ve en ese layout.
+
+**Sin declarar** (heurística): un layout sin región `source: navigation`, o sin entradas, es `stack`; si todas sus
+entradas llevan a páginas del propio layout y son entre 2 y 5, `tabs`; si alguna lleva a otro layout o pasan de
+5, `drawer`; con una sola, `stack`. `feel describe` muestra la que sale para cada layout.
+
+Un modal en el móvil: `sheet` si su `kind` es `sheet` o `drawer` (en un teléfono no cabe un panel lateral),
+`modal` si no; `mobile.presentation` lo cambia (`fullscreen`: toda la pantalla).
 
 ## `modules/<módulo>/pages/<página>.page.feel.yaml`
 
@@ -736,6 +767,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FEATURE` | error / aviso | DSL 0.2: una flag declarada dos veces (error) o que nada usa (aviso). |
 | `CHK-TRACK-DUP` | aviso | DSL 0.2: el mismo evento de `track` con props distintas en dos sitios: un nombre que mide dos cosas. |
 | `CHK-ERRORS` | error / aviso | DSL 0.2: `errors` lleva a `routing.forbidden` o `routing.error` sin declararlos, a una página con parámetros de ruta, o un layout tiene dos regiones `notifications` (error); `401` sin `auth` o sin `routing.login`, una región `notifications` sin `offline: banner`, o un layout sin ella cuando otros la tienen (aviso). |
+| `CHK-MOBILE-NAV` | aviso | DSL 0.2: `mobile.navigation: tabs` o `drawer` en un layout sin región `source: navigation` (con `tabs` no hay pestañas y queda en `stack`; un `drawer` lleva la navegación de la app que la web no pinta ahí), en una app sin ningún layout con ella, o sin ningún módulo con `navigation`. |
+| `CHK-MOBILE-TABS` | error / aviso | DSL 0.2: más de 5 pestañas (error); una sola, una entrada que lleva a otro layout (no será pestaña) o una pestaña sin `navigation.icon` (aviso). |
 | `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
 | `CHK-LIVE-DATA` | aviso | DSL 0.2: `refresh`, `cache` o `realtime` en una sección sin operación o cuya operación no es una lectura; `refresh` sin `every` ni `onFocus`; una operación de `realtime.invalidates` que no es una lectura. |
 | `CHK-OPTIMISTIC` | aviso | DSL 0.2: `optimistic` fuera de las `rowActions` de una colección que lee filas, en una acción que no es `operation`, o con `true` en una operación que ni borra ni envía campos de la fila (declara `remove` o `set`). |

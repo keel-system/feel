@@ -12,6 +12,7 @@ import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/
 import { isProvisional } from '../lib/provisional.js';
 import { errorPolicy } from './errors.js';
 import { declaredFeatures } from './features.js';
+import { layoutKey, mobileNavigation } from './mobile.js';
 import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
 import { declaredStates, readState, stateReferences } from './state.js';
@@ -614,6 +615,12 @@ export function buildAppModel({ root, appDir }) {
     })
     .sort((a, b) => a.order - b.order || a.module.localeCompare(b.module));
 
+  // La navegación móvil de cada layout (D11, gen/mobile.js): con las entradas y el layout de su página destino.
+  const entries = navigation.map((n) => ({ ...n, layout: layoutKey(pageById.get(n.page)?.layout ?? null) }));
+  for (const layout of layouts) {
+    layout.mobile = mobileNavigation({ layout: { key: layoutKey(layout), regions: layout.regions, mobile: layout.spec?.mobile }, appMobile: manifest.mobile ?? null, entries });
+  }
+
   const auth = authModel(manifest, useOperation);
   const i18n = i18nModel(manifest, loaded);
   const texts = appTexts(loaded);
@@ -665,6 +672,8 @@ export function buildAppModel({ root, appDir }) {
     pages,
     page: (id) => pageById.get(id) ?? null,
     navigation,
+    // La navegación móvil por defecto de la app (D11): la de cada layout está en layouts[].mobile.
+    mobile: { navigation: manifest.mobile?.navigation ?? null },
     usage: Object.fromEntries([...usage.entries()].sort().map(([k, set]) => [k, [...set].sort()])),
     shared,
     relative: (file) => path.relative(root, file).split(path.sep).join('/')
@@ -718,6 +727,7 @@ function authModel(manifest, useOperation) {
 
 function pickLayout(data) {
   return {
+    spec: data ?? null,
     title: data?.title ?? null,
     reference: data?.reference ?? null,
     regions: (data?.regions ?? []).map((r) => ({ ...r }))

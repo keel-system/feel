@@ -4,6 +4,7 @@ import { effectiveLayout, fullRoute, loadApp, resolveAppDir, walkSections } from
 import { loadContract } from '../lib/contracts.js';
 import { coveredFrames, designFiles } from '../lib/coverage.js';
 import { isProvisional } from '../lib/provisional.js';
+import { buildAppModel } from '../gen/model.js';
 
 const STATUS = { ready: pc.green('ready'), review: pc.yellow('review'), draft: pc.dim('draft') };
 const SOURCE = { page: 'página', module: 'módulo', app: 'app' };
@@ -136,4 +137,27 @@ export function describe(target, { frames = false } = {}) {
     console.log(`  ${name.padEnd(14)} ${pc.dim(where.padEnd(18))} ${used || pc.yellow('sin uso')}`);
   }
   if (unlaid.length) console.log(`  ${'none'.padEnd(14)} ${pc.dim(''.padEnd(18))} ${unlaid.join(', ')}`);
+  describeMobile(root, model);
+}
+
+const MOBILE_SOURCE = { layout: 'declarada en el layout', app: 'mobile de la app', heuristic: 'heurística' };
+
+/** La navegación móvil de cada layout (D11): la declarada o la que decide la heurística, con sus entradas. */
+function describeMobile(root, loaded) {
+  let model;
+  try {
+    model = buildAppModel({ root, appDir: loaded.dir });
+  } catch {
+    return; // un diseño que no se puede modelar: feel validate dice por qué
+  }
+  console.log(`
+${pc.bold('Navegación móvil')} ${pc.dim('(feel-expo)')}`);
+  for (const layout of model.layouts) {
+    const { kind, source, tabs, outside } = layout.mobile;
+    const where = layout.scope === 'app' ? 'app' : `módulo ${layout.scope}`;
+    const entries = kind === 'tabs' ? tabs : kind === 'drawer' ? [...tabs, ...outside] : [];
+    const list = entries.length ? ` · ${entries.map((e) => e.module).join(', ')}` : '';
+    const lost = kind === 'tabs' && outside.length ? pc.yellow(` · sin pestaña: ${outside.map((e) => e.module).join(', ')}`) : '';
+    console.log(`  ${layout.name.padEnd(14)} ${pc.dim(where.padEnd(18))} ${kind}${pc.dim(` (${MOBILE_SOURCE[source]})${list}`)}${lost}`);
+  }
 }
