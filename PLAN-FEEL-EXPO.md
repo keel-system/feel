@@ -249,7 +249,7 @@ paso a paso con el agente.
 |---|---|---|
 | E0 — spike y catálogo | hecho | Spike SDK 58 (en local, fuera del repo): NativeWind con los tokens de feel-ui en claro y oscuro, Expo Router, Query, Zustand + MMKV; `tsc`, `expo lint`, `expo-doctor` 20/20, jest-expo, `expo export -p web` probado en Chromium y `expo prebuild` de Android. En el repo: `packages/feel-expo` con `src/lib/stack-catalog.js`, `src/lib/color.js` y sus tests |
 | E1 — extraer lo compartido de feel-react | hecho | `@feel-system/feel-react/shared` (`src/shared.js`): capa de API (`apiFiles`, con `http.ts` y los mocks MSW), store de sesión, estado declarado, condiciones, paginación y optimistas; `src/scaffold/platform.js` (`WEB`: almacenamiento de los stores persistidos) y `rebrand` en `render.js`. `test/shared.test.js`: con una plataforma nativa no queda nada de la web ni del router, y con la web sale lo mismo que en feel-react. Golden sin cambios |
-| E2 — paquete y proyecto que arranca | pendiente | |
+| E2 — paquete y proyecto que arranca | hecho | CLI `feel-expo build`/`check` (`--app-id`, `--refresh`, `--prune`), `src/scaffold/` (`project`, `theme`, `app`, `routes`, `screens`, `shared`, `tests`, `docs`), `docs/expo/` niveles 0–2; `expo` en `KNOWN_GENERATORS`; `record.ts` pasa a lo compartido de feel-react. Probado sobre la fixture `store`: `npm install`, typecheck con rutas tipadas, lint, jest (4), `expo export -p web`, `expo-doctor` 20/20, `expo prebuild` de Android y navegación en Chromium (portada, detalle, redirección, guarda → login, 404) contra el servidor de mocks; tests en `test/scaffold.test.js` |
 | E3 — DSL: bloque `mobile` (D11) | pendiente | |
 | E4 — tema y `common` | pendiente | |
 | E5 — páginas, formularios y estado | pendiente | |
@@ -286,8 +286,35 @@ paso a paso con el agente.
   (`getRouteApi`, `useNavigate`, `useMatch`, `Link`). Abstraer el router antes de tener Expo Router generado
   (E2) sería adivinar su forma: se decide en E5, con las dos formas delante, entre un adaptador de router en
   `pages.js` o un renderizador de páginas propio de feel-expo.
-- **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`; hay que comprobar que
-  Hermes (RN 0.88) los tiene en un build real, o emitir un sustituto.
+- **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
+  (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E2
+
+- **Rutas generadas, pantallas del agente**: cada página es `src/app/(<grupo>)/<segmentos>/index.tsx` (del generador:
+  guarda, título de la cabecera y la pantalla) y `src/modules/<m>/pages/<p>/<p>-screen.tsx` (semilla). El grupo es el
+  layout efectivo (`(main)`, `(admin-admin-shell)` para el de un módulo); E3 le dará pestañas o drawer.
+- **La guarda es un componente** (`common/navigation/guard.tsx`) y no un `_layout` por grupo: en un mismo layout
+  conviven páginas públicas y con roles. Sin sesión → login con `?redirect=`; sin rol → `routing.forbidden`.
+- **La sesión se hidrata antes de la primera pantalla** (`useSyncExternalStore` sobre `persist.hasHydrated`, con el
+  splash puesto): SecureStore es asíncrono y la guarda redirigiría antes de leer el token.
+- **Almacenamiento en el móvil**: `persist: local` → MMKV; `session` → memoria hasta cerrar la app (no hay
+  pestañas); token con `storage: local` → SecureStore (cifrado), y en web, el almacenamiento del navegador.
+- **Mocks en desarrollo sin configurar nada**: `env.ts` apunta, si no hay `EXPO_PUBLIC_API_BASE_URL`, al servidor de
+  mocks (`npm run mocks`, el de feel-core) en el host desde el que el móvil carga Metro (`hostUri`). El servidor ya
+  respondía CORS, así que la web también funciona.
+- **Rutas tipadas también en CI**: Expo solo genera `.expo/types` al arrancar el servidor; `scripts/typegen.cjs` llama
+  a su generador (módulo interno de `@expo/cli`) antes de `tsc`. Si una versión del SDK lo mueve, avisa y sigue sin
+  rutas tipadas. Revisarlo en cada subida de SDK.
+- **appId**: `--app-id` (validado como identificador inverso) en `feel-stack.json`; sin él, `dev.feel.<app>` con aviso.
+  Variantes: `.dev` y `.preview` en id, nombre y esquema de deep link.
+- **`eas-cli` fuera del proyecto**: `expo-doctor` lo marca; los scripts usan `npx eas-cli@latest` y `eas.json` fija
+  la versión mínima. Quitarlo ahorró 275 paquetes. `eas.json` y `eas-project.json` (owner y projectId, que
+  `eas init` no puede escribir en un `app.config.ts` dinámico) son del usuario.
+- **Jest sin MMKV**: Nitro (de MMKV 4) arrastra `nitro-core`, solo ESM, que jest-expo no transforma. En lugar de
+  copiar su `transformIgnorePatterns` (cambia con el SDK), `src/test/setup.ts` sustituye MMKV por memoria.
+- **`npm install` del proyecto: ~22 min en Windows** la primera vez (1810 paquetes con eas-cli). Pesa en `expo-check`
+  (E12): conviene cachear `node_modules` entre ejecuciones.
 
 ### E0
 

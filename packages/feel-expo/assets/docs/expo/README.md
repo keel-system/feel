@@ -1,0 +1,17 @@
+# From design to the stores: the Expo path of {{title}}
+
+This folder takes you, one step at a time, from the generated project to the App Store and Google Play. Every page
+says **what** the piece is, **why** it exists, **what feel-expo already did for you**, **what you must do** (accounts,
+keys) and **how to check it worked**. Read them in order; each one only assumes the previous ones.
+
+| Step | Page | You will |
+|---|---|---|
+| 0 | [Concepts](00-concepts.md) | Understand Expo, React Native, EAS and how this project is built |
+| 1 | [Run it locally](01-run-locally.md) | Run the app in the browser against the mocks, and the checks CI runs |
+| 2 | [Development build](02-development-build.md) | Create your Expo account and get the app on your phone, built in the cloud |
+
+More steps arrive as the project grows: environments, internal distribution, store accounts, submission, store
+listing, over-the-air updates, push notifications, CI/CD, crash reporting and SDK upgrades.
+
+**Rule of this project: native builds always run in the cloud (EAS Build).** You never install Android Studio or
+Xcode. Your computer only needs Node {{node}} or later and a browser.

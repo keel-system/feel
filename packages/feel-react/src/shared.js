@@ -17,4 +17,5 @@ export { CLIENT_STATE_FILE, stateFiles, stateHookName, stateStoreFile } from './
 export { CONDITIONS_FILE, conditionsFile } from './scaffold/conditions.js';
 export { PAGING_FILE, infiniteQueryName, pagingLibFile } from './scaffold/paging.js';
 export { OPTIMISTIC_FILE, optimisticLibFile } from './scaffold/live.js';
+export { RECORD_FILE, recordLibFile } from './scaffold/common.js';
 export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';

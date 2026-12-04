@@ -50,6 +50,7 @@ export const CUSTOMIZABLE_PAYLOAD = [
 // Generadores conocidos: un paquete npm por framework, con CLI propia (`feel-react build specs/<app>`).
 export const KNOWN_GENERATORS = {
   react: '@feel-system/feel-react',
+  expo: '@feel-system/feel-expo',
   angular: '@feel-system/feel-angular'
 };
 

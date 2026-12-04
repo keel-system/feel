@@ -1,0 +1,27 @@
+// Todo lo que `feel-expo build` escribe, como `[{ path, content, owner }]`. Puro salvo leer los tokens de los temas
+// de @feel-system/ui, así que check y build ven lo mismo.
+
+import { stackFileContent } from '@feel-system/feel-core/gen';
+import { appFiles } from './app.js';
+import { docsFiles } from './docs.js';
+import { projectFiles } from './project.js';
+import { generated } from './render.js';
+import { routeFiles } from './routes.js';
+import { screenFiles } from './screens.js';
+import { sharedFiles } from './shared.js';
+import { themeFiles } from './theme.js';
+import { testFiles } from './tests.js';
+
+export async function scaffoldApp(model, { stack }) {
+  return [
+    ...projectFiles(model, stack),
+    ...(await themeFiles(model)),
+    ...appFiles(model),
+    ...(await sharedFiles(model)),
+    ...routeFiles(model),
+    ...screenFiles(model),
+    ...testFiles(model),
+    ...docsFiles(model, stack),
+    generated('feel-stack.json', stackFileContent(stack))
+  ];
+}

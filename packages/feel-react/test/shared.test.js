@@ -28,7 +28,8 @@ async function sharedFiles(platform) {
     ...shared.stateFiles(model, { platform }),
     shared.conditionsFile(model),
     shared.pagingLibFile(model),
-    shared.optimisticLibFile(model)
+    shared.optimisticLibFile(model),
+    shared.recordLibFile(shared.HEADER(model.name))
   ].filter(Boolean);
 }
 

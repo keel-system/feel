@@ -1622,32 +1622,6 @@ export const LOCALE = 'en-US';
 export const CURRENCY = 'USD';
 `;
 
-  const record = `${header}/** Value at a field path of a record: 'name', 'category.name'. */
-export function fieldValue(record: object, path: string): unknown {
-  let current: unknown = record;
-  for (const key of path.split('.')) {
-    if (current === null || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[key];
-  }
-  return current;
-}
-
-/** Plain text of a value for slots that are not formatted (titles, subtitles). */
-export const textOf = (value: unknown): string =>
-  value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-
-/**
- * The value at a field path of a record, to prefill a form field whose empty value is \`fallback\`: a list for a
- * list, text for text (an input holds numbers as text), the same type otherwise; if not, the fallback.
- */
-export function valueOr<T>(record: object | null | undefined, path: string, fallback: T): T {
-  const value = record ? fieldValue(record, path) : undefined;
-  if (value === undefined || value === null) return fallback;
-  if (Array.isArray(fallback)) return (Array.isArray(value) ? value : fallback) as T;
-  if (typeof fallback === 'string') return (typeof value === 'object' ? fallback : String(value)) as T;
-  return (typeof value === typeof fallback && Array.isArray(value) === Array.isArray(fallback) ? value : fallback) as T;
-}
-`;
 
   const sectionTypes = `${header}/** An option of a select or radio field (fixed, or mapped from an operation). */
 export interface Option {
@@ -1901,7 +1875,7 @@ export function AsyncBoundary({ loading = 'spinner', children }: AsyncBoundaryPr
   return [
     generated('src/common/lib/format.ts', format),
     ...(i18n ? [] : [seed('src/common/lib/locale.ts', locale)]),
-    generated('src/common/lib/record.ts', record),
+    recordLibFile(header),
     generated('src/common/sections/section-types.ts', sectionTypes),
     generated('src/common/stores/toast.store.ts', toastStore),
     generated('src/common/stores/confirm.store.ts', confirmStore),
@@ -2029,4 +2003,39 @@ export function commonFiles(model, { header = HEADER(model.name) } = {}) {
   files.push(seed('src/common/components/catalog.json',`${JSON.stringify(catalog(), null, 2)}\n`));
   files.push(commonTest(header));
   return files;
+}
+
+export const RECORD_FILE = 'src/common/lib/record.ts';
+
+/** src/common/lib/record.ts: leer campos de un registro por su ruta (sin DOM: se comparte con feel-expo). */
+export function recordLibFile(header) {
+  return generated(
+    RECORD_FILE,
+    `${header}/** Value at a field path of a record: 'name', 'category.name'. */
+export function fieldValue(record: object, path: string): unknown {
+  let current: unknown = record;
+  for (const key of path.split('.')) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+/** Plain text of a value for slots that are not formatted (titles, subtitles). */
+export const textOf = (value: unknown): string =>
+  value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+
+/**
+ * The value at a field path of a record, to prefill a form field whose empty value is \`fallback\`: a list for a
+ * list, text for text (an input holds numbers as text), the same type otherwise; if not, the fallback.
+ */
+export function valueOr<T>(record: object | null | undefined, path: string, fallback: T): T {
+  const value = record ? fieldValue(record, path) : undefined;
+  if (value === undefined || value === null) return fallback;
+  if (Array.isArray(fallback)) return (Array.isArray(value) ? value : fallback) as T;
+  if (typeof fallback === 'string') return (typeof value === 'object' ? fallback : String(value)) as T;
+  return (typeof value === typeof fallback && Array.isArray(value) === Array.isArray(fallback) ? value : fallback) as T;
+}
+`
+  );
 }

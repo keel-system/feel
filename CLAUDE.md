@@ -13,7 +13,7 @@ generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLA
 |---|---|
 | `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-sync-contract`) |
 | `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, skills de la pila, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
-| `packages/feel-expo/` | Generador móvil (Expo SDK 58), en construcción: hoy `src/lib/stack-catalog.js` (versiones medidas) y `src/lib/color.js` (tokens de feel-ui a RGB para NativeWind) |
+| `packages/feel-expo/` | Generador móvil (Expo SDK 58), en construcción: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas de Expo Router), `src/lib/stack-catalog.js` (versiones medidas), `src/lib/color.js` (tokens de feel-ui a RGB), `assets/docs/expo/` (ruta de aprendizaje del proyecto generado). Reutiliza `@feel-system/feel-react/shared`. **Builds nativos solo en EAS (nube)** |
 | `packages/feel-ui/` | `@feel-system/ui`: fork-snapshot de daisyUI. Reglas de cambio en [`UPSTREAM.md`](UPSTREAM.md), en la raíz |
 | `apps/playground/`, `examples/` | Banco de trabajo y ejemplo de `@feel-system/ui` |
 
@@ -23,6 +23,7 @@ generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLA
 npm test                                            # todo (node --test por paquete)
 npm test -w @feel-system/feel-core                  # ~1 min
 npm test -w @feel-system/feel-react                 # ~2 min, incluye el golden
+npm test -w @feel-system/feel-expo                  # ~30 s
 UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react # regenera el golden: revisa su diff como código
 npm run react-check -w @feel-system/feel-react      # con red, ~6 min: genera store, instala, puertas,
                                                     # aceptación en Chromium y capturas

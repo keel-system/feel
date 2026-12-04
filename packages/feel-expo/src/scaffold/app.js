@@ -1,0 +1,292 @@
+// El shell de la app móvil: el layout raíz de Expo Router (providers, splash hasta tener la sesión), el
+// QueryClient, el entorno tipado, el almacenamiento (MMKV, SecureStore, memoria) y la guarda de acceso. Junto a
+// ellos, lo que se comparte con feel-react (capa de API, sesión, estado declarado…) con la plataforma nativa.
+
+import { HEADER, ROUTES_DIR, generated, seed } from './render.js';
+
+export const STORAGE_FILE = 'src/common/lib/storage.ts';
+export const ENV_FILE = 'src/common/lib/env.ts';
+export const QUERY_CLIENT_FILE = 'src/common/lib/query-client.ts';
+export const GUARD_FILE = 'src/common/navigation/guard.tsx';
+export const NOT_FOUND_FILE = 'src/common/navigation/not-found.tsx';
+export const MESSAGES_FILE = 'src/common/messages.ts';
+
+/**
+ * Dónde guarda un store persistido (contrato de `platform` en feel-react/shared). En el móvil no hay pestañas: lo
+ * que el diseño guarda «en la sesión» vive en memoria hasta cerrar la app; lo «local» sobrevive entre aperturas
+ * (MMKV), y el token de la sesión, si se guarda, va cifrado (SecureStore).
+ */
+export const EXPO_PLATFORM = {
+  name: 'expo',
+  storage(kind, purpose) {
+    if (kind !== 'local') return { expression: 'memoryStorage', from: STORAGE_FILE, kept: 'kept in memory until the app closes' };
+    return purpose === 'session'
+      ? { expression: 'secureStorage', from: STORAGE_FILE, kept: 'kept encrypted on the device (SecureStore) between launches' }
+      : { expression: 'appStorage', from: STORAGE_FILE, kept: 'kept on the device (MMKV) between launches' };
+  }
+};
+
+function storageFile(model) {
+  return generated(
+    STORAGE_FILE,
+    `${HEADER(model.name)}// Where the persisted stores live (zustand \`persist\` + createJSONStorage). Never use AsyncStorage or
+// the browser's storage directly: pick one of these by what the data is.
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import { createMMKV } from 'react-native-mmkv';
+import type { StateStorage } from 'zustand/middleware';
+
+const mmkv = createMMKV({ id: '${model.name}' });
+
+/** Fast, synchronous storage on the device (MMKV; the browser's storage on the web): client state that survives a restart. */
+export const appStorage: StateStorage = {
+  getItem: (name) => mmkv.getString(name) ?? null,
+  setItem: (name, value) => mmkv.set(name, value),
+  removeItem: (name) => {
+    mmkv.remove(name);
+  },
+};
+
+/** Encrypted storage (Keychain / Keystore) for secrets such as the session token. The web has none: appStorage. */
+export const secureStorage: StateStorage =
+  Platform.OS === 'web'
+    ? appStorage
+    : {
+        getItem: (name) => SecureStore.getItemAsync(name),
+        setItem: (name, value) => SecureStore.setItemAsync(name, value),
+        removeItem: (name) => SecureStore.deleteItemAsync(name),
+      };
+
+const memory = new Map<string, string>();
+
+/** Kept while the app runs: the mobile counterpart of a browser tab's session storage. */
+export const memoryStorage: StateStorage = {
+  getItem: (name) => memory.get(name) ?? null,
+  setItem: (name, value) => {
+    memory.set(name, value);
+  },
+  removeItem: (name) => {
+    memory.delete(name);
+  },
+};
+`
+  );
+}
+
+function envFile(model) {
+  return generated(
+    ENV_FILE,
+    `${HEADER(model.name)}import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { z } from 'zod';
+
+/** Port of the stateful mock server (npm run mocks). */
+const MOCKS_PORT = 4318;
+
+// EXPO_PUBLIC_* values are inlined at build time: each one must be read by its full name, never dynamically.
+const schema = z.object({
+  EXPO_PUBLIC_API_BASE_URL: z.string().url().optional(),
+  EXPO_PUBLIC_API_MOCKS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  /** Feature flags on in this build, comma-separated ids; unset: the defaults of the spec. */
+  EXPO_PUBLIC_FEATURES: z.string().optional(),
+});
+
+const parsed = schema.parse({
+  EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL || undefined,
+  EXPO_PUBLIC_API_MOCKS: process.env.EXPO_PUBLIC_API_MOCKS || undefined,
+  EXPO_PUBLIC_FEATURES: process.env.EXPO_PUBLIC_FEATURES || undefined,
+});
+
+/**
+ * The mock server runs on the computer that serves the app: in development the phone reaches it through the
+ * same address it uses for Metro (hostUri), and the web through the page's host.
+ */
+function mocksUrl(): string {
+  const host = Platform.OS === 'web' ? globalThis.location?.hostname : Constants.expoConfig?.hostUri?.split(':')[0];
+  return \`http://\${host || 'localhost'}:\${MOCKS_PORT}\`;
+}
+
+function apiBaseUrl(): string {
+  if (parsed.EXPO_PUBLIC_API_BASE_URL) return parsed.EXPO_PUBLIC_API_BASE_URL;
+  if (parsed.EXPO_PUBLIC_API_MOCKS) return mocksUrl();
+  throw new Error('EXPO_PUBLIC_API_BASE_URL is required when EXPO_PUBLIC_API_MOCKS=false.');
+}
+
+/** Typed, validated environment. Never read process.env elsewhere. */
+export const env = {
+  apiBaseUrl: apiBaseUrl(),
+  apiMocks: !parsed.EXPO_PUBLIC_API_BASE_URL && parsed.EXPO_PUBLIC_API_MOCKS,
+  features:
+    parsed.EXPO_PUBLIC_FEATURES === undefined
+      ? null
+      : parsed.EXPO_PUBLIC_FEATURES.split(',')
+          .map((feature) => feature.trim())
+          .filter(Boolean),
+} as const;
+`
+  );
+}
+
+function queryClientFile(model) {
+  return generated(
+    QUERY_CLIENT_FILE,
+    `${HEADER(model.name)}import { focusManager, QueryClient } from '@tanstack/react-query';
+import { AppState, Platform } from 'react-native';
+
+// On a phone "focus" is the app coming back to the foreground: queries marked stale refetch then.
+if (Platform.OS !== 'web') {
+  focusManager.setEventListener((handleFocus) => {
+    const subscription = AppState.addEventListener('change', (state) => handleFocus(state === 'active'));
+    return () => subscription.remove();
+  });
+}
+
+/** The cache of server data. Server data never lives in a Zustand store. */
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, retry: 1 },
+  },
+});
+`
+  );
+}
+
+function rootLayout(model) {
+  return generated(
+    `${ROUTES_DIR}/_layout.tsx`,
+    `${HEADER(model.name)}import '../global.css';
+
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useSyncExternalStore } from 'react';
+import { queryClient } from '../common/lib/query-client';
+import { useSessionStore } from '../common/stores/session.store';
+import { ThemeProvider } from '../theme/theme-provider';
+
+void SplashScreen.preventAutoHideAsync();
+
+/** The stored session is read (SecureStore is asynchronous) before the first screen: the guards need it. */
+const subscribeHydration = (onChange: () => void) => useSessionStore.persist.onFinishHydration(onChange);
+const isHydrated = () => useSessionStore.persist.hasHydrated();
+
+export default function RootLayout() {
+  const hydrated = useSyncExternalStore(subscribeHydration, isHydrated, isHydrated);
+  useEffect(() => {
+    if (hydrated) void SplashScreen.hideAsync();
+  }, [hydrated]);
+  if (!hydrated) return null;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <StatusBar style="auto" />
+        <Stack screenOptions={{ headerShown: false }} />
+      </ThemeProvider>
+    </QueryClientProvider>
+  );
+}
+`
+  );
+}
+
+function guardFile(model) {
+  const login = model.routing.login ? model.page(model.routing.login)?.path : null;
+  const forbidden = model.routing.forbidden ? model.page(model.routing.forbidden)?.path : null;
+  const literal = (value) => (value ? `'${value}'` : 'null');
+  return generated(
+    GUARD_FILE,
+    `${HEADER(model.name)}import { Redirect, usePathname, type Href } from 'expo-router';
+import type { ReactNode } from 'react';
+import { canAccess, useSessionStore, type Access } from '../stores/session.store';
+import { NotFound } from './not-found';
+
+/** Where an anonymous user signs in (routing.login) and where a user without access goes (routing.forbidden). */
+const LOGIN_PATH: string | null = ${literal(login)};
+const FORBIDDEN_PATH: string | null = ${literal(forbidden)};
+
+/** What a page asks for: a signed-in user, one of the roles and all the permissions. */
+export interface PageAccess extends Access {
+  authenticated: boolean;
+}
+
+/** Shows the page only to who may see it; the others go to the login (and back) or to the forbidden page. */
+export function Guard({ access, children }: { access: PageAccess; children: ReactNode }) {
+  const user = useSessionStore((state) => state.user);
+  const pathname = usePathname();
+  if (access.authenticated && !user) {
+    if (!LOGIN_PATH) return <NotFound />;
+    return <Redirect href={\`\${LOGIN_PATH}?redirect=\${encodeURIComponent(pathname)}\` as Href} />;
+  }
+  if (!canAccess(user, access)) {
+    if (!FORBIDDEN_PATH) return <NotFound />;
+    return <Redirect href={FORBIDDEN_PATH as Href} />;
+  }
+  return children;
+}
+`
+  );
+}
+
+function notFoundFiles(model) {
+  const component = generated(
+    NOT_FOUND_FILE,
+    `${HEADER(model.name)}import { Link } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
+import { messages } from '../messages';
+
+/** What an unknown address (or a page nobody may see, without a forbidden page) shows. */
+export function NotFound() {
+  return (
+    <View className="flex-1 items-center justify-center gap-4 bg-base-100 p-6">
+      <Text accessibilityRole="header" className="text-2xl font-bold text-base-content">
+        {messages.notFound}
+      </Text>
+      <Link href="/" asChild>
+        <Pressable accessibilityRole="link" className="rounded-field bg-primary px-4 py-3">
+          <Text className="font-semibold text-primary-content">{messages.goHome}</Text>
+        </Pressable>
+      </Link>
+    </View>
+  );
+}
+`
+  );
+  const route = generated(
+    `${ROUTES_DIR}/+not-found.tsx`,
+    `${HEADER(model.name)}import { NotFound } from '../common/navigation/not-found';
+
+export default function NotFoundRoute() {
+  return <NotFound />;
+}
+`
+  );
+  return [component, route];
+}
+
+function messagesFile(model) {
+  return seed(
+    MESSAGES_FILE,
+    `// Texts shared by the whole app (not the ones of a page: those come from the spec). Yours: translate or reword.
+export const messages = {
+  notFound: 'Page not found',
+  goHome: 'Go to the start',
+} as const;
+`
+  );
+}
+
+export function appFiles(model) {
+  return [
+    storageFile(model),
+    envFile(model),
+    queryClientFile(model),
+    rootLayout(model),
+    guardFile(model),
+    ...notFoundFiles(model),
+    messagesFile(model)
+  ];
+}
