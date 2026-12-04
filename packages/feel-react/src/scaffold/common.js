@@ -1571,7 +1571,11 @@ export function ConfirmDialog() {
 // Infraestructura (generada).
 // ---------------------------------------------------------------------------------------------
 
-function infrastructure(header, model) {
+/**
+ * La infraestructura de common sin DOM, por piezas (se comparte con feel-expo: `./shared`). `file` es el tipo del
+ * archivo que recibe `FieldConfig.upload`: `File` en el navegador; otra plataforma declara el suyo (`declare`).
+ */
+export function commonInfrastructure(model, { header = HEADER(model.name), file = { type: 'File', declare: '' } } = {}) {
   // Con i18n (D7), el idioma de la carga, la moneda y la zona horaria salen del spec (i18n.ts); sin él, de
   // locale.ts, que es del agente.
   const i18n = Boolean(model.i18n);
@@ -1623,7 +1627,7 @@ export const CURRENCY = 'USD';
 `;
 
 
-  const sectionTypes = `${header}/** An option of a select or radio field (fixed, or mapped from an operation). */
+  const sectionTypes = `${header}${file.declare}/** An option of a select or radio field (fixed, or mapped from an operation). */
 export interface Option {
   value: string;
   label: string;
@@ -1679,7 +1683,7 @@ export interface FieldConfig<Name extends string = string> {
   maxSize?: number;
   multiple?: boolean;
   /** file uploaded on its own (upload.operation): sends one file, resolves the reference the form keeps. */
-  upload?: (file: File, onProgress: (fraction: number) => void) => Promise<string>;
+  upload?: (file: ${file.type}, onProgress: (fraction: number) => void) => Promise<string>;
 }
 
 /** A field shown by detail and stats sections. */
@@ -1872,14 +1876,27 @@ export function AsyncBoundary({ loading = 'spinner', children }: AsyncBoundaryPr
 }
 `;
 
+  return {
+    format: generated('src/common/lib/format.ts', format),
+    locale: i18n ? null : seed('src/common/lib/locale.ts', locale),
+    sectionTypes: generated('src/common/sections/section-types.ts', sectionTypes),
+    toastStore: generated('src/common/stores/toast.store.ts', toastStore),
+    confirmStore: generated('src/common/stores/confirm.store.ts', confirmStore),
+    // Con Suspense y QueryErrorResetBoundary, pero pinta con componentes del DOM: solo para feel-react.
+    asyncBoundary: generated('src/common/components/async-boundary/async-boundary.tsx', asyncBoundary)
+  };
+}
+
+function infrastructure(header, model) {
+  const parts = commonInfrastructure(model, { header });
   return [
-    generated('src/common/lib/format.ts', format),
-    ...(i18n ? [] : [seed('src/common/lib/locale.ts', locale)]),
+    parts.format,
+    ...(parts.locale ? [parts.locale] : []),
     recordLibFile(header),
-    generated('src/common/sections/section-types.ts', sectionTypes),
-    generated('src/common/stores/toast.store.ts', toastStore),
-    generated('src/common/stores/confirm.store.ts', confirmStore),
-    generated('src/common/components/async-boundary/async-boundary.tsx', asyncBoundary)
+    parts.sectionTypes,
+    parts.toastStore,
+    parts.confirmStore,
+    parts.asyncBoundary
   ];
 }
 

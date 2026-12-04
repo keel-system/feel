@@ -265,24 +265,32 @@ function commonLiteral(texts, indent, { language }) {
   return `{\n${lines.join('\n')}\n${indent}}`;
 }
 
-/** common/messages.ts (sembrado): los textos de los componentes compartidos, en el idioma de la app o en todos. */
-export function commonMessagesContent(model) {
+/**
+ * common/messages.ts (sembrado): los textos de los componentes compartidos, en el idioma de la app o en todos.
+ * `extra`: textos propios de otro generador, por idioma (`{ en: {...}, es: {...} }`); los de `en` valen para el resto.
+ */
+export function commonMessagesContent(model, { extra = {} } = {}) {
+  const textsOf = (locale) => {
+    const base = commonTextsOf(locale);
+    return base && { ...base, ...(extra.en ?? {}), ...(extra[locale] ?? extra[locale.split('-')[0]] ?? {}) };
+  };
+  const english = { ...COMMON_TEXTS.en, ...(extra.en ?? {}) };
   if (!model.i18n) {
     return `/** Texts shared by every module. Translate them to the language of the app. */
-export const messages = ${commonLiteral(COMMON_TEXTS.en, '', { language: false })} as const;
+export const messages = ${commonLiteral(english, '', { language: false })} as const;
 `;
   }
   const language = multiLocale(model);
-  const known = (locale) => commonTextsOf(locale) !== null;
+  const known = (locale) => textsOf(locale) !== null;
   const todo = model.i18n.locales.filter((l) => !known(l));
   const note = todo.length ? `\n// TODO(feel): translate the texts of ${todo.map((l) => `"${l}"`).join(', ')}: they are in English.` : '';
   if (!language) {
     const locale = model.i18n.default;
     return `/** Texts shared by every module, in the language of the app (${locale}). */${note}
-export const messages = ${commonLiteral(commonTextsOf(locale) ?? COMMON_TEXTS.en, '', { language })} as const;
+export const messages = ${commonLiteral(textsOf(locale) ?? english, '', { language })} as const;
 `;
   }
-  const entries = model.i18n.locales.map((locale) => `  ${/^[a-z]+$/.test(locale) ? locale : str(locale)}: ${commonLiteral(commonTextsOf(locale) ?? COMMON_TEXTS.en, '  ', { language })},`);
+  const entries = model.i18n.locales.map((locale) => `  ${/^[a-z]+$/.test(locale) ? locale : str(locale)}: ${commonLiteral(textsOf(locale) ?? english, '  ', { language })},`);
   return `import { localized } from './lib/i18n';
 
 /** Texts shared by every module, in each language of the app (i18n.locales). */${note}

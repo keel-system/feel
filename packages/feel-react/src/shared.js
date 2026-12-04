@@ -7,7 +7,9 @@
 //
 // No se comparten (cada generador emite los suyos con la misma API): env.ts, i18n.ts, features.gen.ts,
 // analytics.ts, realtime.ts, upload.ts, download.ts, use-online.ts, lo del router (navegación, migas, cabecera de
-// documento, use-sign-out, hooks de página) y los componentes.
+// documento, use-sign-out, hooks de página) y los componentes. De common sí se comparten la infraestructura sin DOM
+// (`commonInfrastructure`: formato, tipos de las secciones, stores de toasts y confirmaciones) y sus textos
+// (`commonMessagesContent`).
 
 export { WEB } from './scaffold/platform.js';
 export { HEADER, apiFile, generated, literal, rebrand, relativeImport, seed, str } from './scaffold/render.js';
@@ -17,5 +19,6 @@ export { CLIENT_STATE_FILE, stateFiles, stateHookName, stateStoreFile } from './
 export { CONDITIONS_FILE, conditionsFile } from './scaffold/conditions.js';
 export { PAGING_FILE, infiniteQueryName, pagingLibFile } from './scaffold/paging.js';
 export { OPTIMISTIC_FILE, optimisticLibFile } from './scaffold/live.js';
-export { RECORD_FILE, recordLibFile } from './scaffold/common.js';
+export { RECORD_FILE, commonInfrastructure, recordLibFile } from './scaffold/common.js';
+export { commonMessagesContent } from './scaffold/i18n.js';
 export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';
