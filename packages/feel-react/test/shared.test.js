@@ -1,0 +1,68 @@
+// `@feel-system/feel-react/shared` (E1 de PLAN-FEEL-EXPO.md): lo que se comparte con otros generadores React no
+// nombra el navegador ni el router, y con la plataforma web emite exactamente lo mismo que feel-react.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { buildAppModel } from '@feel-system/feel-core/gen';
+import * as shared from '@feel-system/feel-react/shared';
+import { scaffoldApp } from '../src/scaffold/index.js';
+import { fixtureWorkspace } from './helpers.js';
+
+const ws = fixtureWorkspace();
+const model = buildAppModel({ root: ws, appDir: path.join(ws, 'specs', 'store') });
+
+/** Una plataforma nativa de prueba: un almacenamiento propio, importado desde el proyecto. */
+const NATIVE = {
+  name: 'native',
+  storage: (kind, purpose) => ({
+    expression: purpose === 'session' ? 'secureStorage' : 'appStorage',
+    from: 'src/common/lib/storage.ts',
+    kept: kind === 'local' ? 'kept on the device' : 'kept until the app closes'
+  })
+};
+
+async function sharedFiles(platform) {
+  return [
+    ...(await shared.apiFiles(model)),
+    shared.sessionStoreFile(model, { header: shared.HEADER(model.name), platform }),
+    ...shared.stateFiles(model, { platform }),
+    shared.conditionsFile(model),
+    shared.pagingLibFile(model),
+    shared.optimisticLibFile(model)
+  ].filter(Boolean);
+}
+
+// Lo que no existe fuera del navegador o ata a un router concreto. `mocks.gen.ts` (MSW) corre en Node y en los
+// tests de cualquier plataforma.
+const WEB_ONLY = /\bwindow\.|\bdocument\.|\blocalStorage\b|\bsessionStorage\b|import\.meta\.env|\bnavigator\.|EventSource|XMLHttpRequest|@tanstack\/react-router|className=/;
+
+test('shared: con una plataforma nativa no queda nada de la web ni del router', async () => {
+  const files = await sharedFiles(NATIVE);
+  assert.ok(files.length > 10, 'la fixture usa la capa de API, la sesión y el estado');
+  for (const file of files) assert.doesNotMatch(file.content, WEB_ONLY, file.path);
+});
+
+test('shared: los stores persistidos importan el almacenamiento de la plataforma', async () => {
+  const files = await sharedFiles(NATIVE);
+  const session = files.find((f) => f.path === shared.SESSION_STORE_FILE).content;
+  assert.match(session, /import \{ secureStorage \} from '\.\.\/lib\/storage';/);
+  assert.match(session, /createJSONStorage\(\(\) => secureStorage\)/);
+  const cart = files.find((f) => f.path === 'src/common/stores/cart.store.ts').content;
+  assert.match(cart, /createJSONStorage\(\(\) => appStorage\)/);
+  assert.match(cart, /kept on the device/);
+});
+
+test('shared: con la plataforma web emite lo mismo que feel-react', async () => {
+  const react = new Map((await scaffoldApp(model, { stack: {} })).map((f) => [f.path, f.content]));
+  for (const file of await sharedFiles(shared.WEB)) assert.equal(file.content, react.get(file.path), file.path);
+});
+
+test('shared: rebrand cambia solo la cabecera @generated', async () => {
+  const files = shared.rebrand(await sharedFiles(NATIVE), model.name, 'feel-expo');
+  for (const file of files) {
+    assert.ok(file.content.startsWith(shared.HEADER(model.name, 'feel-expo')), file.path);
+    assert.doesNotMatch(file.content.split('\n')[0], /feel-react/, file.path);
+  }
+  const untouched = shared.rebrand([shared.seed('a.ts', 'export {};\n')], model.name, 'feel-expo');
+  assert.equal(untouched[0].content, 'export {};\n');
+});

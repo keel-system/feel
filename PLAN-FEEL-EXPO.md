@@ -248,7 +248,7 @@ paso a paso con el agente.
 | Incremento | Estado | Notas |
 |---|---|---|
 | E0 — spike y catálogo | hecho | Spike SDK 58 (en local, fuera del repo): NativeWind con los tokens de feel-ui en claro y oscuro, Expo Router, Query, Zustand + MMKV; `tsc`, `expo lint`, `expo-doctor` 20/20, jest-expo, `expo export -p web` probado en Chromium y `expo prebuild` de Android. En el repo: `packages/feel-expo` con `src/lib/stack-catalog.js`, `src/lib/color.js` y sus tests |
-| E1 — extraer lo compartido de feel-react | pendiente | |
+| E1 — extraer lo compartido de feel-react | hecho | `@feel-system/feel-react/shared` (`src/shared.js`): capa de API (`apiFiles`, con `http.ts` y los mocks MSW), store de sesión, estado declarado, condiciones, paginación y optimistas; `src/scaffold/platform.js` (`WEB`: almacenamiento de los stores persistidos) y `rebrand` en `render.js`. `test/shared.test.js`: con una plataforma nativa no queda nada de la web ni del router, y con la web sale lo mismo que en feel-react. Golden sin cambios |
 | E2 — paquete y proyecto que arranca | pendiente | |
 | E3 — DSL: bloque `mobile` (D11) | pendiente | |
 | E4 — tema y `common` | pendiente | |
@@ -262,6 +262,32 @@ paso a paso con el agente.
 | E12 — fixture, golden y `expo-check` | pendiente | |
 
 ## Decisiones tomadas durante la implementación
+
+### Requisito de uso
+
+- **Los builds nativos se hacen en la nube con EAS Build**: feel-expo no pide Android Studio ni Xcode en el equipo
+  del desarrollador. En local solo corren typecheck, lint, tests, la web y `expo prebuild`. Hace falta una cuenta
+  de Expo (gratuita para empezar) desde el primer build nativo; las de Apple y Google, desde la subida a las
+  tiendas (E7). Debe constar en el README de feel-expo, en el del repo y en `docs/expo/`.
+
+### E1
+
+- **Se comparte por ruta, no por copia**: los renderizadores compartidos escriben en `src/api/<servicio>/`,
+  `src/common/lib/` y `src/common/stores/`, y el proyecto Expo usa esas mismas rutas. Lo que dependa de la
+  plataforma lo decide un objeto `platform`; hoy solo el almacenamiento de los stores persistidos
+  (`storage(kind, purpose)` → expresión para `createJSONStorage`, archivo del que se importa y cómo lo cuenta el
+  comentario). `WEB` reproduce lo de siempre, así que feel-react no cambia.
+- **La cabecera `@generated` lleva el nombre del generador** (`HEADER(app, generator)`); `rebrand` la cambia en
+  lo que emiten los renderizadores compartidos, sin tocarlos uno por uno.
+- **No se comparten** (cada generador emite su archivo con la misma API): `env.ts` (Vite frente a
+  `EXPO_PUBLIC_*`), `i18n.ts`, `features.gen.ts` y `analytics.ts` (`localStorage`, `window`), `realtime.ts`
+  (`EventSource`), `upload.ts`, `download.ts`, `use-online.ts` y los componentes.
+- **Los hooks de página (`pages.js`) se quedan en feel-react por ahora**: atan a TanStack Router en unos 32 puntos
+  (`getRouteApi`, `useNavigate`, `useMatch`, `Link`). Abstraer el router antes de tener Expo Router generado
+  (E2) sería adivinar su forma: se decide en E5, con las dos formas delante, entre un adaptador de router en
+  `pages.js` o un renderizador de páginas propio de feel-expo.
+- **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`; hay que comprobar que
+  Hermes (RN 0.88) los tiene en un build real, o emitir un sustituto.
 
 ### E0
 

@@ -8,6 +8,7 @@
   },
   "exports": {
     ".": "./src/index.js",
+    "./shared": "./src/shared.js",
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -6,7 +6,8 @@ import { authFiles, authOf } from './auth.js';
 import { OFFLINE_BANNER_FILE, notificationsRegion, offlineBanner, reportsErrors } from './errors.js';
 import { usesFeatures } from './features.js';
 import { commonMessagesContent, i18nFiles } from './i18n.js';
-import { generated, seed } from './render.js';
+import { WEB, storageImport } from './platform.js';
+import { generated, relativeImport, seed } from './render.js';
 
 export function appFiles(model, { header }) {
   const auth = authOf(model);
@@ -162,56 +163,6 @@ export function requireAccess(context: RouterContext, location: ParsedLocation, 
 }
 `;
 
-  // auth.token.storage: local sobrevive a cerrar el navegador; session y cookie (solo el usuario: el token no
-  // llega al cliente), hasta cerrar la pestaña.
-  const storage = auth?.token.storage === 'local' ? 'localStorage' : 'sessionStorage';
-  const sessionStore = `${header}import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-
-export interface SessionUser {
-  id: string;
-  name: string;
-  roles: string[];
-  permissions: string[];
-}
-
-export interface SessionState {
-  user: SessionUser | null;
-  /** Bearer token; null with a cookie session (httpOnly) or before signing in. */
-  token: string | null;
-  signIn: (user: SessionUser, token: string | null) => void;
-  setToken: (token: string | null) => void;
-  signOut: () => void;
-}
-
-/** What a page, a navigation entry or an action asks for: one of the roles and all the permissions. */
-export interface Access {
-  roles: readonly string[];
-  permissions: readonly string[];
-}
-
-/** Whether the user may see something that needs these roles (any of them) and permissions (all of them). */
-export function canAccess(user: SessionUser | null, { roles, permissions }: Access): boolean {
-  if (!user) return roles.length === 0 && permissions.length === 0;
-  const hasRole = roles.length === 0 || roles.some((role) => user.roles.includes(role));
-  return hasRole && permissions.every((permission) => user.permissions.includes(permission));
-}
-
-/** Client session. Server data never lives here: it belongs to TanStack Query. */
-export const useSessionStore = create<SessionState>()(
-  persist(
-    (set) => ({
-      user: null,
-      token: null,
-      signIn: (user, token) => set({ user, token }),
-      setToken: (token) => set({ token }),
-      signOut: () => set({ user: null, token: null }),
-    }),
-    { name: '${model.name}.session', storage: createJSONStorage(() => ${storage}) },
-  ),
-);
-`;
-
   const uiStore = `${header}import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { ThemeMode } from '../lib/themes.gen';
@@ -331,7 +282,7 @@ window.scrollTo = () => {};
     generated('src/common/lib/env.ts', env),
     generated('src/app/guards.ts', guards),
     generated('src/app/root-layout.tsx', rootLayout),
-    generated('src/common/stores/session.store.ts', sessionStore),
+    sessionStoreFile(model, { header }),
     ...authFiles(model),
     generated('src/common/stores/ui.store.ts', uiStore),
     generated('src/common/hooks/use-theme-sync.ts', themeSync),
@@ -341,4 +292,63 @@ window.scrollTo = () => {};
     ...i18nFiles(model),
     generated('src/test/setup.ts', testSetup)
   ];
+}
+
+export const SESSION_STORE_FILE = 'src/common/stores/session.store.ts';
+
+/** El store de la sesión (usuario y token), persistido en el almacenamiento de la plataforma. */
+export function sessionStoreFile(model, { header, platform = WEB }) {
+  const auth = authOf(model);
+  // auth.token.storage: local sobrevive a cerrar el navegador; session y cookie (solo el usuario: el token no
+  // llega al cliente), hasta cerrar la pestaña.
+  const storage = platform.storage(auth?.token.storage === 'local' ? 'local' : 'session', 'session');
+  return generated(
+    SESSION_STORE_FILE,
+    `${header}import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';${storageImport(storage, relativeImport, SESSION_STORE_FILE)}
+
+export interface SessionUser {
+  id: string;
+  name: string;
+  roles: string[];
+  permissions: string[];
+}
+
+export interface SessionState {
+  user: SessionUser | null;
+  /** Bearer token; null with a cookie session (httpOnly) or before signing in. */
+  token: string | null;
+  signIn: (user: SessionUser, token: string | null) => void;
+  setToken: (token: string | null) => void;
+  signOut: () => void;
+}
+
+/** What a page, a navigation entry or an action asks for: one of the roles and all the permissions. */
+export interface Access {
+  roles: readonly string[];
+  permissions: readonly string[];
+}
+
+/** Whether the user may see something that needs these roles (any of them) and permissions (all of them). */
+export function canAccess(user: SessionUser | null, { roles, permissions }: Access): boolean {
+  if (!user) return roles.length === 0 && permissions.length === 0;
+  const hasRole = roles.length === 0 || roles.some((role) => user.roles.includes(role));
+  return hasRole && permissions.every((permission) => user.permissions.includes(permission));
+}
+
+/** Client session. Server data never lives here: it belongs to TanStack Query. */
+export const useSessionStore = create<SessionState>()(
+  persist(
+    (set) => ({
+      user: null,
+      token: null,
+      signIn: (user, token) => set({ user, token }),
+      setToken: (token) => set({ token }),
+      signOut: () => set({ user: null, token: null }),
+    }),
+    { name: '${model.name}.session', storage: createJSONStorage(() => ${storage.expression}) },
+  ),
+);
+`
+  );
 }
