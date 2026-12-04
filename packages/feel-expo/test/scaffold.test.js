@@ -2,7 +2,9 @@
 // grupo de layout, guardas, redirecciones, plataforma nativa en lo compartido, cabeceras y appId.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
+import YAML from 'yaml';
 import { buildAppModel } from '@feel-system/feel-core/gen';
 import { fixtureWorkspace } from '../../feel-react/test/helpers.js';
 import { scaffoldApp } from '../src/scaffold/index.js';
@@ -13,6 +15,11 @@ const ws = fixtureWorkspace();
 const model = buildAppModel({ root: ws, appDir: path.join(ws, 'specs', 'store') });
 const files = await scaffoldApp(model, { stack: { appId: 'com.example.store' } });
 const byPath = new Map(files.map((f) => [f.path, f]));
+const edit = (file, fn) => {
+  const data = YAML.parse(fs.readFileSync(file, 'utf8'));
+  fn(data);
+  fs.writeFileSync(file, YAML.stringify(data));
+};
 const content = (p) => {
   assert.ok(byPath.has(p), `falta ${p}`);
   return byPath.get(p).content;
@@ -21,9 +28,9 @@ const content = (p) => {
 test('rutas del DSL a archivos de Expo Router', () => {
   assert.deepEqual(routeSegments('/catalog/:id'), ['catalog', '[id]']);
   assert.deepEqual(routeSegments('/'), []);
-  assert.equal(routeFile(model.page('catalog/product-detail')), 'src/app/(main)/catalog/[id]/index.tsx');
-  assert.equal(routeFile(model.page('storefront/home')), 'src/app/(main)/index.tsx');
-  assert.equal(routeFile(model.page('admin/dashboard')), 'src/app/(admin-admin-shell)/admin/index.tsx');
+  assert.equal(routeFile(model.page('catalog/product-detail')), 'src/app/(main)/(catalog)/catalog/[id]/index.tsx');
+  assert.equal(routeFile(model.page('storefront/home')), 'src/app/(main)/(storefront)/index.tsx');
+  assert.equal(routeFile(model.page('admin/dashboard')), 'src/app/(admin-admin-shell)/(admin)/admin/index.tsx');
 });
 
 test('cada página tiene ruta (del generador) y pantalla (del agente)', () => {
@@ -31,14 +38,55 @@ test('cada página tiene ruta (del generador) y pantalla (del agente)', () => {
     assert.equal(byPath.get(routeFile(page))?.owner, 'generator', page.id);
     assert.equal(byPath.get(`src/modules/${page.module}/pages/${page.name}/${page.name}-screen.tsx`)?.owner, 'agent', page.id);
   }
-  for (const group of ['main', 'admin-admin-shell']) assert.match(content(`src/app/(${group})/_layout.tsx`), /<Stack \/>/);
+});
+
+test('navegación móvil por heurística: drawer en main (admin está en otro layout), pila en admin-shell', () => {
+  const main = content('src/app/(main)/_layout.tsx');
+  assert.match(main, /import \{ Drawer \} from 'expo-router\/drawer';/);
+  assert.match(main, /<NavigationMenu onNavigate=\{\(\) => props\.navigation\.closeDrawer\(\)\} \/>/);
+  const order = [...main.matchAll(/name="\((\w+)\)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ['storefront', 'catalog', 'auth'], 'las entradas primero, en el orden de la navegación');
+  // Cada módulo con su pila: la de una entrada empieza en su página y abre el menú; la de auth, desde su primera página.
+  const catalog = content('src/app/(main)/(catalog)/_layout.tsx');
+  assert.match(catalog, /initialRouteName: 'catalog\/index'/);
+  assert.match(catalog, /<Stack\.Screen name="catalog\/index" options=\{\{ headerLeft: \(\{ tintColor \}\) => <DrawerButton/);
+  // auth no es una entrada, pero con drawer su pila también abre el menú desde su página de ruta más corta.
+  assert.match(content('src/app/(main)/(auth)/_layout.tsx'), /initialRouteName: 'auth\/login\/index'[\s\S]*DrawerButton/);
+  assert.match(content('src/app/(admin-admin-shell)/_layout.tsx'), /return <Stack \/>;/);
+  assert.ok(!byPath.has('src/app/(admin-admin-shell)/(admin)/_layout.tsx'), 'con pila, el subgrupo del módulo no lleva _layout');
+  // Las entradas, con su acceso: el menú oculta Administración a quien no es admin.
+  const entries = content('src/common/navigation/navigation.gen.ts');
+  assert.match(entries, /admin: \{\n    module: 'admin',\n    label: 'Administración',\n    path: '\/admin',/);
+  assert.match(entries, /authenticated: true,\n    roles: \['admin'\],/);
+  assert.equal(byPath.get('src/common/navigation/navigation-menu.tsx').owner, 'agent');
+  assert.equal(byPath.get('src/common/navigation/drawer-button.tsx').owner, 'generator');
+});
+
+test('navegación móvil con mobile.navigation: tabs', async () => {
+  const tabsWs = fixtureWorkspace();
+  const spec = path.join(tabsWs, 'specs', 'store');
+  edit(path.join(spec, 'app.feel.yaml'), (app) => (app.mobile = { navigation: 'tabs' }));
+  edit(path.join(spec, 'modules', 'storefront', 'module.feel.yaml'), (m) => (m.navigation.icon = 'storefront'));
+  edit(path.join(spec, 'modules', 'catalog', 'module.feel.yaml'), (m) => (m.navigation.icon = 'inventory_2'));
+  const tabsModel = buildAppModel({ root: tabsWs, appDir: spec });
+  const out = new Map((await scaffoldApp(tabsModel, { stack: {} })).map((f) => [f.path, f.content]));
+  const main = out.get('src/app/(main)/_layout.tsx');
+  assert.match(main, /<Tabs screenOptions=\{\{ headerShown: false \}\}>/);
+  assert.match(main, /name="\(catalog\)"\n        options=\{\{\n          title: ENTRIES\.catalog\.label,\n          tabBarItemStyle: visible\.has\('catalog'\) \? undefined : HIDDEN,/);
+  // Nunca href: null (en el SDK 58 la ruta deja de abrirse por su dirección): se oculta el botón y la barra.
+  assert.match(main, /<Tabs.Screen name="\(auth\)" options=\{\{ tabBarItemStyle: HIDDEN, tabBarStyle: HIDDEN \}\} \/>/);
+  assert.doesNotMatch(main, /^\s+href: /m);
+  assert.doesNotMatch(main, /admin/, 'una entrada de otro layout no es pestaña');
+  assert.match(out.get('src/app/(main)/(catalog)/_layout.tsx'), /initialRouteName: 'catalog\/index'[\s\S]*<Stack \/>/);
+  assert.match(out.get('src/common/navigation/navigation.gen.ts'), /icon: \{ ios: 'shippingbox', android: 'inventory_2', web: 'inventory_2' \}/);
+  assert.ok(!out.has('src/common/navigation/navigation-menu.tsx'), 'sin drawer no hay menú');
 });
 
 test('las páginas con acceso pasan por la guarda; las públicas no', () => {
-  const admin = content('src/app/(admin-admin-shell)/admin/index.tsx');
+  const admin = content('src/app/(admin-admin-shell)/(admin)/admin/index.tsx');
   assert.match(admin, /<Guard access=\{ACCESS\}>/);
   assert.match(admin, /authenticated: true, roles: \['admin'\]/);
-  assert.doesNotMatch(content('src/app/(main)/catalog/index.tsx'), /Guard/);
+  assert.doesNotMatch(content('src/app/(main)/(catalog)/catalog/index.tsx'), /Guard/);
   const guard = content('src/common/navigation/guard.tsx');
   assert.match(guard, /LOGIN_PATH: string \| null = '\/auth\/login'/);
   assert.match(guard, /FORBIDDEN_PATH: string \| null = '\/auth\/forbidden'/);

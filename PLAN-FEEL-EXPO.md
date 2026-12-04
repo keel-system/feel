@@ -250,7 +250,7 @@ paso a paso con el agente.
 | E0 — spike y catálogo | hecho | Spike SDK 58 (en local, fuera del repo): NativeWind con los tokens de feel-ui en claro y oscuro, Expo Router, Query, Zustand + MMKV; `tsc`, `expo lint`, `expo-doctor` 20/20, jest-expo, `expo export -p web` probado en Chromium y `expo prebuild` de Android. En el repo: `packages/feel-expo` con `src/lib/stack-catalog.js`, `src/lib/color.js` y sus tests |
 | E1 — extraer lo compartido de feel-react | hecho | `@feel-system/feel-react/shared` (`src/shared.js`): capa de API (`apiFiles`, con `http.ts` y los mocks MSW), store de sesión, estado declarado, condiciones, paginación y optimistas; `src/scaffold/platform.js` (`WEB`: almacenamiento de los stores persistidos) y `rebrand` en `render.js`. `test/shared.test.js`: con una plataforma nativa no queda nada de la web ni del router, y con la web sale lo mismo que en feel-react. Golden sin cambios |
 | E2 — paquete y proyecto que arranca | hecho | CLI `feel-expo build`/`check` (`--app-id`, `--refresh`, `--prune`), `src/scaffold/` (`project`, `theme`, `app`, `routes`, `screens`, `shared`, `tests`, `docs`), `docs/expo/` niveles 0–2; `expo` en `KNOWN_GENERATORS`; `record.ts` pasa a lo compartido de feel-react. Probado sobre la fixture `store`: `npm install`, typecheck con rutas tipadas, lint, jest (4), `expo export -p web`, `expo-doctor` 20/20, `expo prebuild` de Android y navegación en Chromium (portada, detalle, redirección, guarda → login, 404) contra el servidor de mocks; tests en `test/scaffold.test.js` |
-| E3 — DSL: bloque `mobile` (D11) | pendiente | |
+| E3 — DSL: bloque `mobile` (D11) | hecho | feel-core: `mobile.navigation` en la app y en los layouts, `modals[].mobile.presentation`, `gen/mobile.js` (heurística), `CHK-MOBILE-NAV`/`CHK-MOBILE-TABS`, `feel describe`, `references/mobile.md` de `/feel-design`; D11 en `completed_plans/PLAN-DSL.md`. feel-expo: cada página en el subgrupo de su módulo; el `_layout` del grupo es `Stack`, `Tabs` o `Drawer` (`navigation.gen.ts`, `NavigationMenu` sembrado, `DrawerButton`), con una pila por módulo. La fixture `store` sale en drawer. Probado sobre ella en drawer y con `mobile: { navigation: tabs }`: typecheck, lint, jest, `expo export -p web`, `expo-doctor` 20/20 y en Chromium (menú y pestañas sin Administración sin sesión, navegación, enlace profundo, guarda → login) |
 | E4 — tema y `common` | pendiente | |
 | E5 — páginas, formularios y estado | pendiente | |
 | E6 — aceptación web y Maestro | pendiente | |
@@ -288,6 +288,31 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E3
+
+- **Cada página en el subgrupo de su módulo** (`src/app/(main)/(catalog)/catalog/[id]/index.tsx`), siempre: con
+  pestañas o drawer, el subgrupo es la pestaña (o la entrada del menú) con su propia pila; con stack no lleva
+  `_layout`. Así cambiar `mobile.navigation` solo reescribe `_layout`, sin mover rutas (ni el `feel-generated.json`).
+- **Pestañas JS (`Tabs` de expo-router), no `NativeTabs`**: las nativas piden un layout aparte para la web
+  (`_layout.web.tsx` con las pestañas sin estilo) y una pestaña que se oculta o aparece al cambiar la sesión
+  remonta el navegador. Las JS funcionan igual en web (aceptación). Revisar al cerrar E6 si las nativas compensan.
+- **Nunca `href: null` para ocultar una pestaña**: medido en el SDK 58 (web), saca la ruta del enlazado y su
+  dirección acaba en `/` (el login de un módulo sin entrada no se abría). Se oculta el botón con
+  `tabBarItemStyle: { display: 'none' }` (y la barra en las páginas del módulo sin entrada); la guarda sigue
+  decidiendo el acceso.
+- **Drawer de expo-router** (desde el SDK 56 va dentro de `expo-router/drawer`; no hace falta
+  `@react-navigation/drawer`). Su contenido es `NavigationMenu` (del agente: es vista) y la cabecera de la primera
+  pantalla de cada pila lleva `DrawerButton` (`DrawerActions.toggleDrawer()` de `expo-router/react-navigation`).
+  Con drawer, toda pila tiene página inicial: la de su entrada o, si el módulo no tiene, la de ruta más corta.
+- **`unstable_settings.initialRouteName`** en la pila de cada módulo: un enlace profundo a un detalle deja debajo la
+  página de la entrada, y atrás vuelve a ella.
+- **Iconos con expo-symbols** (`SymbolView` con `{ ios, android, web }`): el DSL nombra Material Symbols (lo que
+  pinta en Android y web) y `src/lib/icons.js` lo traduce a SF Symbols; uno desconocido va con `circle` en iOS y un
+  `TODO(feel)`.
+- **Las entradas, generadas** (`navigation.gen.ts`: `ENTRIES`, `useNavigationEntries`, `isActive`) con el mismo
+  acceso que la guarda: pestaña oculta o entrada fuera del menú para quien no puede abrirla.
+- **Textos de la navegación en el idioma por defecto**: su traducción llega con i18n en E5.
 
 ### E2
 

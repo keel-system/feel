@@ -28,11 +28,20 @@ export const routeSegments = (dslPath) =>
     .filter(Boolean)
     .map((segment) => segment.replace(/^:([A-Za-z_][A-Za-z0-9_]*)$/, '[$1]'));
 
-/** Archivo de la ruta de una página: src/app/(main)/catalog/[id].tsx; una ruta que acaba en carpeta, index.tsx. */
+/**
+ * Carpeta de las rutas de un módulo en un layout: src/app/(main)/(catalog). Con pestañas o drawer, el subgrupo del
+ * módulo es una pestaña (o una entrada del menú) con su propia pila; con stack no tiene `_layout` y no cambia nada.
+ * Ir siempre en él hace que cambiar `mobile.navigation` solo reescriba los `_layout`, sin mover ninguna ruta.
+ */
+export const moduleGroupDir = (layout, module) => `${ROUTES_DIR}/(${layoutGroup(layout)})/(${module})`;
+
+/** Archivo de la ruta de una página: src/app/(main)/(catalog)/catalog/[id]/index.tsx. */
 export function routeFile(page) {
-  const segments = routeSegments(page.path);
-  return `${ROUTES_DIR}/(${layoutGroup(page.layout)})/${[...segments, 'index'].join('/')}.tsx`;
+  return `${moduleGroupDir(page.layout, page.module)}/${[...routeSegments(page.path), 'index'].join('/')}.tsx`;
 }
+
+/** Nombre de la ruta de una página para el navegador de su módulo (relativo al subgrupo): catalog/[id]/index. */
+export const routeName = (page) => [...routeSegments(page.path), 'index'].join('/');
 
 /** Archivo de una ruta fuera de los grupos (redirecciones del diseño). */
 export const plainRouteFile = (dslPath) => `${ROUTES_DIR}/${[...routeSegments(dslPath), 'index'].join('/')}.tsx`;

@@ -1,6 +1,9 @@
-// Las rutas de Expo Router: un archivo por página en el grupo de su layout (src/app/(main)/catalog/[id]/index.tsx),
+// Las rutas de Expo Router: un archivo por página en el grupo de su layout y el
+// subgrupo de su módulo (src/app/(main)/(catalog)/catalog/[id]/index.tsx),
 // el `_layout.tsx` de cada grupo, el inicio (routing.home) y las redirecciones del diseño (routing.redirects). Son del
-// generador y no tienen lógica: guarda de acceso, título de la cabecera y la pantalla del módulo.
+// generador y no tienen lógica: guarda de acceso, título de la cabecera y la pantalla del módulo. El `_layout` del
+// grupo es el navegador del layout en el móvil (D11: pila, pestañas o drawer) y, con pestañas o drawer, cada módulo
+// lleva su propia pila en su subgrupo.
 
 import { humanize } from '@feel-system/feel-core/gen';
 import {
@@ -9,14 +12,17 @@ import {
   generated,
   hrefPattern,
   layoutGroup,
+  moduleGroupDir,
   plainRouteFile,
   relativeImport,
   routeFile,
+  routeName,
   screenComponent,
   screenFile,
   str
 } from './render.js';
 import { GUARD_FILE } from './app.js';
+import { DRAWER_BUTTON_FILE, NAVIGATION_FILE, NAVIGATION_MENU_FILE } from './navigation.js';
 
 export const pageTitle = (page) => page.title ?? humanize(page.name);
 
@@ -51,20 +57,162 @@ ${body}
   );
 }
 
-function groupLayouts(model) {
-  const groups = [...new Set(model.pages.map((page) => layoutGroup(page.layout)))].sort();
-  return groups.map((group) =>
-    generated(
-      `${ROUTES_DIR}/(${group})/_layout.tsx`,
-      `${HEADER(model.name)}import { Stack } from 'expo-router';
+const pascal = (text) => text.replace(/[()]/g, '').replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
 
-/** Pages of the "${group}" layout of the design, stacked with a native header. */
-export default function ${group.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase())}Layout() {
+/** `ENTRIES.catalog` o `ENTRIES['my-module']`: la entrada de un módulo en navigation.gen.ts. */
+const entryRef = (module) => (/^[a-z][a-z0-9]*$/.test(module) ? `ENTRIES.${module}` : `ENTRIES[${str(module)}]`);
+
+/** El layout del modelo (con su navegación móvil) de una página; null si no lleva. */
+const layoutOf = (model, ref) => (ref ? model.layouts.find((l) => l.scope === ref.scope && l.name === ref.name) ?? null : null);
+
+/**
+ * Los grupos de rutas: uno por layout usado, con sus módulos (los que tienen páginas en él) y su navegación móvil.
+ * Los módulos que son pestañas o entradas del drawer van primero, en el orden de la navegación; `initial` es la
+ * página a la que lleva su entrada (con la que empieza su pila).
+ */
+export function routeGroups(model) {
+  const groups = new Map();
+  for (const page of model.pages) {
+    const group = layoutGroup(page.layout);
+    if (!groups.has(group)) {
+      const layout = layoutOf(model, page.layout);
+      groups.set(group, { group, layout: page.layout, navigation: layout?.mobile ?? { kind: 'stack', source: 'heuristic', tabs: [], outside: [] }, modules: new Map() });
+    }
+    const modules = groups.get(group).modules;
+    if (!modules.has(page.module)) modules.set(page.module, []);
+    modules.get(page.module).push(page);
+  }
+  return [...groups.values()]
+    .sort((a, b) => a.group.localeCompare(b.group))
+    .map((g) => {
+      const order = g.navigation.tabs.map((e) => e.module);
+      const rank = (m) => (order.includes(m) ? order.indexOf(m) : order.length);
+      const modules = [...g.modules.entries()]
+        .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+        .map(([module, pages]) => {
+          const entry = g.navigation.tabs.find((e) => e.module === module) ?? null;
+          // Con drawer, toda pila empieza en una página que abre el menú: la de su entrada o, sin ella, la de ruta más corta.
+          const first = g.navigation.kind === 'drawer' ? [...pages].sort((x, y) => x.path.length - y.path.length || x.path.localeCompare(y.path))[0] : null;
+          return { module, pages, entry, initial: entry ? (pages.find((p) => p.id === entry.page) ?? null) : first };
+        });
+      return { ...g, modules };
+    });
+}
+
+function stackLayout(model, { group }) {
+  return generated(
+    `${ROUTES_DIR}/(${group})/_layout.tsx`,
+    `${HEADER(model.name)}import { Stack } from 'expo-router';
+
+/** Pages of the "${group}" layout of the design, stacked with a native header (mobile.navigation: stack). */
+export default function ${pascal(group)}Layout() {
   return <Stack />;
 }
 `
-    )
   );
+}
+
+function tabsLayout(model, { group, modules }) {
+  const file = `${ROUTES_DIR}/(${group})/_layout.tsx`;
+  const tabbed = modules.some((m) => m.entry);
+  const screens = modules.map(({ module, entry }) =>
+    entry
+      ? `      <Tabs.Screen
+        name="(${module})"
+        options={{
+          title: ${entryRef(module)}.label,
+          tabBarItemStyle: visible.has(${str(module)}) ? undefined : HIDDEN,
+          tabBarIcon: ({ color, size }) => <SymbolView name={${entryRef(module)}.icon} tintColor={color} size={size} />,
+        }}
+      />`
+      : `      <Tabs.Screen name="(${module})" options={{ tabBarItemStyle: HIDDEN, tabBarStyle: HIDDEN }} />`
+  );
+  return generated(
+    file,
+    `${HEADER(model.name)}import { Tabs } from 'expo-router';
+${tabbed ? `import { SymbolView } from 'expo-symbols';\nimport { ENTRIES, useNavigationEntries } from ${str(relativeImport(file, NAVIGATION_FILE))};\n` : ''}
+/**
+ * Not a tab: its button is not drawn (and its pages hide the bar). Never \`href: null\`: in SDK 58 it also takes the
+ * route out of the links and its addresses stop opening.
+ */
+const HIDDEN = { display: 'none' } as const;
+
+/**
+ * Pages of the "${group}" layout of the design (mobile.navigation: tabs): one tab per navigation entry, each with
+ * its own stack. The tab of an entry the user may not open is hidden (its guard still decides); a module without
+ * an entry is not a tab.
+ */
+export default function ${pascal(group)}Layout() {
+${tabbed ? '  const visible = new Set(useNavigationEntries().map((entry) => entry.module));\n' : ''}  return (
+    <Tabs screenOptions={{ headerShown: false }}>
+${screens.join('\n')}
+    </Tabs>
+  );
+}
+`
+  );
+}
+
+function drawerLayout(model, { group, modules }) {
+  const file = `${ROUTES_DIR}/(${group})/_layout.tsx`;
+  const screens = modules.map(({ module, entry }) =>
+    entry
+      ? `      <Drawer.Screen name="(${module})" options={{ title: ${entryRef(module)}.label }} />`
+      : `      <Drawer.Screen name="(${module})" options={{ swipeEnabled: false }} />`
+  );
+  const usesEntries = modules.some((m) => m.entry);
+  return generated(
+    file,
+    `${HEADER(model.name)}import { Drawer } from 'expo-router/drawer';
+import { NavigationMenu } from ${str(relativeImport(file, NAVIGATION_MENU_FILE))};
+${usesEntries ? `import { ENTRIES } from ${str(relativeImport(file, NAVIGATION_FILE))};\n` : ''}
+/**
+ * Pages of the "${group}" layout of the design (mobile.navigation: drawer): a side menu with every navigation entry
+ * (also those of other layouts); each module keeps its own stack, whose first screen opens the menu.
+ */
+export default function ${pascal(group)}Layout() {
+  return (
+    <Drawer
+      screenOptions={{ headerShown: false }}
+      drawerContent={(props) => <NavigationMenu onNavigate={() => props.navigation.closeDrawer()} />}>
+${screens.join('\n')}
+    </Drawer>
+  );
+}
+`
+  );
+}
+
+/** La pila de un módulo dentro de pestañas o drawer: empieza en su página de la navegación (también al abrir un enlace a otra). */
+function moduleStack(model, { layout, navigation }, { module, initial }) {
+  const file = `${moduleGroupDir(layout, module)}/_layout.tsx`;
+  const drawer = navigation.kind === 'drawer' && initial;
+  const settings = initial ? `\nexport const unstable_settings = { initialRouteName: ${str(routeName(initial))} };\n` : '';
+  const body = drawer
+    ? `    <Stack>
+      <Stack.Screen name=${JSON.stringify(routeName(initial))} options={{ headerLeft: ({ tintColor }) => <DrawerButton tintColor={tintColor} /> }} />
+    </Stack>`
+    : '    <Stack />';
+  return generated(
+    file,
+    `${HEADER(model.name)}import { Stack } from 'expo-router';
+${drawer ? `import { DrawerButton } from ${str(relativeImport(file, DRAWER_BUTTON_FILE))};\n` : ''}${settings}
+/** The pages of the module "${module}" in the "${layoutGroup(layout)}" layout, stacked with a native header. */
+export default function ${pascal(module)}Stack() {
+  return (
+${body}
+  );
+}
+`
+  );
+}
+
+function groupLayouts(model) {
+  return routeGroups(model).flatMap((g) => {
+    if (g.navigation.kind === 'tabs') return [tabsLayout(model, g), ...g.modules.map((m) => moduleStack(model, g, m))];
+    if (g.navigation.kind === 'drawer') return [drawerLayout(model, g), ...g.modules.map((m) => moduleStack(model, g, m))];
+    return [stackLayout(model, g)];
+  });
 }
 
 function redirectFile(model, path, href, what) {
