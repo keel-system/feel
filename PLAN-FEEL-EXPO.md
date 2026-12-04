@@ -1,0 +1,266 @@
+# Plan: `@feel-system/feel-expo`, el generador móvil (Android + iOS) de feel
+
+## Context
+
+feel diseña una app sin framework (DSL YAML validado) y `feel-react` la genera como SPA. Falta llevar el **mismo
+diseño** a una app móvil nativa publicable en App Store y Google Play. `feel-expo build specs/<app>` debe emitir
+`apps/<app>-expo/`: un proyecto Expo + React Native que arranca contra mocks, con agentes que completan las vistas
+fieles a Figma, pruebas derivadas del spec y **todo el camino a las tiendas cableado con los servicios de Expo
+(EAS)**, explicado de forma progresiva para quien no conoce Expo.
+
+Decisiones del usuario: estilos con **NativeWind + `common` propio** (tokens de feel-ui), aceptación **web
+(Playwright existente) + Maestro** (nativo), **bloque opcional `mobile` en el DSL**, y alcance de servicios:
+**Build, Submit, Update, Workflows, Notificaciones push, Metadata de tiendas y Observabilidad**.
+
+Este plan se guarda en el repo como `PLAN-FEEL-EXPO.md` (mismo formato que `PLAN-FEEL-REACT.md`: incrementos,
+tabla *Estado*, decisiones).
+
+## Versiones (Expo no tiene LTS: se fija el último SDK estable)
+
+Expo saca ~3 SDK al año y cada SDK fija React Native y React; **solo el SDK vigente y el anterior reciben
+parches**. La práctica de la industria es: versión exacta del SDK en un catálogo, `npx expo install` (elige las
+versiones compatibles de cada módulo), `npx expo-doctor` en CI y subir de SDK una vez por versión.
+
+| Pieza | Versión | Nota |
+|---|---|---|
+| Node | **22 LTS** (≥ 22.13, lo exige el SDK 58) | El repo pide hoy ≥ 20.12: `feel-expo` comprueba la versión al arrancar |
+| Expo SDK | **58** (`expo ~58.0.x`) | React Native 0.88, React 19.3 (la misma que feel-react), RN Web 0.21 |
+| Arquitectura | **New Architecture** (Fabric/TurboModules, por defecto desde SDK 53) | Sin opción de desactivarla en lo generado |
+| Router | **Expo Router** (rutas por archivo, deep links y web gratis) | Sustituye a TanStack Router |
+| Datos | TanStack Query 5 + `openapi-fetch` + `openapi-typescript` | Igual que feel-react; `fetch` nativo; `expo/fetch` para SSE (streaming) |
+| Estado | Zustand 5; `persist` sobre **`expo-secure-store`** (token) y **MMKV** (resto) | `localStorage` no existe en nativo |
+| Formularios | React Hook Form + Zod 4 | Iguales; controles nativos |
+| Estilos | **NativeWind** (Tailwind para RN) + `tailwind-variants`/cva | La versión exacta (v4 con Tailwind 3 o v5 con Tailwind 4) se **mide en E0** con el SDK 58 |
+| Listas | `@shopify/flash-list` | Tablas del DSL → listas de tarjetas |
+| Gráficos | `react-native-svg` | Port del `BarChart` SVG de feel-react |
+| Pruebas | Jest + `jest-expo` + RNTL; Playwright (web); **Maestro** (nativo) | Vitest no es el estándar en RN: jest-expo sí |
+| Calidad | TypeScript strict, ESLint (`eslint-config-expo` flat), `expo-doctor` | |
+
+Las versiones exactas viven en `packages/feel-expo/src/lib/stack-catalog.js` (como el de feel-react) y se
+validan con `npm run expo-check`.
+
+## Buenas prácticas que el generador impone (y por qué)
+
+1. **Development build, no Expo Go**: `expo-dev-client` desde el primer día. Expo Go no sirve en cuanto hay push,
+   MMKV o cualquier módulo nativo propio; la industria trabaja con builds de desarrollo.
+2. **CNG (Continuous Native Generation)**: no se versionan `android/` ni `ios/`; todo lo nativo se declara en
+   `app.config.ts` y config plugins y se regenera con `npx expo prebuild`. Upgrades de SDK sin dolor.
+3. **Configuración por entorno**: `app.config.ts` lee `APP_VARIANT` (`development | preview | production`):
+   bundle id, nombre e icono distintos por variante (se instalan las tres a la vez en un móvil). Secretos en
+   **EAS Environment Variables**, nunca en el repo; públicas con prefijo `EXPO_PUBLIC_`.
+4. **Tres perfiles en `eas.json`** (`development`, `preview` → distribución interna/APK, `production` → tiendas)
+   alineados con **canales de EAS Update** del mismo nombre; `autoIncrement` del número de build en remoto
+   (`appVersionSource: remote`).
+5. **OTA con red de seguridad**: `runtimeVersion.policy: appVersion` (lo que Expo recomienda hoy; `fingerprint`
+   sigue siendo experimental), actualizaciones primero a `preview`, despliegue gradual (`--rollout-percentage`) y
+   `eas update:rollback`. Nunca se cambia código nativo por OTA.
+6. **CI/CD con EAS Workflows** (`.eas/workflows/*.yml`): PR → typecheck, lint, tests, aceptación web; `main` →
+   fingerprint → build o *repack* → Maestro; tag → build de producción + submit; hotfix → `update`.
+7. **Credenciales gestionadas por EAS** (keystore Android, certificados y perfiles iOS); la clave de servicio de
+   Google Play y la API key de App Store Connect se suben a EAS, no al repo.
+8. **Accesibilidad nativa**: `accessibilityRole`/`accessibilityLabel` en todo control (además lo exige la
+   aceptación, que localiza por rol y etiqueta).
+9. **Seguridad**: token solo en `expo-secure-store`; HTTPS; sin secretos en el bundle JS (todo `EXPO_PUBLIC_*`
+   es público).
+10. **Cumplimiento de tiendas** desde el generador: privacy manifest de iOS, `targetSdkVersion` que exige Play,
+    permisos declarados con su texto, borrado de cuenta si hay login (requisito de Apple), cifrado declarado
+    (`ITSAppUsesNonExemptEncryption`).
+
+## Arquitectura del proyecto generado (`apps/<app>-expo/`)
+
+```
+app/                               Expo Router (rutas por archivo; generadas, sin lógica)
+  _layout.tsx                      providers (Query, tema, i18n, toasts), fuentes, splash
+  (auth)/login.tsx …               grupo sin pestañas
+  (tabs)/_layout.tsx               Tabs | Drawer según `mobile.navigation`
+  (tabs)/<module>/<page>.tsx       reexporta la página del módulo
+  <module>/[id].tsx                rutas con parámetros; modales con presentation: modal|formSheet
+  +not-found.tsx
+src/
+  common/                          components (variantes NativeWind), sections, stores, lib (http, env, format…)
+  api/<service>/                   igual que feel-react (tipos, cliente, keys, queries, mutations)
+  modules/<module>/pages/<page>/   use-<page>.gen.ts (lógica) + <page>-screen.tsx (vista del agente)
+  theme/                           tokens.gen.ts + theme.css/tailwind.config (única fuente del diseño)
+  notifications/ observability/    push y Sentry (E8, E10)
+accept/                            Playwright sobre la web exportada (reutiliza gen/acceptance.js)
+.maestro/                          flujos Maestro generados desde acceptancePlan
+.eas/workflows/                    CI/CD
+app.config.ts  eas.json  store.config.json  feel-stack.json  feel-generated.json
+docs/expo/                         ruta de aprendizaje progresiva (ver abajo)
+.claude/ .opencode/                skill /feel-generate-expo, skills de la pila y de EAS, agentes
+```
+
+Las mismas reglas que feel-react: dueños por archivo (`@generated` vs. semilla del agente), un módulo nunca
+importa otro, variante antes que componente, colores solo desde el tema, todo el payload en inglés.
+
+## Mapeo del DSL web a móvil
+
+| DSL | En feel-expo |
+|---|---|
+| layout con `navigation` | Tabs (≤ 5 entradas) o Drawer, según `mobile.navigation` o heurística |
+| `table` | Lista de tarjetas (FlashList) con las columnas como campos; `sortable`/`search` en una barra |
+| `modals[].kind` modal / drawer / sheet | `presentation: modal` / drawer / `formSheet` de Expo Router |
+| `breadcrumb`, `document.title` | Título de la cabecera nativa y botón atrás (las migas no se pintan) |
+| `upload` | `expo-image-picker` / `expo-document-picker` + subida con progreso |
+| `kind: download` | `expo-file-system` + `expo-sharing` |
+| `realtime: sse` | `expo/fetch` con streaming |
+| `refresh.onFocus` | `focusManager` de Query sobre `AppState` |
+| `errors.offline` | `@react-native-community/netinfo` + `onlineManager` |
+| `state.persist`, `features` (localStorage) | MMKV |
+| `i18n` | `expo-localization` + los mismos catálogos |
+| `track` | mismo contrato de eventos; el agente conecta el proveedor |
+| `routing.redirects`, deep links | `scheme` de `app.config.ts` + Expo Router (`+native-intent` si hace falta) |
+
+## Implementación por incrementos
+
+Cada incremento cierra con tests de node, golden y `npm run expo-check` en verde; y con su documento en
+`docs/expo/` del proyecto generado (ver *Documentación progresiva*).
+
+### E0 — Spike y catálogo
+Proyecto Expo SDK 58 mínimo a mano: NativeWind con tokens de `feel-light`/`feel-dark`, Expo Router, Query,
+build web y un build de desarrollo Android. Fija versiones en `stack-catalog.js` y decide NativeWind v4 vs v5.
+Sale una tabla de decisiones medidas (como las de `PLAN-FEEL-REACT.md`).
+
+### E1 — Extraer lo compartido de feel-react
+Muchos renderizadores de feel-react emiten React **sin DOM** (`api.js`, `state.js`, `conditions.js`,
+`features.js`, partes de `errors.js`, `i18n.js`, `paging.js`, `common/lib/form-schema.ts`). Se exportan desde
+`@feel-system/feel-react/shared` parametrizados por un mapa de rutas (como `render.js`), con un test que vigila
+que lo compartido no emite JSX de DOM ni `window`/`document`. Así feel-expo no duplica la capa de datos y un
+arreglo vale para los dos. Lo neutral de verdad (modelo, aceptación, mocks) ya está en `feel-core/src/gen/`.
+
+### E2 — Paquete y proyecto que arranca
+`packages/feel-expo/` (bin `feel-expo`, `build`/`check`, `--refresh --prune --force --defaults
+--accept-unready`), sobre `gateDesign`, `planMaterialize`/`applyMaterialize`, `resolveStack`,
+`buildAppModel` de `@feel-system/feel-core/gen`. Añadir `expo: '@feel-system/feel-expo'` a `KNOWN_GENERATORS`
+(`packages/feel-core/src/lib/assets.js`). Emite `package.json`, `app.config.ts` (variantes, scheme, bundle id
+preguntado y guardado en `feel-stack.json`), `eas.json`, Expo Router con layouts, guardas (`Redirect` en
+`_layout`), home/login/404 y una pantalla vacía por página. `npm run start` contra el servidor de mocks neutral
+(`gen/mock-server.js` como `npm run mocks`, accesible desde el emulador por IP de la LAN).
+
+### E3 — DSL: bloque `mobile` (D11 en feel-core)
+Opcional en `app.feel.yaml` y en layouts: `navigation: tabs | drawer | stack`, entradas de pestaña e iconos (de
+`module.icon`), `presentation` de modales. Schema, validación (`CHK-MOBILE-*`), `feel describe`, la skill
+`/feel-design` y `PLAN-DSL.md`. Sin el bloque, heurística documentada. feel-react lo ignora.
+
+### E4 — Tema y `common`
+Tokens de los temas de `@feel-system/ui` (se leen como en `src/scaffold/theme.js`) → variables de NativeWind con
+modo claro/oscuro (`useColorScheme`). Componentes base con variantes literales (Button, Card, FormField, Input,
+Select, Modal/Sheet, ConfirmDialog, Toast, EmptyState, AsyncBoundary, ItemList, CardGrid, DetailView, Tabs,
+StatGrid, BarChart) y `catalog.json`. Un renderer por tipo de sección.
+
+### E5 — Páginas, formularios y estado
+`use-<page>.gen.ts` (reutilizado de E1) + `<page>-screen.tsx` sembrada. Formularios con controles nativos
+(teclado, `KeyboardAvoidingView`), outcomes (toast, navigate, reload, close, confirm), estado declarado con MMKV,
+features, i18n y política de errores (offline con NetInfo, 401 con refresco de sesión).
+
+### E6 — Aceptación web y Maestro
+- **Web**: `expo export -p web` + la aceptación existente (`acceptanceFiles` de `gen/acceptance.js`) con un
+  `accept/adapter.ts` propio. React Native Web traduce `accessibilityRole`/`accessibilityLabel` a ARIA, así que
+  las pruebas por rol y etiqueta sirven tal cual. Es la puerta rápida y local.
+- **Maestro**: nuevo emisor **neutral** `maestroFlows(acceptancePlan(model))` en `feel-core/src/gen/` (no nombra
+  frameworks) → `.maestro/*.yaml`, contra el mismo servidor de mocks con escenarios. Corre en local con emulador y
+  en EAS Workflows.
+- Capturas de diseño (`design:screens`) a ancho móvil para el revisor de diseño.
+
+### E7 — EAS Build y Submit (primer viaje a las tiendas)
+`eas.json` con los tres perfiles, `appVersionSource: remote`, `autoIncrement`; iconos y splash
+(`expo-splash-screen`) desde assets del diseño; `store.config.json` para **EAS Metadata** (ficha de App Store);
+checklist de cumplimiento (privacy manifest, permisos, borrado de cuenta si hay `auth`, cifrado). Scripts
+`build:dev`, `build:preview`, `build:prod`, `submit:ios`, `submit:android`.
+
+### E8 — Notificaciones push
+`expo-notifications` + config plugin; `src/notifications/` (permiso en el momento oportuno, token de Expo Push,
+registro en el backend, apertura por deep link). Credenciales: FCM v1 (Android) y APNs key (iOS) en EAS. Si el
+diseño lo pide, DSL `mobile.push` con la operación de registro del contrato (o `needs` si aún no existe:
+encaja con contratos provisionales). Mock del registro en el servidor de mocks.
+
+### E9 — EAS Update y Workflows
+`expo-updates` con `runtimeVersion.policy: appVersion`, canales = perfiles, comprobación de actualización al
+volver al primer plano. `.eas/workflows/`: `pr.yml` (calidad + aceptación web), `preview.yml` (fingerprint →
+build/repack → Maestro → update a `preview`), `release.yml` (build producción + submit), `hotfix.yml` (update a
+`production` con rollout gradual).
+
+### E10 — Observabilidad
+`@sentry/react-native` con su config plugin (subida de source maps en EAS Build/Update, `release` = versión +
+build), `ErrorBoundary` de Expo Router reportando, y **EAS Insights** para la adopción de updates. El DSN es
+variable de entorno de EAS.
+
+### E11 — Payload del agente y puertas
+Skill `/feel-generate-expo` (misma orquestación que I10: shell + un constructor por módulo, revisión de código,
+aceptación, revisión de diseño), agentes `feel-expo-builder`, `feel-expo-code-reviewer`,
+`feel-expo-design-reviewer`, skills de la pila (`feel-expo-ui`, `-data`, `-routing`, `-forms`, `-state`) y
+**skills de servicio** (`feel-expo-eas-build`, `-submit`, `-update`, `-workflows`, `-push`, `-release`).
+Recomendar en el README instalar las **skills oficiales de Expo** (`expo/skills`) para dudas genéricas.
+`feel-check.js` adaptado (cross-módulo, colores fuera del tema, generados editados). Proyección con
+`emitHarnessFiles` (`packages/feel-core/src/lib/harness.js`).
+
+### E12 — Fixture, golden y `expo-check`
+La fixture `store` de feel-react (con un bloque `mobile` añadido con la CLI) → `test/golden/store-expo/`.
+`npm run expo-check`: genera, instala, `expo-doctor`, typecheck, lint, `feel:check`, jest, `expo export -p web`,
+aceptación web, y `npx expo prebuild --no-install` para validar la config nativa. Maestro y builds de EAS quedan
+como paso manual/CI (necesitan emulador o cuenta).
+
+## Documentación progresiva (`docs/expo/` en el proyecto generado, en inglés)
+
+Una ruta de niveles; cada documento explica **qué es el servicio, por qué existe, qué genera feel-expo, qué
+tienes que hacer tú (cuentas, claves) y cómo comprobar que funciona**. Cada uno tiene una skill que lo ejecuta
+paso a paso con el agente.
+
+| Nivel | Documento | Lo que se aprende |
+|---|---|---|
+| 0 | `00-concepts.md` | Expo vs React Native, SDK, CNG/prebuild, Expo Go vs development build, EAS |
+| 1 | `01-run-locally.md` | Node 22, emulador Android/simulador iOS, `npm run mocks` + `start`, web |
+| 2 | `02-development-build.md` | `eas login`, `eas init`, primer `eas build --profile development`, instalarlo |
+| 3 | `03-environments.md` | Variantes, `app.config.ts`, EAS Environment Variables, secretos |
+| 4 | `04-internal-distribution.md` | Perfil `preview`, APK/ad hoc, compartir con testers, TestFlight interno |
+| 5 | `05-store-accounts.md` | Apple Developer (99 USD/año), Google Play Console (25 USD), App Store Connect, primera subida manual a Play |
+| 6 | `06-submit.md` | `eas submit`, API key de ASC, service account de Play, tracks (internal → production) |
+| 7 | `07-store-listing.md` | EAS Metadata, capturas, privacidad, clasificación por edades, revisión de Apple |
+| 8 | `08-updates.md` | EAS Update, runtime version, canales, rollout y rollback |
+| 9 | `09-push.md` | FCM, APNs, permisos, Expo Push Service, pruebas |
+| 10 | `10-ci-cd.md` | EAS Workflows, Maestro en la nube, fingerprint y repack |
+| 11 | `11-observability.md` | Sentry, source maps, Insights |
+| 12 | `12-upgrading-sdk.md` | Cómo subir de SDK (`expo install --fix`, `expo-doctor`) |
+
+## Archivos críticos
+
+- Nuevo: `packages/feel-expo/` (`src/cli.js`, `src/commands/build.js`, `src/lib/stack-catalog.js`,
+  `src/scaffold/{render,project,app,router,theme,common,sections,pages,eas,notifications,observability,maestro,agent}.js`,
+  `assets/`, `fixtures/`, `test/golden/store-expo/`), `PLAN-FEEL-EXPO.md`.
+- feel-core: `src/lib/assets.js` (`KNOWN_GENERATORS`), `src/gen/` (emisor Maestro neutral), schemas en
+  `assets/core/schema/` + validación para `mobile`, skill `/feel-design`, `completed_plans/PLAN-DSL.md` (D11).
+- feel-react: subpath `./shared` y su test (E1); el golden no debe cambiar.
+- Raíz: `README.md` (tabla de paquetes y guía móvil), `CLAUDE.md` (mapa y comandos), `package.json` (workspace).
+
+## Verificación
+
+- `npm test` (feel-core, feel-react sin cambios en su golden, feel-expo con golden `store-expo`).
+- Test de neutralidad: `feel-core/src/gen/` sigue sin nombrar frameworks (el emisor Maestro incluido).
+- `npm run expo-check -w @feel-system/feel-expo` (con red): instala, `expo-doctor`, typecheck, lint,
+  `feel:check`, jest, export web + aceptación Playwright, `expo prebuild` sin errores.
+- Manual (documentado en `docs/expo/`): development build en emulador Android y simulador iOS contra
+  `npm run mocks`; `maestro test .maestro/`; un build `preview` instalado en un móvil real; un `eas update` a
+  `preview` que llega a ese móvil; un push de prueba; y un submit a los tracks internos (TestFlight / Play
+  internal testing).
+
+## Estado
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| E0 — spike y catálogo | pendiente | |
+| E1 — extraer lo compartido de feel-react | pendiente | |
+| E2 — paquete y proyecto que arranca | pendiente | |
+| E3 — DSL: bloque `mobile` (D11) | pendiente | |
+| E4 — tema y `common` | pendiente | |
+| E5 — páginas, formularios y estado | pendiente | |
+| E6 — aceptación web y Maestro | pendiente | |
+| E7 — EAS Build y Submit | pendiente | |
+| E8 — notificaciones push | pendiente | |
+| E9 — EAS Update y Workflows | pendiente | |
+| E10 — observabilidad | pendiente | |
+| E11 — payload del agente y puertas | pendiente | |
+| E12 — fixture, golden y `expo-check` | pendiente | |
+
+## Decisiones tomadas durante la implementación
+
+(vacío)
