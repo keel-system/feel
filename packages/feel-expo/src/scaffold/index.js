@@ -8,8 +8,9 @@ import { docsFiles } from './docs.js';
 import { navigationFiles } from './navigation.js';
 import { projectFiles } from './project.js';
 import { generated } from './render.js';
+import { pageFiles } from './pages.js';
 import { routeFiles } from './routes.js';
-import { screenFiles } from './screens.js';
+import { routerFiles } from './router.js';
 import { sharedFiles } from './shared.js';
 import { themeFiles } from './theme.js';
 import { testFiles } from './tests.js';
@@ -23,7 +24,8 @@ export async function scaffoldApp(model, { stack }) {
     ...(await sharedFiles(model)),
     ...routeFiles(model),
     ...navigationFiles(model),
-    ...screenFiles(model),
+    ...routerFiles(model),
+    ...pageFiles(model),
     ...testFiles(model),
     ...docsFiles(model, stack),
     generated('feel-stack.json', stackFileContent(stack))

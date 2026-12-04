@@ -13,7 +13,7 @@ import {
   sessionStoreFile,
   stateFiles
 } from '@feel-system/feel-react/shared';
-import { EXPO_PLATFORM } from './app.js';
+import { EXPO_PLATFORM } from './platform.js';
 
 export async function sharedFiles(model) {
   const files = [

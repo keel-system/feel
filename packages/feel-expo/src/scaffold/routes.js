@@ -5,7 +5,7 @@
 // grupo es el navegador del layout en el móvil (D11: pila, pestañas o drawer) y, con pestañas o drawer, cada módulo
 // lleva su propia pila en su subgrupo.
 
-import { humanize } from '@feel-system/feel-core/gen';
+import { childRoutes, humanize, modalPresentation } from '@feel-system/feel-core/gen';
 import {
   HEADER,
   ROUTES_DIR,
@@ -22,24 +22,35 @@ import {
   str
 } from './render.js';
 import { GUARD_FILE } from './app.js';
+import { modalScreenComponent } from './view.js';
 import { DRAWER_BUTTON_FILE, NAVIGATION_FILE, NAVIGATION_MENU_FILE } from './navigation.js';
 
 export const pageTitle = (page) => page.title ?? humanize(page.name);
 
 const isPublic = (page) => page.access === 'public' && page.roles.length === 0 && page.permissions.length === 0;
 
-function routeFileOf(model, page) {
-  const file = routeFile(page);
-  const screen = screenComponent(page);
+/** Cómo presenta Expo Router la pantalla de un modal con route (D11: modals[].mobile.presentation). */
+const PRESENTATION = { modal: 'modal', sheet: 'formSheet', fullscreen: 'fullScreenModal' };
+
+/**
+ * La ruta de una página o de una de sus subrutas (D5): una pestaña routed pinta la misma pantalla que su página (la
+ * pestaña activa sale de la dirección); un modal con route pinta su pantalla, presentada sobre la página.
+ */
+function routeFileOf(model, page, child = null) {
+  const file = child ? routeFile({ ...page, path: child.path }) : routeFile(page);
+  const modal = child?.kind === 'modal' ? child.modal : null;
+  const screen = modal ? modalScreenComponent(modal) : screenComponent(page);
+  const title = modal ? (modal.title ?? humanize(modal.id)) : pageTitle(page);
+  const options = modal ? `{ title: ${str(title)}, presentation: '${PRESENTATION[modalPresentation(modal)]}' }` : `{ title: ${str(title)} }`;
   const guarded = !isPublic(page);
   const access = `{ authenticated: ${page.access !== 'public'}, roles: [${page.roles.map(str).join(', ')}], permissions: [${page.permissions.map(str).join(', ')}] }`;
   const body = guarded
     ? `    <Guard access={ACCESS}>
-      <Stack.Screen options={{ title: ${str(pageTitle(page))} }} />
+      <Stack.Screen options={${options}} />
       <${screen} />
     </Guard>`
     : `    <>
-      <Stack.Screen options={{ title: ${str(pageTitle(page))} }} />
+      <Stack.Screen options={${options}} />
       <${screen} />
     </>`;
   return generated(
@@ -47,7 +58,7 @@ function routeFileOf(model, page) {
     `${HEADER(model.name)}import { Stack } from 'expo-router';
 ${guarded ? `import { Guard, type PageAccess } from ${str(relativeImport(file, GUARD_FILE))};\n` : ''}import { ${screen} } from ${str(relativeImport(file, screenFile(page)))};
 ${guarded ? `\nconst ACCESS: PageAccess = ${access};\n` : ''}
-/** ${page.id}: ${page.path} */
+/** ${page.id}: ${child ? `${child.kind} "${child.id}" of the page, ${child.path}` : page.path} */
 export default function ${screen.replace(/Screen$/, 'Route')}() {
   return (
 ${body}
@@ -229,7 +240,10 @@ export default function RedirectRoute() {
 }
 
 export function routeFiles(model) {
-  const files = [...model.pages.map((page) => routeFileOf(model, page)), ...groupLayouts(model)];
+  const files = [
+    ...model.pages.flatMap((page) => [routeFileOf(model, page), ...childRoutes(page).map((child) => routeFileOf(model, page, child))]),
+    ...groupLayouts(model)
+  ];
   const taken = new Set(model.pages.map((page) => hrefPattern(page.path)));
   const home = model.routing.home ? model.page(model.routing.home) : null;
   if (home && !taken.has('/')) {

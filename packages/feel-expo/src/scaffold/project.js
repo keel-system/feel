@@ -5,12 +5,19 @@
 import { acceptanceFiles } from '@feel-system/feel-core/gen';
 import { readAsset } from '../lib/assets.js';
 import { DEPENDENCIES, DEV_DEPENDENCIES, SDK, versionsOf } from '../lib/stack-catalog.js';
+import { pageUses } from './pages.js';
 import { HEADER, generated, seed } from './render.js';
 
 export const EAS_PROJECT_FILE = 'eas-project.json';
 
 /** El nombre del esquema de deep links: el de la app, solo letras y dígitos (store://, store-dev://). */
 const schemeOf = (app) => app.toLowerCase().replace(/[^a-z0-9]/g, '') || 'app';
+
+/** Los usos opcionales del catálogo que pide el diseño (stack-catalog.js: `use`). */
+function optionalUses(model) {
+  const uses = pageUses(model);
+  return new Set([uses.files ? 'files' : null, uses.download ? 'download' : null, model.errors?.offline ? 'offline' : null].filter(Boolean));
+}
 
 function packageJson(model) {
   const pkg = {
@@ -33,7 +40,7 @@ function packageJson(model) {
       'build:preview': 'npx eas-cli@latest build --profile preview',
       'build:prod': 'npx eas-cli@latest build --profile production'
     },
-    dependencies: versionsOf(DEPENDENCIES),
+    dependencies: versionsOf(DEPENDENCIES, optionalUses(model)),
     devDependencies: versionsOf(DEV_DEPENDENCIES),
     jest: { preset: 'jest-expo', setupFiles: ['<rootDir>/src/test/setup.ts'] },
     engines: { node: `>=${SDK.node}` }

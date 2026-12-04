@@ -252,7 +252,7 @@ paso a paso con el agente.
 | E2 — paquete y proyecto que arranca | hecho | CLI `feel-expo build`/`check` (`--app-id`, `--refresh`, `--prune`), `src/scaffold/` (`project`, `theme`, `app`, `routes`, `screens`, `shared`, `tests`, `docs`), `docs/expo/` niveles 0–2; `expo` en `KNOWN_GENERATORS`; `record.ts` pasa a lo compartido de feel-react. Probado sobre la fixture `store`: `npm install`, typecheck con rutas tipadas, lint, jest (4), `expo export -p web`, `expo-doctor` 20/20, `expo prebuild` de Android y navegación en Chromium (portada, detalle, redirección, guarda → login, 404) contra el servidor de mocks; tests en `test/scaffold.test.js` |
 | E3 — DSL: bloque `mobile` (D11) | hecho | feel-core: `mobile.navigation` en la app y en los layouts, `modals[].mobile.presentation`, `gen/mobile.js` (heurística), `CHK-MOBILE-NAV`/`CHK-MOBILE-TABS`, `feel describe`, `references/mobile.md` de `/feel-design`; D11 en `completed_plans/PLAN-DSL.md`. feel-expo: cada página en el subgrupo de su módulo; el `_layout` del grupo es `Stack`, `Tabs` o `Drawer` (`navigation.gen.ts`, `NavigationMenu` sembrado, `DrawerButton`), con una pila por módulo. La fixture `store` sale en drawer. Probado sobre ella en drawer y con `mobile: { navigation: tabs }`: typecheck, lint, jest, `expo export -p web`, `expo-doctor` 20/20 y en Chromium (menú y pestañas sin Administración sin sesión, navegación, enlace profundo, guarda → login) |
 | E4 — tema y `common` | hecho | `src/scaffold/common.js` (`COMPONENTS` con piezas y `compoundVariants`, `catalog.json`) y las vistas en `assets/common/` (21 componentes, 11 secciones, infraestructura generada: `cn`, interop de `expo-image`, `useThemeColor`, `AsyncBoundary`); de feel-react/shared, `commonInfrastructure` (formato, tipos de sección con `PickedFile`, stores de toasts y confirmaciones) y `commonMessagesContent`; `i18n.ts` mínimo (idioma del teléfono); `ThemeScope`; `Toaster` y `ConfirmDialog` en el layout raíz. Probado sobre `store`: typecheck, lint, jest (11), `expo export -p web`, `expo-doctor` 20/20 y una pantalla de muestra en Chromium en claro y oscuro (tonos, controles, modal, tabla en tarjetas, formatos en es/EUR). `scripts/dump-store.mjs` vuelca el proyecto para iterar |
-| E5 — páginas, formularios y estado | pendiente | |
+| E5 — páginas, formularios y estado | hecho | Hooks de página de feel-react con la plataforma Expo (router, archivo, vista); `router.ts` + `routes.gen.ts` sobre Expo Router; vistas sembradas nativas con el mismo `pageView`; subrutas (pestaña routed, modal con route como pantalla); cabecera, sesión, columnas, descargas, subidas, SSE con `expo/fetch`, NetInfo; dependencias opcionales según el diseño. Probado sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y flujos en Chromium |
 | E6 — aceptación web y Maestro | pendiente | |
 | E7 — EAS Build y Submit | pendiente | |
 | E8 — notificaciones push | pendiente | |
@@ -282,12 +282,57 @@ paso a paso con el agente.
 - **No se comparten** (cada generador emite su archivo con la misma API): `env.ts` (Vite frente a
   `EXPO_PUBLIC_*`), `i18n.ts`, `features.gen.ts` y `analytics.ts` (`localStorage`, `window`), `realtime.ts`
   (`EventSource`), `upload.ts`, `download.ts`, `use-online.ts` y los componentes.
-- **Los hooks de página (`pages.js`) se quedan en feel-react por ahora**: atan a TanStack Router en unos 32 puntos
+- **Los hooks de página (`pages.js`) se quedan en feel-react por ahora** (resuelto en E5: adaptador de plataforma): atan a TanStack Router en unos 32 puntos
   (`getRouteApi`, `useNavigate`, `useMatch`, `Link`). Abstraer el router antes de tener Expo Router generado
   (E2) sería adivinar su forma: se decide en E5, con las dos formas delante, entre un adaptador de router en
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E5
+
+- **Adaptador en `pages.js`, no un renderizador propio**: los hooks de página (~2400 líneas de lógica: lecturas,
+  mutaciones con outcomes, formularios, estado, condiciones) se comparten con `pageHook(model, page, { platform })`.
+  La plataforma de feel-react/shared decide, además del almacenamiento, `router` (de qué módulo se importan
+  `getRouteApi`, `useNavigate`, `useMatch` y `useBlocker`, cómo se escribe una ruta y el id de una ruta y de una
+  subruta), `file` (tipo y schema del archivo elegido) y `view` (las piezas de la vista sembrada). La web emite lo
+  mismo que antes: golden sin cambios y `test/shared.test.js` lo vigila.
+- **Superficie de TanStack Router sobre Expo Router** (`src/common/navigation/router.ts`, generado): el código de
+  los hooks es el mismo en las dos plataformas. El id de una ruta es su patrón de Expo Router (`/catalog/[id]`); sus
+  params salen del patrón con tipos de plantilla y sus search params del registro `routes.gen.ts` (el schema de
+  `pageSearch`, con `z.coerce.number()`: en la URL de Expo todo es texto). Cambiar search params es
+  `router.setParams` (medido en web: `undefined` quita el parámetro); `navigate` apila (`push`), salvo
+  `search: true` (moverse dentro de la página: pestaña routed) y `href` (vuelta del login), que reemplazan;
+  `useMatch` compara el patrón de `useSegments`; `useBlocker` es `usePreventRemove` (SDK 58) preguntando al soltar.
+- **Vista sembrada con el mismo `pageView`** y las piezas nativas de `EXPO_VIEW`: `onPress`, `<Link href={hrefOf(…)}
+  asChild>` alrededor de un `Button`, botones del formulario con `submit`, filtros que se aplican al terminar de
+  escribir, `ScrollView` con encabezado. Un modal con route (D5) es **una pantalla aparte** (`<X>ModalScreen` en el
+  mismo archivo de la vista, ruta propia con `presentation` según `modalPresentation`) que se cierra volviendo atrás
+  (`useCloseScreen`); los modales sin route, `Modal` centrado u hoja desde abajo. Una pestaña routed es otra ruta que
+  pinta la misma pantalla.
+- **Lo de la plataforma, con la API de feel-react**: `document.ts` (`usePageHead` pone el título de la cabecera
+  nativa; la miga, si hay, gana: en el móvil no hay migas), `use-sign-out.ts`, `ui.store.ts` (columnas, MMKV),
+  `download.ts` (`File.downloadFileAsync` + hoja de compartir; en web, descarga del navegador), `upload.ts` (XHR con
+  `{ uri, name, type }` en el `FormData`), `realtime.ts` (SSE leídos con `expo/fetch` en streaming: a diferencia de
+  `EventSource`, lleva el token) y `picked-file.ts`. Neutrales y compartidos tal cual: `auth.gen.ts`,
+  `errors.gen.ts`, `features.gen.ts` (con `EXPO_PUBLIC_FEATURES`) y `analytics.gen.ts`.
+- **Arranque**: el layout raíz espera a hidratar la sesión y a `restoreSession()` con el splash puesto, registra la
+  política de errores con `router.replace` (las guardas son componentes: una sesión caducada no necesita invalidar
+  nada) y el `QueryCache` informa de las lecturas fallidas. `errors.offline` usa NetInfo: `onlineManager` de Query,
+  `useOnline` y el aviso (banner sobre la pantalla o toast).
+- **Dependencias opcionales** (`use` en `stack-catalog.js`): los selectores (`expo-image-picker`,
+  `expo-document-picker`), `expo-file-system` + `expo-sharing` y NetInfo solo se instalan si el diseño tiene campos
+  file, descargas o `errors.offline` (un módulo nativo de más pesa y puede pedir permisos en las tiendas).
+  `file-upload.tsx` es del generador por eso: con `--refresh` pasa a tener o no los selectores.
+- **`Button` acepta etiqueta + `Badge`** (texto y componente mezclados): cada texto lleva el estilo de la variante.
+- **Pendiente**: cambiar de idioma dentro de la app (feel-react recarga la página; en el móvil hará falta
+  `expo-updates` `reloadAsync`, E9). Aviso de lint del React Compiler en `form.watch` (`reset` de campos
+  dependientes, código compartido): no es error; revisarlo con `useWatch`/`subscribe` de RHF.
+- **Medido sobre `store`** (Windows, ~16 min de `npm install`): typecheck, lint (0 errores), jest (11; la primera
+  pasada puede agotar 5 s por la caché fría de Babel), `expo export -p web`, `expo-doctor` 20/20 y en Chromium a
+  400 px contra los mocks: búsqueda y orden en la URL (y quitarlos), enlace de fila, detalle, pestaña routed (y
+  vuelta), modal con route como pantalla, insignia del carrito, validación en un modal, guarda → login → vuelta al
+  `redirect` con toast, y asistente por pasos con el campo de imagen.
 
 ### E4
 

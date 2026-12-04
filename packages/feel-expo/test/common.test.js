@@ -31,10 +31,11 @@ test('cada componente tiene variantes y vista del agente, y el catálogo los lis
   assert.equal(byPath.get('src/common/components/catalog.json').owner, 'agent');
 });
 
-test('un renderizador por tipo de sección, y la pantalla dice cuál usar', () => {
+test('un renderizador por tipo de sección, y la pantalla lo pinta con su hook', () => {
   for (const type of SECTION_TYPES) assert.equal(byPath.get(`src/common/sections/${type}-section.tsx`)?.owner, 'agent', type);
   assert.equal(byPath.get('src/common/sections/section.tsx')?.owner, 'agent');
-  assert.match(content('src/modules/catalog/pages/product-list/product-list-screen.tsx'), /table "products" → TableSection/);
+  const screen = content('src/modules/catalog/pages/product-list/product-list-screen.tsx');
+  assert.match(screen, /const section = useProductsSection\(\);\n {2}return \(\n {4}<TableSection\n/);
   assert.equal(resolveComponent('drawer'), 'modal');
   assert.equal(resolveComponent('stats'), 'stat-grid');
 });

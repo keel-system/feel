@@ -107,9 +107,11 @@ test('lo compartido con feel-react usa el almacenamiento nativo y la cabecera de
 });
 
 test('nada de la web ni de Vite en el código de la app', () => {
-  const WEB = /import\.meta\.env|\blocalStorage\b|\bsessionStorage\b|@tanstack\/react-router|className="[^"]*\bbtn\b/;
+  const WEB = /import\.meta\.env|\blocalStorage\b|\bsessionStorage\b|@tanstack\/react-router|className="[^"]*\bbtn\b|VITE_/;
   for (const file of files.filter((f) => f.path.startsWith('src/') && !f.path.endsWith('mocks.gen.ts'))) {
-    assert.doesNotMatch(file.content, WEB, file.path);
+    // features.gen.ts lee globalThis.localStorage?. para probar una flag en la web (y en la aceptación); en el móvil no existe.
+    const code = file.path === 'src/common/lib/features.gen.ts' ? file.content.replace('globalThis.localStorage?.getItem', '') : file.content;
+    assert.doesNotMatch(code, WEB, file.path);
   }
 });
 

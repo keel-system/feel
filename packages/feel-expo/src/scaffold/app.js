@@ -2,28 +2,14 @@
 // QueryClient, el entorno tipado, el almacenamiento (MMKV, SecureStore, memoria) y la guarda de acceso. Junto a
 // ellos, lo que se comparte con feel-react (capa de API, sesión, estado declarado…) con la plataforma nativa.
 
-import { HEADER, ROUTES_DIR, generated, str } from './render.js';
+import { authOf, reportsErrors } from '@feel-system/feel-react/shared';
+import { STORAGE_FILE } from './platform.js';
+import { HEADER, ROUTES_DIR, generated, seed, str } from './render.js';
 
-export const STORAGE_FILE = 'src/common/lib/storage.ts';
 export const ENV_FILE = 'src/common/lib/env.ts';
 export const QUERY_CLIENT_FILE = 'src/common/lib/query-client.ts';
 export const GUARD_FILE = 'src/common/navigation/guard.tsx';
 export const NOT_FOUND_FILE = 'src/common/navigation/not-found.tsx';
-
-/**
- * Dónde guarda un store persistido (contrato de `platform` en feel-react/shared). En el móvil no hay pestañas: lo
- * que el diseño guarda «en la sesión» vive en memoria hasta cerrar la app; lo «local» sobrevive entre aperturas
- * (MMKV), y el token de la sesión, si se guarda, va cifrado (SecureStore).
- */
-export const EXPO_PLATFORM = {
-  name: 'expo',
-  storage(kind, purpose) {
-    if (kind !== 'local') return { expression: 'memoryStorage', from: STORAGE_FILE, kept: 'kept in memory until the app closes' };
-    return purpose === 'session'
-      ? { expression: 'secureStorage', from: STORAGE_FILE, kept: 'kept encrypted on the device (SecureStore) between launches' }
-      : { expression: 'appStorage', from: STORAGE_FILE, kept: 'kept on the device (MMKV) between launches' };
-  }
-};
 
 function storageFile(model) {
   return generated(
@@ -129,11 +115,24 @@ export const env = {
   );
 }
 
+export const ONLINE_FILE = 'src/common/hooks/use-online.ts';
+export const OFFLINE_BANNER_FILE = 'src/common/components/offline-banner/offline-banner.tsx';
+
+/** El aviso sin conexión del diseño (errors.offline): 'banner', 'toast' o null. */
+const offlineNotice = (model) => {
+  const offline = model.errors?.offline;
+  if (!offline) return null;
+  return 'banner' in offline ? 'banner' : 'toast';
+};
+
 function queryClientFile(model) {
+  const reports = reportsErrors(model);
+  const offline = Boolean(model.errors?.offline);
   return generated(
     QUERY_CLIENT_FILE,
-    `${HEADER(model.name)}import { focusManager, QueryClient } from '@tanstack/react-query';
+    `${HEADER(model.name)}${offline ? "import NetInfo from '@react-native-community/netinfo';\n" : ''}import { focusManager, ${offline ? 'onlineManager, ' : ''}${reports ? 'QueryCache, ' : ''}QueryClient } from '@tanstack/react-query';
 import { AppState, Platform } from 'react-native';
+${reports ? "import { reportReadError } from './errors.gen';\n" : ''}import { ApiError } from './http';
 
 // On a phone "focus" is the app coming back to the foreground: queries marked stale refetch then.
 if (Platform.OS !== 'web') {
@@ -142,11 +141,36 @@ if (Platform.OS !== 'web') {
     return () => subscription.remove();
   });
 }
+${
+  offline
+    ? `
+// errors.offline: without a connection queries wait (and refetch when it comes back) instead of failing.
+onlineManager.setEventListener((setOnline) => NetInfo.addEventListener((state) => setOnline(state.isConnected !== false)));
+`
+    : ''
+}
+/** HTTP status of a failed request; undefined for network failures and timeouts. */
+const statusOf = (error: unknown): number | undefined => (error instanceof ApiError ? error.status : undefined);
 
 /** The cache of server data. Server data never lives in a Zustand store. */
-export const queryClient = new QueryClient({
+export const queryClient = new QueryClient({${
+      reports
+        ? `
+  // A read that fails follows the error policy of the app (errors): it may leave for a page or, after a refetch, say so.
+  queryCache: new QueryCache({
+    onError: (error, query) => reportReadError(error, query.state.data !== undefined),
+  }),`
+        : ''
+    }
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1 },
+    queries: {
+      staleTime: 30_000,
+      // A 4xx will not fix itself: retry only network failures and 5xx.
+      retry: (failureCount, error) => {
+        const status = statusOf(error);
+        return failureCount < 2 && (status === undefined || status >= 500);
+      },
+    },
   },
 });
 `
@@ -154,38 +178,83 @@ export const queryClient = new QueryClient({
 }
 
 function rootLayout(model) {
+  const auth = Boolean(authOf(model));
+  const errors = Boolean(model.errors);
+  const notice = offlineNotice(model);
+  const imports = [
+    "import { QueryClientProvider } from '@tanstack/react-query';",
+    `import { ${errors ? 'router, ' : ''}Stack${errors ? ', type Href' : ''} } from 'expo-router';`,
+    "import * as SplashScreen from 'expo-splash-screen';",
+    "import { StatusBar } from 'expo-status-bar';",
+    `import { useEffect, ${auth ? 'useState, ' : ''}useSyncExternalStore } from 'react';`,
+    "import { ConfirmDialog } from '../common/components/confirm-dialog/confirm-dialog';",
+    notice === 'banner' ? "import { OfflineBanner } from '../common/components/offline-banner/offline-banner';" : null,
+    "import { Toaster } from '../common/components/toaster/toaster';",
+    notice === 'toast' ? "import { useOnline } from '../common/hooks/use-online';" : null,
+    auth ? "import { restoreSession } from '../common/lib/auth.gen';" : null,
+    errors ? `import { ${notice === 'toast' ? 'OFFLINE_TEXT, ' : ''}routeErrorsWith } from '../common/lib/errors.gen';` : null,
+    "import { queryClient } from '../common/lib/query-client';",
+    "import { useSessionStore } from '../common/stores/session.store';",
+    notice === 'toast' ? "import { useToastStore } from '../common/stores/toast.store';" : null,
+    "import { ThemeProvider } from '../theme/theme-provider';"
+  ].filter(Boolean);
+  const blocks = [];
+  if (errors) {
+    blocks.push(`// The error policy (errors) leaves for its pages replacing the one that failed. The guards are components that read
+// the session, so an expired session needs nothing else: the screen shows the login page.
+routeErrorsWith({
+  navigate: async (href) => router.replace(href as Href),
+  invalidate: async () => undefined,
+});`);
+  }
+  const offlineToast =
+    notice === 'toast'
+      ? `
+/** errors.offline: toast: losing the connection says so once. */
+function OfflineToast() {
+  const online = useOnline();
+  useEffect(() => {
+    if (!online) useToastStore.getState().show(OFFLINE_TEXT, 'warning');
+  }, [online]);
+  return null;
+}
+`
+      : '';
+  const ready = auth
+    ? `  const hydrated = useSyncExternalStore(subscribeHydration, isHydrated, isHydrated);
+  // Then the stored session is confirmed with the server (and its roles refreshed) before the guards read it.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (hydrated) void restoreSession().finally(() => setReady(true));
+  }, [hydrated]);
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;`
+    : `  const hydrated = useSyncExternalStore(subscribeHydration, isHydrated, isHydrated);
+  useEffect(() => {
+    if (hydrated) void SplashScreen.hideAsync();
+  }, [hydrated]);
+  if (!hydrated) return null;`;
   return generated(
     `${ROUTES_DIR}/_layout.tsx`,
     `${HEADER(model.name)}import '../global.css';
 import '../common/lib/interop';
 
-import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
-import { useEffect, useSyncExternalStore } from 'react';
-import { ConfirmDialog } from '../common/components/confirm-dialog/confirm-dialog';
-import { Toaster } from '../common/components/toaster/toaster';
-import { queryClient } from '../common/lib/query-client';
-import { useSessionStore } from '../common/stores/session.store';
-import { ThemeProvider } from '../theme/theme-provider';
+${imports.join('\n')}
 
 void SplashScreen.preventAutoHideAsync();
-
+${blocks.length ? `\n${blocks.join('\n\n')}\n` : ''}
 /** The stored session is read (SecureStore is asynchronous) before the first screen: the guards need it. */
 const subscribeHydration = (onChange: () => void) => useSessionStore.persist.onFinishHydration(onChange);
 const isHydrated = () => useSessionStore.persist.hasHydrated();
-
+${offlineToast}
 export default function RootLayout() {
-  const hydrated = useSyncExternalStore(subscribeHydration, isHydrated, isHydrated);
-  useEffect(() => {
-    if (hydrated) void SplashScreen.hideAsync();
-  }, [hydrated]);
-  if (!hydrated) return null;
+${ready}
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <StatusBar style="auto" />
+        <StatusBar style="auto" />${notice === 'banner' ? '\n        <OfflineBanner />' : ''}${notice === 'toast' ? '\n        <OfflineToast />' : ''}
         <Stack screenOptions={{ headerShown: false }} />
         <Toaster />
         <ConfirmDialog />
@@ -195,6 +264,46 @@ export default function RootLayout() {
 }
 `
   );
+}
+
+/** Si hay conexión (errors.offline), con NetInfo: en el teléfono, la red; en la web, la del navegador. */
+function onlineFiles(model) {
+  const notice = offlineNotice(model);
+  if (!notice) return [];
+  const hook = generated(
+    ONLINE_FILE,
+    `${HEADER(model.name)}import { useNetInfo } from '@react-native-community/netinfo';
+
+/** Whether the device has a connection; unknown at start counts as online. */
+export function useOnline(): boolean {
+  return useNetInfo().isConnected !== false;
+}
+`
+  );
+  if (notice !== 'banner') return [hook];
+  return [
+    hook,
+    seed(
+      OFFLINE_BANNER_FILE,
+      `import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useOnline } from '../../hooks/use-online';
+import { OFFLINE_TEXT } from '../../lib/errors.gen';
+
+/** The notice while there is no connection (errors.offline: banner), over the top of every screen. */
+export function OfflineBanner() {
+  const online = useOnline();
+  const { top } = useSafeAreaInsets();
+  if (online) return null;
+  return (
+    <View role="alert" className="bg-warning px-4 pb-2" style={{ paddingTop: top + 8 }}>
+      <Text className="text-center text-sm font-semibold text-warning-content">{OFFLINE_TEXT}</Text>
+    </View>
+  );
+}
+`
+    )
+  ];
 }
 
 function guardFile(model) {
@@ -324,6 +433,7 @@ export function appFiles(model) {
     rootLayout(model),
     guardFile(model),
     ...notFoundFiles(model),
+    ...onlineFiles(model),
     ...i18nFiles(model)
   ];
 }

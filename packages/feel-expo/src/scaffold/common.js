@@ -17,6 +17,7 @@ import path from 'node:path';
 import { pascalCase } from '@feel-system/feel-core/gen';
 import { commonInfrastructure, commonMessagesContent } from '@feel-system/feel-react/shared';
 import { assetsDir } from '../lib/assets.js';
+import { pageUses } from './pages.js';
 import { HEADER, generated, seed, str } from './render.js';
 
 const TONES = ['neutral', 'primary', 'secondary', 'accent', 'info', 'success', 'warning', 'error'];
@@ -530,6 +531,9 @@ export function commonFiles(model) {
   for (const { rel, content } of assetFiles('sections')) files.push(seed(`src/common/sections/${rel}`, content));
   files.push(seed('src/common/components/catalog.json', `${JSON.stringify(catalog(), null, 2)}\n`));
   files.push(...generatedAssets(model));
+  // El campo file: con los selectores del teléfono si el diseño tiene alguno; si no, sin ellos (no se instalan).
+  const upload = fs.readFileSync(path.join(ASSETS, 'file-upload', pageUses(model).files ? 'with-pickers.tsx' : 'without-pickers.tsx'), 'utf8');
+  files.push(generated('src/common/components/file-upload/file-upload.tsx', `${HEADER(model.name)}${upload}`));
   const parts = commonInfrastructure(model, { header: HEADER(model.name), file: PICKED_FILE });
   files.push(parts.format, ...(parts.locale ? [parts.locale] : []), parts.sectionTypes, parts.toastStore, parts.confirmStore);
   files.push(messagesFile(model));

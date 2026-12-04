@@ -3,6 +3,7 @@ import { get, useController, useFieldArray, useFormState, type FieldValues, type
 import { View, type TextInputProps } from 'react-native';
 import { Alert } from '../components/alert/alert';
 import { Button } from '../components/button/button';
+import { FileUpload } from '../components/file-upload/file-upload';
 import { Checkbox, Combobox, Input, MultiSelect, RadioGroup, Range, Rating, Select, Textarea, Toggle } from '../components/form-controls/form-controls';
 import { FormField } from '../components/form-field/form-field';
 import { messages } from '../messages';
@@ -142,9 +143,19 @@ function SingleField({ form, field, name, onSubmitEditing }: FieldControlProps) 
       control = <Range {...state} value={Number(bound.value ?? field.min ?? 0)} onChange={bound.onChange} onBlur={bound.onBlur} min={field.min} max={field.max} />;
       break;
     case 'file':
-      // The reference of an uploaded file: picking it (expo-document-picker / expo-image-picker) is wired by the
-      // screen with field.upload.
-      control = <Input {...state} value={text} readOnly placeholder={field.placeholder} />;
+      // The photo library or the files of the phone; with field.upload, uploaded on its own (its reference is the value).
+      control = (
+        <FileUpload
+          {...state}
+          value={bound.value}
+          onChange={bound.onChange}
+          onBlur={bound.onBlur}
+          accept={field.accept}
+          maxSize={field.maxSize}
+          multiple={field.multiple}
+          upload={field.upload}
+        />
+      );
       break;
     case 'text':
       control = <Input {...state} value={text} readOnly />;

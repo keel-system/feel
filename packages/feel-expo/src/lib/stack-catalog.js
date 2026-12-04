@@ -15,6 +15,9 @@
 //   - eas-cli NO va en el proyecto (expo-doctor lo marca): se usa con `npx eas-cli@latest`, y eas.json fija la
 //     versión mínima (cli.version).
 //   - Jest 30 + jest-expo y Testing Library 14 (`render` es asíncrono). Vitest no es el estándar en RN.
+//
+// `use`: el paquete solo se instala si el diseño lo pide (un módulo nativo de más pesa en la app y puede pedir
+// permisos en las tiendas): files (campos file), download (acciones download), offline (errors.offline).
 
 export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22.13' };
 
@@ -22,12 +25,16 @@ export const DEPENDENCIES = {
   expo: { version: '~58.1.1', license: 'MIT', sdk: true },
   'expo-constants': { version: '~58.0.16', license: 'MIT', sdk: true },
   'expo-dev-client': { version: '~58.0.22', license: 'MIT', sdk: true },
+  'expo-document-picker': { version: '~58.0.5', license: 'MIT', sdk: true, use: 'files' },
+  'expo-file-system': { version: '~58.0.16', license: 'MIT', sdk: true, use: 'download' },
   'expo-font': { version: '~58.0.12', license: 'MIT', sdk: true },
   'expo-image': { version: '~58.0.19', license: 'MIT', sdk: true },
+  'expo-image-picker': { version: '~58.0.10', license: 'MIT', sdk: true, use: 'files' },
   'expo-linking': { version: '~58.0.17', license: 'MIT', sdk: true },
   'expo-localization': { version: '~58.0.5', license: 'MIT', sdk: true },
   'expo-router': { version: '~58.0.34', license: 'MIT', sdk: true },
   'expo-secure-store': { version: '~58.0.3', license: 'MIT', sdk: true },
+  'expo-sharing': { version: '~58.0.24', license: 'MIT', sdk: true, use: 'download' },
   'expo-splash-screen': { version: '~58.0.15', license: 'MIT', sdk: true },
   'expo-status-bar': { version: '~58.0.5', license: 'MIT', sdk: true },
   'expo-symbols': { version: '~58.0.5', license: 'MIT', sdk: true },
@@ -44,6 +51,7 @@ export const DEPENDENCIES = {
   'react-native-web': { version: '~0.21.4', license: 'MIT', sdk: true },
   'react-native-worklets': { version: '0.13.0', license: 'MIT', sdk: true },
   '@shopify/flash-list': { version: '~2.3.2', license: 'MIT', sdk: true },
+  '@react-native-community/netinfo': { version: '12.0.1', license: 'MIT', sdk: true, use: 'offline' },
   nativewind: { version: '4.2.7', license: 'MIT' },
   // Variantes de los componentes de common (las mismas versiones que feel-react).
   'class-variance-authority': { version: '0.7.1', license: 'Apache-2.0' },
@@ -74,5 +82,6 @@ export const DEV_DEPENDENCIES = {
   '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' }
 };
 
-export const versionsOf = (catalog) =>
-  Object.fromEntries(Object.entries(catalog).sort(([a], [b]) => a.localeCompare(b)).map(([name, { version }]) => [name, version]));
+/** Las versiones de un catálogo; `uses`: los usos opcionales que pide el diseño (los demás se quedan fuera). */
+export const versionsOf = (catalog, uses = null) =>
+  Object.fromEntries(Object.entries(catalog).filter(([, entry]) => !entry.use || !uses || uses.has(entry.use)).sort(([a], [b]) => a.localeCompare(b)).map(([name, { version }]) => [name, version]));
