@@ -47,6 +47,26 @@ npm run check        # typecheck, lint, unit tests and web export — what CI ru
 | `npm run export:web` | That the app bundles |
 | `npm run doctor` | That dependencies and configuration match the SDK |
 | `npm run native:check` | That the native configuration generates (Android only on Windows) |
+| `npm run accept` | That every screen does what the spec says (see below) |
+
+## The acceptance
+
+The spec says what every screen must do; `npm run accept` checks it. The tests are generated from the spec (do not
+edit them) and treat the app as a black box: they find things by their role, label and text, as a screen reader
+would. They run on the web export of the app, in a phone-sized Chromium, against the mock server.
+
+```bash
+npx playwright install chromium   # once
+npm run accept                    # exports the web build, starts the mocks and runs every case
+npm run design:screens            # screenshots of every screen at phone width, for the design review
+```
+
+A failing case names the step: open its trace with `npx playwright show-trace test-results/<case>/trace.zip`.
+If a screen you changed breaks a case, the screen is wrong, not the test.
+
+The same cases also exist as **Maestro** flows (`.maestro/`), which tap the real app on an emulator or a phone. They
+need a preview build of the app, so they come later in this path (levels 4 and 10); `.maestro/README.md` says how
+to run them and which cases only the web acceptance can check.
 
 ## Talking to the real backend
 
@@ -55,5 +75,5 @@ the app and anyone can read it: never put a secret there.
 
 ## Check it worked
 
-`npm run check` ends without errors, and with `npm run mocks` and `npm run web` running you can open every screen
-of the navigation in the browser.
+`npm run check` and `npm run accept` end without errors, and with `npm run mocks` and `npm run web` running you can
+open every screen of the navigation in the browser.

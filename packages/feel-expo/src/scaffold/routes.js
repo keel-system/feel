@@ -5,13 +5,15 @@
 // grupo es el navegador del layout en el móvil (D11: pila, pestañas o drawer) y, con pestañas o drawer, cada módulo
 // lleva su propia pila en su subgrupo.
 
-import { childRoutes, humanize, modalPresentation } from '@feel-system/feel-core/gen';
+import { childRoutes, humanize, modalPresentation, parseExpression } from '@feel-system/feel-core/gen';
+import { ANALYTICS_GEN_FILE, FEATURES_FILE, featureCode, trackCall } from '@feel-system/feel-react/shared';
 import {
   HEADER,
   ROUTES_DIR,
   generated,
   hrefPattern,
   layoutGroup,
+  literal,
   moduleGroupDir,
   plainRouteFile,
   relativeImport,
@@ -21,7 +23,7 @@ import {
   screenFile,
   str
 } from './render.js';
-import { GUARD_FILE } from './app.js';
+import { GUARD_FILE, NOT_FOUND_FILE } from './app.js';
 import { modalScreenComponent } from './view.js';
 import { DRAWER_BUTTON_FILE, NAVIGATION_FILE, NAVIGATION_MENU_FILE } from './navigation.js';
 
@@ -31,6 +33,20 @@ const isPublic = (page) => page.access === 'public' && page.roles.length === 0 &
 
 /** Cómo presenta Expo Router la pantalla de un modal con route (D11: modals[].mobile.presentation). */
 const PRESENTATION = { modal: 'modal', sheet: 'formSheet', fullscreen: 'fullScreenModal' };
+
+/**
+ * El evento que la página registra al entrar (D10: track de la página; en feel-react, `onEnter` de su ruta), con sus
+ * props leídas de la dirección o de la sesión; null si no registra ninguno.
+ */
+function enterTrack(page) {
+  return trackCall(page.spec, (raw) => {
+    const expr = parseExpression(raw);
+    if (expr.source === 'literal') return literal(expr.value);
+    if (expr.source === 'route' || expr.source === 'query') return `params[${str(expr.name)}]`;
+    if (expr.source === 'session' && expr.path.length === 1) return `useSessionStore.getState().user?.${expr.name}`;
+    return null;
+  });
+}
 
 /**
  * La ruta de una página o de una de sus subrutas (D5): una pestaña routed pinta la misma pantalla que su página (la
@@ -44,20 +60,40 @@ function routeFileOf(model, page, child = null) {
   const options = modal ? `{ title: ${str(title)}, presentation: '${PRESENTATION[modalPresentation(modal)]}' }` : `{ title: ${str(title)} }`;
   const guarded = !isPublic(page);
   const access = `{ authenticated: ${page.access !== 'public'}, roles: [${page.roles.map(str).join(', ')}], permissions: [${page.permissions.map(str).join(', ')}] }`;
-  const body = guarded
-    ? `    <Guard access={ACCESS}>
-      <Stack.Screen options={${options}} />
-      <${screen} />
-    </Guard>`
-    : `    <>
-      <Stack.Screen options={${options}} />
-      <${screen} />
-    </>`;
+  // D10: una página con su flag apagada no existe; la que registra un evento lo hace al verse (dentro de la guarda).
+  const flag = child ? null : featureCode(page.spec);
+  const enter = child ? null : enterTrack(page);
+  const params = enter?.includes('params[') ?? false;
+  // Un modal con route es una pantalla aparte: ella es el diálogo, con su título como nombre.
+  const shown = modal ? [`<View role="dialog" aria-label=${JSON.stringify(title)} className="flex-1">`, `  <${screen} />`, '</View>'] : [`<${screen} />`];
+  const content = [`<Stack.Screen options={${options}} />`, ...(enter ? ['<Entered />'] : []), ...shown];
+  const lines = (indent) => content.map((line) => `${indent}${line}`).join('\n');
+  const gated = (indent) =>
+    flag ? `${indent}{${flag} ? (\n${indent}  <>\n${lines(`${indent}    `)}\n${indent}  </>\n${indent}) : (\n${indent}  <NotFound />\n${indent})}` : lines(indent);
+  const body = guarded ? `    <Guard access={ACCESS}>\n${gated('      ')}\n    </Guard>` : `    <>\n${gated('      ')}\n    </>`;
+  const imports = [
+    `import { Stack${params ? ', useLocalSearchParams' : ''} } from 'expo-router';`,
+    ...(modal ? ["import { View } from 'react-native';"] : []),
+    ...(enter ? [`import { useTrackOnce } from ${str(relativeImport(file, ANALYTICS_GEN_FILE))};`] : []),
+    ...(flag ? [`import { isOn } from ${str(relativeImport(file, FEATURES_FILE))};`] : []),
+    ...(flag ? [`import { NotFound } from ${str(relativeImport(file, NOT_FOUND_FILE))};`] : []),
+    ...(guarded ? [`import { Guard, type PageAccess } from ${str(relativeImport(file, GUARD_FILE))};`] : []),
+    ...(enter?.includes('useSessionStore') ? [`import { useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};`] : []),
+    `import { ${screen} } from ${str(relativeImport(file, screenFile(page)))};`
+  ];
+  const entered = enter
+    ? `
+/** The event of the page (track in the spec), once it shows. */
+function Entered() {
+${params ? '  const params = useLocalSearchParams();\n' : ''}  useTrackOnce(${enter});
+  return null;
+}
+`
+    : '';
   return generated(
     file,
-    `${HEADER(model.name)}import { Stack } from 'expo-router';
-${guarded ? `import { Guard, type PageAccess } from ${str(relativeImport(file, GUARD_FILE))};\n` : ''}import { ${screen} } from ${str(relativeImport(file, screenFile(page)))};
-${guarded ? `\nconst ACCESS: PageAccess = ${access};\n` : ''}
+    `${HEADER(model.name)}${imports.join('\n')}
+${guarded ? `\nconst ACCESS: PageAccess = ${access};\n` : ''}${entered}
 /** ${page.id}: ${child ? `${child.kind} "${child.id}" of the page, ${child.path}` : page.path} */
 export default function ${screen.replace(/Screen$/, 'Route')}() {
   return (

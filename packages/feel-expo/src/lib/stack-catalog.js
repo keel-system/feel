@@ -78,7 +78,8 @@ export const DEV_DEPENDENCIES = {
   '@testing-library/react-native': { version: '14.1.1', license: 'MIT' },
   // Los mocks de la API (src/api/<servicio>/mocks.gen.ts, compartidos con feel-react) para los tests con Jest.
   msw: { version: '3.0.7', license: 'MIT' },
-  // Aceptación web (npm run accept): la misma versión que feel-react.
+  // Aceptación web (npm run accept): la misma versión que feel-react; sus pruebas corren en Node.
+  '@types/node': { version: '26.6.6', license: 'MIT' },
   '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' }
 };
 

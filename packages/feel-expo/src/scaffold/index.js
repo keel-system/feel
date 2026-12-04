@@ -2,9 +2,11 @@
 // de @feel-system/ui, así que check y build ven lo mismo.
 
 import { stackFileContent } from '@feel-system/feel-core/gen';
+import { acceptFiles } from './accept.js';
 import { appFiles } from './app.js';
 import { commonFiles } from './common.js';
 import { docsFiles } from './docs.js';
+import { maestroFiles } from './maestro.js';
 import { navigationFiles } from './navigation.js';
 import { projectFiles } from './project.js';
 import { generated } from './render.js';
@@ -27,6 +29,8 @@ export async function scaffoldApp(model, { stack }) {
     ...routerFiles(model),
     ...pageFiles(model),
     ...testFiles(model),
+    ...acceptFiles(model),
+    ...maestroFiles(model, stack),
     ...docsFiles(model, stack),
     generated('feel-stack.json', stackFileContent(stack))
   ];

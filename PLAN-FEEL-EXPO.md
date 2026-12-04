@@ -253,7 +253,7 @@ paso a paso con el agente.
 | E3 — DSL: bloque `mobile` (D11) | hecho | feel-core: `mobile.navigation` en la app y en los layouts, `modals[].mobile.presentation`, `gen/mobile.js` (heurística), `CHK-MOBILE-NAV`/`CHK-MOBILE-TABS`, `feel describe`, `references/mobile.md` de `/feel-design`; D11 en `completed_plans/PLAN-DSL.md`. feel-expo: cada página en el subgrupo de su módulo; el `_layout` del grupo es `Stack`, `Tabs` o `Drawer` (`navigation.gen.ts`, `NavigationMenu` sembrado, `DrawerButton`), con una pila por módulo. La fixture `store` sale en drawer. Probado sobre ella en drawer y con `mobile: { navigation: tabs }`: typecheck, lint, jest, `expo export -p web`, `expo-doctor` 20/20 y en Chromium (menú y pestañas sin Administración sin sesión, navegación, enlace profundo, guarda → login) |
 | E4 — tema y `common` | hecho | `src/scaffold/common.js` (`COMPONENTS` con piezas y `compoundVariants`, `catalog.json`) y las vistas en `assets/common/` (21 componentes, 11 secciones, infraestructura generada: `cn`, interop de `expo-image`, `useThemeColor`, `AsyncBoundary`); de feel-react/shared, `commonInfrastructure` (formato, tipos de sección con `PickedFile`, stores de toasts y confirmaciones) y `commonMessagesContent`; `i18n.ts` mínimo (idioma del teléfono); `ThemeScope`; `Toaster` y `ConfirmDialog` en el layout raíz. Probado sobre `store`: typecheck, lint, jest (11), `expo export -p web`, `expo-doctor` 20/20 y una pantalla de muestra en Chromium en claro y oscuro (tonos, controles, modal, tabla en tarjetas, formatos en es/EUR). `scripts/dump-store.mjs` vuelca el proyecto para iterar |
 | E5 — páginas, formularios y estado | hecho | Hooks de página de feel-react con la plataforma Expo (router, archivo, vista); `router.ts` + `routes.gen.ts` sobre Expo Router; vistas sembradas nativas con el mismo `pageView`; subrutas (pestaña routed, modal con route como pantalla); cabecera, sesión, columnas, descargas, subidas, SSE con `expo/fetch`, NetInfo; dependencias opcionales según el diseño. Probado sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y flujos en Chromium |
-| E6 — aceptación web y Maestro | pendiente | |
+| E6 — aceptación web y Maestro | hecho | Web: `acceptanceFiles` de feel-core con un **dialecto** (`MOBILE_DIALECT` en `src/scaffold/accept.js`: tarjetas, hojas de opciones, selector de archivos, sin migas ni título), adaptador, Playwright a 412 px y servidor estático del export. Maestro: emisor neutral `gen/maestro.js` → `.maestro/` (63 flujos de 97 casos; el resto, listados en `.maestro/README.md`). Arreglos que destapó: grupos y repeaters con `role=group`, `aria-invalid`, `track` al entrar en la página, modal con route como `dialog`, `Link`/`navigate` que preguntan por cambios sin guardar, aviso sin conexión en la web. Medido sobre `store`: typecheck, lint, jest y **105/105 en Chromium** (94 casos + 11 capturas). Maestro sin ejecutar: necesita un build de preview (E7, cuenta de Expo) |
 | E7 — EAS Build y Submit | pendiente | |
 | E8 — notificaciones push | pendiente | |
 | E9 — EAS Update y Workflows | pendiente | |
@@ -288,6 +288,44 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E6
+
+- **Un dialecto, no otra aceptación**: los casos siguen siendo los de `acceptancePlan` (datos neutrales);
+  `acceptanceFiles(model, { dialect })` deja al generador escribir a su modo los pasos que en el móvil se pintan de
+  otro modo (`step(step, scope)`: código, `null` si no tiene equivalente, `undefined` para el de la web), saltar
+  casos (`skipCase`), sumar exports de su adaptador y fijar el ancho de las capturas. Sin dialecto sale lo de
+  siempre: golden de feel-react sin cambios. El paso `option` lleva además el texto de la opción (`option`).
+- **Medido antes de escribir el dialecto**: sin él pasaban 57 de 97. Lo que es del móvil va al dialecto (h1 duplicado
+  por la cabecera nativa, tabla en tarjetas `listitem` y barra de orden, hojas de opciones, `filechooser` de
+  expo-document-picker en la web, botón «cargar más», sin migas, sin `document.title` ni `<html lang>`); lo que era
+  un fallo de la app se arregló en el generador (las vistas sembradas pasan la aceptación tal cual).
+- **Sesión en la web**: `memoryStorage` (persist `session`) es `sessionStorage` en la web, su equivalente real; así
+  el adaptador entra como el de feel-react. `local` es MMKV, que en la web guarda en `localStorage` con la clave
+  `<id><nombre>`.
+- **El idioma es el del teléfono**: `chooseLocale` del adaptador cambia `navigator.languages` antes de cargar y
+  recarga (expo-localization lo lee al arrancar). Cambiar de idioma dentro de la app sigue pendiente (E9).
+- **Las pruebas corren en Node con su tsconfig** (`tsconfig.accept.json`, `@types/node`): el de la app excluye
+  `accept/`. El adaptador lee `messages.ts`, que con varios idiomas importa expo-localization: `paths` lo cambia por
+  un sustituto con el idioma por defecto. `typecheck` revisa los dos.
+- **`expo serve` no hace de SPA** con `output: single` (404 en una ruta profunda): `accept/web-server.mjs` sirve el
+  export (`dist-accept/`) con `index.html` de respaldo.
+- **Salir con cambios sin guardar**: en una pila, ir a otra página la apila y nada se quita, así que `usePreventRemove`
+  no pregunta. `router.ts` registra los bloqueadores de `useBlocker` y `useNavigate` y el `Link` que exporta (las
+  vistas lo importan de ahí, no de expo-router) les preguntan antes de moverse, como el bloqueador de TanStack; al
+  cerrar la pantalla (atrás, gesto) sigue preguntando `usePreventRemove`.
+- **Sin conexión, una sola fuente**: el `onlineManager` de Query. En el teléfono lo alimenta NetInfo; en la web, su
+  propio oyente de `online`/`offline` (el módulo web de NetInfo, si existe `navigator.connection`, solo escucha su
+  `change`, que no salta al perder la red). `useOnline` lo lee con `useSyncExternalStore`.
+- **Maestro, neutral y honesto**: `maestroFlows` traduce cada caso a un flujo (`openLink` con el esquema de la app,
+  `scrollUntilVisible` antes de mirar o pulsar porque Maestro no desplaza, `runScript` con `http.post` al servidor de
+  mocks). Entrar con sesión es entrar por el formulario de `routing.login` con el usuario que fija `/__feel/session`.
+  Lo que Maestro no comprueba igual en Android e iOS (red, reloj, atrás, descargas, archivos, analítica, flags,
+  idioma, filas de un repeater, `aria-invalid`, opciones que dependen de datos) queda en la aceptación web y se
+  lista en `.maestro/README.md`. Corren contra el build de **preview** (`<appId>.preview`, esquema
+  `<app>-preview`): uno de desarrollo abre su lanzador. Sin ejecutar todavía: necesitan ese build (E7).
+- **Pendiente**: revisar los flujos de Maestro en un emulador con el primer build de preview y ajustar lo que haga
+  falta (esperas, teclado); las capturas de diseño salen a 412 px.
 
 ### E5
 

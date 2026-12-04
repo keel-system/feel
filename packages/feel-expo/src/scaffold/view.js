@@ -36,14 +36,14 @@ function filtersJsx(section, view, indent) {
 export const EXPO_VIEW = {
   press: 'onPress',
   link(view, target, props, label) {
-    view.imports.add('expo-router', 'Link');
+    view.imports.add(ROUTER_FILE, 'Link');
     view.imports.add(ROUTER_FILE, 'hrefOf');
     view.imports.add(BUTTON, 'Button');
     return [`<Link href={hrefOf(${target})} asChild>`, `  <Button${jsxProps(props)}>`, `    ${label}`, '  </Button>', '</Link>'];
   },
   external(view, href, props, label) {
     // Expo Router abre una dirección externa en el navegador del teléfono.
-    view.imports.add('expo-router', 'Link');
+    view.imports.add(ROUTER_FILE, 'Link');
     view.imports.add('expo-router', 'Href', { type: true });
     view.imports.add(BUTTON, 'Button');
     return [`<Link href={${href} as Href} asChild>`, `  <Button${jsxProps(props)}>`, `    ${label}`, '  </Button>', '</Link>'];
@@ -51,7 +51,7 @@ export const EXPO_VIEW = {
   submit: (attrs, loading) => `<Button${attrs} loading={${loading}} onPress={submit}>`,
   formActions: (buttons) => `actions={(submit) => (\n${buttons}\n      )}`,
   rowLink(view) {
-    view.imports.add('expo-router', 'Link');
+    view.imports.add(ROUTER_FILE, 'Link');
     view.imports.add('react-native', 'Pressable');
     view.imports.add(ROUTER_FILE, 'hrefOf');
     return 'rowLink={(row, content) => (\n        <Link href={hrefOf(section.rowLink(row))} asChild>\n          <Pressable>{content}</Pressable>\n        </Link>\n      )}';

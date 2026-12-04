@@ -74,7 +74,7 @@ export function DataTable<Row extends object>({ columns, rows, rowKey, rowAction
         ) : null;
         const picked = selection?.selected.includes(key) ?? false;
         return (
-          <View key={key} className={dataTableItemVariants({ size })}>
+          <View key={key} role="listitem" className={dataTableItemVariants({ size })}>
             <View className="flex-row items-center gap-3">
               {selection ? (
                 <Checkbox

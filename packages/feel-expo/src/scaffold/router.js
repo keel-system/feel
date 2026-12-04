@@ -54,9 +54,10 @@ function routerFile(model) {
   return generated(
     ROUTER_FILE,
     `${HEADER(model.name)}// The router surface of the generated page hooks (use-<page>.gen.ts): the API of TanStack Router that feel-react
-// uses, over Expo Router. Views use Expo Router directly (Link, router); hrefOf turns a link of a hook into an Href.
-import { router, useLocalSearchParams, usePathname, usePreventRemove, useSegments, type Href } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+// uses, over Expo Router. Views link with the Link of this file (it asks before leaving unsaved work) and hrefOf, which
+// turns a link of a hook into an Href; anything else of Expo Router they use directly.
+import { Link as RouterLink, router, useLocalSearchParams, usePathname, usePreventRemove, useSegments, type Href } from 'expo-router';
+import { createElement, useCallback, useEffect, useMemo, type ComponentProps } from 'react';
 import type { z } from 'zod';
 import { ROUTES, type RouteId } from './routes.gen';
 
@@ -142,14 +143,68 @@ export function getRouteApi<Id extends RouteId>(id: Id) {
 export function useNavigate() {
   return useCallback(async (options: NavigateOptions) => {
     if (options.href !== undefined) {
-      router.replace(options.href as Href);
+      const href = options.href;
+      await leave(href.split('?')[0] ?? href, () => router.replace(href as Href));
       return;
     }
-    if (!options.to) return;
-    const href = hrefOf({ to: options.to, params: options.params, search: options.search });
-    if (options.search === true || options.replace) router.replace(href);
-    else router.push(href);
+    const to = options.to;
+    if (!to) return;
+    const href = hrefOf({ to, params: options.params, search: options.search });
+    // Within the same page (a routed tab): nothing is left behind.
+    if (options.search === true) {
+      router.replace(href);
+      return;
+    }
+    const path = to.replace(/\\[([^\\]]+)\\]/g, (_, name: string) => options.params?.[name] ?? '');
+    await leave(path, () => (options.replace ? router.replace(href) : router.push(href)));
   }, []);
+}
+
+/** The path an Href leads to: '/catalog/[id]' with { id: '1' } → '/catalog/1'. */
+function pathOf(href: Href): string {
+  if (typeof href === 'string') return href.split('?')[0] ?? href;
+  const params = (href.params ?? {}) as Record<string, unknown>;
+  return href.pathname.replace(/\\[([^\\]]+)\\]/g, (_, name: string) => String(params[name] ?? ''));
+}
+
+type LinkProps = ComponentProps<typeof RouterLink>;
+
+/**
+ * Expo Router's Link, but a screen with unsaved work (useBlocker) is asked first: the press is taken over and the
+ * move happens only if it lets the user go.
+ */
+export function Link(props: LinkProps) {
+  const onPress: LinkProps['onPress'] = (event) => {
+    props.onPress?.(event);
+    // Another site opens in the browser: nothing here is left.
+    const external = typeof props.href === 'string' && /^[a-z][a-z0-9+.-]*:/i.test(props.href);
+    if (blockers.size === 0 || external || event.defaultPrevented) return;
+    event.preventDefault();
+    void leave(pathOf(props.href), () => (props.replace ? router.replace(props.href) : router.push(props.href)));
+  };
+  return createElement(RouterLink, { ...props, onPress });
+}
+
+/** What a screen with unsaved work asks before the user leaves it (useBlocker): true keeps the user there. */
+type Ask = (next: string) => Promise<boolean>;
+const blockers = new Set<Ask>();
+/** A move that the blockers already allowed: the screen it removes does not ask again. */
+let leaving = false;
+
+/**
+ * Leaves for \`path\` once every blocker allows it. A new screen on the stack keeps the one below, so the blockers
+ * are asked here, like a page change on the web; closing a screen (back, replace) asks through usePreventRemove.
+ */
+async function leave(path: string, move: () => void): Promise<void> {
+  for (const ask of [...blockers]) if (await ask(path)) return;
+  leaving = true;
+  try {
+    move();
+  } finally {
+    setTimeout(() => {
+      leaving = false;
+    }, 0);
+  }
 }
 
 /** The pattern of the route on screen, without groups: /catalog/[id]/reviews. */
@@ -170,11 +225,27 @@ export interface BlockerOptions {
   enableBeforeUnload?: () => boolean;
 }
 
-/** Asks before this screen closes while it holds unsaved work (on the web, also before leaving the page). */
+/**
+ * Asks before the user leaves this screen while it holds unsaved work: when it closes (back, swipe) and when the app
+ * moves to another page on top of it (useNavigate).
+ */
 export function useBlocker({ shouldBlockFn, enableBeforeUnload }: BlockerOptions): void {
   const pathname = usePathname();
-  usePreventRemove(enableBeforeUnload?.() ?? true, ({ repeat }) => {
-    void Promise.resolve(shouldBlockFn({ current: { pathname }, next: { pathname: '' } })).then((block) => {
+  const enabled = enableBeforeUnload?.() ?? true;
+  const ask: Ask = (next) => Promise.resolve(shouldBlockFn({ current: { pathname }, next: { pathname: next } }));
+  useEffect(() => {
+    if (!enabled) return;
+    blockers.add(ask);
+    return () => {
+      blockers.delete(ask);
+    };
+  });
+  usePreventRemove(enabled, ({ repeat }) => {
+    if (leaving) {
+      repeat();
+      return;
+    }
+    void ask('').then((block) => {
       if (!block) repeat();
     });
   });

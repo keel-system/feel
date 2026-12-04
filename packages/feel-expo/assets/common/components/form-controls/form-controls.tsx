@@ -26,7 +26,14 @@ export interface InputProps extends Omit<TextInputProps, 'style'>, Omit<ControlS
 export function Input({ size, invalid, className, ...props }: InputProps) {
   const placeholder = useThemeColor('base-content', 0.4);
   const off = props.editable === false || props.readOnly;
-  return <TextInput placeholderTextColor={placeholder} className={cn(inputVariants({ size, invalid }), off && 'opacity-70', className)} {...props} />;
+  return (
+    <TextInput
+      placeholderTextColor={placeholder}
+      aria-invalid={invalid || undefined}
+      className={cn(inputVariants({ size, invalid }), off && 'opacity-70', className)}
+      {...props}
+    />
+  );
 }
 
 export function Textarea({ size, invalid, className, ...props }: InputProps) {
@@ -36,6 +43,7 @@ export function Textarea({ size, invalid, className, ...props }: InputProps) {
       multiline
       textAlignVertical="top"
       placeholderTextColor={placeholder}
+      aria-invalid={invalid || undefined}
       className={cn(textareaVariants({ size, invalid }), className)}
       {...props}
     />
@@ -61,7 +69,9 @@ function ChoiceBox({ text, empty, open, onOpen, size, invalid, disabled, 'aria-l
       role="combobox"
       aria-label={label}
       aria-expanded={open}
+      aria-valuetext={empty ? '' : text}
       aria-disabled={disabled}
+      aria-invalid={invalid || undefined}
       disabled={disabled}
       onPress={onOpen}
       className={cn(selectVariants({ size, invalid }), disabled && 'opacity-50')}
@@ -222,6 +232,7 @@ export function Checkbox({ value, onChange, onBlur, children, size, invalid, dis
       aria-checked={value}
       aria-label={label}
       aria-disabled={disabled}
+      aria-invalid={invalid || undefined}
       disabled={disabled}
       onPress={() => {
         onChange(!value);
@@ -242,6 +253,7 @@ export function Toggle({ value, onChange, onBlur, children, size, invalid, disab
       aria-checked={value}
       aria-label={label}
       aria-disabled={disabled}
+      aria-invalid={invalid || undefined}
       disabled={disabled}
       onPress={() => {
         onChange(!value);
@@ -259,7 +271,7 @@ export function Toggle({ value, onChange, onBlur, children, size, invalid, disab
 
 export function RadioGroup({ value, onChange, onBlur, options, size, invalid, disabled, 'aria-label': label }: ChoiceProps<string>) {
   return (
-    <View role="radiogroup" aria-label={label} className={cn('gap-1', disabled && 'opacity-50')}>
+    <View role="radiogroup" aria-label={label} aria-invalid={invalid || undefined} className={cn('gap-1', disabled && 'opacity-50')}>
       {options.map((option) => (
         <Pressable
           key={option.value}

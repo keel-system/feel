@@ -92,7 +92,7 @@ function FieldControl(props: FieldControlProps) {
   const { form, field, name } = props;
   if (field.widget === 'group') {
     return (
-      <FormField label={field.label} help={field.help}>
+      <FormField label={field.label} help={field.help} group={field.label}>
         <View className="gap-4 rounded-box border border-base-300 p-3">
           {(field.fields ?? []).map((child) => (
             <FieldControl key={child.name} {...props} field={child} name={child.name} />
@@ -214,7 +214,7 @@ function RepeaterField(props: FieldControlProps) {
   const { errors } = useFormState({ control: form.control, name });
   const full = field.max !== undefined && rows.length >= field.max;
   return (
-    <FormField label={field.label} help={field.help} error={errorOf(errors, name)} required={field.required}>
+    <FormField label={field.label} help={field.help} error={errorOf(errors, name)} required={field.required} group={field.label}>
       {rows.map((row, index) => (
         <View key={row.id} role="group" aria-label={`${field.label} ${index + 1}`} className="gap-3 rounded-box border border-base-300 p-3">
           {(field.fields ?? []).map((child) => (

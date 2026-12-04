@@ -44,16 +44,23 @@ export const secureStorage: StateStorage =
 
 const memory = new Map<string, string>();
 
-/** Kept while the app runs: the mobile counterpart of a browser tab's session storage. */
-export const memoryStorage: StateStorage = {
-  getItem: (name) => memory.get(name) ?? null,
-  setItem: (name, value) => {
-    memory.set(name, value);
-  },
-  removeItem: (name) => {
-    memory.delete(name);
-  },
-};
+/** Kept while the app runs: the mobile counterpart of a browser tab's session storage (on the web, that one). */
+export const memoryStorage: StateStorage =
+  Platform.OS === 'web'
+    ? {
+        getItem: (name) => globalThis.sessionStorage?.getItem(name) ?? null,
+        setItem: (name, value) => globalThis.sessionStorage?.setItem(name, value),
+        removeItem: (name) => globalThis.sessionStorage?.removeItem(name),
+      }
+    : {
+        getItem: (name) => memory.get(name) ?? null,
+        setItem: (name, value) => {
+          memory.set(name, value);
+        },
+        removeItem: (name) => {
+          memory.delete(name);
+        },
+      };
 `
   );
 }
@@ -144,8 +151,12 @@ if (Platform.OS !== 'web') {
 ${
   offline
     ? `
-// errors.offline: without a connection queries wait (and refetch when it comes back) instead of failing.
-onlineManager.setEventListener((setOnline) => NetInfo.addEventListener((state) => setOnline(state.isConnected !== false)));
+// errors.offline: without a connection queries wait (and refetch when it comes back) instead of failing. On a phone
+// NetInfo tells; on the web, the browser's online / offline events (Query's own listener; NetInfo's web module only
+// follows navigator.connection, which does not change when the browser goes offline).
+if (Platform.OS !== 'web') {
+  onlineManager.setEventListener((setOnline) => NetInfo.addEventListener((state) => setOnline(state.isConnected !== false)));
+}
 `
     : ''
 }
@@ -266,17 +277,23 @@ ${ready}
   );
 }
 
-/** Si hay conexión (errors.offline), con NetInfo: en el teléfono, la red; en la web, la del navegador. */
+/** Si hay conexión (errors.offline): lo que sabe el onlineManager de Query (NetInfo en el teléfono, el navegador en la web). */
 function onlineFiles(model) {
   const notice = offlineNotice(model);
   if (!notice) return [];
   const hook = generated(
     ONLINE_FILE,
-    `${HEADER(model.name)}import { useNetInfo } from '@react-native-community/netinfo';
+    `${HEADER(model.name)}import { onlineManager } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 
-/** Whether the device has a connection; unknown at start counts as online. */
+const online = () => onlineManager.isOnline();
+
+/**
+ * Whether the device has a connection, as the query client knows it (src/common/lib/query-client.ts: NetInfo on a
+ * phone, the browser on the web), so the notice and the queries never disagree.
+ */
 export function useOnline(): boolean {
-  return useNetInfo().isConnected !== false;
+  return useSyncExternalStore(onlineManager.subscribe.bind(onlineManager), online, online);
 }
 `
   );
