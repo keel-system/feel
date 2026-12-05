@@ -48,8 +48,8 @@ Create them in EAS (or in the Expo website: your project → **Environment varia
 public anyway.
 
 ```bash
-npx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_API_BASE_URL --value https://api.example.com --visibility plaintext
-npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_BASE_URL --value https://staging-api.example.com --visibility plaintext
+npx eas-cli@latest env:set --environment production --name EXPO_PUBLIC_API_BASE_URL --value https://api.example.com --visibility plaintext
+npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL --value https://staging-api.example.com --visibility plaintext
 npx eas-cli@latest env:list --environment production
 ```
 

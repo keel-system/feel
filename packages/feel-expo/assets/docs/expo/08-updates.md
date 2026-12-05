@@ -52,7 +52,9 @@ npx eas-cli@latest update:rollback                         # or undo it: phones 
 
 ## Check it worked
 
-1. Install a **preview** build on your phone (step 4) and open it once.
+1. Install a **preview** build on your phone (step 4) and open it once. No backend yet? Point the preview builds to
+   the mocks of your computer before building (same Wi-Fi, `npm run mocks` running; remove it when you have a
+   backend): `npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL --value http://<your computer's IP>:4318 --visibility plaintext`.
 2. Change a visible text in a `*-screen.tsx` and run `npm run update:preview -- -m "Test update"`.
 3. On the phone close the app completely and open it twice: the first launch downloads the update, the second one
    shows the new text.
