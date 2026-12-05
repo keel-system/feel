@@ -244,6 +244,19 @@ test('materialize: una semilla intacta se actualiza; una huérfana intacta se po
   assert.deepEqual(planMaterialize(v3, dir).reseeded, [], 'una semilla nueva se avisa una vez');
 });
 
+test('materialize: un archivo binario (Buffer) se escribe, se reconoce intacto y se actualiza', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-gen-'));
+  const png = (byte) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, byte]);
+  const v1 = [{ path: 'assets/icon.png', content: png(1), owner: 'agent' }];
+  applyMaterialize(planMaterialize(v1, dir), v1, dir);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'assets/icon.png')), png(1));
+  assert.deepEqual(planMaterialize(v1, dir).unchanged, ['assets/icon.png'], 'bytes que no son UTF-8 válido, iguales');
+  const v2 = [{ ...v1[0], content: png(2) }];
+  assert.deepEqual(planMaterialize(v2, dir).update, ['assets/icon.png'], 'una semilla binaria intacta se actualiza');
+  fs.writeFileSync(path.join(dir, 'assets/icon.png'), png(9));
+  assert.deepEqual(planMaterialize(v2, dir).seeded, ['assets/icon.png'], 'la cambiada a mano se respeta');
+});
+
 test('evolución: secciones, páginas y rutas que cambian entre dos generaciones', () => {
   const ws = readyWorkspace();
   const model = () => buildAppModel({ root: ws, appDir: appDir(ws) });

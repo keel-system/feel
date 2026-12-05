@@ -30,10 +30,13 @@ export function readGeneratedManifest(projectDir) {
   }
 }
 
-const readIfExists = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+// En bytes: un archivo producido puede ser binario (un PNG es un Buffer). El hash de un texto es el de sus bytes UTF-8,
+// así que los manifiestos de antes siguen valiendo.
+const readIfExists = (file) => (fs.existsSync(file) ? fs.readFileSync(file) : null);
+const sameContent = (current, content) => current.equals(Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8'));
 
 /**
- * Qué haría escribir `files` (`[{ path, content, owner }]`) en `projectDir`, sin tocar nada.
+ * Qué haría escribir `files` (`[{ path, content, owner }]`, `content` texto o Buffer) en `projectDir`, sin tocar nada.
  * Rutas relativas con `/`.
  */
 export function planMaterialize(files, projectDir, { force = false } = {}) {
@@ -48,7 +51,7 @@ export function planMaterialize(files, projectDir, { force = false } = {}) {
       plan.create.push(file.path);
       continue;
     }
-    if (current === file.content) {
+    if (sameContent(current, file.content)) {
       plan.unchanged.push(file.path);
       continue;
     }
