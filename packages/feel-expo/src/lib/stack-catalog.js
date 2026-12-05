@@ -9,6 +9,7 @@
 //
 // Restricciones medidas (E0, spike sobre SDK 58.1.1):
 //   - SDK 58 = React Native 0.88.1 + React 19.3.0 + RN Web 0.21; Node >= 22.13.
+//   - Android: targetSdk 36 y compileSdk 37 (medido con `expo prebuild` en E7): lo que exige Google Play.
 //   - NativeWind 4.2.7 (estable) va con Tailwind CSS 3.4: la v5 (Tailwind 4) sigue en RC.
 //   - react-native-mmkv 4 necesita react-native-nitro-modules como dependencia directa (autolinking).
 //   - TypeScript 6.0: la plantilla del SDK 58 ya lo trae (igual que feel-react).
@@ -19,7 +20,7 @@
 // `use`: el paquete solo se instala si el diseño lo pide (un módulo nativo de más pesa en la app y puede pedir
 // permisos en las tiendas): files (campos file), download (acciones download), offline (errors.offline).
 
-export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22.13' };
+export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22.13', androidTargetSdk: 36 };
 
 export const DEPENDENCIES = {
   expo: { version: '~58.1.1', license: 'MIT', sdk: true },

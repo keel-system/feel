@@ -254,7 +254,7 @@ paso a paso con el agente.
 | E4 — tema y `common` | hecho | `src/scaffold/common.js` (`COMPONENTS` con piezas y `compoundVariants`, `catalog.json`) y las vistas en `assets/common/` (21 componentes, 11 secciones, infraestructura generada: `cn`, interop de `expo-image`, `useThemeColor`, `AsyncBoundary`); de feel-react/shared, `commonInfrastructure` (formato, tipos de sección con `PickedFile`, stores de toasts y confirmaciones) y `commonMessagesContent`; `i18n.ts` mínimo (idioma del teléfono); `ThemeScope`; `Toaster` y `ConfirmDialog` en el layout raíz. Probado sobre `store`: typecheck, lint, jest (11), `expo export -p web`, `expo-doctor` 20/20 y una pantalla de muestra en Chromium en claro y oscuro (tonos, controles, modal, tabla en tarjetas, formatos en es/EUR). `scripts/dump-store.mjs` vuelca el proyecto para iterar |
 | E5 — páginas, formularios y estado | hecho | Hooks de página de feel-react con la plataforma Expo (router, archivo, vista); `router.ts` + `routes.gen.ts` sobre Expo Router; vistas sembradas nativas con el mismo `pageView`; subrutas (pestaña routed, modal con route como pantalla); cabecera, sesión, columnas, descargas, subidas, SSE con `expo/fetch`, NetInfo; dependencias opcionales según el diseño. Probado sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y flujos en Chromium |
 | E6 — aceptación web y Maestro | hecho | Web: `acceptanceFiles` de feel-core con un **dialecto** (`MOBILE_DIALECT` en `src/scaffold/accept.js`: tarjetas, hojas de opciones, selector de archivos, sin migas ni título), adaptador, Playwright a 412 px y servidor estático del export. Maestro: emisor neutral `gen/maestro.js` → `.maestro/` (63 flujos de 97 casos; el resto, listados en `.maestro/README.md`). Arreglos que destapó: grupos y repeaters con `role=group`, `aria-invalid`, `track` al entrar en la página, modal con route como `dialog`, `Link`/`navigate` que preguntan por cambios sin guardar, aviso sin conexión en la web. Medido sobre `store`: typecheck, lint, jest y **105/105 en Chromium** (94 casos + 11 capturas). Maestro sin ejecutar: necesita un build de preview (E7, cuenta de Expo) |
-| E7 — EAS Build y Submit | pendiente | |
+| E7 — EAS Build y Submit | hecho | `src/scaffold/store.js` + `src/lib/png.js`: iconos (uno por variante, adaptativo y monocromo) y splash claro/oscuro provisionales con los colores del tema; `app.config.ts` con privacy manifest, permisos del selector de fotos (sin cámara ni micrófono, también en Android), `supportsTablet: false` y guarda de producción sin backend; `eas.json` con submit (Play: interna, borrador); `store.config.json` (EAS Metadata) y `docs/expo/store-compliance.md` sacada del diseño; scripts `submit:*` y `metadata:*`; docs 03–07. feel-core: la materialización admite archivos binarios. Medido sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20, `expo prebuild` de Android (targetSdk 36, iconos, permisos), `eas metadata:lint` válido y `eas.json` leído con `@expo/eas-json`. Sin ejecutar: builds y submits en EAS (cuentas del usuario) |
 | E8 — notificaciones push | pendiente | |
 | E9 — EAS Update y Workflows | pendiente | |
 | E10 — observabilidad | pendiente | |
@@ -288,6 +288,40 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E7
+
+- **Iconos y splash de partida, generados**: el DSL no tiene iconos, y sin ellos el primer build no sale. `src/lib/png.js`
+  (PNG sin dependencias: zlib y `crc32` de Node 22) pinta un círculo con los colores del tema: icono opaco en RGB
+  (App Store rechaza el canal alfa), capa delantera transparente del icono adaptativo con la marca en el 66 % central,
+  monocromo para el icono temático de Android 13+, splash claro y oscuro sobre `base-100` y favicon. Son **semillas**
+  (del usuario: se cambian por los de Figma) y cada variante tiene su color (`primary`, `secondary`, `neutral`)
+  para distinguir las tres instaladas. Se dibujan una vez por proceso (caché).
+- **La materialización de feel-core admite binarios** (`content` Buffer): compara bytes; el hash de un texto es el de
+  sus bytes UTF-8, así que los manifiestos de antes siguen valiendo y el golden de feel-react no cambia.
+- **Privacy manifest**: las tres APIs de motivo obligatorio de la plantilla de React Native (UserDefaults CA92.1,
+  FileTimestamp C617.1, SystemBootTime 35F9.1). Lo que recoge la app (cuenta, archivos, eventos de `track`) no va en
+  el manifest sino en las respuestas de App Privacy y Data safety: la lista de cumplimiento lo deduce del diseño.
+- **Permisos medidos con `expo prebuild`**: `expo-image-picker` añade CAMERA y RECORD_AUDIO en Android aunque solo se
+  use la galería; `cameraPermission: false` / `microphonePermission: false` solo los quitan en iOS (el micrófono
+  también en Android), así que van además en `android.blockedPermissions`. Solo con campos file (`use: files`).
+- **`supportsTablet: false`**: el diseño es de teléfono; con iPad, App Store pide capturas y revisión de iPad. El iPad
+  la abre igual, en una ventana de teléfono.
+- **Android: targetSdk 36 / compileSdk 37** con el SDK 58 (medido): lo que exige Play. Sin `expo-build-properties`.
+- **Submit de Play a la pista interna en borrador**: una app nueva solo admite borradores por la API, y la primera
+  subida es a mano en Play Console (Google no deja a una herramienta crear la primera versión): lo explica
+  `05-store-accounts.md`. iOS sin `ascAppId`: el primer `eas submit` crea la app y la clave de la API; después se
+  escribe en `eas.json` (necesario para CI, E9).
+- **`store.config.json` mínimo y válido**: `eas metadata:lint` (local, sin cuenta) rechaza campos vacíos y exige el
+  cuestionario de edad entero (`advisory`) y el contacto de `review`; la semilla lleva solo el título y la
+  descripción del idioma por defecto y URL de ejemplo. Lo demás se completa con la doc 07 o con `metadata:pull`.
+- **Lista de cumplimiento generada** (`docs/expo/store-compliance.md`, del generador): appId provisional y borrado de
+  cuenta (Apple 5.1.1(v), Play) **bloquean**; el borrado se da por cubierto si el diseño llama a un DELETE sobre
+  `/me`, `/account` o `/profile`. La fixture `store` tiene login y no borra cuenta: sale bloqueante, a propósito.
+- **Guarda de producción**: `app.config.ts` falla en EAS Build (`EAS_BUILD`) si la variante es `production` y no hay
+  `EXPO_PUBLIC_API_BASE_URL`: sin ella, la app de tienda llamaría a los mocks de un ordenador que no está.
+- **Pendiente**: ejecutar el primer `build:preview`/`build:prod` y los submits con las cuentas del usuario; revisar
+  entonces la iOS (privacy manifest agregado, iconos) que en Windows `expo prebuild` no genera.
 
 ### E6
 

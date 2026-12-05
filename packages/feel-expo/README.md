@@ -41,6 +41,9 @@ tiendas.
 | `src/common/components/`, `src/common/sections/` | agente | Componentes base (NativeWind + cva, variantes literales del tema), su `catalog.json` y un renderizador por tipo de sección |
 | `src/common/lib/format.ts`, `section-types.ts`, stores de toasts y confirmaciones | generador | Infraestructura de `common` compartida con feel-react |
 | `src/api/`, `src/common/lib/http.ts`, stores | generador | Compartidos con feel-react (`@feel-system/feel-react/shared`) |
-| `app.config.ts` | generador | La app nativa por variante (development, preview, production) |
-| `eas.json`, `eas-project.json` | usuario | Perfiles de EAS Build y el proyecto de EAS |
+| `app.config.ts` | generador | La app nativa por variante (development, preview, production): iconos, splash, privacy manifest de iOS, permisos y cifrado declarado |
+| `eas.json`, `eas-project.json` | usuario | Perfiles de EAS Build y Submit (Play: pista interna en borrador) y el proyecto de EAS |
+| `assets/images/` | usuario | Iconos (uno por variante, adaptativo y monocromo de Android) y splash claro/oscuro provisionales, con los colores del tema: se cambian por los de Figma |
+| `store.config.json` | usuario | Ficha de App Store para EAS Metadata (`npm run metadata:lint`/`push`) |
+| `docs/expo/store-compliance.md` | generador | Lo que revisarán Apple y Google en esta app, sacado del diseño (borrado de cuenta, permisos, privacidad…) |
 | `docs/expo/` | generador | Guía paso a paso de los servicios de Expo |

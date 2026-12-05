@@ -1,5 +1,5 @@
-// Los archivos de proyecto: package.json, app.config.ts (variantes por entorno), eas.json (perfiles de EAS Build,
-// del usuario), la configuración de Metro, Babel, NativeWind, TypeScript, ESLint y Jest, el servidor de mocks y el
+// Los archivos de proyecto: package.json, app.config.ts (variantes por entorno, iconos, splash, privacidad y
+// permisos), eas.json (perfiles de EAS Build y Submit, del usuario), la configuración de Metro, Babel, NativeWind, TypeScript, ESLint y Jest, el servidor de mocks y el
 // README. Los builds nativos son SIEMPRE de EAS, en la nube (requisito de feel-expo).
 
 import { readAsset } from '../lib/assets.js';
@@ -20,6 +20,7 @@ function optionalUses(model) {
 }
 
 function packageJson(model) {
+  const eas = (command) => `npx eas-cli@latest ${command}`;
   const pkg = {
     name: `${model.name}-expo`,
     version: model.app.version,
@@ -40,9 +41,16 @@ function packageJson(model) {
       'design:screens': 'playwright test --project=design-screens',
       // Maestro is installed apart (it is not an npm package): see .maestro/README.md.
       'accept:native': 'maestro test .maestro',
-      'build:dev': 'npx eas-cli@latest build --profile development',
-      'build:preview': 'npx eas-cli@latest build --profile preview',
-      'build:prod': 'npx eas-cli@latest build --profile production'
+      'build:dev': eas('build --profile development'),
+      'build:preview': eas('build --profile preview'),
+      'build:prod': eas('build --profile production'),
+      // Upload the latest production build to TestFlight / the Play track of eas.json (submit.production).
+      'submit:ios': eas('submit --platform ios --profile production --latest'),
+      'submit:android': eas('submit --platform android --profile production --latest'),
+      // The App Store listing (store.config.json) to App Store Connect, and back.
+      'metadata:push': eas('metadata:push --profile production'),
+      'metadata:pull': eas('metadata:pull --profile production'),
+      'metadata:lint': eas('metadata:lint')
     },
     dependencies: versionsOf(DEPENDENCIES, optionalUses(model)),
     devDependencies: versionsOf(DEV_DEPENDENCIES),
@@ -52,8 +60,51 @@ function packageJson(model) {
   return generated('package.json', `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
-function appConfig(model, stack) {
+// Las APIs de «motivo obligatorio» de Apple que usan React Native y esta pila (las del PrivacyInfo de la plantilla de
+// React Native): sin declararlas, App Store Connect rechaza la subida.
+const PRIVACY_MANIFEST = [
+  ['NSPrivacyAccessedAPICategoryUserDefaults', 'CA92.1'],
+  ['NSPrivacyAccessedAPICategoryFileTimestamp', 'C617.1'],
+  ['NSPrivacyAccessedAPICategorySystemBootTime', '35F9.1']
+];
+
+// Lo que añade expo-image-picker en Android y la app no usa (solo elige de la galería): fuera de la ficha de Play.
+export const BLOCKED_PERMISSIONS = ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO'];
+
+function appConfig(model, stack, brand) {
   const scheme = schemeOf(model.name);
+  const uses = optionalUses(model);
+  const asset = (file) => `./${file}`;
+  const icons = Object.entries(brand.variants)
+    .map(([variant, v]) => `  ${variant}: { icon: '${asset(v.icon)}', adaptiveIcon: '${asset(v.adaptiveIcon)}', background: '${v.background}' },`)
+    .join('\n');
+  const plugins = [
+    "'expo-router'",
+    "'expo-dev-client'",
+    "'expo-secure-store'",
+    "'expo-localization'",
+    `[
+      'expo-splash-screen',
+      {
+        image: '${asset(brand.splash.image)}',
+        imageWidth: 200,
+        resizeMode: 'contain',
+        backgroundColor: '${brand.splash.background}',
+        dark: { image: '${asset(brand.splash.dark.image)}', backgroundColor: '${brand.splash.dark.background}' },
+      },
+    ]`,
+    uses.has('files')
+      ? `[
+      'expo-image-picker',
+      {
+        // Shown by iOS when the app first opens the photo library. Write it in the language of your users.
+        photosPermission: 'Allow $(PRODUCT_NAME) to access your photos so you can attach them.',
+        cameraPermission: false,
+        microphonePermission: false,
+      },
+    ]`
+      : null
+  ].filter(Boolean);
   return generated(
     'app.config.ts',
     `${HEADER(model.name)}// The native app, per build variant. APP_VARIANT comes from the EAS build profile (eas.json): development and
@@ -65,10 +116,19 @@ import project from './${EAS_PROJECT_FILE}';
 type Variant = 'development' | 'preview' | 'production';
 
 const VARIANT = (process.env.APP_VARIANT ?? 'development') as Variant;
+// A store build without a backend would call the mocks of a computer that is not there: stop it on EAS Build.
+if (VARIANT === 'production' && process.env.EAS_BUILD && !process.env.EXPO_PUBLIC_API_BASE_URL) {
+  throw new Error('EXPO_PUBLIC_API_BASE_URL is not set in the production environment of EAS: see docs/expo/03-environments.md.');
+}
 const APP_ID = '${stack.appId}';
 const NAME = ${JSON.stringify(model.app.title).replace(/"/g, "'")};
 const SUFFIX: Record<Variant, string> = { development: '.dev', preview: '.preview', production: '' };
 const LABEL: Record<Variant, string> = { development: ' (Dev)', preview: ' (Preview)', production: '' };
+// Each variant has its own icon color, to tell the three apart on one phone. The images are yours: replace them with
+// the ones from Figma (same names and sizes; see docs/expo/store-compliance.md).
+const ICON: Record<Variant, { icon: string; adaptiveIcon: string; background: string }> = {
+${icons}
+};
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -77,18 +137,34 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ...(project.owner ? { owner: project.owner } : {}),
   version: '${model.app.version}',
   orientation: 'portrait',
+  icon: ICON[VARIANT].icon,
   scheme: \`${scheme}\${VARIANT === 'production' ? '' : \`-\${VARIANT}\`}\`,
   userInterfaceStyle: 'automatic',
   ios: {
     bundleIdentifier: \`\${APP_ID}\${SUFFIX[VARIANT]}\`,
-    supportsTablet: true,
+    // Phone only: an iPad app needs its own screenshots and review. iPads still run it, in a phone-sized window.
+    supportsTablet: false,
+    // Only HTTPS (exempt): App Store Connect stops asking about export compliance on every upload.
     config: { usesNonExemptEncryption: false },
+    privacyManifests: {
+      NSPrivacyAccessedAPITypes: [
+${PRIVACY_MANIFEST.map(([type, reason]) => `        { NSPrivacyAccessedAPIType: '${type}', NSPrivacyAccessedAPITypeReasons: ['${reason}'] },`).join('\n')}
+      ],
+    },
   },
   android: {
     package: \`\${APP_ID}\${SUFFIX[VARIANT]}\`,
+    adaptiveIcon: {
+      foregroundImage: ICON[VARIANT].adaptiveIcon,
+      monochromeImage: '${asset(brand.monochrome)}',
+      backgroundColor: ICON[VARIANT].background,
+    },${uses.has('files') ? `
+    blockedPermissions: ${JSON.stringify(BLOCKED_PERMISSIONS).replace(/"/g, "'").replace(/,/g, ', ')},` : ''}
   },
-  web: { output: 'single' },
-  plugins: ['expo-router', 'expo-dev-client', 'expo-secure-store', 'expo-localization'],
+  web: { output: 'single', favicon: '${asset(brand.favicon)}' },
+  plugins: [
+    ${plugins.join(',\n    ')},
+  ],
   experiments: { typedRoutes: true, reactCompiler: true },
   // An update (EAS Update) only reaches builds of the same app version: native changes need a new version.
   runtimeVersion: { policy: 'appVersion' },
@@ -127,7 +203,13 @@ function easJson() {
           preview: profile('preview', { distribution: 'internal', android: { buildType: 'apk' } }),
           production: profile('production', { autoIncrement: true })
         },
-        submit: { production: {} }
+        submit: {
+          production: {
+            // A new Play app only accepts draft releases: promote them in Play Console (docs/expo/06-submit.md).
+            android: { track: 'internal', releaseStatus: 'draft' },
+            ios: {}
+          }
+        }
       },
       null,
       2
@@ -267,6 +349,6 @@ by \`feel-expo build --refresh\`; every other file is yours. A module never impo
   );
 }
 
-export function projectFiles(model, stack) {
-  return [packageJson(model), appConfig(model, stack), easProject(), easJson(), ...configFiles(model), readme(model, stack)];
+export function projectFiles(model, stack, brand) {
+  return [packageJson(model), appConfig(model, stack, brand), easProject(), easJson(), ...configFiles(model), readme(model, stack)];
 }

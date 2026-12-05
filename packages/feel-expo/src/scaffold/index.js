@@ -14,12 +14,17 @@ import { pageFiles } from './pages.js';
 import { routeFiles } from './routes.js';
 import { routerFiles } from './router.js';
 import { sharedFiles } from './shared.js';
+import { brandOf, complianceFile, storeConfigFile } from './store.js';
 import { themeFiles } from './theme.js';
 import { testFiles } from './tests.js';
 
 export async function scaffoldApp(model, { stack }) {
+  const brand = await brandOf(model);
   return [
-    ...projectFiles(model, stack),
+    ...projectFiles(model, stack, brand),
+    ...brand.files,
+    storeConfigFile(model, stack),
+    complianceFile(model, stack, brand),
     ...(await themeFiles(model)),
     ...appFiles(model),
     ...commonFiles(model),

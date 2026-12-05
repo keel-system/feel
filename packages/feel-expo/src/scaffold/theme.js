@@ -37,9 +37,13 @@ const tokensLiteral = (tokens) =>
     .map(([key, value]) => `    '${key}': '${value}',`)
     .join('\n')}\n  }`;
 
+/** Los tokens de los temas de la app (claro y oscuro) en lo que entiende NativeWind: colores en canales RGB, radios. */
+export async function themeColors(model) {
+  return { light: nativeTokens(await themeTokens(model.theme.default)), dark: nativeTokens(await themeTokens(model.theme.dark)) };
+}
+
 export async function themeFiles(model) {
-  const light = nativeTokens(await themeTokens(model.theme.default));
-  const dark = nativeTokens(await themeTokens(model.theme.dark));
+  const { light, dark } = await themeColors(model);
   const colors = Object.keys(light).filter((k) => k.startsWith('--color-')).map((k) => k.slice('--color-'.length)).sort();
   const radii = Object.keys(light).filter((k) => k.startsWith('--radius-')).map((k) => k.slice('--radius-'.length)).sort();
 
