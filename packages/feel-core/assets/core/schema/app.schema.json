@@ -394,8 +394,8 @@
       "$ref": "./common.schema.json#/definitions/clientState"
     },
     "mobile": {
-      "$ref": "./common.schema.json#/definitions/mobileNavigation",
-      "description": "DSL 0.2 (D11): la navegación móvil por defecto de los layouts con una región source: navigation (un layout la cambia con su propio mobile)."
+      "$ref": "#/definitions/appMobile",
+      "description": "DSL 0.2 (D11): la navegación móvil por defecto de los layouts con una región source: navigation (un layout la cambia con su propio mobile) y las notificaciones push (push)."
     }
   },
   "definitions": {
@@ -429,6 +429,45 @@
       "type": "string",
       "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
       "description": "Etiqueta de idioma BCP 47: es, en, pt-BR, zh-Hant."
+    },
+    "appMobile": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "DSL 0.2 (D11): lo que la app hace distinto en un móvil. Lo leen los generadores móviles; los web lo ignoran.",
+      "properties": {
+        "navigation": {
+          "$ref": "./common.schema.json#/definitions/mobileNavigation/properties/navigation"
+        },
+        "push": {
+          "$ref": "#/definitions/mobilePush"
+        }
+      }
+    },
+    "mobilePush": {
+      "type": "object",
+      "required": [
+        "register"
+      ],
+      "additionalProperties": false,
+      "description": "DSL 0.2 (D11): notificaciones push. La app pide permiso, obtiene el token del dispositivo y lo registra en el backend; al tocar una notificación abre la ruta de su data.url.",
+      "properties": {
+        "register": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "La operación que guarda el token del dispositivo en el backend: una escritura cuyo cuerpo JSON lleva token (y platform, si lo declara)."
+        },
+        "unregister": {
+          "$ref": "./common.schema.json#/definitions/operationRef",
+          "description": "La que lo borra al cerrar la sesión: con el token en la ruta ({token}) o en el cuerpo."
+        },
+        "ask": {
+          "enum": [
+            "signIn",
+            "launch",
+            "manual"
+          ],
+          "description": "Cuándo se pide el permiso: signIn al abrir la sesión (por defecto con auth), launch al arrancar (por defecto sin auth), manual cuando lo decida una pantalla."
+        }
+      }
     }
   }
 }

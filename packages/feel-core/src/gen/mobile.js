@@ -62,3 +62,19 @@ export function modalPresentation(modal) {
   if (modal?.mobile?.presentation) return modal.mobile.presentation;
   return modal?.kind === 'sheet' || modal?.kind === 'drawer' ? 'sheet' : 'modal';
 }
+
+/** Cuándo se pide el permiso de las notificaciones push (`mobile.push.ask`). */
+export const PUSH_ASKS = ['signIn', 'launch', 'manual'];
+
+/**
+ * Las notificaciones push de la app (`mobile.push`), o null: la operación que registra el token del dispositivo,
+ * la que lo borra al cerrar la sesión (o null) y cuándo se pide el permiso. Sin `ask`, al abrir la sesión si la
+ * app tiene `auth` (el backend sabe de quién es el dispositivo) y al arrancar si no; `signIn` sin `auth` es
+ * `launch` (no hay sesión que esperar).
+ */
+export function pushOf(mobile, { auth = false } = {}) {
+  const push = mobile?.push;
+  if (!push?.register) return null;
+  const ask = push.ask ?? (auth ? 'signIn' : 'launch');
+  return { register: push.register, unregister: push.unregister ?? null, ask: ask === 'signIn' && !auth ? 'launch' : ask };
+}

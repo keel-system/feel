@@ -232,6 +232,22 @@ entradas llevan a páginas del propio layout y son entre 2 y 5, `tabs`; si algun
 Un modal en el móvil: `sheet` si su `kind` es `sheet` o `drawer` (en un teléfono no cabe un panel lateral),
 `modal` si no; `mobile.presentation` lo cambia (`fullscreen`: toda la pantalla).
 
+**Notificaciones push** (`mobile.push`, solo en la app): la app pide permiso, obtiene el token del dispositivo y
+lo registra en el backend; tocar una notificación abre la ruta de su `data.url` (`/orders/42`), con las mismas
+guardas que un enlace.
+
+```yaml
+mobile:
+  push:
+    register: notifications.registerDevice     # escritura; su cuerpo JSON lleva token (y platform, si lo declara)
+    unregister: notifications.unregisterDevice # opcional: al cerrar la sesión; token en la ruta ({token}) o en el cuerpo
+    ask: signIn                                # signIn (por defecto con auth) | launch (por defecto sin auth) | manual
+```
+
+`manual`: lo pide una pantalla cuando tiene sentido (tras una compra, en ajustes), no el generador. El registro
+tiene que existir en un contrato (real o provisional): `CHK-MOBILE-PUSH` vigila que sea una escritura que recibe
+`token`.
+
 ## `modules/<módulo>/pages/<página>.page.feel.yaml`
 
 ```yaml
@@ -769,6 +785,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-ERRORS` | error / aviso | DSL 0.2: `errors` lleva a `routing.forbidden` o `routing.error` sin declararlos, a una página con parámetros de ruta, o un layout tiene dos regiones `notifications` (error); `401` sin `auth` o sin `routing.login`, una región `notifications` sin `offline: banner`, o un layout sin ella cuando otros la tienen (aviso). |
 | `CHK-MOBILE-NAV` | aviso | DSL 0.2: `mobile.navigation: tabs` o `drawer` en un layout sin región `source: navigation` (con `tabs` no hay pestañas y queda en `stack`; un `drawer` lleva la navegación de la app que la web no pinta ahí), en una app sin ningún layout con ella, o sin ningún módulo con `navigation`. |
 | `CHK-MOBILE-TABS` | error / aviso | DSL 0.2: más de 5 pestañas (error); una sola, una entrada que lleva a otro layout (no será pestaña) o una pestaña sin `navigation.icon` (aviso). |
+| `CHK-MOBILE-PUSH` | error / aviso | DSL 0.2: `mobile.push.register` no es una escritura o su cuerpo JSON no tiene `token`, o `unregister` no lo recibe ni en la ruta ni en el cuerpo (error); `ask: signIn` o `unregister` sin `auth` (aviso). |
 | `CHK-DOWNLOAD` | aviso | DSL 0.2: la operación de una acción `download` no es una lectura. |
 | `CHK-LIVE-DATA` | aviso | DSL 0.2: `refresh`, `cache` o `realtime` en una sección sin operación o cuya operación no es una lectura; `refresh` sin `every` ni `onFocus`; una operación de `realtime.invalidates` que no es una lectura. |
 | `CHK-OPTIMISTIC` | aviso | DSL 0.2: `optimistic` fuera de las `rowActions` de una colección que lee filas, en una acción que no es `operation`, o con `true` en una operación que ni borra ni envía campos de la fila (declara `remove` o `set`). |

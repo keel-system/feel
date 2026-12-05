@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { buildAppModel, mobileNavigation, modalPresentation } from '../src/gen/index.js';
-import { appDir, editYaml, feel, pageFile, workspace, writeYamlFile } from './helpers.js';
+import { buildAppModel, mobileNavigation, modalPresentation, pushOf } from '../src/gen/index.js';
+import { FIXTURES, appDir, editYaml, feel, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
 const messages = (items, id) => items.filter((i) => i.id === id).map((i) => i.message);
@@ -138,4 +138,56 @@ test('schema: mobile solo admite lo declarado', () => {
   const schema = messages(run(ws).errors, 'SCHEMA').join('\n');
   assert.match(schema, /mobile.navigation: must be equal to one of the allowed values: tabs, drawer, stack/);
   assert.match(schema, /modals.0.mobile.presentation: must be equal to one of the allowed values: modal, sheet, fullscreen/);
+});
+
+/** shop con el contrato devices (registrar y borrar el token del dispositivo) y el bloque mobile.push que se pase. */
+function pushWorkspace(push) {
+  const ws = workspace();
+  const { status, out } = feel(ws, 'contract', 'add', 'devices', '--from', path.join(FIXTURES, 'devices.openapi.yaml'));
+  assert.equal(status, 0, out);
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (data) => {
+    data.contracts = ['catalog', 'devices'];
+    data.mobile = { push };
+  });
+  return ws;
+}
+
+test('pushOf: sin ask, al abrir la sesión con auth y al arrancar sin ella', () => {
+  assert.equal(pushOf(null), null);
+  assert.equal(pushOf({ navigation: 'tabs' }), null);
+  assert.deepEqual(pushOf({ push: { register: 'devices.registerDevice' } }, { auth: true }), { register: 'devices.registerDevice', unregister: null, ask: 'signIn' });
+  assert.equal(pushOf({ push: { register: 'devices.registerDevice' } }).ask, 'launch');
+  assert.equal(pushOf({ push: { register: 'devices.registerDevice', ask: 'signIn' } }).ask, 'launch');
+  assert.equal(pushOf({ push: { register: 'devices.registerDevice', ask: 'manual' } }).ask, 'manual');
+});
+
+test('mobile.push: el modelo lleva sus operaciones resueltas; sin auth, el borrado solo avisa', () => {
+  const ws = pushWorkspace({ register: 'devices.registerDevice', unregister: 'devices.unregisterDevice', ask: 'manual' });
+  const report = run(ws);
+  assert.deepEqual([...report.errors, ...report.warnings].filter((i) => /MOBILE|SCHEMA|REF/.test(i.id)).map((i) => i.message), [
+    'mobile.push.unregister: la app no declara auth y no hay sesión que cerrar: nadie lo llama'
+  ]);
+  const m = model(ws);
+  assert.deepEqual(m.mobile.push, { register: 'devices.registerDevice', unregister: 'devices.unregisterDevice', ask: 'manual' });
+  assert.equal(m.operations.get('devices.registerDevice').path, '/devices');
+  assert.equal(m.operations.get('devices.unregisterDevice').method, 'DELETE');
+});
+
+test('CHK-MOBILE-PUSH: un registro que no escribe o no recibe token, y un borrado sin token', () => {
+  const read = run(pushWorkspace({ register: 'devices.listDevices' }));
+  assert.match(messages(read.errors, 'CHK-MOBILE-PUSH').join('\n'), /devices.listDevices no es una escritura \(GET\)/);
+  const legacy = run(pushWorkspace({ register: 'devices.registerLegacy', unregister: 'devices.registerLegacy' }));
+  const found = messages(legacy.errors, 'CHK-MOBILE-PUSH').join('\n');
+  assert.match(found, /el cuerpo JSON de devices.registerLegacy no tiene «token»/);
+  assert.match(found, /unregister: devices.registerLegacy no recibe el token/);
+  assert.match(messages(legacy.warnings, 'CHK-MOBILE-PUSH').join('\n'), /no declara auth y no hay sesión que cerrar/);
+  const missing = run(pushWorkspace({ register: 'devices.nope' }));
+  assert.match(messages(missing.errors, 'REF-OPERATION').join('\n'), /no tiene la operación «nope»/);
+  assert.equal(model(pushWorkspace({ register: 'devices.nope' })).mobile.push, null);
+});
+
+test('schema: mobile.push exige register y conoce ask', () => {
+  const schema = messages(run(pushWorkspace({ ask: 'later' })).errors, 'SCHEMA').join('\n');
+  assert.match(schema, /mobile.push: must have required property 'register'/);
+  assert.match(schema, /mobile.push.ask: must be equal to one of the allowed values: signIn, launch, manual/);
 });

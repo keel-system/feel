@@ -12,7 +12,7 @@ import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/
 import { isProvisional } from '../lib/provisional.js';
 import { errorPolicy } from './errors.js';
 import { declaredFeatures } from './features.js';
-import { layoutKey, mobileNavigation } from './mobile.js';
+import { layoutKey, mobileNavigation, pushOf } from './mobile.js';
 import { camelCase } from './naming.js';
 import { successResponse } from './samples.js';
 import { declaredStates, readState, stateReferences } from './state.js';
@@ -622,6 +622,7 @@ export function buildAppModel({ root, appDir }) {
   }
 
   const auth = authModel(manifest, useOperation);
+  const push = pushModel(manifest, Boolean(auth), useOperation);
   const i18n = i18nModel(manifest, loaded);
   const texts = appTexts(loaded);
   const shared = [...usage.entries()].filter(([, set]) => set.size > 1).map(([key]) => key).sort();
@@ -672,8 +673,9 @@ export function buildAppModel({ root, appDir }) {
     pages,
     page: (id) => pageById.get(id) ?? null,
     navigation,
-    // La navegación móvil por defecto de la app (D11): la de cada layout está en layouts[].mobile.
-    mobile: { navigation: manifest.mobile?.navigation ?? null },
+    // La navegación móvil por defecto de la app (D11): la de cada layout está en layouts[].mobile. Y las
+    // notificaciones push (`{ register, unregister, ask }`, sus operaciones resueltas), o null.
+    mobile: { navigation: manifest.mobile?.navigation ?? null, push },
     usage: Object.fromEntries([...usage.entries()].sort().map(([k, set]) => [k, [...set].sort()])),
     shared,
     relative: (file) => path.relative(root, file).split(path.sep).join('/')
@@ -723,6 +725,18 @@ function authModel(manifest, useOperation) {
       permissions: auth.user?.permissions ?? null
     }
   };
+}
+
+/**
+ * Las notificaciones push (`mobile.push`, gen/mobile.js), o null si no se declaran o su operación de registro no
+ * existe (la validación lo dice). Sus operaciones no las usa ninguna página.
+ */
+function pushModel(manifest, auth, useOperation) {
+  const push = pushOf(manifest.mobile, { auth });
+  if (!push) return null;
+  const register = useOperation(push.register, null);
+  if (!register) return null;
+  return { ...push, register, unregister: useOperation(push.unregister, null) };
 }
 
 function pickLayout(data) {

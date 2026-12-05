@@ -375,6 +375,8 @@ modals:
 - **DSL**: `mobile.navigation` en la app y en los layouts; `modals[].mobile.presentation`; `navigation.icon` pasa
   a ser un nombre de Material Symbols.
 - **Validación**: `CHK-MOBILE-NAV` y `CHK-MOBILE-TABS`.
+- **Notificaciones push** (añadido con E8 de `PLAN-FEEL-EXPO.md`): `mobile.push` en la app (`register`, `unregister`,
+  `ask: signIn | launch | manual`) y `CHK-MOBILE-PUSH`.
 - **Neutral**: `gen/mobile.js` (`mobileNavigation` con la heurística, `modalPresentation`); `layouts[].mobile` y
   `mobile` en el modelo; la foto de evolución lo incluye.
 - **feel-expo**: el `_layout` de cada grupo es `Stack`, `Tabs` o `Drawer`; una pila por módulo.

@@ -1,4 +1,4 @@
-# Móvil: pestañas, drawer o pila, y cómo sube un modal
+# Móvil: pestañas, drawer o pila, cómo sube un modal y notificaciones push
 
 Criterios para el bloque `mobile` (DSL 0.2, `docs/dsl-reference.md` → *Móvil*). Solo lo leen los generadores
 móviles (`feel-expo`); la web no cambia. **Sin bloque, la heurística ya decide** (`feel describe` la muestra):
@@ -32,7 +32,23 @@ declara `mobile` solo cuando el diseño dice otra cosa o el diseñador lo pide.
 - Si hay más de 5 entradas o una de otro layout: «¿cuál sale de la barra?».
 - Por cada pestaña sin icono: «¿qué icono lleva X?», proponiendo uno de Material Symbols.
 
-## 4. Lo que no se declara
+## 4. Notificaciones push
+
+Solo si el producto las pide (avisos de un pedido, mensajes nuevos): `mobile.push` en `app.feel.yaml`.
+
+- **register**: la operación del backend que guarda el token del dispositivo (una escritura con `token` en el
+  cuerpo). Si el contrato aún no la tiene, pídela al backend; mientras, puede ir en un contrato provisional.
+- **unregister** (opcional, con `auth`): la que lo borra al cerrar la sesión, para que no le lleguen avisos de la
+  cuenta anterior a quien coja el teléfono.
+- **ask**: cuándo se pide el permiso. Con login, `signIn` (lo de por defecto: el backend sabe de quién es el
+  dispositivo). Si el diseño tiene una pantalla que explica para qué sirven los avisos antes de pedirlo (lo que
+  recomiendan Apple y Google), `manual`: esa pantalla lo pide.
+- Al tocar una notificación se abre la ruta de su `data.url`: acordad con el backend qué rutas manda.
+
+Pregunta: «¿la app manda avisos al teléfono? ¿Cuándo pedimos permiso: al entrar, al arrancar o desde una pantalla
+que lo explique?».
+
+## 5. Lo que no se declara
 
 - El orden de las pestañas es el de `navigation.order`; su texto, `navigation.label`.
 - Las migas no existen en el móvil: el título de la cabecera y el botón atrás las sustituyen.

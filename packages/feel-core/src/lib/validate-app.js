@@ -911,6 +911,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   checkErrors();
   checkFeatures();
   checkMobile();
+  checkPush();
   if (pages.size === 0) add('pending', 'RDY-PAGES', model.manifest.file, 'la app no tiene páginas');
 
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
@@ -1133,6 +1134,35 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       for (const entry of nav.outside) add('warnings', 'CHK-MOBILE-TABS', where, `${at}: la entrada de «${entry.module}» lleva a una página de otro layout y no será una pestaña: usa drawer, o pon sus páginas en este layout`);
       for (const entry of nav.tabs.filter((e) => !e.icon)) add('warnings', 'CHK-MOBILE-TABS', entry.file, `navigation.icon: «${entry.module}» es una pestaña en el móvil y no tiene icono (nombre de Material Symbols)`);
     }
+  }
+
+  // Las notificaciones push (D11): el registro es una escritura que recibe el token del dispositivo en su cuerpo
+  // JSON; el borrado lo recibe en la ruta o en el cuerpo (CHK-MOBILE-PUSH).
+  function checkPush() {
+    const push = app.mobile?.push;
+    if (!push) return;
+    const file = model.manifest.file;
+    const bodyHas = (op, field) => {
+      const schema = deref(op.doc, op.operation.requestBody)?.content?.['application/json']?.schema;
+      return schema ? schemaHasPath(op.doc, schema, [field]) !== false : false;
+    };
+    const register = resolveOperation(push.register, file, 'mobile.push.register');
+    if (register) {
+      if (!['POST', 'PUT', 'PATCH'].includes(register.method)) {
+        add('errors', 'CHK-MOBILE-PUSH', file, `mobile.push.register: ${push.register} no es una escritura (${register.method})`);
+      } else if (!bodyHas(register, 'token')) {
+        add('errors', 'CHK-MOBILE-PUSH', file, `mobile.push.register: el cuerpo JSON de ${push.register} no tiene «token» (el token del dispositivo)`);
+      }
+    }
+    if (push.unregister) {
+      const unregister = resolveOperation(push.unregister, file, 'mobile.push.unregister');
+      const inPath = unregister?.path.includes('{token}');
+      if (unregister && !inPath && !bodyHas(unregister, 'token')) {
+        add('errors', 'CHK-MOBILE-PUSH', file, `mobile.push.unregister: ${push.unregister} no recibe el token ni en la ruta ({token}) ni en el cuerpo JSON`);
+      }
+    }
+    if (push.ask === 'signIn' && !app.auth) add('warnings', 'CHK-MOBILE-PUSH', file, 'mobile.push.ask: signIn y la app no declara auth: se pide al arrancar');
+    if (push.unregister && !app.auth) add('warnings', 'CHK-MOBILE-PUSH', file, 'mobile.push.unregister: la app no declara auth y no hay sesión que cerrar: nadie lo llama');
   }
 
   // Los idiomas (D7): el de por defecto es uno de los que se ofrecen; cada otro tiene su traducción completa

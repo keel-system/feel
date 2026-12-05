@@ -160,4 +160,11 @@ ${pc.bold('Navegación móvil')} ${pc.dim('(feel-expo)')}`);
     const lost = kind === 'tabs' && outside.length ? pc.yellow(` · sin pestaña: ${outside.map((e) => e.module).join(', ')}`) : '';
     console.log(`  ${layout.name.padEnd(14)} ${pc.dim(where.padEnd(18))} ${kind}${pc.dim(` (${MOBILE_SOURCE[source]})${list}`)}${lost}`);
   }
+  const push = model.mobile.push;
+  if (push) {
+    const unregister = push.unregister ? ` · borra con ${push.unregister}` : '';
+    console.log(`  ${'push'.padEnd(14)} ${pc.dim('app'.padEnd(18))} ${push.register}${pc.dim(` · permiso: ${PUSH_ASK[push.ask]}${unregister}`)}`);
+  }
 }
+
+const PUSH_ASK = { signIn: 'al abrir la sesión', launch: 'al arrancar', manual: 'lo pide una pantalla' };

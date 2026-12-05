@@ -13,6 +13,6 @@ export { MAESTRO_DIR, maestroFlows } from './maestro.js';
 export { actionTextKeys, appTexts, humanize, localizeTexts, mergeTranslation, pageTexts, placeholders, sectionTexts, translationGaps } from './texts.js';
 export { STATE_ACTIONS, declaredStates, emptyValue, readState, stateChange, stateReferences, stateType, stateValue, statesIn, valueType } from './state.js';
 export { TRACK_EVENT, declaredFeatures, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
-export { MAX_TABS, MOBILE_NAVIGATIONS, MODAL_PRESENTATIONS, layoutKey, mobileNavigation, modalPresentation, showsNavigation } from './mobile.js';
+export { MAX_TABS, MOBILE_NAVIGATIONS, MODAL_PRESENTATIONS, PUSH_ASKS, layoutKey, mobileNavigation, modalPresentation, pushOf, showsNavigation } from './mobile.js';
 export { ERROR_KEYS, confirmOf, confirmTexts, errorPolicy, errorTexts, failurePolicy } from './errors.js';
 export { CONDITION_OPERATORS, alwaysTrue, conditionComparisons, conditionExpressions, evaluateCondition, parseCondition } from './conditions.js';

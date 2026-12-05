@@ -1,0 +1,39 @@
+# Contrato de dispositivos de los tests de notificaciones push (D11): registrar y borrar el token, y dos que no valen.
+openapi: 3.1.0
+info: { title: devices, version: 1.0.0 }
+paths:
+  /devices:
+    get:
+      operationId: listDevices
+      responses: { "200": { description: ok } }
+    post:
+      operationId: registerDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                platform: { type: string, enum: [ios, android] }
+      responses: { "204": { description: registrado } }
+  /devices/legacy:
+    post:
+      operationId: registerLegacy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                deviceId: { type: string }
+      responses: { "204": { description: registrado } }
+  /devices/{token}:
+    delete:
+      operationId: unregisterDevice
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses: { "204": { description: borrado } }
