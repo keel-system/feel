@@ -138,9 +138,9 @@ const slug = (text) =>
     .slice(0, 60);
 
 const MOCKS_SCRIPT = `// The stateful mock server of the acceptance (npm run mocks): reset it, force an operation's state or set the user
-// it answers for the session. MOCKS_URL: where the device reaches it (an Android emulator sees the computer at
-// 10.0.2.2; an iOS simulator, at localhost). Pass it with \`maestro test -e MOCKS_URL=http://… .maestro\`.
-var base = typeof MOCKS_URL !== 'undefined' && MOCKS_URL ? MOCKS_URL : 'http://10.0.2.2:${MOCKS_PORT}';
+// it answers for the session. This script runs inside Maestro, on the computer that drives the device (not on the
+// device): the mock server is on localhost there. MOCKS_URL changes it (\`maestro test -e MOCKS_URL=http://… .maestro\`).
+var base = typeof MOCKS_URL !== 'undefined' && MOCKS_URL ? MOCKS_URL : 'http://localhost:${MOCKS_PORT}';
 var paths = { reset: '/__feel/reset', scenario: '/__feel/scenario', session: '/__feel/session' };
 var response = http.post(base + paths[ACTION], { body: typeof BODY !== 'undefined' ? BODY : '' });
 if (!response.ok) throw new Error('mock server: ' + ACTION + ' answered ' + response.status);
