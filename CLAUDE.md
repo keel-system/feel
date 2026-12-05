@@ -13,7 +13,7 @@ generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLA
 |---|---|
 | `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores: modelo, aceptación, mocks, flujos de Maestro), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-sync-contract`) |
 | `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, skills de la pila, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
-| `packages/feel-expo/` | Generador móvil (Expo SDK 58), en construcción: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas de Expo Router), `src/lib/stack-catalog.js` (versiones medidas), `src/lib/color.js` (tokens de feel-ui a RGB), `src/scaffold/common.js` (variantes y catálogo de `common`), `assets/common/` (vistas de los componentes y secciones), `src/scaffold/router.js` (superficie de TanStack Router sobre Expo Router para los hooks de página compartidos), `src/scaffold/pages.js` + `view.js` (hooks y vistas de página con la plataforma Expo), `src/scaffold/accept.js` (aceptación web: dialecto móvil, adaptador y Playwright) y `maestro.js` (flujos de `.maestro/`), `src/scaffold/store.js` + `src/lib/png.js` (iconos y splash de partida, ficha de EAS Metadata y lista de cumplimiento de las tiendas), `src/scaffold/push.js` (notificaciones push de `mobile.push`), `src/scaffold/workflows.js` (EAS Workflows de `.eas/workflows/`), `observabilityFiles` en `app.js` (Sentry), `assets/docs/expo/` (ruta de aprendizaje del proyecto generado),
+| `packages/feel-expo/` | Generador móvil (Expo SDK 58): `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas de Expo Router), `src/lib/stack-catalog.js` (versiones medidas), `src/lib/color.js` (tokens de feel-ui a RGB), `src/scaffold/common.js` (variantes y catálogo de `common`), `assets/common/` (vistas de los componentes y secciones), `src/scaffold/router.js` (superficie de TanStack Router sobre Expo Router para los hooks de página compartidos), `src/scaffold/pages.js` + `view.js` (hooks y vistas de página con la plataforma Expo), `src/scaffold/accept.js` (aceptación web: dialecto móvil, adaptador y Playwright) y `maestro.js` (flujos de `.maestro/`), `src/scaffold/store.js` + `src/lib/png.js` (iconos y splash de partida, ficha de EAS Metadata y lista de cumplimiento de las tiendas), `src/scaffold/push.js` (notificaciones push de `mobile.push`), `src/scaffold/workflows.js` (EAS Workflows de `.eas/workflows/`), `observabilityFiles` en `app.js` (Sentry), `assets/docs/expo/` (ruta de aprendizaje del proyecto generado),
 `src/scaffold/agent.js` + `assets/{agents,skills,docs/feel}/` y `assets/project/feel-check.js` (payload del agente:
 `/feel-generate-expo`, skills de la pila y de EAS, `.mcp.json` y el plugin oficial de Expo), `src/scaffold/evolution.js`
 (rutas de `EVOLUTION.md`, con el `evolution.js` compartido de feel-react), `scripts/dump-store.mjs` (vuelca el proyecto de la fixture para iterar). Reutiliza `@feel-system/feel-react/shared`. **Builds nativos solo en EAS (nube)** |
@@ -26,16 +26,22 @@ generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLA
 npm test                                            # todo (node --test por paquete)
 npm test -w @feel-system/feel-core                  # ~1 min
 npm test -w @feel-system/feel-react                 # ~2 min, incluye el golden
-npm test -w @feel-system/feel-expo                  # ~30 s
-UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react # regenera el golden: revisa su diff como código
+npm test -w @feel-system/feel-expo                  # ~1 min, incluye su golden (test/golden/store-expo/)
+UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react # regenera el golden: revisa su diff como código (igual en feel-expo)
 npm run react-check -w @feel-system/feel-react      # con red, ~6 min: genera store, instala, puertas,
                                                     # aceptación en Chromium y capturas
 npm run react-check -w @feel-system/feel-react -- --keep   # conserva el proyecto temporal para iterar
+npm run expo-check -w @feel-system/feel-expo        # con red, ~30 min en Windows (~20 de npm install): lockfile
+                                                    # de npm ci, expo-doctor, puertas, jest, export web,
+                                                    # aceptación, capturas y expo prebuild
+npm run expo-check -w @feel-system/feel-expo -- --node-modules <proyecto>/node_modules   # sin instalar (~10 min;
+                                                    # sin lockfile ni prebuild)
 ```
 
 Con `--keep`, para iterar sin reinstalar (~4 min de `npm install`): copia al proyecto guardado lo que cambie en
 el golden y ejecuta allí `npm run typecheck`, `lint` y `accept`. Su `feel:check` avisará de los archivos
-copiados a mano: es esperado.
+copiados a mano: es esperado. En feel-expo, `scripts/dump-store.mjs` vuelca el proyecto y `--node-modules` enlaza
+uno ya instalado con el mismo `package.json`. `expo-check` necesita libres los puertos 4317 y 4318.
 
 ## Invariantes (los tests los vigilan; no los rodees)
 
@@ -48,8 +54,9 @@ copiados a mano: es esperado.
 - **Las vistas sembradas pasan la aceptación tal cual.** Si un cambio del generador la rompe, el fallo es del
   generador.
 - **La fixture `store` se cambia con la CLI** (`feel add`, `feel contract fake`… en un workspace temporal con
-  `feel init`, copiando después lo que cambie), no editando a ciegas. Después, regenera el golden y pasa
-  `react-check`.
+  `feel init`, copiando después lo que cambie), no editando a ciegas; lo que no tiene comando (el bloque `mobile`)
+  se edita allí y pasa `feel validate store --ready`. Después, regenera los dos goldens y pasa `react-check` y
+  `expo-check`.
 - **Idiomas:** el código, los comentarios y los mensajes de la CLI del repo, en español; el payload del proyecto
   generado (agentes, docs, comentarios del código emitido), en inglés.
 - **`@feel-system/ui` no está publicado:** `feel-react build --ui vendor` lo empaqueta en `<proyecto>/vendor/`

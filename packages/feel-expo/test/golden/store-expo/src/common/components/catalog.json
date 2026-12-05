@@ -1,0 +1,607 @@
+{
+  "$comment": "Look here before creating a component: a new case is a new variant of an existing one. After editing a *.variants.ts or adding a common component, update this file.",
+  "components": [
+    {
+      "name": "button",
+      "import": "src/common/components/button/button",
+      "description": "Every pressable action: submit, navigate (inside <Link asChild>), operation, open.",
+      "aliases": [
+        "btn"
+      ],
+      "variants": {
+        "variant": [
+          "default",
+          "neutral",
+          "primary",
+          "secondary",
+          "accent",
+          "info",
+          "success",
+          "warning",
+          "error",
+          "ghost",
+          "link"
+        ],
+        "appearance": [
+          "solid",
+          "outline",
+          "soft",
+          "dash"
+        ],
+        "size": [
+          "xs",
+          "sm",
+          "md",
+          "lg",
+          "xl"
+        ],
+        "shape": [
+          "default",
+          "square",
+          "circle",
+          "wide",
+          "block"
+        ]
+      },
+      "defaults": {
+        "variant": "default",
+        "appearance": "solid",
+        "size": "md",
+        "shape": "default"
+      }
+    },
+    {
+      "name": "badge",
+      "import": "src/common/components/badge/badge",
+      "description": "Short status or category label (format: badge).",
+      "aliases": [],
+      "variants": {
+        "tone": [
+          "neutral",
+          "primary",
+          "secondary",
+          "accent",
+          "info",
+          "success",
+          "warning",
+          "error"
+        ],
+        "appearance": [
+          "solid",
+          "outline",
+          "soft",
+          "dash"
+        ],
+        "size": [
+          "xs",
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "defaults": {
+        "tone": "neutral",
+        "appearance": "soft",
+        "size": "md"
+      }
+    },
+    {
+      "name": "alert",
+      "import": "src/common/components/alert/alert",
+      "description": "Inline message: form errors (on.error.alert), warnings, information, toasts.",
+      "aliases": [],
+      "variants": {
+        "tone": [
+          "default",
+          "info",
+          "success",
+          "warning",
+          "error"
+        ],
+        "appearance": [
+          "solid",
+          "outline",
+          "soft",
+          "dash"
+        ]
+      },
+      "defaults": {
+        "tone": "default",
+        "appearance": "soft"
+      }
+    },
+    {
+      "name": "card",
+      "import": "src/common/components/card/card",
+      "description": "Surface that groups content: a card of a collection, a panel of a screen.",
+      "aliases": [],
+      "variants": {
+        "appearance": [
+          "plain",
+          "border",
+          "dash"
+        ],
+        "layout": [
+          "stacked",
+          "side"
+        ],
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "defaults": {
+        "appearance": "plain",
+        "size": "md",
+        "layout": "stacked"
+      }
+    },
+    {
+      "name": "loading",
+      "import": "src/common/components/loading/loading",
+      "description": "Busy indicator (section loading: spinner) and Skeleton (loading: skeleton).",
+      "aliases": [
+        "spinner",
+        "skeleton"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "defaults": {
+        "size": "md"
+      }
+    },
+    {
+      "name": "empty-state",
+      "import": "src/common/components/empty-state/empty-state",
+      "description": "Empty collection (empty: of table, list and cards).",
+      "aliases": [
+        "empty"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "defaults": {
+        "size": "md"
+      }
+    },
+    {
+      "name": "modal",
+      "import": "src/common/components/modal/modal",
+      "description": "Dialog over the screen: centered, a bottom sheet or a side panel (modals of a page, kind modal / sheet / drawer).",
+      "aliases": [
+        "dialog",
+        "drawer",
+        "sheet",
+        "offcanvas"
+      ],
+      "variants": {
+        "position": [
+          "center",
+          "bottom",
+          "end"
+        ]
+      },
+      "defaults": {
+        "position": "center"
+      }
+    },
+    {
+      "name": "form-controls",
+      "import": "src/common/components/form-controls/form-controls",
+      "description": "Input, Textarea, Select, MultiSelect, Combobox, Checkbox, Toggle, RadioGroup, Rating and Range (field widgets). Select and its kin open a bottom sheet of options.",
+      "aliases": [
+        "input",
+        "textarea",
+        "select",
+        "checkbox",
+        "toggle",
+        "radio",
+        "range",
+        "rating",
+        "combobox",
+        "multiselect",
+        "autocomplete"
+      ],
+      "variants": {
+        "input": {
+          "size": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "textarea": {
+          "size": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "select": {
+          "size": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "checkbox": {
+          "size": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "checked": [
+            "true",
+            "false"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "radio": {
+          "size": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "checked": [
+            "true",
+            "false"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        },
+        "toggle": {
+          "size": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "checked": [
+            "true",
+            "false"
+          ],
+          "invalid": [
+            "true",
+            "false"
+          ]
+        }
+      },
+      "defaults": {
+        "size": "md",
+        "invalid": false,
+        "checked": false
+      }
+    },
+    {
+      "name": "form-field",
+      "import": "src/common/components/form-field/form-field",
+      "description": "Label, help and validation error around one control.",
+      "aliases": [
+        "fieldset",
+        "field"
+      ],
+      "variants": {
+        "layout": [
+          "stacked",
+          "inline"
+        ]
+      },
+      "defaults": {
+        "layout": "stacked"
+      }
+    },
+    {
+      "name": "data-table",
+      "import": "src/common/components/data-table/data-table",
+      "description": "Collection in columns (section table), on a phone a list of cards: the first column is the title, the rest label / value pairs. Sort bar, row actions, rowLink and selection.",
+      "aliases": [
+        "table"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "defaults": {
+        "size": "md"
+      }
+    },
+    {
+      "name": "pagination",
+      "import": "src/common/components/pagination/pagination",
+      "description": "Previous / next page of a collection (pagination: pages).",
+      "aliases": [
+        "join"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "defaults": {
+        "size": "sm"
+      }
+    },
+    {
+      "name": "bulk-bar",
+      "import": "src/common/components/bulk-bar/bulk-bar",
+      "description": "Bar of the selected rows of a table (selection): how many, the bulkActions and a way to clear them.",
+      "aliases": [
+        "bulk",
+        "selection"
+      ],
+      "variants": {
+        "appearance": [
+          "soft",
+          "border"
+        ]
+      },
+      "defaults": {
+        "appearance": "soft"
+      }
+    },
+    {
+      "name": "column-toggle",
+      "import": "src/common/components/column-toggle/column-toggle",
+      "description": "Sheet to show or hide the toggleable columns of a table.",
+      "aliases": [
+        "columns"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "defaults": {
+        "size": "sm"
+      }
+    },
+    {
+      "name": "load-more",
+      "import": "src/common/components/load-more/load-more",
+      "description": "End of an endless collection (pagination: infinite): a button that loads the next page.",
+      "aliases": [
+        "infinite",
+        "more"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md"
+        ]
+      },
+      "defaults": {
+        "size": "sm"
+      }
+    },
+    {
+      "name": "search-box",
+      "import": "src/common/components/search-box/search-box",
+      "description": "Search box above a collection (section search): sends what is typed on submit or, live, when typing pauses.",
+      "aliases": [
+        "search",
+        "searchbox"
+      ],
+      "variants": {
+        "size": [
+          "sm",
+          "md",
+          "lg"
+        ]
+      },
+      "defaults": {
+        "size": "md"
+      }
+    },
+    {
+      "name": "item-list",
+      "import": "src/common/components/item-list/item-list",
+      "description": "Collection in rows (section list): title, subtitle, image, badge and meta of each item.",
+      "aliases": [
+        "list"
+      ],
+      "variants": {
+        "appearance": [
+          "plain",
+          "border"
+        ]
+      },
+      "defaults": {
+        "appearance": "plain"
+      }
+    },
+    {
+      "name": "card-grid",
+      "import": "src/common/components/card-grid/card-grid",
+      "description": "Collection in cards (section cards): one or two per row.",
+      "aliases": [
+        "cards",
+        "grid"
+      ],
+      "variants": {
+        "columns": [
+          "one",
+          "two"
+        ]
+      },
+      "defaults": {
+        "columns": "one"
+      }
+    },
+    {
+      "name": "detail-view",
+      "import": "src/common/components/detail-view/detail-view",
+      "description": "One record as label / value pairs (section detail).",
+      "aliases": [
+        "detail",
+        "description-list"
+      ],
+      "variants": {
+        "columns": [
+          "one",
+          "two"
+        ]
+      },
+      "defaults": {
+        "columns": "one"
+      }
+    },
+    {
+      "name": "stat-grid",
+      "import": "src/common/components/stat-grid/stat-grid",
+      "description": "Metrics (section stats).",
+      "aliases": [
+        "stat",
+        "stats"
+      ],
+      "variants": {
+        "columns": [
+          "one",
+          "two"
+        ]
+      },
+      "defaults": {
+        "columns": "two"
+      }
+    },
+    {
+      "name": "tabs",
+      "import": "src/common/components/tabs/tabs",
+      "description": "Tabs that switch panels (section tabs).",
+      "aliases": [
+        "tab"
+      ],
+      "variants": {
+        "appearance": [
+          "border",
+          "box"
+        ],
+        "size": [
+          "sm",
+          "md"
+        ],
+        "active": [
+          "true",
+          "false"
+        ]
+      },
+      "defaults": {
+        "appearance": "border",
+        "size": "md",
+        "active": false
+      }
+    },
+    {
+      "name": "steps",
+      "import": "src/common/components/steps/steps",
+      "description": "Progress of a multi-step form (form steps): the step titles, the reached ones highlighted.",
+      "aliases": [
+        "stepper",
+        "wizard"
+      ],
+      "variants": {
+        "direction": [
+          "horizontal",
+          "vertical"
+        ]
+      },
+      "defaults": {
+        "direction": "horizontal"
+      }
+    },
+    {
+      "name": "bar-chart",
+      "import": "src/common/components/bar-chart/bar-chart",
+      "description": "Horizontal bars of label / value pairs (section chart). Replace it with a chart library if the design needs more.",
+      "aliases": [
+        "chart"
+      ],
+      "variants": {
+        "tone": [
+          "primary",
+          "secondary",
+          "accent",
+          "neutral"
+        ]
+      },
+      "defaults": {
+        "tone": "primary"
+      }
+    }
+  ],
+  "section": {
+    "import": "src/common/sections/section",
+    "description": "Frame of every section: title, description, toolbar."
+  },
+  "sections": [
+    {
+      "type": "form",
+      "import": "src/common/sections/form-section"
+    },
+    {
+      "type": "table",
+      "import": "src/common/sections/table-section"
+    },
+    {
+      "type": "list",
+      "import": "src/common/sections/list-section"
+    },
+    {
+      "type": "cards",
+      "import": "src/common/sections/cards-section"
+    },
+    {
+      "type": "detail",
+      "import": "src/common/sections/detail-section"
+    },
+    {
+      "type": "stats",
+      "import": "src/common/sections/stats-section"
+    },
+    {
+      "type": "chart",
+      "import": "src/common/sections/chart-section"
+    },
+    {
+      "type": "hero",
+      "import": "src/common/sections/hero-section"
+    },
+    {
+      "type": "content",
+      "import": "src/common/sections/content-section"
+    },
+    {
+      "type": "tabs",
+      "import": "src/common/sections/tabs-section"
+    }
+  ],
+  "custom": "Section type custom has no renderer: write it in src/modules/<module>/components/ from its description and notes."
+}

@@ -1,0 +1,21 @@
+# Quality gate of every pull request: typecheck, lint, the architecture rules, unit tests, web export and the
+# acceptance of the spec in a phone-sized Chromium. The same as `npm run check` and `npm run accept` on your computer.
+# On demand, with this folder as it is: npm run workflow:checks. See docs/expo/10-ci-cd.md.
+name: Checks
+
+on:
+  pull_request:
+    branches: ['main']
+
+jobs:
+  checks:
+    name: Typecheck, lint, tests and web acceptance
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Typecheck, lint, unit tests and web export
+        run: npm run check
+      - name: Acceptance on the web (Playwright)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run accept

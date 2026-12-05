@@ -212,7 +212,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | [`@feel-system/feel-core`](packages/feel-core/README.md) | `feel` | 0.1.0 | Workspaces, DSL, validación, contratos (reales y provisionales), núcleo neutral de los generadores |
 | [`@feel-system/ui`](packages/feel-ui/README.md) | — | 0.1.0 | Librería de componentes CSS (fork-snapshot de daisyUI 5.8.1, ver [UPSTREAM.md](UPSTREAM.md)): CSS plano o plugin de Tailwind v4 |
 | [`@feel-system/feel-react`](packages/feel-react/README.md) | `feel-react` | 0.1.0 ([plan](PLAN-FEEL-REACT.md)) | Generador React y agentes que completan el proyecto |
-| `@feel-system/feel-expo` | `feel-expo` | en construcción ([plan](PLAN-FEEL-EXPO.md)) | Generador móvil (Expo, Android + iOS) y servicios EAS para publicar en las tiendas |
+| `@feel-system/feel-expo` | `feel-expo` | 0.1.0 ([plan](PLAN-FEEL-EXPO.md)) | Generador móvil (Expo, Android + iOS) y servicios EAS para publicar en las tiendas |
 | `@feel-system/feel-angular` | `feel-angular` | pendiente | Generador Angular |
 
 Además: `apps/playground` (banco de trabajo de `@feel-system/ui`, Vite + Tailwind v4) y `examples/plain-html`

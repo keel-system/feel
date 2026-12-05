@@ -21,6 +21,9 @@ routing:
   error: storefront/server-error
   redirects:
     - { from: /products, to: catalog/product-list }
+mobile:
+  # The phone app: a drawer with the entries of the navigation (they lead to two layouts, too many for tabs).
+  navigation: drawer
 document:
   title: "{page} · Store"
 i18n: { default: es, locales: [es, en], currency: EUR, timeZone: Europe/Madrid }

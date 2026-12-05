@@ -34,7 +34,8 @@ function packageJson(model) {
       typecheck: `node scripts/typegen.cjs && tsc --noEmit && tsc --noEmit -p ${ACCEPT_TSCONFIG}`,
       lint: 'expo lint',
       test: 'jest',
-      doctor: 'expo-doctor',
+      // Not a dependency (Expo runs it with npx, always the current one), like eas-cli.
+      doctor: 'npx expo-doctor@latest',
       'export:web': 'expo export -p web',
       'native:check': 'expo prebuild --no-install --clean',
       // The architecture rules ESLint cannot see (docs/feel/conventions/), and the catalog of the common components.
@@ -65,7 +66,9 @@ function packageJson(model) {
     },
     dependencies: versionsOf(DEPENDENCIES, optionalUses(model)),
     devDependencies: versionsOf(DEV_DEPENDENCIES),
-    jest: { preset: 'jest-expo', setupFiles: ['<rootDir>/src/test/setup.ts'] },
+    // 15 s: recién instalado (CI, o Windows con el antivirus), el primer test que monta un formulario pasa de los 5 s
+    // por defecto mientras jest-expo transforma React Native; en caliente tarda menos de uno.
+    jest: { preset: 'jest-expo', setupFiles: ['<rootDir>/src/test/setup.ts'], testTimeout: 15000 },
     engines: { node: `>=${SDK.node}` }
   };
   return generated('package.json', `${JSON.stringify(pkg, null, 2)}\n`);

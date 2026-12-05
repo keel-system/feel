@@ -1,0 +1,64 @@
+# The acceptance of the spec on an Android emulator with Maestro, against the mock server.
+# Maestro jobs need a PAID Expo plan: on the free plan EAS refuses the whole workflow before it starts.
+# On demand: npm run workflow:e2e (or from expo.dev → Workflows). See docs/expo/10-ci-cd.md.
+#
+# The e2e build (profile e2e of eas.json) is the preview app wired to the mock server. A native build is only made
+# when the native side changed: the fingerprint finds an e2e build with the same native code and only its
+# JavaScript is replaced (repack), which takes minutes instead of a full build.
+name: E2E
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  fingerprint:
+    name: Fingerprint of the native code
+    type: fingerprint
+    environment: preview
+    env:
+      APP_VARIANT: preview
+      EXPO_PUBLIC_E2E: 'true'
+
+  get_android_build:
+    name: Find an e2e build with that fingerprint
+    needs: [fingerprint]
+    type: get-build
+    params:
+      platform: android
+      profile: e2e
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+
+  repack_android:
+    name: Repack it with this JavaScript
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: repack
+    params:
+      build_id: ${{ needs.get_android_build.outputs.build_id }}
+
+  build_android:
+    name: Build the e2e app
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: e2e
+
+  maestro_android:
+    name: Maestro on an Android emulator
+    after: [repack_android, build_android]
+    type: maestro
+    # The Android emulator needs a worker with nested virtualization.
+    runs_on: linux-medium-nested-virtualization
+    params:
+      build_id: ${{ needs.repack_android.outputs.build_id || needs.build_android.outputs.build_id }}
+      flow_path: ['.maestro']
+      record_screen: true
+    hooks:
+      before_maestro_tests:
+        # The stateful mock server of the acceptance, on this worker: the emulator sees it at 10.0.2.2:4318.
+        - name: Start the mock server
+          run: |
+            nohup node accept/mock-server.mjs > mock-server.log 2>&1 &
+            for i in $(seq 1 30); do curl -sf -X POST http://localhost:4318/__feel/reset > /dev/null && break; sleep 1; done

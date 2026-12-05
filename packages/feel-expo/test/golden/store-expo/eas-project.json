@@ -1,0 +1,5 @@
+{
+  "$comment": "Your EAS project: `npx eas-cli@latest init` prints its id and owner. See docs/expo/02-development-build.md.",
+  "owner": null,
+  "projectId": null
+}

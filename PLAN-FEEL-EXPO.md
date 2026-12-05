@@ -259,7 +259,7 @@ paso a paso con el agente.
 | E9 — EAS Update y Workflows | hecho y medido en un teléfono (`e2e.yml` pide plan de pago) | `src/common/lib/updates.ts` (`AppUpdates` en el layout raíz: busca al volver al primer plano, como mucho cada 15 min, y aplica en el siguiente arranque); scripts `update:preview`, `update:production` (10 %), `workflow:checks`, `workflow:e2e`; perfil `e2e` en `eas.json` (la app de preview contra los mocks: APK y simulador de iOS, canal propio) con `EXPO_PUBLIC_E2E`; `expo-build-properties` para permitir `http` solo en builds que no son de producción y van a los mocks o a un servidor `http://`; producción exige `https://`. `src/scaffold/workflows.js` → `.eas/workflows/` (semillas): `checks.yml` (PR: `check` + aceptación web), `preview.yml` (push a main: las mismas comprobaciones → fingerprint → get-build de preview → update al canal preview si el nativo no cambió, build de preview si cambió), `e2e.yml` (a mano, plan de pago: fingerprint → get-build → repack o build → Maestro en emulador con los mocks en el mismo worker), `release.yml` (tag `v*`: build + submit) y `hotfix.yml` (a mano: update a producción al 10 %). Docs 08 y 10, y «When it does not work» en la 02. feel-core: los scripts de Maestro van a los mocks por `localhost`. Medido sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y `expo prebuild` de Android por variante (cleartext solo en e2e; el manifest de debug lo mantiene para Metro). **`checks.yml` medido en EAS** (`workflow:run`): verde en ~5 min, `npm ci`, typecheck, lint, jest 11/11, export web y aceptación web **94/94** en el Chromium que instala `playwright install --with-deps` en la máquina de EAS. `eas workflow:validate` acepta `checks`, `preview`, `release` y `hotfix`. **`e2e.yml` no corre en el plan gratuito** (`Running maestro_test jobs requires a paid plan`: EAS rechaza el workflow entero antes de empezar, sin coste). **`preview.yml` medido**: comprobaciones → huella → sin build con esa huella → build de preview de Android (la huella del build coincide con la del job: la próxima vez actualizará). **Actualización real medida**: `npm run update:preview` (sin build) llega a Store (Preview) en el teléfono al segundo arranque, como se espera de `fetchUpdateAsync` + aplicar en el siguiente. Sin backend, el entorno `preview` de EAS apunta a los mocks del PC (`http://<IP>:4318`, `CLEARTEXT` por `http://`) |
 | E10 — observabilidad | hecho (sin cuenta de Sentry: sin eventos reales) | `@sentry/react-native` y `expo-insights` siempre; `src/common/lib/observability.ts` (Sentry desactivado sin `EXPO_PUBLIC_SENTRY_DSN` y en desarrollo; entorno = canal de EAS; etiquetas de la actualización y el runtime; usuario solo por id con auth; trazas de navegación al 20 %), `ErrorBoundary` del layout raíz (informa y deja reintentar, con su tema) y `withErrorReporting(RootLayout)`; Metro con `getSentryExpoConfig` (debug ids) y el plugin de Sentry con `disableAutoUpload` sin `SENTRY_AUTH_TOKEN`; la privacidad declara diagnósticos; doc 11. Medido sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20, `expo prebuild` de Android (`shouldSentryAutoUploadGeneral = false` sin token: el build no falla) y **aceptación web 94/94** con Sentry en el layout. Sin probar: un evento real (cuenta de Sentry del usuario) |
 | E11 — payload del agente y puertas | hecho | `src/scaffold/agent.js`: `/feel-generate-expo` sintetizada por app (unidades de `workUnits`, ahora en feel-react/shared; los layouts muestran su navegador generado y, en drawer, `navigation-menu.tsx`), agentes `feel-expo-builder`, `-code-reviewer` (con la regla `native`: lo que pasa en la web y rompe en el teléfono) y `-design-reviewer` (412 px, ítem `touch`), skills de la pila (`feel-expo-ui`, `-data`, `-routing`, `-forms`, `-state`, con las versiones del catálogo sin el `~`) y de servicio (`feel-expo-eas-build`, `-submit`, `-update`, `-workflows`, `-release`; `-push` solo con `mobile.push`), `docs/feel/` (arquitectura y convenciones de Expo) y el contexto por harness. Skills y MCP oficiales de Expo: `.mcp.json` (`https://mcp.expo.dev/mcp`) y `enabledPlugins` (`expo@claude-plugins-official`) como semillas, con la regla de que mandan los docs del proyecto. `scripts/feel-check.mjs` adaptado a NativeWind (colores solo en `src/theme/`, fracciones sí, `style` solo con valores calculados, catálogo por piezas) y en `npm run check`. `EVOLUTION.md` en `--refresh` con el `evolution.js` de feel-react parametrizado (`target`). Arreglos que destapó: `navigation-menu.tsx` con `className` de plantilla y `'white'` fijo, `text-[10px]` en `Badge`. Medido sobre `store` (con el `node_modules` del proyecto de EAS): typecheck, lint (0 errores), `feel:check` y aceptación web; `test/agent.test.js` (CLI real, `feel:check` y evolución) |
-| E12 — fixture, golden y `expo-check` | pendiente | |
+| E12 — fixture, golden y `expo-check` | hecho | La fixture `store` con su bloque `mobile` (drawer, vista rápida como hoja); `test/fixture.test.js` contra `test/golden/store-expo/` (303 archivos), con el bloque `mobile` en el proyecto, todos los tipos de sección usados y `feel:check` en verde; `scripts/expo-check.js` (`npm run expo-check`). Arreglos que destapó: `doctor` con `npx expo-doctor@latest` y `testTimeout` de 15 s en jest (el primer test de formulario recién instalado pasaba de 5 s). **Medido con `npm install` real** (13 min en Windows): `npm ci --dry-run` acepta el lockfile, expo-doctor, typecheck, lint, `feel:check`, jest 11/11 con la caché vacía, export web, **aceptación 94/94** en Chromium, 11 capturas y `expo prebuild` de Android (`com.example.store.dev`, esquema `store-development`) |
 
 ## Decisiones tomadas durante la implementación
 
@@ -288,6 +288,34 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E12
+
+- **Una sola fixture para los dos generadores**: la `store` de feel-react gana el bloque `mobile` (`navigation: drawer`
+  en la app, porque sus entradas llevan a dos layouts, demasiadas para pestañas; y la vista rápida de `product-list`
+  como `presentation: sheet`). Se editó en un workspace temporal y pasó `feel validate store --ready`; feel-react
+  lo ignora, así que su golden no cambia.
+- **El golden `test/golden/store-expo/` deja fuera** el payload del agente (assets estáticos: los cubre
+  `agent.test.js`), las imágenes (PNG que pinta zlib: sus bytes pueden cambiar con la versión de Node; los cubre
+  `store.test.js`) y `feel-generated.json` (hashes). Los tokens del tema sí entran: salen igual del CSS fuente que
+  de feel-ui compilado.
+- **`doctor` es `npx expo-doctor@latest`**, no `expo-doctor`: no es una dependencia (Expo lo ejecuta siempre con
+  npx, en su última versión, como `eas-cli`). `expo-check` lo destapó: el script no se encontraba.
+- **`testTimeout: 15000` en el jest del proyecto**: recién instalado (CI, o Windows con el antivirus), el primer test
+  que monta un formulario pasaba de los 5 s por defecto mientras jest-expo transforma React Native; en caliente,
+  menos de uno.
+- **`expo-check` instala de verdad** (~20 min en Windows): `npm install`, `npm install --package-lock-only` y
+  `npm ci --dry-run`, lo que hará EAS (el bug del lockfile de la cuenta de Expo). Para iterar,
+  `--node-modules <dir>` enlaza (junction) un `node_modules` instalado con el mismo `package.json` y copia su
+  lockfile (expo-doctor lo pide). Con el enlace, **`expo prebuild` se omite**: `withPackageRefactor` busca con un
+  glob de tinyglobby que entra por el enlace y no termina (medido: 50 min colgado; el mismo glob, 0,0 s con un
+  `node_modules` real). Cada paso tiene un tiempo máximo para que un cuelgue falle en lugar de esperar.
+- **Al limpiar, primero se quita el enlace** (sin seguirlo) y solo después se borra la carpeta temporal: un borrado
+  recursivo que lo atravesara vaciaría el `node_modules` enlazado.
+- **Los puertos 4317 y 4318 se comprueban antes de la aceptación**: Playwright en CI no reutiliza servidores, y un
+  `npm run mocks` olvidado daba un fallo confuso.
+- **`expo prebuild` solo de Android fuera de macOS** (`--platform all` en macOS); comprueba el `applicationId` y el
+  esquema de deep links de la variante `development`. Maestro y los builds de EAS siguen siendo manuales o de CI.
 
 ### E11
 

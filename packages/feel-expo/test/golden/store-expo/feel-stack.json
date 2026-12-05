@@ -1,0 +1,10 @@
+{
+  "appId": "com.example.store",
+  "router": "expo-router",
+  "serverState": "tanstack-query",
+  "clientState": "zustand",
+  "forms": "react-hook-form-zod",
+  "http": "openapi-fetch",
+  "styling": "nativewind",
+  "nativeBuild": "eas-cloud"
+}

@@ -40,7 +40,7 @@ test('cada página tiene ruta (del generador) y pantalla (del agente)', () => {
   }
 });
 
-test('navegación móvil por heurística: drawer en main (admin está en otro layout), pila en admin-shell', () => {
+test('navegación móvil: drawer en main (mobile.navigation de la app), pila en admin-shell', () => {
   const main = content('src/app/(main)/_layout.tsx');
   assert.match(main, /import \{ Drawer \} from 'expo-router\/drawer';/);
   assert.match(main, /<NavigationMenu onNavigate=\{\(\) => props\.navigation\.closeDrawer\(\)\} \/>/);

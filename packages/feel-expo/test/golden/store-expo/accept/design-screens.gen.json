@@ -1,0 +1,111 @@
+{
+  "width": {
+    "env": "FEEL_SCREEN_WIDTH",
+    "default": 412
+  },
+  "design": "https://www.figma.com/design/fixture/store",
+  "screens": [
+    {
+      "unit": "page admin/dashboard",
+      "module": "admin",
+      "screen": "accept/design-screens/admin/dashboard.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=5-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page admin/product-edit",
+      "module": "admin",
+      "screen": "accept/design-screens/admin/product-edit.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=6-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page admin/product-new",
+      "module": "admin",
+      "screen": "accept/design-screens/admin/product-new.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=6-2",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page auth/forbidden",
+      "module": "auth",
+      "screen": "accept/design-screens/auth/forbidden.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=7-2",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page auth/login",
+      "module": "auth",
+      "screen": "accept/design-screens/auth/login.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=7-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page catalog/product-detail",
+      "module": "catalog",
+      "screen": "accept/design-screens/catalog/product-detail.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=4-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page catalog/product-list",
+      "module": "catalog",
+      "screen": "accept/design-screens/catalog/product-list.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=3-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page catalog/product-list",
+      "module": "catalog",
+      "screen": "accept/design-screens/catalog/product-list--quick-create.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=3-2",
+      "image": null,
+      "state": "modal «Alta rápida» open"
+    },
+    {
+      "unit": "page storefront/cart",
+      "module": "storefront",
+      "screen": "accept/design-screens/storefront/cart.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=2-3",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page storefront/home",
+      "module": "storefront",
+      "screen": "accept/design-screens/storefront/home.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=2-1",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "page storefront/server-error",
+      "module": "storefront",
+      "screen": "accept/design-screens/storefront/server-error.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=2-9",
+      "image": null,
+      "state": "loaded"
+    },
+    {
+      "unit": "layout app/main",
+      "module": null,
+      "screen": "accept/design-screens/auth/forbidden.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=1-1",
+      "image": null
+    },
+    {
+      "unit": "layout admin/admin-shell",
+      "module": "admin",
+      "screen": "accept/design-screens/admin/dashboard.png",
+      "figma": "https://www.figma.com/design/fixture/store?node-id=1-2",
+      "image": null
+    }
+  ]
+}

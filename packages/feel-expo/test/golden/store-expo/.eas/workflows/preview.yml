@@ -1,0 +1,57 @@
+# Every push to main reaches the testers' preview app (docs/expo/04-internal-distribution.md), after the same checks
+# as a pull request. If the native side did not change, only the JavaScript goes, as an EAS Update to the preview
+# channel (minutes, no install); if it changed, a new preview build is made (install it from its link).
+# On demand: npm run workflow:preview. See docs/expo/10-ci-cd.md.
+name: Preview
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  checks:
+    name: Typecheck, lint, tests and web acceptance
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Typecheck, lint, unit tests and web export
+        run: npm run check
+      - name: Acceptance on the web (Playwright)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run accept
+
+  fingerprint:
+    name: Fingerprint of the native code
+    needs: [checks]
+    type: fingerprint
+    environment: preview
+    env:
+      APP_VARIANT: preview
+
+  get_android_build:
+    name: Find a preview build with that fingerprint
+    needs: [fingerprint]
+    type: get-build
+    params:
+      platform: android
+      profile: preview
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+
+  update_preview:
+    name: Same native code - JavaScript to the preview app (EAS Update)
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    environment: preview
+    params:
+      channel: preview
+
+  build_android:
+    name: New native code - a new preview build
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: preview

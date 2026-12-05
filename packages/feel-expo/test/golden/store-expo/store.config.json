@@ -1,0 +1,14 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "Store",
+    "info": {
+      "es-ES": {
+        "title": "Store",
+        "description": "App de prueba de feel-react con todos los tipos de sección.",
+        "supportUrl": "https://example.com/support",
+        "privacyPolicyUrl": "https://example.com/privacy"
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "expo-localization": [
+        "./accept/stubs/expo-localization.ts"
+      ]
+    }
+  },
+  "include": [
+    "app.config.ts",
+    "playwright.config.ts",
+    "accept/**/*.ts"
+  ]
+}
