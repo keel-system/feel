@@ -34,6 +34,8 @@ export const DEPENDENCIES = {
   'expo-file-system': { version: '~58.0.16', license: 'MIT', sdk: true, use: 'download' },
   'expo-font': { version: '~58.0.12', license: 'MIT', sdk: true },
   'expo-image': { version: '~58.0.19', license: 'MIT', sdk: true },
+  // EAS Insights: arranques, versiones y adopción de las actualizaciones en expo.dev, sin código.
+  'expo-insights': { version: '~58.0.11', license: 'MIT', sdk: true },
   'expo-image-picker': { version: '~58.0.10', license: 'MIT', sdk: true, use: 'files' },
   'expo-linking': { version: '~58.0.17', license: 'MIT', sdk: true },
   'expo-localization': { version: '~58.0.5', license: 'MIT', sdk: true },
@@ -56,6 +58,8 @@ export const DEPENDENCIES = {
   'react-native-svg': { version: '15.16.0', license: 'MIT', sdk: true },
   'react-native-web': { version: '~0.21.4', license: 'MIT', sdk: true },
   'react-native-worklets': { version: '0.13.0', license: 'MIT', sdk: true },
+  // Errores y caídas (JS y nativas) con sus source maps; desactivado sin EXPO_PUBLIC_SENTRY_DSN.
+  '@sentry/react-native': { version: '~8.28.1', license: 'MIT', sdk: true },
   '@shopify/flash-list': { version: '~2.3.2', license: 'MIT', sdk: true },
   '@react-native-community/netinfo': { version: '12.0.1', license: 'MIT', sdk: true, use: 'offline' },
   nativewind: { version: '4.2.7', license: 'MIT' },

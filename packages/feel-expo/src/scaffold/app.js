@@ -90,6 +90,8 @@ const schema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /** Where errors and crashes are reported (Sentry); unset: nothing is sent. */
+  EXPO_PUBLIC_SENTRY_DSN: z.string().url().optional(),
 });
 
 const parsed = schema.parse({
@@ -97,6 +99,7 @@ const parsed = schema.parse({
   EXPO_PUBLIC_API_MOCKS: process.env.EXPO_PUBLIC_API_MOCKS || undefined,
   EXPO_PUBLIC_FEATURES: process.env.EXPO_PUBLIC_FEATURES || undefined,
   EXPO_PUBLIC_E2E: process.env.EXPO_PUBLIC_E2E || undefined,
+  EXPO_PUBLIC_SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN || undefined,
 });
 
 /**
@@ -129,9 +132,111 @@ export const env = {
       : parsed.EXPO_PUBLIC_FEATURES.split(',')
           .map((feature) => feature.trim())
           .filter(Boolean),
+  sentryDsn: parsed.EXPO_PUBLIC_SENTRY_DSN ?? null,
 } as const;
 `
   );
+}
+
+export const OBSERVABILITY_FILE = 'src/common/lib/observability.ts';
+export const ERROR_BOUNDARY_FILE = 'src/common/navigation/error-boundary.tsx';
+
+/**
+ * Errores y caídas con Sentry (E10): se inicia al cargar el layout raíz y no envía nada sin EXPO_PUBLIC_SENTRY_DSN ni
+ * en desarrollo. El entorno es el canal de EAS (preview, production) y cada evento lleva la actualización que corría,
+ * para distinguir una actualización mala de un build malo. Con auth, el usuario va solo por su id.
+ */
+function observabilityFiles(model) {
+  const auth = Boolean(authOf(model));
+  const lib = generated(
+    OBSERVABILITY_FILE,
+    `${HEADER(model.name)}// Errors and crashes (Sentry): docs/expo/11-observability.md. Nothing is sent without EXPO_PUBLIC_SENTRY_DSN.
+import * as Sentry from '@sentry/react-native';
+import { useNavigationContainerRef } from 'expo-router';
+import * as Updates from 'expo-updates';
+import { useEffect } from 'react';
+import { Platform } from 'react-native';
+${auth ? "import { useSessionStore } from '../stores/session.store';\n" : ''}import { env } from './env';
+
+const navigation = Sentry.reactNavigationIntegration({ enableTimeToInitialDisplay: Platform.OS !== 'web' });
+
+Sentry.init({
+  dsn: env.sentryDsn ?? undefined,
+  enabled: Boolean(env.sentryDsn) && !__DEV__,
+  // The channel of the build: preview or production (EAS Update); a development build has none.
+  environment: Updates.channel || 'development',
+  // No personal data by default (IP, cookies, request bodies)${auth ? ': the signed-in user goes by id only' : ''}.
+  sendDefaultPii: false,
+  // A sample of the screens and requests, for their timings (Performance in Sentry).
+  tracesSampleRate: 0.2,
+  integrations: [navigation],
+});
+
+// Which JavaScript was running, the one inside the build or an update: a bad update is rolled back, a bad build is not.
+Sentry.setTags({
+  'expo.update': Updates.isEmbeddedLaunch ? 'embedded' : (Updates.updateId ?? 'unknown'),
+  'expo.runtime': Updates.runtimeVersion ?? 'unknown',
+});
+${
+  auth
+    ? `
+// Who had the error, by id: enough to find their events, nothing else about them.
+useSessionStore.subscribe((state, previous) => {
+  if (state.user?.id !== previous.user?.id) Sentry.setUser(state.user ? { id: state.user.id } : null);
+});
+`
+    : ''
+}
+/** Wraps the root layout: touches and the render of the whole tree reach Sentry. */
+export const withErrorReporting = Sentry.wrap;
+
+/** Reports an error that the app caught and handled (a screen that failed to render, a failed background task). */
+export function reportError(error: unknown): void {
+  Sentry.captureException(error);
+}
+
+/** Called once by the root layout: every screen change becomes a breadcrumb and a timing in Sentry. */
+export function useNavigationTracing(): void {
+  const ref = useNavigationContainerRef();
+  useEffect(() => {
+    if (ref) navigation.registerNavigationContainer(ref);
+  }, [ref]);
+}
+`
+  );
+  const boundary = generated(
+    ERROR_BOUNDARY_FILE,
+    `${HEADER(model.name)}import type { ErrorBoundaryProps } from 'expo-router';
+import { useEffect } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { ThemeProvider } from '../../theme/theme-provider';
+import { reportError } from '../lib/observability';
+import { messages } from '../messages';
+
+/**
+ * What the app shows when a screen fails to render (the ErrorBoundary of the root layout, Expo Router): the error goes
+ * to Sentry and the user can try again. It replaces the whole tree, so it brings its own theme.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportError(error);
+  }, [error]);
+  return (
+    <ThemeProvider>
+      <View className="flex-1 items-center justify-center gap-4 bg-base-100 p-6">
+        <Text role="alert" className="text-center text-lg font-semibold text-base-content">
+          {messages.error}
+        </Text>
+        <Pressable accessibilityRole="button" onPress={() => void retry()} className="rounded-field bg-primary px-4 py-3">
+          <Text className="font-semibold text-primary-content">{messages.retry}</Text>
+        </Pressable>
+      </View>
+    </ThemeProvider>
+  );
+}
+`
+  );
+  return [lib, boundary];
 }
 
 export const UPDATES_FILE = 'src/common/lib/updates.ts';
@@ -269,6 +374,7 @@ function rootLayout(model) {
     notice === 'toast' ? "import { useOnline } from '../common/hooks/use-online';" : null,
     auth ? "import { restoreSession } from '../common/lib/auth.gen';" : null,
     errors ? `import { ${notice === 'toast' ? 'OFFLINE_TEXT, ' : ''}routeErrorsWith } from '../common/lib/errors.gen';` : null,
+    "import { useNavigationTracing, withErrorReporting } from '../common/lib/observability';",
     "import { queryClient } from '../common/lib/query-client';",
     "import { AppUpdates } from '../common/lib/updates';",
     "import { useSessionStore } from '../common/stores/session.store';",
@@ -327,7 +433,11 @@ ${blocks.length ? `\n${blocks.join('\n\n')}\n` : ''}
 const subscribeHydration = (onChange: () => void) => useSessionStore.persist.onFinishHydration(onChange);
 const isHydrated = () => useSessionStore.persist.hasHydrated();
 ${offlineToast}
-export default function RootLayout() {
+// A screen that fails to render is reported and offers to try again.
+export { ErrorBoundary } from '../common/navigation/error-boundary';
+
+function RootLayout() {
+  useNavigationTracing();
 ${ready}
   return (
     <QueryClientProvider client={queryClient}>
@@ -341,6 +451,8 @@ ${ready}
     </QueryClientProvider>
   );
 }
+
+export default withErrorReporting(RootLayout);
 `
   );
 }
@@ -520,6 +632,7 @@ export function appFiles(model) {
     ...notFoundFiles(model),
     ...onlineFiles(model),
     ...i18nFiles(model),
-    updatesFile(model)
+    updatesFile(model),
+    ...observabilityFiles(model)
   ];
 }

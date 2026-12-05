@@ -131,7 +131,9 @@ export function complianceFile(model, stack, brand) {
       `App Store Connect → App Privacy, and Play Console → Data safety. What the design shows: ${[
         facts.auth ? 'an account (user id, name, email: linked to the user)' : null,
         facts.files ? 'files the user picks (photos or documents: user content)' : null,
-        facts.tracking ? 'usage events (`track` in the design: product interaction, analytics)' : null
+        facts.tracking ? 'usage events (`track` in the design: product interaction, analytics)' : null,
+        // Sentry (E10): solo si se configura su DSN, pero la pregunta hay que responderla igual.
+        `crash logs and diagnostics if you set \`EXPO_PUBLIC_SENTRY_DSN\` (Sentry: app functionality${facts.auth ? ', linked to the user by id' : ', not linked to the user'})`
       ]
         .filter(Boolean)
         .join('; ') || 'no personal data handled by the app itself'}. Add what your backend and providers collect.`

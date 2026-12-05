@@ -17,11 +17,12 @@ keys) and **how to check it worked**. Read them in order; each one only assumes 
 | 8 | [Over-the-air updates](08-updates.md) | Fix the JavaScript of the installed apps without a new build, gradually and with a way back |
 | 9 | [Push notifications](09-push.md) | Send notifications to the phone: Firebase, the Apple push key and what your backend sends |
 | 10 | [CI/CD](10-ci-cd.md) | Check every pull request, bring every change to the testers and release with a tag, in Expo's cloud |
+| 11 | [Observability](11-observability.md) | See the errors and crashes of the phones (Sentry) and how far each version and update reached (Insights) |
 
 Before the first submission, check [store-compliance.md](store-compliance.md): what Apple and Google will review in
 this app, worked out from its design.
 
-More steps arrive as the project grows: crash reporting and SDK upgrades.
+More steps arrive as the project grows: SDK upgrades.
 
 **Rule of this project: native builds always run in the cloud (EAS Build).** You never install Android Studio or
 Xcode. Your computer only needs Node {{node}} or later and a browser.

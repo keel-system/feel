@@ -93,6 +93,17 @@ function appConfig(model, stack, brand) {
     "'expo-localization'",
     "['expo-build-properties', { android: { usesCleartextTraffic: CLEARTEXT } }]",
     `[
+      '@sentry/react-native/expo',
+      // Source maps go to Sentry on EAS Build only with SENTRY_AUTH_TOKEN (and SENTRY_ORG, SENTRY_PROJECT) in the EAS
+      // environment: without them the build skips the upload (docs/expo/11-observability.md).
+      {
+        url: 'https://sentry.io/',
+        organization: process.env.SENTRY_ORG,
+        project: process.env.SENTRY_PROJECT,
+        disableAutoUpload: !process.env.SENTRY_AUTH_TOKEN,
+      },
+    ]`,
+    `[
       'expo-splash-screen',
       {
         image: '${asset(brand.splash.image)}',
@@ -266,10 +277,11 @@ function configFiles(model) {
     ),
     generated(
       'metro.config.js',
-      `${header}const { getDefaultConfig } = require('expo/metro-config');
+      `${header}// Sentry's Expo config is Expo's default one plus a debug id in every bundle, to match it with its source maps.
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 const { withNativeWind } = require('nativewind/metro');
 
-module.exports = withNativeWind(getDefaultConfig(__dirname), { input: './src/global.css' });
+module.exports = withNativeWind(getSentryExpoConfig(__dirname), { input: './src/global.css' });
 `
     ),
     generated(
@@ -338,6 +350,8 @@ EXPO_PUBLIC_API_BASE_URL=
 EXPO_PUBLIC_API_MOCKS=true
 # Feature flags on in this build, comma-separated (unset: the defaults of the design).
 EXPO_PUBLIC_FEATURES=
+# Where errors and crashes are reported (Sentry, docs/expo/11-observability.md). Unset: nothing is sent.
+EXPO_PUBLIC_SENTRY_DSN=
 `
     )
   ];
