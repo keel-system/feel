@@ -55,15 +55,29 @@ test('Maestro llega a los mocks por localhost: sus scripts corren en el equipo, 
   assert.match(content('.maestro/README.md'), /\*\*e2e\*\* build \(`com\.example\.store\.preview`, profile `e2e` of eas\.json\)/);
 });
 
-test('workflows: semillas del usuario; e2e con huella, repack o build, Maestro con los mocks y update a preview', () => {
-  const names = ['checks', 'e2e', 'release', 'hotfix'];
-  for (const name of names) assert.equal(files.get(`.eas/workflows/${name}.yml`)?.owner, 'agent', name);
+test('workflows: semillas del usuario; preview gratis con huella (update o build) y e2e de pago a mano', () => {
+  for (const name of ['checks', 'preview', 'e2e', 'release', 'hotfix']) assert.equal(files.get(`.eas/workflows/${name}.yml`)?.owner, 'agent', name);
   const checks = YAML.parse(content('.eas/workflows/checks.yml'));
   assert.deepEqual(checks.on, { pull_request: { branches: ['main'] } });
   assert.deepEqual(checks.jobs.checks.steps.slice(0, 2), [{ uses: 'eas/checkout' }, { uses: 'eas/install_node_modules' }]);
   assert.match(checks.jobs.checks.steps[3].run, /npm run accept/);
 
+  // Nada llega a los testers sin las comprobaciones; con el mismo código nativo, solo el JavaScript.
+  const preview = YAML.parse(content('.eas/workflows/preview.yml'));
+  assert.deepEqual(preview.on, { push: { branches: ['main'] } });
+  assert.deepEqual(preview.jobs.checks.steps, checks.jobs.checks.steps);
+  assert.deepEqual(preview.jobs.fingerprint.needs, ['checks']);
+  assert.deepEqual(preview.jobs.fingerprint.env, { APP_VARIANT: 'preview' });
+  assert.equal(preview.jobs.get_android_build.params.profile, 'preview');
+  assert.equal(preview.jobs.update_preview.if, '${{ needs.get_android_build.outputs.build_id }}');
+  assert.deepEqual(preview.jobs.update_preview.params, { channel: 'preview' });
+  assert.equal(preview.jobs.build_android.if, '${{ !needs.get_android_build.outputs.build_id }}');
+  assert.ok(!Object.values(preview.jobs).some((job) => job.type === 'maestro'), 'Maestro pide un plan de pago');
+
+  // Medido: el plan gratuito rechaza un workflow con un job maestro antes de empezar. e2e va a mano y sin update.
   const e2e = YAML.parse(content('.eas/workflows/e2e.yml'));
+  assert.deepEqual(e2e.on, { workflow_dispatch: {} });
+  assert.match(content('.eas/workflows/e2e.yml'), /Maestro jobs need a PAID Expo plan/);
   assert.deepEqual(e2e.jobs.fingerprint.env, { APP_VARIANT: 'preview', EXPO_PUBLIC_E2E: 'true' }, 'la huella del build e2e, no la de preview');
   assert.equal(e2e.jobs.get_android_build.params.profile, 'e2e');
   assert.equal(e2e.jobs.repack_android.if, '${{ needs.get_android_build.outputs.build_id }}');
@@ -72,17 +86,19 @@ test('workflows: semillas del usuario; e2e con huella, repack o build, Maestro c
   assert.deepEqual(maestro.after, ['repack_android', 'build_android']);
   assert.deepEqual(maestro.params.flow_path, ['.maestro']);
   assert.match(maestro.hooks.before_maestro_tests[0].run, /nohup node accept\/mock-server\.mjs/);
-  assert.deepEqual(e2e.jobs.update_preview, { name: 'JavaScript to the preview builds (EAS Update)', needs: ['maestro_android'], type: 'update', environment: 'preview', params: { channel: 'preview' } });
+  assert.equal(e2e.jobs.update_preview, undefined);
 
   const release = YAML.parse(content('.eas/workflows/release.yml'));
   assert.deepEqual(release.on, { push: { tags: ['v*'] } });
   assert.equal(release.jobs.submit_android.params.build_id, '${{ needs.build_android.outputs.build_id }}');
   const hotfix = YAML.parse(content('.eas/workflows/hotfix.yml'));
   assert.deepEqual(hotfix.jobs.update_production.params, { channel: 'production', rollout_percentage: 10 });
+  assert.equal(JSON.parse(content('package.json')).scripts['workflow:preview'], 'npx eas-cli@latest workflow:run .eas/workflows/preview.yml');
 });
 
 test('docs/expo: actualizaciones (8) y CI/CD (10) en la ruta', () => {
   assert.match(content('docs/expo/08-updates.md'), /npm run update:preview -- -m/);
-  assert.match(content('docs/expo/10-ci-cd.md'), /`e2e\.yml` \| Every push to `main`/);
+  assert.match(content('docs/expo/10-ci-cd.md'), /`preview\.yml` \| Every push to `main`/);
+  assert.match(content('docs/expo/10-ci-cd.md'), /`e2e\.yml` \| By hand \| .* \| \*\*Paid\*\* \|/);
   assert.match(content('docs/expo/README.md'), /\| 8 \| \[Over-the-air updates\]\(08-updates\.md\)/);
 });

@@ -16,7 +16,7 @@ keys) and **how to check it worked**. Read them in order; each one only assumes 
 | 7 | [Store listing](07-store-listing.md) | Write the App Store listing as a file (EAS Metadata), and the Google Play one |
 | 8 | [Over-the-air updates](08-updates.md) | Fix the JavaScript of the installed apps without a new build, gradually and with a way back |
 | 9 | [Push notifications](09-push.md) | Send notifications to the phone: Firebase, the Apple push key and what your backend sends |
-| 10 | [CI/CD](10-ci-cd.md) | Check every pull request, run the acceptance on an Android emulator and release with a tag, in Expo's cloud |
+| 10 | [CI/CD](10-ci-cd.md) | Check every pull request, bring every change to the testers and release with a tag, in Expo's cloud |
 
 Before the first submission, check [store-compliance.md](store-compliance.md): what Apple and Google will review in
 this app, worked out from its design.

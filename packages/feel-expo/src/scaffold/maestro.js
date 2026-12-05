@@ -29,7 +29,8 @@ are rewritten by \`feel-expo build --refresh\`. See docs/expo/ for the whole pat
 
 They run against the **e2e** build (\`${stack.appId}.${MAESTRO_VARIANT}\`, profile \`e2e\` of eas.json): the preview app
 wired to the mock server of the computer that runs the emulator or simulator. In the cloud, the \`e2e\` workflow
-(\`.eas/workflows/e2e.yml\`) builds it, starts the mocks and runs them: see docs/expo/10-ci-cd.md. On your computer:
+(\`.eas/workflows/e2e.yml\`, it needs a paid Expo plan) builds it, starts the mocks and runs them: see
+docs/expo/10-ci-cd.md. On your computer:
 
 \`\`\`bash
 npm run mocks                                   # the stateful mock server, on port ${MOCKS_PORT}

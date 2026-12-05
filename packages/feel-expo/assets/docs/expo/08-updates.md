@@ -32,7 +32,8 @@ Development builds do not use updates: they load the JavaScript from Metro.
 
 ## What you must do
 
-Nothing to set up. To send an update to the testers' preview builds (step 4):
+Nothing to set up. With CI (step 10), every push to `main` sends it to the preview builds on its own
+(`preview.yml`). By hand, to the testers' preview builds (step 4):
 
 ```bash
 npm run update:preview -- -m "Fix the price format"

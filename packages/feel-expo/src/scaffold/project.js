@@ -57,6 +57,7 @@ function packageJson(model) {
       'update:production': eas('update --channel production --environment production --rollout-percentage 10'),
       // The workflows of .eas/workflows/ on demand, with this folder as it is (docs/expo/10-ci-cd.md).
       'workflow:checks': eas('workflow:run .eas/workflows/checks.yml'),
+      'workflow:preview': eas('workflow:run .eas/workflows/preview.yml'),
       'workflow:e2e': eas('workflow:run .eas/workflows/e2e.yml')
     },
     dependencies: versionsOf(DEPENDENCIES, optionalUses(model)),

@@ -2,18 +2,31 @@
 // como eas.json): se ajustan a cómo trabaja el equipo. docs/expo/10-ci-cd.md explica cada uno.
 //
 //   - checks.yml: cada pull request pasa typecheck, lint, tests, el export web y la aceptación web (Playwright).
-//   - e2e.yml: cada push a main busca un build e2e con la misma huella nativa (fingerprint); si lo hay solo le cambia
-//     el JavaScript (repack), si no lo compila; corre los flujos de Maestro contra el servidor de mocks en el mismo
-//     equipo y, si pasan, publica el JavaScript para los builds de preview (EAS Update, canal preview).
+//   - preview.yml: cada push a main pasa las mismas comprobaciones y lleva el cambio a los testers: si el código nativo
+//     no cambió (hay un build de preview con la misma huella), solo el JavaScript (EAS Update al canal preview); si
+//     cambió, un build de preview nuevo. Funciona en el plan gratuito de Expo.
+//   - e2e.yml: a mano, los flujos de Maestro en un emulador contra los mocks. Los jobs `maestro` piden un plan de pago
+//     de Expo (medido: el plan gratuito rechaza el workflow entero antes de empezar).
 //   - release.yml: una etiqueta v* compila producción y la sube a las tiendas.
 //   - hotfix.yml: a mano, una actualización de producción al 10 % de los teléfonos.
 //
-// e2e solo en Android: el emulador no necesita cuenta de Apple; iOS (simulador) se añade igual.
+// preview y e2e solo en Android: el emulador y el APK no necesitan cuenta de Apple; iOS se añade igual.
 
 import { MAESTRO_DIR, MOCKS_PORT } from '@feel-system/feel-core/gen';
 import { seed } from './render.js';
 
 export const WORKFLOWS_DIR = '.eas/workflows';
+
+/** Los pasos de las comprobaciones: los mismos en checks.yml y antes de llevar nada a los testers (preview.yml). */
+const CHECK_STEPS = `    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Typecheck, lint, unit tests and web export
+        run: npm run check
+      - name: Acceptance on the web (Playwright)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run accept`;
 
 const checks = `# Quality gate of every pull request: typecheck, lint, unit tests, web export and the acceptance of the spec in a
 # phone-sized Chromium. The same as \`npm run check\` and \`npm run accept\` on your computer.
@@ -27,19 +40,63 @@ on:
 jobs:
   checks:
     name: Typecheck, lint, tests and web acceptance
-    steps:
-      - uses: eas/checkout
-      - uses: eas/install_node_modules
-      - name: Typecheck, lint, unit tests and web export
-        run: npm run check
-      - name: Acceptance on the web (Playwright)
-        run: |
-          npx playwright install --with-deps chromium
-          npm run accept
+${CHECK_STEPS}
 `;
 
-const e2e = `# The acceptance of the spec on Android (Maestro), then the JavaScript to the preview builds (EAS Update).
-# On every push to main; on demand: npm run workflow:e2e. See docs/expo/10-ci-cd.md.
+const preview = `# Every push to main reaches the testers' preview app (docs/expo/04-internal-distribution.md), after the same checks
+# as a pull request. If the native side did not change, only the JavaScript goes, as an EAS Update to the preview
+# channel (minutes, no install); if it changed, a new preview build is made (install it from its link).
+# On demand: npm run workflow:preview. See docs/expo/10-ci-cd.md.
+name: Preview
+
+on:
+  push:
+    branches: ['main']
+
+jobs:
+  checks:
+    name: Typecheck, lint, tests and web acceptance
+${CHECK_STEPS}
+
+  fingerprint:
+    name: Fingerprint of the native code
+    needs: [checks]
+    type: fingerprint
+    environment: preview
+    env:
+      APP_VARIANT: preview
+
+  get_android_build:
+    name: Find a preview build with that fingerprint
+    needs: [fingerprint]
+    type: get-build
+    params:
+      platform: android
+      profile: preview
+      fingerprint_hash: \${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+
+  update_preview:
+    name: Same native code - JavaScript to the preview app (EAS Update)
+    needs: [get_android_build]
+    if: \${{ needs.get_android_build.outputs.build_id }}
+    type: update
+    environment: preview
+    params:
+      channel: preview
+
+  build_android:
+    name: New native code - a new preview build
+    needs: [get_android_build]
+    if: \${{ !needs.get_android_build.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: preview
+`;
+
+const e2e = `# The acceptance of the spec on an Android emulator with Maestro, against the mock server.
+# Maestro jobs need a PAID Expo plan: on the free plan EAS refuses the whole workflow before it starts.
+# On demand: npm run workflow:e2e (or from expo.dev → Workflows). See docs/expo/10-ci-cd.md.
 #
 # The e2e build (profile e2e of eas.json) is the preview app wired to the mock server. A native build is only made
 # when the native side changed: the fingerprint finds an e2e build with the same native code and only its
@@ -47,8 +104,7 @@ const e2e = `# The acceptance of the spec on Android (Maestro), then the JavaScr
 name: E2E
 
 on:
-  push:
-    branches: ['main']
+  workflow_dispatch: {}
 
 jobs:
   fingerprint:
@@ -102,14 +158,6 @@ jobs:
           run: |
             nohup node accept/mock-server.mjs > mock-server.log 2>&1 &
             for i in $(seq 1 30); do curl -sf -X POST http://localhost:${MOCKS_PORT}/__feel/reset > /dev/null && break; sleep 1; done
-
-  update_preview:
-    name: JavaScript to the preview builds (EAS Update)
-    needs: [maestro_android]
-    type: update
-    environment: preview
-    params:
-      channel: preview
 `;
 
 const release = `# A release: tag a commit with v<version> (git tag v1.2.0 && git push --tags) to build the production apps and send
@@ -174,6 +222,7 @@ jobs:
 export function workflowFiles() {
   return [
     seed(`${WORKFLOWS_DIR}/checks.yml`, checks),
+    seed(`${WORKFLOWS_DIR}/preview.yml`, preview),
     seed(`${WORKFLOWS_DIR}/e2e.yml`, e2e),
     seed(`${WORKFLOWS_DIR}/release.yml`, release),
     seed(`${WORKFLOWS_DIR}/hotfix.yml`, hotfix)
