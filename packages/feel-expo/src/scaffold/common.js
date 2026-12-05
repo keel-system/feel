@@ -126,7 +126,7 @@ export const COMPONENTS = [
       },
       text: {
         base: 'font-medium',
-        variants: { tone: blank(TONES), appearance: blank(Object.keys(APPEARANCES)), size: { xs: 'text-[10px]', sm: 'text-xs', md: 'text-sm', lg: 'text-base' } },
+        variants: { tone: blank(TONES), appearance: blank(Object.keys(APPEARANCES)), size: { xs: 'text-xs', sm: 'text-xs', md: 'text-sm', lg: 'text-base' } },
         compounds: badgeTones.text
       }
     },

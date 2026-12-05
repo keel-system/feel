@@ -1,11 +1,27 @@
 // EVOLUTION.md: lo que cambió en el diseño desde la última generación, traducido a los archivos
 // del proyecto que el agente tiene que revisar. Lo escribe `build --refresh` y lo consume la skill:
 // cada refresh añade una entrada al final; el agente borra el archivo cuando lo ha resuelto.
+//
+// Las rutas y el nombre del generador son de un `target` (REACT_TARGET por defecto): feel-expo pasa el suyo
+// (pantallas en lugar de páginas, navegadores generados en lugar de vistas de layout) y comparte el resto.
 
 import { hookName, pageHookFile } from '../scaffold/pages.js';
 import { layoutFile, pageFile } from '../scaffold/render.js';
 
 export const EVOLUTION_FILE = 'EVOLUTION.md';
+
+/**
+ * Lo que una entrada nombra del proyecto de un generador: la vista de una página, el archivo de un layout (y si es
+ * una vista del agente o un archivo del generador), el tema y el archivo de la navegación.
+ */
+export const REACT_TARGET = {
+  generator: 'feel-react',
+  page: pageFile,
+  layout: layoutFile,
+  layoutSeeded: true,
+  theme: 'src/app/theme/theme.css',
+  navigation: 'src/common/navigation.gen.ts'
+};
 
 const pageOf = (id) => {
   const [module, name] = id.split('/');
@@ -18,7 +34,7 @@ const layoutOf = (key) => {
 const code = (text) => `\`${text}\``;
 const sectionLabel = (s) => `${code(s.id)} (${s.type ?? 'section'}, ${code(s.where)})`;
 
-function pageChanges(change) {
+function pageChanges(change, target) {
   const page = pageOf(change.id);
   const lines = [];
   const hook = code(pageHookFile(page));
@@ -35,7 +51,7 @@ function pageChanges(change) {
   if (change.layout) lines.push(`  - Layout ${code(change.layout.from ?? 'none')} → ${code(change.layout.to ?? 'none')}.`);
   if (change.access) lines.push('  - Access or roles changed: the route guard was regenerated; check role-dependent markup.');
   if (change.other) lines.push('  - The page spec changed (title, params, modals…): check the view against the spec.');
-  return [`- ${code(change.id)} → ${code(pageFile(page))}`, ...lines];
+  return [`- ${code(change.id)} → ${code(target.page(page))}`, ...lines];
 }
 
 /** Un servicio cuyo contrato cambió: la capa src/api ya se regeneró; las vistas de esas páginas, no. */
@@ -54,7 +70,7 @@ function contractChanges({ service, status, operations }) {
  * Entrada de EVOLUTION.md para un refresh, o null si no hay nada que el agente deba revisar.
  * `diff` es el de `diffDesign`; `plan`, el de `planMaterialize`.
  */
-export function evolutionEntry({ diff, plan, version, date = new Date() }) {
+export function evolutionEntry({ diff, plan, version, date = new Date(), target = REACT_TARGET }) {
   const blocks = [];
   const add = (title, lines) => {
     if (lines.length) blocks.push(`### ${title}\n\n${lines.join('\n')}`);
@@ -63,9 +79,9 @@ export function evolutionEntry({ diff, plan, version, date = new Date() }) {
   if (diff.known) {
     add(
       'New pages',
-      diff.pages.added.map((id) => `- ${code(id)} → ${code(pageFile(pageOf(id)))} was seeded: compose it from its Figma reference.`)
+      diff.pages.added.map((id) => `- ${code(id)} → ${code(target.page(pageOf(id)))} was seeded: compose it from its Figma reference.`)
     );
-    add('Changed pages', diff.pages.changed.flatMap(pageChanges));
+    add('Changed pages', diff.pages.changed.flatMap((change) => pageChanges(change, target)));
     add(
       'Removed pages',
       diff.pages.removed.map(
@@ -73,9 +89,19 @@ export function evolutionEntry({ diff, plan, version, date = new Date() }) {
       )
     );
     add('Layouts', [
-      ...diff.layouts.added.map((k) => `- New ${code(k)} → ${code(layoutFile(layoutOf(k)))} was seeded.`),
-      ...diff.layouts.changed.map((k) => `- Changed ${code(k)} → check the regions of ${code(layoutFile(layoutOf(k)))}.`),
-      ...diff.layouts.removed.map((k) => `- Removed ${code(k)} → delete ${code(layoutFile(layoutOf(k)))} if nothing else uses it.`)
+      ...diff.layouts.added.map((k) =>
+        target.layoutSeeded
+          ? `- New ${code(k)} → ${code(target.layout(layoutOf(k)))} was seeded.`
+          : `- New ${code(k)} → its navigator ${code(target.layout(layoutOf(k)))} was generated: check the shell (theme, navigation menu) against its frame.`
+      ),
+      ...diff.layouts.changed.map((k) =>
+        target.layoutSeeded
+          ? `- Changed ${code(k)} → check the regions of ${code(target.layout(layoutOf(k)))}.`
+          : `- Changed ${code(k)} → its navigator ${code(target.layout(layoutOf(k)))} was regenerated: check the shell against its frame.`
+      ),
+      ...diff.layouts.removed.map((k) =>
+        target.layoutSeeded ? `- Removed ${code(k)} → delete ${code(target.layout(layoutOf(k)))} if nothing else uses it.` : `- Removed ${code(k)}: its navigator is gone.`
+      )
     ]);
     add('Modules', [
       ...diff.modules.added.map((m) => `- New module ${code(m)} (${code(`src/modules/${m}/`)}).`),
@@ -84,8 +110,8 @@ export function evolutionEntry({ diff, plan, version, date = new Date() }) {
     ]);
     add('Contracts', (diff.contracts ?? []).flatMap(contractChanges));
     add('App', [
-      ...(diff.app ? ['- App manifest changed (title, theme, routing or contracts): check `src/app/theme/theme.css` and the shell.'] : []),
-      ...(diff.navigation ? ['- Navigation changed: `src/common/navigation.gen.ts` was regenerated; check layouts that render it.'] : [])
+      ...(diff.app ? [`- App manifest changed (title, theme, routing or contracts): check ${code(target.theme)} and the shell.`] : []),
+      ...(diff.navigation ? [`- Navigation changed: ${code(target.navigation)} was regenerated; check layouts that render it.`] : [])
     ]);
   } else {
     blocks.push('_No design snapshot from the previous generation: only file-level changes are listed._');
@@ -97,7 +123,7 @@ export function evolutionEntry({ diff, plan, version, date = new Date() }) {
   );
   add(
     'Generated files edited by hand (not overwritten)',
-    plan.conflicts.map((f) => `- ${code(f)}: move the edit to a file without the \`@generated\` header, then \`feel-react build --refresh --force\`.`)
+    plan.conflicts.map((f) => `- ${code(f)}: move the edit to a file without the \`@generated\` header, then \`${target.generator} build --refresh --force\`.`)
   );
   add(
     'Files the design no longer produces, edited by hand',
@@ -106,13 +132,13 @@ export function evolutionEntry({ diff, plan, version, date = new Date() }) {
 
   const meaningful = blocks.filter((b) => b.startsWith('###'));
   if (meaningful.length === 0) return null;
-  return `## Refresh ${date.toISOString().slice(0, 10)} — feel-react ${version}\n\n${blocks.join('\n\n')}\n`;
+  return `## Refresh ${date.toISOString().slice(0, 10)} — ${target.generator} ${version}\n\n${blocks.join('\n\n')}\n`;
 }
 
-export function evolutionHeader(app) {
+export function evolutionHeader(app, target = REACT_TARGET) {
   return `# Evolution of ${app}
 
-What changed in \`specs/${app}\` since each \`feel-react build --refresh\`, and which files are yours to update.
+What changed in \`specs/${app}\` since each \`${target.generator} build --refresh\`, and which files are yours to update.
 Generated files were already rewritten. Work through every entry, run the quality gates, then delete this file.
 `;
 }

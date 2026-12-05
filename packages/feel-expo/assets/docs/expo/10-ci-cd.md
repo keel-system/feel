@@ -11,7 +11,7 @@ install or to copy into another service.
 
 | Workflow | When | What | Plan |
 |---|---|---|---|
-| `checks.yml` | Every pull request to `main` | `npm run check` (typecheck, lint, unit tests, web export) and `npm run accept` (the acceptance of the spec in a phone-sized Chromium) | Free |
+| `checks.yml` | Every pull request to `main` | `npm run check` (typecheck, lint, architecture rules, unit tests, web export) and `npm run accept` (the acceptance of the spec in a phone-sized Chromium) | Free |
 | `preview.yml` | Every push to `main` | The same checks, then the change to the testers' preview app: only the JavaScript (EAS Update, step 8) if the native side did not change, a new preview build if it did | Free |
 | `e2e.yml` | By hand | The acceptance on an Android emulator with Maestro (`.maestro/`), against the mock server | **Paid** |
 | `release.yml` | A tag `v*` | Production builds for both stores and their submission (step 6) | Free |

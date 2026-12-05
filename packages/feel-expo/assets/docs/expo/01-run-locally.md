@@ -36,7 +36,7 @@ native header, the keyboard and safe areas only show on a phone (step 2).
 ## The checks
 
 ```bash
-npm run check        # typecheck, lint, unit tests and web export — what CI runs
+npm run check        # typecheck, lint, architecture rules, unit tests and web export — what CI runs
 ```
 
 | Script | What it checks |

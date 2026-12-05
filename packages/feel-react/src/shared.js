@@ -45,3 +45,8 @@ export {
   pageView
 } from './scaffold/pages.js';
 export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';
+// Las unidades de trabajo de la orquestación (/feel-generate-<generador>): el shell y cada módulo, en el orden en que se
+// componen. El orden y el reparto en tandas son del diseño, no de la plataforma.
+export { MAX_PAGES_PER_UNIT, workUnits } from './scaffold/agent.js';
+// EVOLUTION.md tras un --refresh: el otro generador pasa su `target` (rutas de sus vistas y su nombre).
+export { EVOLUTION_FILE, REACT_TARGET, evolutionEntry, evolutionHeader } from './lib/evolution.js';

@@ -24,5 +24,11 @@ this app, worked out from its design.
 
 More steps arrive as the project grows: SDK upgrades.
 
+**With an agent.** Each step has a skill of this project that runs it with you: `feel-expo-eas-build` (steps 2–4),
+`feel-expo-eas-submit` (5–7), `feel-expo-eas-update` (8), `feel-expo-eas-push` (9, when the app has push),
+`feel-expo-eas-workflows` (10) and `feel-expo-eas-release` (shipping a new version, with step 11). They stop and tell
+you when a step needs one of your accounts, and ask before anything that spends your build quota or reaches your
+users.
+
 **Rule of this project: native builds always run in the cloud (EAS Build).** You never install Android Studio or
 Xcode. Your computer only needs Node {{node}} or later and a browser.

@@ -3,6 +3,7 @@
 
 import { stackFileContent } from '@feel-system/feel-core/gen';
 import { acceptFiles } from './accept.js';
+import { agentFiles } from './agent.js';
 import { appFiles } from './app.js';
 import { commonFiles } from './common.js';
 import { docsFiles } from './docs.js';
@@ -41,6 +42,7 @@ export async function scaffoldApp(model, { stack }) {
     ...maestroFiles(model, stack),
     ...workflowFiles(),
     ...docsFiles(model, stack),
+    ...agentFiles(model),
     generated('feel-stack.json', stackFileContent(stack))
   ];
 }

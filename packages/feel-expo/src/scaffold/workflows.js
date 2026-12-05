@@ -1,7 +1,7 @@
 // CI/CD con EAS Workflows (`.eas/workflows/`): los corre Expo en su nube, como los builds. Son del usuario (semillas,
 // como eas.json): se ajustan a cómo trabaja el equipo. docs/expo/10-ci-cd.md explica cada uno.
 //
-//   - checks.yml: cada pull request pasa typecheck, lint, tests, el export web y la aceptación web (Playwright).
+//   - checks.yml: cada pull request pasa typecheck, lint, feel:check, tests, el export web y la aceptación web (Playwright).
 //   - preview.yml: cada push a main pasa las mismas comprobaciones y lleva el cambio a los testers: si el código nativo
 //     no cambió (hay un build de preview con la misma huella), solo el JavaScript (EAS Update al canal preview); si
 //     cambió, un build de preview nuevo. Funciona en el plan gratuito de Expo.
@@ -28,8 +28,8 @@ const CHECK_STEPS = `    steps:
           npx playwright install --with-deps chromium
           npm run accept`;
 
-const checks = `# Quality gate of every pull request: typecheck, lint, unit tests, web export and the acceptance of the spec in a
-# phone-sized Chromium. The same as \`npm run check\` and \`npm run accept\` on your computer.
+const checks = `# Quality gate of every pull request: typecheck, lint, the architecture rules, unit tests, web export and the
+# acceptance of the spec in a phone-sized Chromium. The same as \`npm run check\` and \`npm run accept\` on your computer.
 # On demand, with this folder as it is: npm run workflow:checks. See docs/expo/10-ci-cd.md.
 name: Checks
 

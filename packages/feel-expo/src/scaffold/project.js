@@ -37,7 +37,10 @@ function packageJson(model) {
       doctor: 'expo-doctor',
       'export:web': 'expo export -p web',
       'native:check': 'expo prebuild --no-install --clean',
-      check: 'npm run typecheck && npm run lint && npm test && npm run export:web',
+      // The architecture rules ESLint cannot see (docs/feel/conventions/), and the catalog of the common components.
+      'feel:check': 'node scripts/feel-check.mjs',
+      'feel:catalog': 'node scripts/feel-check.mjs --write-catalog',
+      check: 'npm run typecheck && npm run lint && npm run feel:check && npm test && npm run export:web',
       accept: 'playwright test --project=acceptance',
       'design:screens': 'playwright test --project=design-screens',
       // Maestro is installed apart (it is not an npm package): see .maestro/README.md.
@@ -373,7 +376,7 @@ Start with [docs/expo/](docs/expo/) — each step says what it is, why, and how 
 npm install
 npm run mocks      # the stateful mock backend (another terminal)
 npm run web        # the app in the browser
-npm run check      # typecheck, lint, tests and web export: what CI runs
+npm run check      # typecheck, lint, feel:check, tests and web export: what CI runs
 npm run accept     # the acceptance derived from the spec, on the web export in a phone-sized Chromium
 npm run build:dev  # a development build for your phone, built by EAS (needs your Expo account)
 \`\`\`
@@ -393,6 +396,16 @@ npm run build:dev  # a development build for your phone, built by EAS (needs you
 
 App id: \`${stack.appId}\` (\`.dev\` and \`.preview\` for the other variants). Files with the \`@generated\` header are rewritten
 by \`feel-expo build --refresh\`; every other file is yours. A module never imports another module.
+
+## With an agent (Claude Code or opencode)
+
+\`/feel-generate-expo\` composes the screens faithfully to Figma: one builder per module, independent code and design
+reviews, and the acceptance as the judge. The conventions are in [docs/feel/](docs/feel/), and the project's skills
+(\`feel-expo-ui\`, \`-data\`, \`-routing\`, \`-forms\`, \`-state\` and the EAS ones: \`feel-expo-eas-build\`, \`-submit\`,
+\`-update\`, \`-workflows\`, \`-release\`) load on their own. Optional, for generic Expo questions and to read build logs,
+crashes and store reviews from the agent: Expo's official skills and MCP server
+(\`claude plugin install expo@claude-plugins-official --scope project\`, or \`npx skills add expo/skills\`; the server
+is \`.mcp.json\`). Where they disagree with this project, this project wins.
 `
   );
 }

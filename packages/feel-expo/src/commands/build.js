@@ -7,12 +7,16 @@ import {
   designSnapshot,
   gateDesign,
   planMaterialize,
+  diffDesign,
+  readGeneratedManifest,
   readStackConfig,
   resolveStack
 } from '@feel-system/feel-core/gen';
-import { GENERATOR, SUPPORTED_DSL, packageVersion, projectDirFor } from '../lib/assets.js';
+import { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from '@feel-system/feel-react/shared';
+import { GENERATOR, SKILL, SUPPORTED_DSL, packageVersion, projectDirFor } from '../lib/assets.js';
 import { SDK } from '../lib/stack-catalog.js';
 import { STACK_QUESTIONS, appIdOf } from '../lib/stack.js';
+import { EVOLUTION_TARGET } from '../scaffold/evolution.js';
 import { scaffoldApp } from '../scaffold/index.js';
 
 const rel = (from, to) => path.relative(from, to).split(path.sep).join('/') || '.';
@@ -58,6 +62,10 @@ export async function build(inputPath, { check = false, refresh = false, prune =
   const { stack, asked } = await resolveStack({ questions: STACK_QUESTIONS, existing: { ...saved, appId: id.appId }, defaults: defaults || check });
   const files = await scaffoldApp(model, { stack });
   const plan = planMaterialize(files, projectDir, { force });
+  const snapshot = designSnapshot(model);
+  const evolution = exists
+    ? evolutionEntry({ diff: diffDesign(readGeneratedManifest(projectDir)?.snapshot, snapshot), plan, version: packageVersion(), target: EVOLUTION_TARGET })
+    : null;
   const warning = nodeWarning();
 
   if (check) {
@@ -67,6 +75,10 @@ export async function build(inputPath, { check = false, refresh = false, prune =
       printList('Se actualizarían', plan.update, pc.cyan);
       printList('Conflictos: tocados a mano, no se pisarían sin --force', plan.conflicts, pc.yellow);
       printList('Huérfanos que --prune borraría', plan.prune, pc.dim);
+      if (evolution) console.log(`
+Entrada que se añadiría a ${EVOLUTION_FILE}:
+
+${evolution}`);
     }
     if (warning) console.log(pc.yellow(`  ${warning}`));
     if (plan.conflicts.length > 0) process.exitCode = 1;
@@ -81,9 +93,16 @@ export async function build(inputPath, { check = false, refresh = false, prune =
       dsl: model.dsl,
       app: model.name,
       design: { ready: gate.ready, acceptedUnready: gate.accepted },
-      snapshot: designSnapshot(model)
+      snapshot
     }
   });
+  if (evolution) {
+    const file = path.join(projectDir, EVOLUTION_FILE);
+    const previous = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : evolutionHeader(model.name, EVOLUTION_TARGET);
+    fs.writeFileSync(file, `${previous.trimEnd()}
+
+${evolution}`);
+  }
 
   const where = rel(workspace, projectDir);
   console.log(pc.green(`✔ ${where}: ${result.written.length} archivos escritos, ${plan.unchanged.length} sin cambios.`));
@@ -96,10 +115,12 @@ export async function build(inputPath, { check = false, refresh = false, prune =
   if (!prune) printList('Huérfanos del generador (feel-expo build --refresh --prune los borra)', plan.prune, pc.dim);
   printList('Huérfanos tocados a mano (no se borran)', plan.modifiedOrphans, pc.yellow);
   printList('Vistas del agente cuya semilla cambió (a reconciliar)', plan.reseeded, pc.cyan);
+  if (evolution) console.log(pc.cyan(`  ${EVOLUTION_FILE}: qué cambió en el diseño y qué archivos del agente revisar (/${SKILL} lo resuelve).`));
   if (gate.accepted) console.log(pc.yellow('  Generado con un diseño NO listo (--accept-unready): queda estampado en feel-generated.json.'));
   if (warning) console.log(pc.yellow(`  ${warning}`));
   if (!refresh) {
-    console.log(`\nSiguiente (docs/expo/ explica cada paso):\n  cd ${where}\n  npm install\n  npm run check     # typecheck, lint, tests y web, en local\n  npm run web       # la app en el navegador, contra los mocks`);
+    console.log(`\nSiguiente (docs/expo/ explica cada paso):\n  cd ${where}\n  npm install\n  npm run check     # typecheck, lint, tests y web, en local\n  npm run web       # la app en el navegador, contra los mocks
+  /${SKILL}  # con el agente: compone las pantallas fieles a Figma`);
     console.log(pc.dim('  En el móvil: un development build de EAS, en la nube (docs/expo/02-development-build.md).'));
   }
 }
