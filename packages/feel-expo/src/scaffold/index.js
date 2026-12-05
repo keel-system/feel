@@ -18,6 +18,7 @@ import { sharedFiles } from './shared.js';
 import { brandOf, complianceFile, storeConfigFile } from './store.js';
 import { themeFiles } from './theme.js';
 import { testFiles } from './tests.js';
+import { workflowFiles } from './workflows.js';
 
 export async function scaffoldApp(model, { stack }) {
   const brand = await brandOf(model);
@@ -38,6 +39,7 @@ export async function scaffoldApp(model, { stack }) {
     ...testFiles(model),
     ...acceptFiles(model),
     ...maestroFiles(model, stack),
+    ...workflowFiles(),
     ...docsFiles(model, stack),
     generated('feel-stack.json', stackFileContent(stack))
   ];

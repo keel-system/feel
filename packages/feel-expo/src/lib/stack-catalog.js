@@ -25,6 +25,8 @@ export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22
 
 export const DEPENDENCIES = {
   expo: { version: '~58.1.1', license: 'MIT', sdk: true },
+  // Solo es un config plugin (sin código nativo propio): http sin cifrar para los builds que hablan con los mocks (e2e).
+  'expo-build-properties': { version: '~58.0.12', license: 'MIT', sdk: true },
   'expo-constants': { version: '~58.0.16', license: 'MIT', sdk: true },
   'expo-dev-client': { version: '~58.0.22', license: 'MIT', sdk: true },
   'expo-device': { version: '~58.0.5', license: 'MIT', sdk: true, use: 'push' },

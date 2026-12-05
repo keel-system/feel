@@ -256,7 +256,7 @@ paso a paso con el agente.
 | E6 — aceptación web y Maestro | hecho | Web: `acceptanceFiles` de feel-core con un **dialecto** (`MOBILE_DIALECT` en `src/scaffold/accept.js`: tarjetas, hojas de opciones, selector de archivos, sin migas ni título), adaptador, Playwright a 412 px y servidor estático del export. Maestro: emisor neutral `gen/maestro.js` → `.maestro/` (63 flujos de 97 casos; el resto, listados en `.maestro/README.md`). Arreglos que destapó: grupos y repeaters con `role=group`, `aria-invalid`, `track` al entrar en la página, modal con route como `dialog`, `Link`/`navigate` que preguntan por cambios sin guardar, aviso sin conexión en la web. Medido sobre `store`: typecheck, lint, jest y **105/105 en Chromium** (94 casos + 11 capturas). Maestro sin ejecutar: necesita un build de preview (E7, cuenta de Expo) |
 | E7 — EAS Build y Submit | hecho | `src/scaffold/store.js` + `src/lib/png.js`: iconos (uno por variante, adaptativo y monocromo) y splash claro/oscuro provisionales con los colores del tema; `app.config.ts` con privacy manifest, permisos del selector de fotos (sin cámara ni micrófono, también en Android), `supportsTablet: false` y guarda de producción sin backend; `eas.json` con submit (Play: interna, borrador); `store.config.json` (EAS Metadata) y `docs/expo/store-compliance.md` sacada del diseño; scripts `submit:*` y `metadata:*`; docs 03–07. feel-core: la materialización admite archivos binarios. Medido sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20, `expo prebuild` de Android (targetSdk 36, iconos, permisos), `eas metadata:lint` válido y `eas.json` leído con `@expo/eas-json`. Sin ejecutar: builds y submits en EAS (cuentas del usuario) |
 | E8 — notificaciones push | hecho (falta probarlo en un teléfono) | feel-core: `mobile.push` (`register`, `unregister`, `ask`) en el schema de la app, `pushOf` en `gen/mobile.js`, `model.mobile.push`, `CHK-MOBILE-PUSH`, `feel describe` y `references/mobile.md`. feel-expo: `src/scaffold/push.js` → `src/notifications/push.gen.ts` (permiso según `ask`, token de Expo Push, registro y borrado al cerrar sesión, `data.url` al tocar), `<PushNotifications />` en el layout raíz, `expo-notifications` + `expo-device` solo con push, plugin con el icono monocromo y el color de la variante, `google-services.json` opcional (o `GOOGLE_SERVICES_JSON` de EAS), `docs/expo/09-push.md`. Medido sobre `store` con un contrato `devices`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y `expo prebuild` de Android (icono y color en el manifest, plugin de Google Services con el archivo). Sin probar: un push real (Firebase del usuario) e iOS (cuenta de Apple) |
-| E9 — EAS Update y Workflows | pendiente | |
+| E9 — EAS Update y Workflows | hecho (workflows sin ejecutar en EAS) | `src/common/lib/updates.ts` (`AppUpdates` en el layout raíz: busca al volver al primer plano, como mucho cada 15 min, y aplica en el siguiente arranque); scripts `update:preview`, `update:production` (10 %), `workflow:checks`, `workflow:e2e`; perfil `e2e` en `eas.json` (la app de preview contra los mocks: APK y simulador de iOS, canal propio) con `EXPO_PUBLIC_E2E`; `expo-build-properties` para permitir `http` solo en builds que no son de producción y van a los mocks o a un servidor `http://`; producción exige `https://`. `src/scaffold/workflows.js` → `.eas/workflows/` (semillas): `checks.yml` (PR: `check` + aceptación web), `e2e.yml` (push a main: fingerprint → get-build → repack o build → Maestro en emulador con los mocks en el mismo worker → update a preview), `release.yml` (tag `v*`: build + submit) y `hotfix.yml` (a mano: update a producción al 10 %). Docs 08 y 10, y «When it does not work» en la 02. feel-core: los scripts de Maestro van a los mocks por `localhost`. Medido sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y `expo prebuild` de Android por variante (cleartext solo en e2e; el manifest de debug lo mantiene para Metro). Sin ejecutar: los workflows en EAS (gastan créditos) y una actualización real en un build de preview |
 | E10 — observabilidad | pendiente | |
 | E11 — payload del agente y puertas | pendiente | |
 | E12 — fixture, golden y `expo-check` | pendiente | |
@@ -288,6 +288,29 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E9
+
+- **Un perfil `e2e`, no el de preview**: el de preview es el de los testers y apunta a su backend (variables del
+  entorno `preview` de EAS); los flujos de Maestro necesitan los datos de los mocks. `e2e` es la variante preview
+  (mismo id y esquema, los de los flujos) con `EXPO_PUBLIC_E2E=true`, que manda sobre cualquier URL, y canal propio
+  para que ninguna actualización le llegue. Android en APK; iOS como app de simulador (sin cuenta de Apple).
+- **Sin Metro, los mocks están en el equipo que corre el emulador**: `10.0.2.2` en Android y `localhost` en el
+  simulador de iOS (`env.ts`). El servidor de mocks se arranca en el `before_maestro_tests` del job `maestro`.
+- **Los scripts de Maestro (`runScript`) corren en el equipo, no en el teléfono**: `MOCKS_URL` por defecto es
+  `localhost` (corrige E6, que ponía `10.0.2.2`).
+- **`http` solo donde hace falta** (`expo-build-properties`, `usesCleartextTraffic`; `NSAllowsLocalNetworking` en
+  iOS): builds que no son de producción y van a los mocks (`e2e`) o a un backend `http://` de la red local.
+  Producción falla en EAS sin `https://`. El manifest de debug (development build) lo permite siempre para Metro.
+- **La huella del job `fingerprint` lleva el `env` del perfil `e2e`** (`APP_VARIANT`, `EXPO_PUBLIC_E2E`): cambian
+  `app.config.ts`, y con otro `env` nunca encontraría el build e2e. Medirlo en la primera ejecución.
+- **Workflows como semillas**: como `eas.json`, se ajustan a cada equipo. `release.yml` lleva iOS (se borra sin
+  cuenta de Apple); `e2e.yml` solo Android (el emulador basta y gasta menos).
+- **Las actualizaciones se aplican en el siguiente arranque**, nunca recargando con el usuario dentro; producción
+  empieza al 10 % (`update:edit` sube, `update:rollback` deshace).
+- **Cambiar de idioma dentro de la app sigue pendiente**: `i18n.ts` también lo lee la aceptación web en Node, y
+  guardar la elección (MMKV) o recargar (`expo-updates`) desde ahí la rompería. Hace falta separar la lectura del
+  idioma guardado en un archivo que la aceptación sustituya, como `expo-localization`.
 
 ### E8
 

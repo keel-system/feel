@@ -77,7 +77,7 @@ test('app.config.ts: iconos por variante, splash claro/oscuro, privacy manifest,
   assert.match(config, /'expo-image-picker',\n      \{\n[^}]*photosPermission: '[^']+',\n        cameraPermission: false,\n        microphonePermission: false,/);
   assert.match(config, /blockedPermissions: \['android\.permission\.CAMERA', 'android\.permission\.RECORD_AUDIO'\],/);
   assert.match(config, /web: \{ output: 'single', favicon: '\.\/assets\/images\/favicon\.png' \}/);
-  assert.match(config, /if \(VARIANT === 'production' && process\.env\.EAS_BUILD && !process\.env\.EXPO_PUBLIC_API_BASE_URL\) \{\n  throw new Error/);
+  assert.match(config, /if \(VARIANT === 'production' && process\.env\.EAS_BUILD && !API_URL\?\.startsWith\('https:\/\/'\)\) \{\n  throw new Error/);
 });
 
 test('eas.json y scripts: submit a la pista interna de Play en borrador; subir, ficha y su lint', () => {

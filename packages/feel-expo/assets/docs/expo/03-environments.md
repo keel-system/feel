@@ -20,8 +20,9 @@ your own phone at the same time.
 - Each build profile is tied to an **EAS environment** of the same name (`"environment": "preview"`): the variables
   you create there reach that build, and only that one.
 - `src/common/lib/env.ts` validates the variables when the app starts. Read them only through it.
-- A production build on EAS **fails on purpose** when `EXPO_PUBLIC_API_BASE_URL` is missing: without it the store
-  app would call the mocks of a computer that is not there.
+- A production build on EAS **fails on purpose** when `EXPO_PUBLIC_API_BASE_URL` is missing or is not `https://`:
+  without it the store app would call the mocks of a computer that is not there, and over `http://` the session
+  would travel in clear text.
 
 ## Public values and secrets
 
@@ -55,8 +56,9 @@ npx eas-cli@latest env:list --environment production
 On your computer, `.env` (copy `.env.example`) holds the values for `npm start` and `npm run web`. To use the ones of
 an EAS environment instead: `npx eas-cli@latest env:pull --environment preview` (writes `.env.local`, which git ignores).
 
-> Phones do not allow plain `http://` addresses in preview and production builds. The backend of those must be
-> `https://`.
+> Phones block plain `http://` in builds that do not run from Metro. `app.config.ts` only allows it when the backend
+> of a development or preview build is an `http://` address (a test server on your network) and in the `e2e` build
+> (step 10); production must be `https://`.
 
 ## Check it worked
 

@@ -85,24 +85,35 @@ const schema = z.object({
     .transform((value) => value === 'true'),
   /** Feature flags on in this build, comma-separated ids; unset: the defaults of the spec. */
   EXPO_PUBLIC_FEATURES: z.string().optional(),
+  /** The e2e build of eas.json (Maestro): always the mock server, whatever the environment says. */
+  EXPO_PUBLIC_E2E: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 const parsed = schema.parse({
   EXPO_PUBLIC_API_BASE_URL: process.env.EXPO_PUBLIC_API_BASE_URL || undefined,
   EXPO_PUBLIC_API_MOCKS: process.env.EXPO_PUBLIC_API_MOCKS || undefined,
   EXPO_PUBLIC_FEATURES: process.env.EXPO_PUBLIC_FEATURES || undefined,
+  EXPO_PUBLIC_E2E: process.env.EXPO_PUBLIC_E2E || undefined,
 });
 
 /**
  * The mock server runs on the computer that serves the app: in development the phone reaches it through the
- * same address it uses for Metro (hostUri), and the web through the page's host.
+ * same address it uses for Metro (hostUri), and the web through the page's host. A build without Metro (e2e) runs
+ * in an emulator, which sees that computer at 10.0.2.2, or in an iOS simulator, which shares its localhost.
  */
 function mocksUrl(): string {
-  const host = Platform.OS === 'web' ? globalThis.location?.hostname : Constants.expoConfig?.hostUri?.split(':')[0];
+  const host =
+    Platform.OS === 'web'
+      ? globalThis.location?.hostname
+      : (Constants.expoConfig?.hostUri?.split(':')[0] ?? (Platform.OS === 'android' ? '10.0.2.2' : 'localhost'));
   return \`http://\${host || 'localhost'}:\${MOCKS_PORT}\`;
 }
 
 function apiBaseUrl(): string {
+  if (parsed.EXPO_PUBLIC_E2E) return mocksUrl();
   if (parsed.EXPO_PUBLIC_API_BASE_URL) return parsed.EXPO_PUBLIC_API_BASE_URL;
   if (parsed.EXPO_PUBLIC_API_MOCKS) return mocksUrl();
   throw new Error('EXPO_PUBLIC_API_BASE_URL is required when EXPO_PUBLIC_API_MOCKS=false.');
@@ -111,7 +122,7 @@ function apiBaseUrl(): string {
 /** Typed, validated environment. Never read process.env elsewhere. */
 export const env = {
   apiBaseUrl: apiBaseUrl(),
-  apiMocks: !parsed.EXPO_PUBLIC_API_BASE_URL && parsed.EXPO_PUBLIC_API_MOCKS,
+  apiMocks: parsed.EXPO_PUBLIC_E2E || (!parsed.EXPO_PUBLIC_API_BASE_URL && parsed.EXPO_PUBLIC_API_MOCKS),
   features:
     parsed.EXPO_PUBLIC_FEATURES === undefined
       ? null
@@ -119,6 +130,58 @@ export const env = {
           .map((feature) => feature.trim())
           .filter(Boolean),
 } as const;
+`
+  );
+}
+
+export const UPDATES_FILE = 'src/common/lib/updates.ts';
+
+/**
+ * EAS Update: además de al arrancar (lo que hace expo-updates solo), la app busca una actualización al volver al
+ * primer plano, como mucho cada 15 minutos. La descarga y la aplica en el siguiente arranque: nunca recarga la
+ * pantalla con el usuario dentro.
+ */
+function updatesFile(model) {
+  return generated(
+    UPDATES_FILE,
+    `${HEADER(model.name)}// Over-the-air updates (EAS Update): docs/expo/08-updates.md.
+import * as Updates from 'expo-updates';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+
+/** At most one check every 15 minutes: coming back to the app is frequent, an update is not. */
+const INTERVAL = 15 * 60_000;
+let lastCheck = 0;
+
+/**
+ * Downloads the update of this build's channel, if there is one. It is applied on the next launch (expo-updates
+ * also checks on every launch): the screen is never reloaded while the user is in it.
+ */
+export async function fetchUpdate(): Promise<boolean> {
+  // Development builds load the code from Metro and the web has no updates.
+  if (__DEV__ || !Updates.isEnabled || Date.now() - lastCheck < INTERVAL) return false;
+  lastCheck = Date.now();
+  try {
+    const { isAvailable } = await Updates.checkForUpdateAsync();
+    if (!isAvailable) return false;
+    await Updates.fetchUpdateAsync();
+    return true;
+  } catch {
+    // Offline, or the update server did not answer: the next time the app comes back.
+    return false;
+  }
+}
+
+/** Mounted once in the root layout: looks for an update every time the app comes back to the foreground. */
+export function AppUpdates(): null {
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void fetchUpdate();
+    });
+    return () => subscription.remove();
+  }, []);
+  return null;
+}
 `
   );
 }
@@ -207,6 +270,7 @@ function rootLayout(model) {
     auth ? "import { restoreSession } from '../common/lib/auth.gen';" : null,
     errors ? `import { ${notice === 'toast' ? 'OFFLINE_TEXT, ' : ''}routeErrorsWith } from '../common/lib/errors.gen';` : null,
     "import { queryClient } from '../common/lib/query-client';",
+    "import { AppUpdates } from '../common/lib/updates';",
     "import { useSessionStore } from '../common/stores/session.store';",
     push ? "import { PushNotifications } from '../notifications/push.gen';" : null,
     notice === 'toast' ? "import { useToastStore } from '../common/stores/toast.store';" : null,
@@ -270,6 +334,7 @@ ${ready}
       <ThemeProvider>
         <StatusBar style="auto" />${notice === 'banner' ? '\n        <OfflineBanner />' : ''}${notice === 'toast' ? '\n        <OfflineToast />' : ''}
         <Stack screenOptions={{ headerShown: false }} />${push ? '\n        <PushNotifications />' : ''}
+        <AppUpdates />
         <Toaster />
         <ConfirmDialog />
       </ThemeProvider>
@@ -454,6 +519,7 @@ export function appFiles(model) {
     guardFile(model),
     ...notFoundFiles(model),
     ...onlineFiles(model),
-    ...i18nFiles(model)
+    ...i18nFiles(model),
+    updatesFile(model)
   ];
 }

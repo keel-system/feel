@@ -51,7 +51,13 @@ function packageJson(model) {
       // The App Store listing (store.config.json) to App Store Connect, and back.
       'metadata:push': eas('metadata:push --profile production'),
       'metadata:pull': eas('metadata:pull --profile production'),
-      'metadata:lint': eas('metadata:lint')
+      'metadata:lint': eas('metadata:lint'),
+      // Over-the-air updates (docs/expo/08-updates.md): add -m "what changed". Production starts with 10% of the phones.
+      'update:preview': eas('update --channel preview --environment preview'),
+      'update:production': eas('update --channel production --environment production --rollout-percentage 10'),
+      // The workflows of .eas/workflows/ on demand, with this folder as it is (docs/expo/10-ci-cd.md).
+      'workflow:checks': eas('workflow:run .eas/workflows/checks.yml'),
+      'workflow:e2e': eas('workflow:run .eas/workflows/e2e.yml')
     },
     dependencies: versionsOf(DEPENDENCIES, optionalUses(model)),
     devDependencies: versionsOf(DEV_DEPENDENCIES),
@@ -84,6 +90,7 @@ function appConfig(model, stack, brand) {
     "'expo-dev-client'",
     "'expo-secure-store'",
     "'expo-localization'",
+    "['expo-build-properties', { android: { usesCleartextTraffic: CLEARTEXT } }]",
     `[
       'expo-splash-screen',
       {
@@ -124,10 +131,14 @@ ${uses.has('push') ? "import { existsSync } from 'node:fs';\n" : ''}import proje
 type Variant = 'development' | 'preview' | 'production';
 
 const VARIANT = (process.env.APP_VARIANT ?? 'development') as Variant;
-// A store build without a backend would call the mocks of a computer that is not there: stop it on EAS Build.
-if (VARIANT === 'production' && process.env.EAS_BUILD && !process.env.EXPO_PUBLIC_API_BASE_URL) {
-  throw new Error('EXPO_PUBLIC_API_BASE_URL is not set in the production environment of EAS: see docs/expo/03-environments.md.');
+const API_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
+// A store build without a backend would call the mocks of a computer that is not there, and one over http would
+// send the session in clear text: stop both on EAS Build.
+if (VARIANT === 'production' && process.env.EAS_BUILD && !API_URL?.startsWith('https://')) {
+  throw new Error('EXPO_PUBLIC_API_BASE_URL must be an https:// URL in the production environment of EAS: see docs/expo/03-environments.md.');
 }
+// Plain http is only for builds that talk to the mocks (the e2e build of eas.json) or to a test server on your network.
+const CLEARTEXT = VARIANT !== 'production' && (process.env.EXPO_PUBLIC_E2E === 'true' || Boolean(API_URL?.startsWith('http://')));
 const APP_ID = '${stack.appId}';${uses.has('push') ? `
 // The Firebase config of the Android app, for push (docs/expo/09-push.md): an EAS file variable on EAS Build, or the
 // file next to this one. Without it the app builds, but Android cannot get a push token.
@@ -157,6 +168,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: false,
     // Only HTTPS (exempt): App Store Connect stops asking about export compliance on every upload.
     config: { usesNonExemptEncryption: false },
+    ...(CLEARTEXT ? { infoPlist: { NSAppTransportSecurity: { NSAllowsLocalNetworking: true } } } : {}),
     privacyManifests: {
       NSPrivacyAccessedAPITypes: [
 ${PRIVACY_MANIFEST.map(([type, reason]) => `        { NSPrivacyAccessedAPIType: '${type}', NSPrivacyAccessedAPITypeReasons: ['${reason}'] },`).join('\n')}
@@ -212,7 +224,17 @@ function easJson() {
         build: {
           development: profile('development', { developmentClient: true, distribution: 'internal' }),
           preview: profile('preview', { distribution: 'internal', android: { buildType: 'apk' } }),
-          production: profile('production', { autoIncrement: true })
+          production: profile('production', { autoIncrement: true }),
+          // The preview app wired to the mock server, for Maestro (.eas/workflows/e2e.yml): an Android emulator APK
+          // and an iOS simulator app, which need no Apple account. Its own channel: updates never reach it.
+          e2e: {
+            environment: 'preview',
+            channel: 'e2e',
+            env: { APP_VARIANT: 'preview', EXPO_PUBLIC_E2E: 'true' },
+            distribution: 'internal',
+            android: { buildType: 'apk' },
+            ios: { simulator: true }
+          }
         },
         submit: {
           production: {

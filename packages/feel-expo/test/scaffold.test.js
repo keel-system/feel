@@ -121,7 +121,7 @@ test('app.config.ts lleva el appId por variante y eas.json los tres perfiles', (
   assert.match(config, /const APP_ID = 'com\.example\.store';/);
   assert.match(config, /runtimeVersion: \{ policy: 'appVersion' \}/);
   const eas = JSON.parse(content('eas.json'));
-  assert.deepEqual(Object.keys(eas.build), ['development', 'preview', 'production']);
+  assert.deepEqual(Object.keys(eas.build), ['development', 'preview', 'production', 'e2e']);
   assert.equal(eas.build.development.developmentClient, true);
   assert.equal(eas.cli.appVersionSource, 'remote');
   assert.equal(byPath.get('eas.json').owner, 'agent', 'eas.json es del usuario (submit, credenciales)');

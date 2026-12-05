@@ -80,3 +80,19 @@ from the terminal. Edit a screen and save: the phone updates.
 The app opens on the phone, shows the start screen with the data of the mocks, and a change to a `*-screen.tsx`
 appears on the phone when you save. Build again only after a native change (`npx expo install` of a library with
 native code, or a change to `app.config.ts`).
+
+## When it does not work
+
+- **The build fails in "Install dependencies" with `npm ci can only install packages when your package.json and
+  package-lock.json … are in sync`.** EAS installs with `npm ci`, which is stricter than `npm install`. Rewrite the
+  lockfile and commit it: `npm install --package-lock-only`. Check it locally first: `npm ci --dry-run`.
+- **The phone does not find Metro.** On Windows, a Wi-Fi marked as **Public** blocks incoming connections: mark it
+  Private (Settings → Network & internet → your Wi-Fi) and allow ports 8081 (Metro) and 4318 (mocks) in the firewall,
+  from a PowerShell run as administrator:
+  `New-NetFirewallRule -DisplayName "Expo" -Direction Inbound -Protocol TCP -LocalPort 8081,4318 -Action Allow -Profile Private`.
+  Check from the phone's browser: `http://<your computer's IP>:8081/status` answers `packager-status:running`. Some
+  routers isolate devices from each other: then use another network or the phone's hotspot. If the computer has
+  more than one network (WSL, VPN), give Metro the right address:
+  `$env:REACT_NATIVE_PACKAGER_HOSTNAME="<IP>"; npm start`.
+- **`Cannot find native module '…'`.** The JavaScript asks for a library with native code that the installed build
+  does not have (it was added after the build). Build again (`npm run build:dev`) and install the new one.

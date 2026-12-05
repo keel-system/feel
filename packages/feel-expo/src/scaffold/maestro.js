@@ -27,12 +27,14 @@ The acceptance of the spec on a phone: one flow per case, generated from the sam
 (\`npm run accept\`). They tap the app by what a person sees: texts and accessibility labels. Do not edit them: they
 are rewritten by \`feel-expo build --refresh\`. See docs/expo/ for the whole path.
 
-Run them against a **preview** build (\`${stack.appId}.${MAESTRO_VARIANT}\`) that talks to the mock server:
+They run against the **e2e** build (\`${stack.appId}.${MAESTRO_VARIANT}\`, profile \`e2e\` of eas.json): the preview app
+wired to the mock server of the computer that runs the emulator or simulator. In the cloud, the \`e2e\` workflow
+(\`.eas/workflows/e2e.yml\`) builds it, starts the mocks and runs them: see docs/expo/10-ci-cd.md. On your computer:
 
 \`\`\`bash
 npm run mocks                                   # the stateful mock server, on port ${MOCKS_PORT}
-# a preview build with EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:${MOCKS_PORT} installed on an Android emulator
-maestro test .maestro                           # iOS simulator: maestro test -e MOCKS_URL=http://localhost:${MOCKS_PORT} .maestro
+# install the e2e build on an Android emulator or an iOS simulator, then:
+maestro test .maestro
 \`\`\`
 
 ${flows} flows. These cases stay in the web acceptance only (Maestro cannot check them the same way on Android and iOS):
