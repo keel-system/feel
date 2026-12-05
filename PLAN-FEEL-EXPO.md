@@ -323,6 +323,11 @@ paso a paso con el agente.
 - **Un build de preview no llega a los mocks**: sin Metro no hay `hostUri`, `localhost` es el teléfono y Android bloquea
   `http://` en release. Para E9: los flujos de Maestro en EAS Workflows levantan el servidor de mocks en el mismo job
   (o el perfil `preview` apunta a un backend de prueba con HTTPS).
+- **Los radios del tema, números en px** (corrige E0/E4): NativeWind da a `borderRadius` el valor de la variable tal
+  cual y un `TextInput` de Android cierra la app con `'0.5rem'` (en la web y en jest no se ve). `tokens.ts` lleva px
+  y `ThemeProvider` les pone la unidad en la web. Un proyecto ya generado tiene que cambiar su `tokens.ts` (semilla).
+- **El JS de Metro y el build instalado deben coincidir en módulos nativos**: servir la rama con push a un build sin
+  `expo-notifications` rompe el layout raíz (`Cannot find native module 'ExpoDevice'`).
 - **Medido**: proyecto `@asuridev/store` en EAS, development build de Android en la nube terminado (keystore de
   `.dev` creado por EAS, `versionCode` remoto).
 
