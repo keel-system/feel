@@ -137,10 +137,11 @@ Te pregunta el stack (`--defaults` toma lo de por defecto) y crea **`apps/<app>-
 - **Formularios**: React Hook Form + Zod, con la validación que dice el diseño.
 - **Tema**: los tokens de `@feel-system/ui` convertidos a RGB para **NativeWind** (Tailwind en React Native),
   en claro y oscuro.
-- **Mocks**: un servidor con estado derivado de los contratos. La app arranca sin backend.
+- **Mocks**: un servidor con estado derivado de los contratos. La app arranca sin backend (en qué se diferencia de
+  feel-react: paso 5).
 - **Servicios de EAS cableados**:
   - `app.config.ts` con tres variantes: development, preview y production;
-  - `eas.json` con los perfiles de build y de submit;
+  - `eas.json` con los perfiles de build y de submit (qué son: paso 7);
   - iconos y splash provisionales con los colores del tema;
   - la ficha de la tienda;
   - EAS Workflows;
@@ -215,6 +216,22 @@ npm run check     # typecheck, lint, feel:check, tests y export web
 **Cómo sabes que salió bien.** La portada carga con datos de los mocks, navegas entre módulos, una página protegida
 te lleva al login y `npm run check` termina sin errores.
 
+### ¿Y en feel-react? Los mocks funcionan distinto
+
+En los dos generadores la app arranca sin backend, pero por caminos distintos:
+
+| | feel-react (web) | feel-expo (móvil) |
+|---|---|---|
+| Dónde viven los mocks | **Dentro del navegador**: con `VITE_API_MOCKS=true`, `main.tsx` carga **MSW**, un *service worker* que intercepta cada `fetch` y responde con los `src/api/<servicio>/mocks.gen.ts` | **En un servidor aparte** de tu PC (`accept/mock-server.mjs`, puerto 4318): la app lo llama por HTTP |
+| Qué arrancas | Solo `npm run dev` | `npm run mocks` **y** la app |
+| El servidor con estado | Existe también, pero solo para la aceptación: Playwright lo levanta solo en `npm run accept` | Es el que usa la app, el de la aceptación y el de Maestro |
+| Backend real | `VITE_API_MOCKS=false` + `VITE_API_BASE_URL` | `EXPO_PUBLIC_API_BASE_URL` (en `.env` o en el entorno de EAS) |
+
+**Por qué.** Un teléfono no tiene *service workers*, así que las llamadas tienen que salir de verdad hacia un
+servidor. La app lo busca en tu PC: en desarrollo, en la misma IP que usa para llegar a Metro; en la web, en el host
+de la página. El proyecto Expo también trae los `mocks.gen.ts` de MSW, porque la capa de API es compartida con
+feel-react, pero no los usa para arrancar.
+
 ---
 
 ## 6. Login en Expo con `--device`
@@ -276,6 +293,44 @@ git add eas-project.json && git commit -m "Proyecto de EAS"
 
 Cada una tiene su icono (con otro color, para distinguirlas), su esquema de enlaces profundos y su canal de
 actualizaciones. La variante la elige la variable `APP_VARIANT`, que pone cada perfil de `eas.json`.
+
+### `eas.json`: perfiles de build y de submit
+
+`eas.json` le dice a EAS **cómo compilar** la app (sección `build`) y **cómo subirla a las tiendas** (sección
+`submit`). Un **perfil** es una receta con nombre dentro de cada sección: `eas build --profile preview` compila con la
+receta `preview`. Los scripts ya llevan el perfil dentro: `npm run build:dev` usa `development`, `build:preview` usa
+`preview` y `build:prod` usa `production`.
+
+**Perfiles de build** (qué se compila):
+
+| Perfil | Qué produce | Opciones clave |
+|---|---|---|
+| `development` | La app *(Dev)* con las herramientas de desarrollo: carga el JS desde Metro | `developmentClient: true`, `distribution: internal` (se instala por enlace o QR) |
+| `preview` | La app real para testers, sin tu PC | `distribution: internal`; en Android un **APK** (instalable desde un enlace) |
+| `production` | La versión para las tiendas | En Android un **AAB** (el formato que exige Google Play); `autoIncrement` sube solo el número de build |
+| `e2e` | La app de preview conectada a los mocks, para Maestro (paso 13) | Además, en iOS, un build de **simulador** |
+
+Cada perfil fija también:
+- **`APP_VARIANT`**: la variante de la tabla anterior.
+- **`environment`**: qué variables de entorno de EAS usa (paso 11).
+- **`channel`**: el canal por el que esa app recibe las actualizaciones (paso 12).
+
+**Qué es submit.** *Submit* es **subir un build ya compilado a una tienda**. `eas build` te da el archivo de la app;
+`eas submit` lo entrega a **Google Play Console** o a **App Store Connect** (TestFlight), donde se revisa y se
+publica. Sin EAS Submit se hace a mano:
+- en Android, subiendo el AAB en la web de Play Console;
+- en iOS, con Xcode o Transporter, **en un Mac**.
+
+Con EAS Submit se hace desde la nube, con las credenciales guardadas en EAS, y se puede automatizar (`release.yml`).
+
+El **perfil de submit** `production` dice a dónde va cada plataforma:
+- **Android**: a la pista **`internal`** (testing interno, solo los testers que invites) y como **`draft`**
+  (borrador). Google solo admite borradores por la API en una app nueva, y tú decides en Play Console cuándo pasarla
+  a revisión o a producción.
+- **iOS**: a **TestFlight**. Está vacío porque el primer `eas submit` pide la cuenta de Apple y crea la app; después
+  se apunta ahí su `ascAppId`.
+
+`eas.json` es **tuyo** (semilla): cámbialo cuando tu equipo lo necesite (otra pista de Play, más perfiles).
 
 ---
 
@@ -458,6 +513,64 @@ no, un update rompería sus apps, así que se compila uno nuevo.
 Para que arranquen solos: expo.dev → tu proyecto → **Project settings → GitHub**, e instala la app de Expo en el
 repo. Mientras tanto, a mano: `npm run workflow:checks` y `npm run workflow:preview`. Detalle:
 [`10-ci-cd.md`](packages/feel-expo/assets/docs/expo/10-ci-cd.md).
+
+### Maestro: la aceptación en el teléfono de verdad
+
+**Qué es.** [Maestro](https://maestro.dev) es una herramienta de pruebas de punta a punta (*end-to-end*) para apps
+móviles. Abre tu app **real** en un emulador, un simulador o un teléfono, y la usa como una persona: toca, escribe,
+hace scroll y comprueba que aparece lo que debe. Cada prueba es un **flujo** en YAML, sin código:
+
+```yaml
+# .maestro/catalog/product-detail/01-muestra-sus-secciones-con-los-datos.yaml (recortado)
+appId: com.example.store.preview
+---
+- launchApp:
+    clearState: true                       # abre la app desde cero
+- runScript:
+    file: ../scripts/mocks.js
+    env: { ACTION: reset }                 # deja los mocks en su estado inicial
+- openLink: "store-preview://catalog/p-1"  # entra por enlace profundo a un producto
+- scrollUntilVisible:
+    element: "Desk lamp"                   # hace scroll hasta ver el nombre del producto
+```
+
+Busca los elementos **por lo que ve el usuario** (textos y etiquetas de accesibilidad), no por ids internos: si
+cambias el aspecto pero la pantalla dice lo mismo, la prueba sigue valiendo.
+
+**Maestro no es de Expo.** Es una herramienta independiente y de código abierto, de la empresa mobile.dev, que sirve
+para cualquier app móvil (nativas en Kotlin o Swift, Flutter, React Native…). Expo la **integra**: EAS Workflows tiene
+un job `maestro` que arranca un emulador en sus servidores, ejecuta los flujos y graba la pantalla. Esa parte es la
+que pide plan de pago. En local, Maestro se instala aparte, con su propio instalador (no es un paquete npm), y no
+necesita cuenta de Expo.
+
+| | Quién la hace | Para qué |
+|---|---|---|
+| Expo, Expo Router, EAS (Build, Submit, Update, Workflows) | Expo | El framework y sus servicios en la nube |
+| **Maestro** | mobile.dev (independiente) | Ejecutar los flujos en la app nativa |
+| Playwright | Microsoft | La aceptación web |
+
+**Para qué sirve en feel-expo.** Los mismos casos del diseño se comprueban de dos formas:
+
+| | Aceptación web | Maestro |
+|---|---|---|
+| Dónde corre | Chromium a 412 px, sobre la versión web | La app nativa en Android o iOS |
+| Comando | `npm run accept` | `npm run accept:native` (`maestro test .maestro`) |
+| Qué detecta | Que cada página hace lo que dice el spec | Además, lo que solo falla en el teléfono: gestos, teclado, permisos, navegación nativa, enlaces profundos |
+
+feel-expo genera los flujos en `.maestro/` (63 para la app de ejemplo `store`). Los casos que Maestro no puede
+comprobar igual en Android y en iOS se quedan solo en la aceptación web, y `.maestro/README.md` los lista con el
+motivo: las migas, los eventos de analítica, elegir un archivo del teléfono… Los flujos llevan la cabecera
+`@generated`: no se editan y se reescriben con `--refresh`.
+
+**Cómo se ejecutan.** Contra el build **`e2e`** (la app de preview conectada a los mocks):
+- **En la nube**: `npm run workflow:e2e`, con plan de pago. EAS compila (o reempaqueta el último build con el JS
+  nuevo), levanta los mocks en la misma máquina y corre los flujos en un emulador.
+- **En local, gratis**:
+  1. Instala Maestro.
+  2. Compila el build con `npx eas-cli@latest build --profile e2e --platform android` e instálalo en un emulador
+     Android. El emulador necesita Android Studio (o al menos su emulador), aunque el build siga haciéndose en EAS.
+  3. Arranca `npm run mocks`.
+  4. Ejecuta `npm run accept:native`.
 
 ---
 
