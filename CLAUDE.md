@@ -5,7 +5,8 @@ archivo es para trabajar **en el repo**; los workspaces que siembra `feel init` 
 `feel-react` llevan su propio `CLAUDE.md`/`AGENTS.md`. Uso de punta a punta: [`README.md`](README.md). Estado de
 los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md). Plan del DSL 0.2 (características
 de SPA que faltan, cada una con su soporte en feel-react): [`completed_plans/PLAN-DSL.md`](completed_plans/PLAN-DSL.md). Plan y estado del
-generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md).
+generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md); su recorrido para un
+desarrollador, de punta a punta: [`GUIA-FEEL-EXPO.md`](GUIA-FEEL-EXPO.md).
 
 ## Mapa
 

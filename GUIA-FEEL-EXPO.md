@@ -1,0 +1,542 @@
+# Guía feel-expo: del diseño a la app en el teléfono (y en las tiendas)
+
+Esta guía cuenta, paso a paso, lo que hace un desarrollador para convertir un diseño de feel en una app móvil
+Android + iOS con **feel-expo**. Cada paso dice qué ejecutar y, sobre todo, **qué está pasando por debajo**: cuando
+algo falle, sabrás en qué capa mirar.
+
+Para el detalle de cada servicio de Expo, el proyecto generado trae su propia ruta de aprendizaje en inglés,
+`docs/expo/00…11`. Aquí se resume y se enlaza (las fuentes están en
+[`packages/feel-expo/assets/docs/expo/`](packages/feel-expo/assets/docs/expo/)). El estado y las decisiones del
+generador están en [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md).
+
+---
+
+## 0. El mapa
+
+```
+ TU PC                                                     NUBE DE EXPO (EAS)
+ ─────                                                     ──────────────────
+ ① diseño validado   specs/<app>/*.feel.yaml
+        │  feel-expo build
+        ▼
+ ② apps/<app>-expo/  (repo git propio)
+        │  npm install · npm run mocks · npm run web
+        ▼
+ ③ la app en el navegador, contra mocks            ④ eas login --device · eas init
+                                                           │
+                                                           ▼
+                                                    ⑤ development build ──► QR ──► 📱
+        ┌──────────── Metro (npm start) sirve el JS ─────────────────────────────┘
+        ▼
+ ⑥ /feel-generate-expo: los agentes completan las pantallas
+        │
+        ▼                                           ⑦ build de preview ──► testers
+                                                    ⑧ eas update ──► JS nuevo sin build
+                                                    ⑨ EAS Workflows (CI)
+                                                    ⑩ submit ──► TestFlight / Google Play
+```
+
+**La regla de oro: los builds nativos se hacen en la nube.** Compilar una app Android pide el SDK de Android y
+Gradle; una de iOS pide un Mac con Xcode. feel-expo no te pide ninguno de los dos. En tu equipo corre todo lo que
+es JavaScript (typecheck, lint, tests, la versión web, la aceptación) y **EAS Build** compila los binarios en
+servidores de Expo. La contrapartida es que necesitas una cuenta de Expo desde el primer build para el teléfono.
+
+---
+
+## 1. Requisitos
+
+| Qué | Por qué |
+|---|---|
+| **Node 22.13 o posterior** y **git** | Lo exige el SDK 58 de Expo; git, porque EAS sube el repositorio del proyecto |
+| **feel-system instalado** (ver abajo) | Los paquetes aún no están en npm: se usan desde este repo |
+| **Cuenta de Expo** (gratuita) | Desde el primer build para el teléfono. [expo.dev/signup](https://expo.dev/signup) |
+| **Un teléfono Android** | Para empezar. No hace falta cuenta de Google para instalar builds de desarrollo |
+| *(Opcional)* **Apple Developer Program**, 99 USD/año | Apple solo deja instalar builds en un iPhone físico con una cuenta de pago |
+| *(Para publicar)* **Google Play Console**, 25 USD una vez | Solo para subir a la tienda |
+
+```bash
+git clone <este repo> feel-system && cd feel-system
+npm install
+npm run build                                          # compila @feel-system/ui (los tokens del tema salen de aquí)
+npm link -w packages/feel-core -w packages/feel-expo   # comandos `feel` y `feel-expo` globales
+```
+
+**Qué está pasando.** `npm link` crea en tu instalación global de npm un enlace a cada paquete, así `feel` y
+`feel-expo` funcionan desde cualquier carpeta sin publicarlos. `npm run build` compila la librería CSS de la que
+feel-expo lee los colores, radios y tipografía del tema.
+
+> En **Git Bash sobre Windows**, `export MSYS_NO_PATHCONV=1`: si no, Git Bash convierte argumentos como `/` en
+> rutas de Windows.
+
+---
+
+## 2. Partir de un diseño listo
+
+El generador no inventa nada: traduce un diseño **validado**. Si aún no lo tienes, el
+[README](README.md#guía-paso-a-paso) cuenta los pasos 1 a 3: `feel init`, `/feel-design` con el diseñador y los
+contratos de los backends. Lo importante:
+
+```bash
+feel validate <app> --ready
+```
+
+**Qué está pasando.** `--ready` comprueba que el diseño está completo, no solo bien escrito:
+- cada página y layout está aprobado (`status: ready`);
+- cada sección con datos cita una operación real de un contrato (o de uno provisional, con aviso);
+- las rutas no chocan.
+
+Si pasa, cualquier generador (React o Expo) puede producir una app que arranca.
+
+### El bloque `mobile` (opcional)
+
+El mismo diseño sirve para la web y el móvil. Lo que solo tiene sentido en el teléfono va en un bloque `mobile`.
+**Sin bloque, una heurística ya decide**, y `feel describe <app>` te muestra qué eligió:
+
+```yaml
+# specs/<app>/app.feel.yaml
+mobile:
+  navigation: tabs        # tabs (barra inferior) · drawer (menú lateral) · stack (sin navegación)
+  push:                   # solo si la app manda notificaciones
+    register: devices.registerDevice
+    unregister: devices.unregisterDevice
+    ask: signIn           # signIn · launch · manual
+```
+
+- **`tabs`** cuando hay entre 2 y 5 destinos del mismo layout; cada módulo necesita su `navigation.icon` (Material
+  Symbols).
+- **`drawer`** cuando son más, o alguna entrada lleva a otro layout. Por ejemplo, una zona de administración: una
+  barra de pestañas no podría saltar a ella.
+- Un modal puede declarar `mobile: { presentation: sheet | fullscreen }`. En el teléfono sube desde abajo o
+  ocupa la pantalla.
+
+Los criterios completos están en la skill `/feel-design`
+([`references/mobile.md`](packages/feel-core/assets/skills/feel-design/references/mobile.md)). Tras tocar el bloque,
+`feel validate <app> --ready` otra vez: hay reglas propias (`CHK-MOBILE-NAV`, `CHK-MOBILE-TABS`, `CHK-MOBILE-PUSH`).
+
+---
+
+## 3. Generar el proyecto
+
+Desde el workspace de diseño:
+
+```bash
+feel-expo build specs/<app> --app-id com.tuempresa.app
+```
+
+Te pregunta el stack (`--defaults` toma lo de por defecto) y crea **`apps/<app>-expo/`**.
+
+**Qué está pasando.** feel-expo carga el modelo de la app (el mismo que usa feel-react) y escribe un proyecto
+**Expo SDK 58 + React Native 0.88**:
+
+- **Rutas de Expo Router** en `src/app/`. Hay un grupo por layout del diseño y, dentro, un subgrupo por módulo con
+  su pila. El `_layout.tsx` de cada grupo es la navegación que decidió el bloque `mobile`: `Tabs`, `Drawer` o
+  `Stack`. Las páginas con acceso restringido pasan por una guarda que manda al login o a "prohibido".
+- **Datos y estado**: TanStack Query para el servidor y Zustand para el estado local. Lo que persiste va en
+  MMKV, y la sesión en SecureStore o en memoria. Las capas de API, sesión y paginación son **las mismas** que en
+  feel-react, compartidas, no copiadas.
+- **Formularios**: React Hook Form + Zod, con la validación que dice el diseño.
+- **Tema**: los tokens de `@feel-system/ui` convertidos a RGB para **NativeWind** (Tailwind en React Native),
+  en claro y oscuro.
+- **Mocks**: un servidor con estado derivado de los contratos. La app arranca sin backend.
+- **Servicios de EAS cableados**:
+  - `app.config.ts` con tres variantes: development, preview y production;
+  - `eas.json` con los perfiles de build y de submit;
+  - iconos y splash provisionales con los colores del tema;
+  - la ficha de la tienda;
+  - EAS Workflows;
+  - Sentry;
+  - push, si lo declaraste.
+- **El payload del agente**: skills, agentes revisores y `docs/feel/` con las convenciones (paso 10).
+
+Cada archivo tiene **dueño**, y lo registra `feel-generated.json`:
+- **Generador**: llevan la cabecera `@generated` y se reescriben en cada `--refresh`. No se editan: se cambia el
+  diseño.
+- **Agente o tú**: las pantallas (`*-screen.tsx`), los componentes de `common/`, el tema y `eas.json`. Se siembran
+  una vez y después son tuyos.
+
+**Sobre `--app-id`.** Es el identificador en las tiendas: el `bundleIdentifier` de iOS y el `package` de Android.
+Se guarda en `feel-stack.json` y **no se puede cambiar después de publicar**: para la tienda sería otra app. Sin
+él, el proyecto usa uno provisional (`dev.feel.<app>`) que sirve para desarrollar, y la lista de cumplimiento te lo
+marcará como bloqueante.
+
+> ¿Quieres ver qué haría sin escribir nada? `feel-expo check specs/<app>`.
+
+---
+
+## 4. El proyecto en su propio repo git e instalar
+
+```bash
+cd apps/<app>-expo
+git init && git add -A && git commit -m "Proyecto generado por feel-expo"
+npm install                         # ~10–20 min la primera vez en Windows
+npm install --package-lock-only     # reescribe el lockfile para que npm ci lo acepte
+npm ci --dry-run                    # comprueba lo que hará EAS
+git add package-lock.json && git commit -m "lockfile"
+```
+
+**Qué está pasando.**
+
+- **Repo propio, fuera de cualquier monorepo.** EAS Build no sube una carpeta: sube el **repositorio git** que la
+  contiene, respetando el `.gitignore`.
+  - Dentro de un monorepo subiría todo el monorepo.
+  - En una carpeta ignorada por git no subiría nada.
+  - Con un repo propio, sube exactamente el proyecto.
+- **El baile del lockfile.** EAS instala con `npm ci`, que exige que `package.json` y `package-lock.json`
+  coincidan al milímetro. El primer `npm install` deja un lockfile que `npm ci` rechaza: es un bug de npm con las
+  dependencias *peer* opcionales. `--package-lock-only` lo reescribe sin tocar `node_modules`, y `npm ci --dry-run`
+  te confirma en segundos que EAS no fallará en "Install dependencies". Si te saltas esto, lo descubres tras
+  esperar en la cola de EAS.
+
+---
+
+## 5. Verlo funcionar en local, sin cuenta
+
+```bash
+npm run mocks     # terminal 1: servidor de mocks con estado en el puerto 4318
+npm run web       # terminal 2: la app en el navegador
+npm run check     # typecheck, lint, feel:check, tests y export web
+```
+
+**Qué está pasando.**
+
+- `npm run mocks` levanta un servidor HTTP que responde lo que dicen los contratos y **recuerda** lo que haces. Si
+  creas un producto, aparece en la lista. Es el mismo servidor que usan las pruebas de aceptación.
+- `npm run web` arranca la app con **react-native-web**: tus componentes de React Native pintados como HTML. No es
+  idéntico al teléfono (fuentes, gestos, teclado), pero sirve para iterar rápido y es donde corre la aceptación
+  automática.
+- `npm run check` es la puerta de calidad local:
+  - **typecheck**, también con las rutas tipadas de Expo Router;
+  - **lint**;
+  - **feel:check**, las reglas de arquitectura que ESLint no ve: imports entre módulos, colores fuera del tema y
+    archivos generados editados a mano;
+  - **jest**;
+  - **el export web**: si compila para producción, compila.
+
+**Cómo sabes que salió bien.** La portada carga con datos de los mocks, navegas entre módulos, una página protegida
+te lleva al login y `npm run check` termina sin errores.
+
+---
+
+## 6. Login en Expo con `--device`
+
+```bash
+npx eas-cli@latest login --device
+npx eas-cli@latest whoami          # debe imprimir tu usuario
+```
+
+**Qué está pasando.** `eas login` tiene varias formas de autenticarte:
+
+| Forma | Cómo | Cuándo |
+|---|---|---|
+| *(por defecto)* navegador | El CLI abre tu navegador y espera la vuelta en un puerto local | Cuando el terminal puede abrir el navegador y recibir la respuesta |
+| **`--device`** | El CLI te da una **URL y un código**. Los abres en el navegador de **cualquier dispositivo** (el PC, el móvil), apruebas el acceso con tu cuenta y el CLI, que estaba consultando a Expo, recibe la sesión | **La que funciona siempre**: Git Bash, WSL, terminales sin navegador, redes que bloquean el puerto de vuelta |
+| `--no-browser` | Usuario y contraseña en el terminal | Cuentas sin SSO ni 2FA complicada |
+| `--sso` | Inicio de sesión único de tu organización | Cuentas de empresa |
+
+Con `--device` el CLI no necesita que el navegador "vuelva" a él. El login se completa del lado de Expo y el CLI
+solo pregunta "¿ya aprobó?" hasta que la respuesta es sí; es el mismo flujo que usan las teles para iniciar
+sesión. La sesión queda guardada en tu carpeta de usuario y sirve para todos tus proyectos hasta que hagas
+`npx eas-cli@latest logout`.
+
+**¿Por qué `npx eas-cli@latest` y no una dependencia?** Es lo que recomienda Expo: el CLI de EAS cambia a menudo y
+habla con servicios que también cambian, así que conviene usar siempre el último. `eas.json` fija la versión mínima
+que el proyecto acepta. Si lo prefieres corto, `npm install -g eas-cli` y escribe `eas …`. Los scripts del
+proyecto (`npm run build:dev` y compañía) ya llevan el `npx eas-cli@latest` dentro.
+
+---
+
+## 7. Crear el proyecto en EAS
+
+```bash
+npx eas-cli@latest init
+```
+
+Crea el proyecto en tu cuenta y te imprime su **project id**. Cópialo, junto con tu usuario, en
+`eas-project.json`:
+
+```json
+{ "owner": "tu-usuario-de-expo", "projectId": "el-id-que-imprimió-eas-init" }
+```
+
+```bash
+git add eas-project.json && git commit -m "Proyecto de EAS"
+```
+
+**Qué está pasando.** Normalmente `eas init` escribiría el id en `app.json`. Aquí la configuración es
+**`app.config.ts`**, código que se evalúa en cada build, y EAS no puede editar código. Por eso `app.config.ts` lee
+`eas-project.json`. No es un secreto: versiónalo.
+
+**Las tres variantes.** `app.config.ts` produce tres apps distintas que conviven en el mismo teléfono:
+
+| Variante | appId | Nombre | Para qué |
+|---|---|---|---|
+| development | `com.tuempresa.app.dev` | *App (Dev)* | Desarrollo: carga el JS desde tu PC |
+| preview | `com.tuempresa.app.preview` | *App (Preview)* | Testers: la app real, sin tu PC |
+| production | `com.tuempresa.app` | *App* | Las tiendas |
+
+Cada una tiene su icono (con otro color, para distinguirlas), su esquema de enlaces profundos y su canal de
+actualizaciones. La variante la elige la variable `APP_VARIANT`, que pone cada perfil de `eas.json`.
+
+---
+
+## 8. El primer development build (Android)
+
+```bash
+npm run build:dev -- --platform android
+```
+
+La primera vez EAS pregunta si **genera un keystore**: responde que sí.
+
+**Qué está pasando en la nube:**
+
+1. **Subida.** El CLI empaqueta tu repo git (lo versionado, respetando `.gitignore`) y lo sube.
+2. **Cola.** En el plan gratuito, tu build espera turno en una cola de menor prioridad: unos minutos, a veces más.
+3. **`npm ci`.** El servidor instala las dependencias exactas del lockfile. De ahí el baile del paso 4.
+4. **Prebuild (CNG).** Expo genera la carpeta nativa `android/` a partir de `app.config.ts` y de los **config
+   plugins**: appId, permisos, iconos, splash, esquema de enlaces y Sentry. Por eso el proyecto no versiona
+   `android/` ni `ios/`: se regeneran en cada build (*Continuous Native Generation*).
+5. **Gradle** compila y **firma** con el keystore. EAS lo genera y lo custodia. **No pierdas el acceso a tu cuenta
+   de Expo**: la versión de tienda debe firmarse siempre con la misma clave.
+6. **Artefacto.** Al terminar (10–20 min), el terminal muestra un **QR y un enlace**.
+
+Abre el enlace en el teléfono e instala. Android pedirá permitir instalaciones desde el navegador. Verás
+**App (Dev)** en el cajón de apps.
+
+> **iOS** (con Apple Developer Program): primero `npx eas-cli@latest device:create` para registrar tu iPhone
+> (abres el enlace en el iPhone), y después `npm run build:dev -- --platform ios`. EAS te pide la cuenta de Apple y
+> crea el certificado y el perfil. En el iPhone, activa **Ajustes → Privacidad y seguridad → Modo desarrollador**.
+
+Detalle: [`docs/expo/02-development-build.md`](packages/feel-expo/assets/docs/expo/02-development-build.md).
+
+---
+
+## 9. Trabajar con el teléfono
+
+```bash
+npm run mocks     # terminal 1
+npm start         # terminal 2: Metro (expo start --dev-client)
+```
+
+Abre **App (Dev)** en el teléfono. Encontrará el Metro de tu PC (misma Wi-Fi), o escanea el QR del terminal.
+
+**Qué está pasando.** Un development build es **la parte nativa de tu app con las herramientas de desarrollo
+dentro, pero sin tu JavaScript**. Al abrirse, pide el JS a **Metro**, el empaquetador que corre en tu PC: cada vez
+que guardas un archivo, Metro manda el cambio y la pantalla se actualiza sin perder el estado (Fast Refresh).
+
+- **No hace falta otro build** para cambios de JavaScript: pantallas, textos, lógica y estilos.
+- **Sí hace falta otro build** para cambios **nativos**:
+  - una librería con código nativo (`npx expo install …`);
+  - un permiso;
+  - un cambio en `app.config.ts`.
+
+  El síntoma de olvidarlo es `Cannot find native module '…'`: el JS pide algo que el binario instalado no tiene.
+- La app llama a los mocks usando la IP que Metro le pasa, así que `npm run mocks` debe estar corriendo en el PC.
+
+**Si el teléfono no encuentra Metro (Windows):**
+- **Wi-Fi marcada como Pública** bloquea conexiones entrantes: márcala como **Privada**.
+- **Firewall**: abre los puertos 8081 (Metro) y 4318 (mocks). Desde un PowerShell de administrador:
+  `New-NetFirewallRule -DisplayName "Expo" -Direction Inbound -Protocol TCP -LocalPort 8081,4318 -Action Allow -Profile Private`.
+- **Compruébalo** desde el navegador del teléfono: `http://<IP del PC>:8081/status` debe responder
+  `packager-status:running`.
+- **Varias redes** (WSL, VPN): `$env:REACT_NATIVE_PACKAGER_HOSTNAME="<IP>"; npm start`.
+- **Router que aísla dispositivos**: usa otra red o el hotspot del teléfono.
+
+---
+
+## 10. Completar la interfaz con agentes
+
+Lo generado arranca, pero las pantallas sembradas son **funcionales y genéricas**. Hacerlas fieles a Figma es
+trabajo de agentes. Abre Claude Code (u opencode) **dentro de `apps/<app>-expo/`**:
+
+```bash
+claude plugin install expo@claude-plugins-official --scope project   # skills oficiales de Expo (una vez)
+```
+
+y ejecuta **`/feel-generate-expo`**.
+
+**Qué está pasando.** El orquestador trabaja por **unidades**: primero el **shell** (tema, layouts y componentes
+comunes) y después **cada módulo**, en el orden de la navegación. Por cada unidad:
+
+| Agente | Rol | Escribe |
+|---|---|---|
+| `feel-expo-builder` | Construye las pantallas de la unidad fieles a su frame de Figma, con los componentes y tokens comunes | Solo su unidad |
+| `feel-expo-code-reviewer` | Revisa contra las convenciones de `docs/feel/`, incluida la regla *native*: lo que funciona en la web y rompe en el teléfono | No |
+| `feel-expo-design-reviewer` | Compara capturas a 412 px con los frames de Figma, incluido el tamaño de los objetivos táctiles | No |
+
+Entre la revisión de código y la de diseño corre la **aceptación** (`npm run accept`): pruebas generadas desde el
+spec que el constructor **no puede editar**. Son Playwright en Chromium a tamaño de teléfono, contra los mocks.
+Deciden si cada página hace lo que dice el diseño. Si algo falla, el orquestador decide quién lo arregla:
+- una vista vuelve al constructor;
+- un archivo generado roto es un bug de feel-expo;
+- una contradicción del spec es un hueco de diseño.
+
+Las **skills de la pila** cargan solo cuando la tarea encaja, también fuera del orquestador:
+- `feel-expo-ui`, `-data`, `-routing`, `-forms` y `-state`;
+- las de servicio: `feel-expo-eas-build`, `-submit`, `-update`, `-workflows`, `-release` y `-push`.
+
+Las **skills oficiales de Expo** y su **MCP** (`.mcp.json` → `https://mcp.expo.dev/mcp`, con login OAuth la primera
+vez) cubren las dudas genéricas de Expo. Ante un conflicto, **mandan los docs del proyecto**.
+
+Puertas al final:
+
+```bash
+npm run check && npm run accept && npm run doctor
+```
+
+`npm run doctor` es `expo-doctor`: comprueba que las versiones de las librerías casan con el SDK y que la
+configuración no tiene errores conocidos.
+
+---
+
+## 11. Probar con testers: el build de preview
+
+```bash
+npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL \
+  --value https://api-de-pruebas.tuempresa.com --visibility plaintext
+npm run build:preview -- --platform android
+```
+
+**Qué está pasando.** Un build de preview es **la app de verdad**: sin herramientas de desarrollo y con el
+JavaScript dentro. Se instala desde un enlace en vez de una tienda (*internal distribution*). En Android es un
+**APK** que cualquiera con el enlace puede instalar; las tiendas quieren un AAB, por eso es otro perfil.
+
+**Por qué necesita un backend.** Sin Metro, la app no sabe dónde está tu PC: `localhost` es el propio teléfono.
+Además, Android bloquea `http://` en los builds de release. Por eso el entorno `preview` de EAS lleva
+`EXPO_PUBLIC_API_BASE_URL`. Las variables `EXPO_PUBLIC_*` se **incrustan en el JS al compilar**, así que cambiarla
+pide un build nuevo o un update.
+
+> **¿Aún sin backend?** Puedes apuntar el preview a los mocks de tu PC (misma Wi-Fi, `npm run mocks` corriendo):
+> `--value http://<IP del PC>:4318`. Para estos builds, feel-expo permite `http` (en producción exige `https`).
+> Quítalo cuando tengas backend.
+
+Para usar en local los valores de un entorno de EAS: `npx eas-cli@latest env:pull --environment preview` (escribe
+`.env.local`). Detalle: [`03-environments.md`](packages/feel-expo/assets/docs/expo/03-environments.md) y
+[`04-internal-distribution.md`](packages/feel-expo/assets/docs/expo/04-internal-distribution.md).
+
+---
+
+## 12. Actualizaciones sin pasar por la tienda (EAS Update)
+
+```bash
+npm run update:preview -- -m "Corrige el formato del precio"
+```
+
+**Qué está pasando.** Una app instalada son dos cosas: el **binario nativo** (lo que compiló EAS Build) y el
+**JavaScript**. EAS Update publica un JavaScript nuevo y las apps ya instaladas lo descargan. Sin build ni revisión
+de tienda: un error de texto se arregla en minutos.
+
+- **Canales**: cada build escucha el canal de su perfil (`preview` o `production`). El update va a un canal.
+- **Runtime version**: un update solo llega a builds con el mismo runtime. Aquí es la `version` del diseño. Si
+  cambias algo nativo, sube `version` en `app.feel.yaml` y regenera, para que los builds viejos no reciban un JS
+  que los rompería.
+- **Cuándo se ve**: la app busca updates al arrancar y al volver a primer plano (como mucho cada 15 min), los
+  descarga y **los aplica en el siguiente arranque**. Nunca recarga una pantalla mientras alguien la usa. En la
+  práctica: cierras la app del todo, la abres (descarga) y la vuelves a abrir (ves el cambio).
+- **Producción, por pasos**: `npm run update:production` llega primero al 10 % de los teléfonos. Luego
+  `update:edit --rollout-percentage 50/100`, o `update:rollback` si algo va mal.
+
+Detalle: [`08-updates.md`](packages/feel-expo/assets/docs/expo/08-updates.md).
+
+---
+
+## 13. CI con EAS Workflows
+
+feel-expo deja en `.eas/workflows/` estos flujos (son tuyos: cámbialos a tu gusto):
+
+| Workflow | Cuándo | Qué hace | Plan |
+|---|---|---|---|
+| `checks.yml` | Cada pull request a `main` | `npm run check` + aceptación en Chromium | Gratis |
+| `preview.yml` | Cada push a `main` | Las mismas comprobaciones y después **fingerprint**: si lo nativo no cambió, un update a los testers; si cambió, un build de preview nuevo | Gratis |
+| `release.yml` | Un tag `v*` | Builds de producción y su envío a las tiendas | Gratis |
+| `hotfix.yml` | A mano | Un update de producción al 10 % | Gratis |
+| `e2e.yml` | A mano | Maestro en un emulador Android contra los mocks | **De pago** |
+
+**Qué es el fingerprint.** Un hash de todo lo que afecta al binario: librerías nativas, `app.config.ts` y permisos.
+Si ya existe un build de preview con ese hash, los testers tienen el binario correcto y basta con mandar el JS. Si
+no, un update rompería sus apps, así que se compila uno nuevo.
+
+Para que arranquen solos: expo.dev → tu proyecto → **Project settings → GitHub**, e instala la app de Expo en el
+repo. Mientras tanto, a mano: `npm run workflow:checks` y `npm run workflow:preview`. Detalle:
+[`10-ci-cd.md`](packages/feel-expo/assets/docs/expo/10-ci-cd.md).
+
+---
+
+## 14. Hacia las tiendas
+
+Este tramo depende de cuentas que tardan días en aprobarse: **ábrelas antes de necesitarlas**.
+
+1. **Cuentas** ([`05-store-accounts.md`](packages/feel-expo/assets/docs/expo/05-store-accounts.md)):
+   - Apple Developer, 99 USD al año.
+   - Google Play Console, 25 USD una vez.
+   - **La primera subida a Google Play es a mano** en Play Console: Google no deja que una herramienta cree la
+     primera versión.
+2. **Lo que revisarán**: `docs/expo/store-compliance.md` se genera **desde tu diseño**. Dice qué bloquea la
+   publicación, por ejemplo:
+   - un appId provisional;
+   - que la app no permita **borrar la cuenta** si tiene login (Apple y Google lo exigen);
+   - los permisos y las respuestas de privacidad.
+3. **Build y envío** ([`06-submit.md`](packages/feel-expo/assets/docs/expo/06-submit.md)):
+   ```bash
+   npm run build:prod -- --platform android
+   npm run submit:android       # a la pista interna de Play, en borrador
+   npm run build:prod -- --platform ios
+   npm run submit:ios           # a TestFlight
+   ```
+4. **La ficha** ([`07-store-listing.md`](packages/feel-expo/assets/docs/expo/07-store-listing.md)):
+   `store.config.json` con EAS Metadata (`npm run metadata:lint`, `metadata:push`).
+5. **Observabilidad** ([`11-observability.md`](packages/feel-expo/assets/docs/expo/11-observability.md)): con
+   `EXPO_PUBLIC_SENTRY_DSN` en el entorno de EAS, Sentry recibe los errores con source maps y la versión del update.
+   Sin DSN está apagado y no molesta.
+6. **Push** ([`09-push.md`](packages/feel-expo/assets/docs/expo/09-push.md)): si declaraste `mobile.push`, falta
+   tu proyecto de Firebase (`google-services.json` o la variable de archivo `GOOGLE_SERVICES_JSON` de EAS).
+
+---
+
+## 15. Cuando cambia el diseño
+
+Desde el workspace de diseño:
+
+```bash
+feel-expo build specs/<app> --refresh          # añade --prune si se borraron páginas
+```
+
+**Qué está pasando.** feel-expo reescribe **solo los archivos del generador que nadie tocó**. Lo compara por hash
+con `feel-generated.json`; con `--force` reescribiría también los tocados. No toca lo tuyo ni lo del agente.
+Después anota en `apps/<app>-expo/EVOLUTION.md` qué pantallas revisar: páginas nuevas, secciones cambiadas, layouts
+o tema.
+
+En el proyecto, **`/feel-generate-expo`** entra en **modo evolución**: solo rehace las unidades afectadas y borra
+`EVOLUTION.md` al terminar. Si el cambio toca algo nativo (permisos, push o la `version`), toca build nuevo; si no,
+basta con un update.
+
+---
+
+## 16. Chuleta
+
+| Momento | Comando |
+|---|---|
+| Generar | `feel-expo build specs/<app> --app-id com.tuempresa.app` |
+| Instalar (y dejar el lockfile listo para EAS) | `npm install && npm install --package-lock-only && npm ci --dry-run` |
+| En local | `npm run mocks` · `npm run web` · `npm run check` |
+| Login | `npx eas-cli@latest login --device` · `whoami` |
+| Proyecto EAS | `npx eas-cli@latest init` → `eas-project.json` |
+| Build de desarrollo | `npm run build:dev -- --platform android` |
+| Trabajar con el teléfono | `npm run mocks` · `npm start` |
+| Agentes | `/feel-generate-expo` |
+| Puertas | `npm run check && npm run accept && npm run doctor` |
+| Testers | `env:set` del entorno preview · `npm run build:preview -- --platform android` |
+| Update | `npm run update:preview -- -m "…"` · `npm run update:production -- -m "…"` |
+| CI | `npm run workflow:checks` · `npm run workflow:preview` |
+| Tiendas | `npm run build:prod` · `npm run submit:android` · `npm run submit:ios` |
+| Cambió el diseño | `feel-expo build specs/<app> --refresh` → `/feel-generate-expo` |
+
+### Qué está medido y qué falta probar
+
+| Medido de verdad | Falta probar (pide cuentas, teléfono o plan de pago) |
+|---|---|
+| Development build y build de preview de Android en un teléfono real | Maestro (`npm run accept:native` en local; en EAS pide plan de pago) |
+| `npm run update:preview` llegando al teléfono | Un push real (Firebase) |
+| `checks.yml` y `preview.yml` en EAS | Un evento real en Sentry |
+| Aceptación web 94/94, `expo-doctor`, `expo prebuild` | iOS (cuenta de Apple), TestFlight y `eas submit` a las tiendas |
+
+Cuando pruebes uno de la derecha, anótalo en la tabla *Estado* de [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md).
