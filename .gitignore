@@ -14,3 +14,6 @@ dist
 /packages/feel-ui/chunks.css
 /packages/feel-ui/themes.css
 /packages/feel-ui/logs
+
+# proyectos generados por feel-expo para probarlos en EAS: cada uno es su propio repo git
+/apps/*-expo/

@@ -4,7 +4,7 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/playground"
   ],
   "engines": {
     "node": ">=20.12"
