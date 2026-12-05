@@ -28,6 +28,7 @@ import {
 } from '@feel-system/feel-react/shared';
 import { allFields } from '@feel-system/feel-core/gen';
 import { EXPO_PLATFORM, PICKED_FILE_LIB } from './platform.js';
+import { pushOf } from './push.js';
 import { HEADER, generated, screenComponent, screenFile, seed, str } from './render.js';
 
 export { AUTH_FILE, ERRORS_FILE };
@@ -67,11 +68,13 @@ export function usePageHead(title: string, crumb: string | null = null): void {
 
 function signOutFile(model) {
   const auth = authOf(model);
+  // El teléfono se borra del backend antes de cerrar la sesión (la llamada la necesita): a nadie más le llegan sus avisos.
+  const unregister = Boolean(auth && pushOf(model)?.ops.unregister);
   return generated(
     SIGN_OUT_FILE,
     `${HEADER(model.name)}import { useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
-${auth ? "import { signOut } from '../lib/auth.gen';" : "import { useSessionStore } from '../stores/session.store';"}
+${auth ? "import { signOut } from '../lib/auth.gen';" : "import { useSessionStore } from '../stores/session.store';"}${unregister ? "\nimport { unregisterFromPush } from '../../notifications/push.gen';" : ''}
 
 /** Where signing out lands: ${model.routing.login ? 'routing.login' : 'the home page'}. */
 const SIGNED_OUT_PATH = ${str(signedOutPath(model))};
@@ -80,7 +83,7 @@ const SIGNED_OUT_PATH = ${str(signedOutPath(model))};
 export function useSignOut(): () => Promise<void> {
   const queryClient = useQueryClient();
   return async () => {
-    ${auth ? 'await signOut();' : 'useSessionStore.getState().signOut();'}
+    ${unregister ? 'await unregisterFromPush();\n    ' : ''}${auth ? 'await signOut();' : 'useSessionStore.getState().signOut();'}
     queryClient.clear();
     router.replace(SIGNED_OUT_PATH as Href);
   };

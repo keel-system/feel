@@ -256,7 +256,8 @@ http
 /**
  * Las pruebas corren en Node, con sus tipos y no con los de la app: su propio tsconfig. El adaptador lee los textos
  * de `messages.ts`, que con varios idiomas importa `expo-localization` (código nativo): `paths` lo cambia por un
- * sustituto con el idioma por defecto, el de las pruebas.
+ * sustituto con el idioma por defecto, el de las pruebas. También mira `app.config.ts`, que corre en Node (lee el
+ * entorno y, con push, si existe `google-services.json`) y no en el teléfono.
  */
 function tsconfigFiles(model) {
   const stub = `${ACCEPT_DIR}/stubs/expo-localization.ts`;
@@ -275,9 +276,10 @@ function tsconfigFiles(model) {
             strict: true,
             skipLibCheck: true,
             noEmit: true,
+            resolveJsonModule: true,
             paths: { 'expo-localization': [`./${stub}`] }
           },
-          include: ['playwright.config.ts', `${ACCEPT_DIR}/**/*.ts`]
+          include: ['app.config.ts', 'playwright.config.ts', `${ACCEPT_DIR}/**/*.ts`]
         },
         null,
         2

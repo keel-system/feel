@@ -14,12 +14,12 @@ keys) and **how to check it worked**. Read them in order; each one only assumes 
 | 5 | [Store accounts](05-store-accounts.md) | Open the Apple and Google developer accounts and create the app in Google Play |
 | 6 | [Submit](06-submit.md) | Send production builds to TestFlight and Google Play with EAS Submit |
 | 7 | [Store listing](07-store-listing.md) | Write the App Store listing as a file (EAS Metadata), and the Google Play one |
+| 9 | [Push notifications](09-push.md) | Send notifications to the phone: Firebase, the Apple push key and what your backend sends |
 
 Before the first submission, check [store-compliance.md](store-compliance.md): what Apple and Google will review in
 this app, worked out from its design.
 
-More steps arrive as the project grows: over-the-air updates, push notifications, CI/CD, crash reporting and SDK
-upgrades.
+More steps arrive as the project grows: over-the-air updates (step 8), CI/CD, crash reporting and SDK upgrades.
 
 **Rule of this project: native builds always run in the cloud (EAS Build).** You never install Android Studio or
 Xcode. Your computer only needs Node {{node}} or later and a browser.

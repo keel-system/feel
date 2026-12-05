@@ -18,7 +18,8 @@
 //   - Jest 30 + jest-expo y Testing Library 14 (`render` es asíncrono). Vitest no es el estándar en RN.
 //
 // `use`: el paquete solo se instala si el diseño lo pide (un módulo nativo de más pesa en la app y puede pedir
-// permisos en las tiendas): files (campos file), download (acciones download), offline (errors.offline).
+// permisos en las tiendas): files (campos file), download (acciones download), offline (errors.offline), push
+// (mobile.push).
 
 export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22.13', androidTargetSdk: 36 };
 
@@ -26,6 +27,7 @@ export const DEPENDENCIES = {
   expo: { version: '~58.1.1', license: 'MIT', sdk: true },
   'expo-constants': { version: '~58.0.16', license: 'MIT', sdk: true },
   'expo-dev-client': { version: '~58.0.22', license: 'MIT', sdk: true },
+  'expo-device': { version: '~58.0.5', license: 'MIT', sdk: true, use: 'push' },
   'expo-document-picker': { version: '~58.0.5', license: 'MIT', sdk: true, use: 'files' },
   'expo-file-system': { version: '~58.0.16', license: 'MIT', sdk: true, use: 'download' },
   'expo-font': { version: '~58.0.12', license: 'MIT', sdk: true },
@@ -33,6 +35,7 @@ export const DEPENDENCIES = {
   'expo-image-picker': { version: '~58.0.10', license: 'MIT', sdk: true, use: 'files' },
   'expo-linking': { version: '~58.0.17', license: 'MIT', sdk: true },
   'expo-localization': { version: '~58.0.5', license: 'MIT', sdk: true },
+  'expo-notifications': { version: '~58.1.11', license: 'MIT', sdk: true, use: 'push' },
   'expo-router': { version: '~58.0.34', license: 'MIT', sdk: true },
   'expo-secure-store': { version: '~58.0.3', license: 'MIT', sdk: true },
   'expo-sharing': { version: '~58.0.24', license: 'MIT', sdk: true, use: 'download' },

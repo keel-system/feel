@@ -6,6 +6,7 @@ import { readAsset } from '../lib/assets.js';
 import { DEPENDENCIES, DEV_DEPENDENCIES, SDK, versionsOf } from '../lib/stack-catalog.js';
 import { ACCEPT_DIST, ACCEPT_TSCONFIG } from './accept.js';
 import { pageUses } from './pages.js';
+import { pushOf } from './push.js';
 import { HEADER, generated, seed } from './render.js';
 
 export const EAS_PROJECT_FILE = 'eas-project.json';
@@ -16,7 +17,7 @@ export const schemeOf = (app) => app.toLowerCase().replace(/[^a-z0-9]/g, '') || 
 /** Los usos opcionales del catálogo que pide el diseño (stack-catalog.js: `use`). */
 function optionalUses(model) {
   const uses = pageUses(model);
-  return new Set([uses.files ? 'files' : null, uses.download ? 'download' : null, model.errors?.offline ? 'offline' : null].filter(Boolean));
+  return new Set([uses.files ? 'files' : null, uses.download ? 'download' : null, model.errors?.offline ? 'offline' : null, pushOf(model) ? 'push' : null].filter(Boolean));
 }
 
 function packageJson(model) {
@@ -103,6 +104,13 @@ function appConfig(model, stack, brand) {
         microphonePermission: false,
       },
     ]`
+      : null,
+    uses.has('push')
+      ? `[
+      'expo-notifications',
+      // The small icon of a notification on Android: a white mark on transparent, tinted with the color of the variant.
+      { icon: '${asset(brand.monochrome)}', color: ICON[VARIANT].background },
+    ]`
       : null
   ].filter(Boolean);
   return generated(
@@ -111,7 +119,7 @@ function appConfig(model, stack, brand) {
 // preview get their own id, name and scheme, so the three install side by side on one phone.
 // The identity of the app in the stores is appId in feel-stack.json: change it with \`feel-expo build --refresh --app-id\`.
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import project from './${EAS_PROJECT_FILE}';
+${uses.has('push') ? "import { existsSync } from 'node:fs';\n" : ''}import project from './${EAS_PROJECT_FILE}';
 
 type Variant = 'development' | 'preview' | 'production';
 
@@ -120,7 +128,10 @@ const VARIANT = (process.env.APP_VARIANT ?? 'development') as Variant;
 if (VARIANT === 'production' && process.env.EAS_BUILD && !process.env.EXPO_PUBLIC_API_BASE_URL) {
   throw new Error('EXPO_PUBLIC_API_BASE_URL is not set in the production environment of EAS: see docs/expo/03-environments.md.');
 }
-const APP_ID = '${stack.appId}';
+const APP_ID = '${stack.appId}';${uses.has('push') ? `
+// The Firebase config of the Android app, for push (docs/expo/09-push.md): an EAS file variable on EAS Build, or the
+// file next to this one. Without it the app builds, but Android cannot get a push token.
+const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON ?? (existsSync('./google-services.json') ? './google-services.json' : undefined);` : ''}
 const NAME = ${JSON.stringify(model.app.title).replace(/"/g, "'")};
 const SUFFIX: Record<Variant, string> = { development: '.dev', preview: '.preview', production: '' };
 const LABEL: Record<Variant, string> = { development: ' (Dev)', preview: ' (Preview)', production: '' };
@@ -158,7 +169,7 @@ ${PRIVACY_MANIFEST.map(([type, reason]) => `        { NSPrivacyAccessedAPIType: 
       foregroundImage: ICON[VARIANT].adaptiveIcon,
       monochromeImage: '${asset(brand.monochrome)}',
       backgroundColor: ICON[VARIANT].background,
-    },${uses.has('files') ? `
+    },${uses.has('push') ? '\n    ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),' : ''}${uses.has('files') ? `
     blockedPermissions: ${JSON.stringify(BLOCKED_PERMISSIONS).replace(/"/g, "'").replace(/,/g, ', ')},` : ''}
   },
   web: { output: 'single', favicon: '${asset(brand.favicon)}' },
@@ -253,8 +264,8 @@ declare module '*.css';
           extends: 'expo/tsconfig.base',
           compilerOptions: { strict: true, types: ['jest'] },
           include: ['**/*.ts', '**/*.tsx', '.expo/types/**/*.ts', 'expo-env.d.ts', 'nativewind-env.d.ts'],
-          // The acceptance runs in Node with its own types (tsconfig.accept.json).
-          exclude: ['node_modules', 'dist', 'android', 'ios', 'accept', 'playwright.config.ts']
+          // What runs in Node (the acceptance and the app config) has its own types: tsconfig.accept.json.
+          exclude: ['node_modules', 'dist', 'android', 'ios', 'accept', 'playwright.config.ts', 'app.config.ts']
         },
         null,
         2

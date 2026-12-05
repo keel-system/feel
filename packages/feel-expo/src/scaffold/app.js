@@ -4,6 +4,7 @@
 
 import { authOf, reportsErrors } from '@feel-system/feel-react/shared';
 import { STORAGE_FILE } from './platform.js';
+import { pushOf } from './push.js';
 import { HEADER, ROUTES_DIR, generated, seed, str } from './render.js';
 
 export const ENV_FILE = 'src/common/lib/env.ts';
@@ -192,6 +193,7 @@ function rootLayout(model) {
   const auth = Boolean(authOf(model));
   const errors = Boolean(model.errors);
   const notice = offlineNotice(model);
+  const push = Boolean(pushOf(model));
   const imports = [
     "import { QueryClientProvider } from '@tanstack/react-query';",
     `import { ${errors ? 'router, ' : ''}Stack${errors ? ', type Href' : ''} } from 'expo-router';`,
@@ -206,6 +208,7 @@ function rootLayout(model) {
     errors ? `import { ${notice === 'toast' ? 'OFFLINE_TEXT, ' : ''}routeErrorsWith } from '../common/lib/errors.gen';` : null,
     "import { queryClient } from '../common/lib/query-client';",
     "import { useSessionStore } from '../common/stores/session.store';",
+    push ? "import { PushNotifications } from '../notifications/push.gen';" : null,
     notice === 'toast' ? "import { useToastStore } from '../common/stores/toast.store';" : null,
     "import { ThemeProvider } from '../theme/theme-provider';"
   ].filter(Boolean);
@@ -266,7 +269,7 @@ ${ready}
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <StatusBar style="auto" />${notice === 'banner' ? '\n        <OfflineBanner />' : ''}${notice === 'toast' ? '\n        <OfflineToast />' : ''}
-        <Stack screenOptions={{ headerShown: false }} />
+        <Stack screenOptions={{ headerShown: false }} />${push ? '\n        <PushNotifications />' : ''}
         <Toaster />
         <ConfirmDialog />
       </ThemeProvider>

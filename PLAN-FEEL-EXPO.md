@@ -255,7 +255,7 @@ paso a paso con el agente.
 | E5 — páginas, formularios y estado | hecho | Hooks de página de feel-react con la plataforma Expo (router, archivo, vista); `router.ts` + `routes.gen.ts` sobre Expo Router; vistas sembradas nativas con el mismo `pageView`; subrutas (pestaña routed, modal con route como pantalla); cabecera, sesión, columnas, descargas, subidas, SSE con `expo/fetch`, NetInfo; dependencias opcionales según el diseño. Probado sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y flujos en Chromium |
 | E6 — aceptación web y Maestro | hecho | Web: `acceptanceFiles` de feel-core con un **dialecto** (`MOBILE_DIALECT` en `src/scaffold/accept.js`: tarjetas, hojas de opciones, selector de archivos, sin migas ni título), adaptador, Playwright a 412 px y servidor estático del export. Maestro: emisor neutral `gen/maestro.js` → `.maestro/` (63 flujos de 97 casos; el resto, listados en `.maestro/README.md`). Arreglos que destapó: grupos y repeaters con `role=group`, `aria-invalid`, `track` al entrar en la página, modal con route como `dialog`, `Link`/`navigate` que preguntan por cambios sin guardar, aviso sin conexión en la web. Medido sobre `store`: typecheck, lint, jest y **105/105 en Chromium** (94 casos + 11 capturas). Maestro sin ejecutar: necesita un build de preview (E7, cuenta de Expo) |
 | E7 — EAS Build y Submit | hecho | `src/scaffold/store.js` + `src/lib/png.js`: iconos (uno por variante, adaptativo y monocromo) y splash claro/oscuro provisionales con los colores del tema; `app.config.ts` con privacy manifest, permisos del selector de fotos (sin cámara ni micrófono, también en Android), `supportsTablet: false` y guarda de producción sin backend; `eas.json` con submit (Play: interna, borrador); `store.config.json` (EAS Metadata) y `docs/expo/store-compliance.md` sacada del diseño; scripts `submit:*` y `metadata:*`; docs 03–07. feel-core: la materialización admite archivos binarios. Medido sobre `store`: typecheck, lint, jest, export web, `expo-doctor` 20/20, `expo prebuild` de Android (targetSdk 36, iconos, permisos), `eas metadata:lint` válido y `eas.json` leído con `@expo/eas-json`. Sin ejecutar: builds y submits en EAS (cuentas del usuario) |
-| E8 — notificaciones push | pendiente | |
+| E8 — notificaciones push | hecho (falta probarlo en un teléfono) | feel-core: `mobile.push` (`register`, `unregister`, `ask`) en el schema de la app, `pushOf` en `gen/mobile.js`, `model.mobile.push`, `CHK-MOBILE-PUSH`, `feel describe` y `references/mobile.md`. feel-expo: `src/scaffold/push.js` → `src/notifications/push.gen.ts` (permiso según `ask`, token de Expo Push, registro y borrado al cerrar sesión, `data.url` al tocar), `<PushNotifications />` en el layout raíz, `expo-notifications` + `expo-device` solo con push, plugin con el icono monocromo y el color de la variante, `google-services.json` opcional (o `GOOGLE_SERVICES_JSON` de EAS), `docs/expo/09-push.md`. Medido sobre `store` con un contrato `devices`: typecheck, lint, jest, export web, `expo-doctor` 20/20 y `expo prebuild` de Android (icono y color en el manifest, plugin de Google Services con el archivo). Sin probar: un push real (Firebase del usuario) e iOS (cuenta de Apple) |
 | E9 — EAS Update y Workflows | pendiente | |
 | E10 — observabilidad | pendiente | |
 | E11 — payload del agente y puertas | pendiente | |
@@ -288,6 +288,43 @@ paso a paso con el agente.
   `pages.js` o un renderizador de páginas propio de feel-expo.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
+
+### E8
+
+- **`mobile.push` en la app, no en las páginas**: registrar el dispositivo es de la app entera. `register` es una
+  escritura con `token` en el cuerpo JSON (y `platform` si lo declara); `unregister`, con el token en la ruta
+  (`{token}`) o en el cuerpo. `ask`: `signIn` por defecto con `auth` (el backend sabe de quién es el teléfono),
+  `launch` sin ella, `manual` si una pantalla lo explica antes de pedirlo (lo que recomiendan Apple y Google).
+- **Sin `needs` para push, por ahora**: `feel needs` y `feel contract fake` recorren páginas y secciones; la
+  operación de registro tiene que estar en un contrato (real o provisional escrito a mano). Revisarlo si hace falta.
+- **Tocar una notificación abre `data.url`** (una ruta de la app, nunca `//` ni otro esquema) con `router.push`:
+  las guardas deciden como con un enlace. Arranque en frío con `getLastNotificationResponse` (síncrono en el SDK 58).
+- **El borrado va antes de cerrar la sesión** (`useSignOut`): la llamada necesita el token de la sesión. Una sesión
+  caducada (401) no lo borra: ya no hay con qué.
+- **Nunca lanza**: `registerForPush()` devuelve `registered | denied | unavailable | failed`; web, simulador y
+  emulador sin Google Play son `unavailable`. En desarrollo escribe el token en la consola de Metro para probarlo en
+  expo.dev/notifications.
+- **`google-services.json` opcional**: sin él la app compila (el plugin de Google Services falla si el archivo no
+  existe) y Android no da token. `app.config.ts` usa `GOOGLE_SERVICES_JSON` (variable de archivo de EAS) o el archivo
+  junto a él. Por eso `app.config.ts` importa `node:fs` y pasa al tsconfig de Node (`tsconfig.accept.json`, con
+  `resolveJsonModule`): el de la app no carga los tipos de Node.
+- **Icono de la notificación = el monocromo de E7**, con el color de la variante: el plugin lo escala.
+- **ESLint (`import/namespace`) no ve `Notifications.AndroidImportance`** (enum de un `.types`): import con nombre.
+- **La fixture `store` no lleva push**: su contrato `identity` no tiene registro de dispositivos y añadirlo cambia
+  el golden de feel-react. Los tests usan una variante con el contrato `devices` de los tests de feel-core.
+
+### Cuenta de Expo y primer build (entre E7 y E8)
+
+- **`apps/<app>-expo/` fuera de los workspaces y del git del monorepo**, con su propio repo: EAS sube el repositorio
+  que contiene el proyecto (desde el monorepo, todo; con la carpeta ignorada, nada) y npm metería Expo en la raíz.
+- **El primer `npm install` deja un lockfile que `npm ci` rechaza** (bug de npm con *peers* opcionales: `ajv` de
+  `@hookform/resolvers` queda en el 6 de ESLint) y EAS instala con `npm ci`. Se arregla con `npm install
+  --package-lock-only`. Para E12: `expo-check` corre `npm ci --dry-run` y `02-development-build.md` lo cuenta.
+- **Un build de preview no llega a los mocks**: sin Metro no hay `hostUri`, `localhost` es el teléfono y Android bloquea
+  `http://` en release. Para E9: los flujos de Maestro en EAS Workflows levantan el servidor de mocks en el mismo job
+  (o el perfil `preview` apunta a un backend de prueba con HTTPS).
+- **Medido**: proyecto `@asuridev/store` en EAS, development build de Android en la nube terminado (keystore de
+  `.dev` creado por EAS, `versionCode` remoto).
 
 ### E7
 

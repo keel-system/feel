@@ -9,6 +9,7 @@ import { docsFiles } from './docs.js';
 import { maestroFiles } from './maestro.js';
 import { navigationFiles } from './navigation.js';
 import { projectFiles } from './project.js';
+import { pushFiles } from './push.js';
 import { generated } from './render.js';
 import { pageFiles } from './pages.js';
 import { routeFiles } from './routes.js';
@@ -33,6 +34,7 @@ export async function scaffoldApp(model, { stack }) {
     ...navigationFiles(model),
     ...routerFiles(model),
     ...pageFiles(model),
+    ...pushFiles(model),
     ...testFiles(model),
     ...acceptFiles(model),
     ...maestroFiles(model, stack),
