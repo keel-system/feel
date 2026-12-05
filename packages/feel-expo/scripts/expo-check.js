@@ -149,6 +149,14 @@ try {
     }
     if (linked) fs.unlinkSync(link);
     if (reuse && fs.existsSync(link)) console.log(`  proyecto: ${app} (no se borra: ${link} sigue enlazado)`);
-    else fs.rmSync(ws, { recursive: true, force: true });
+    else {
+      // En Windows, el antivirus o el indexador retienen a veces la carpeta recién usada (EBUSY): se reintenta y, si
+      // sigue, se avisa sin cambiar el resultado de las comprobaciones.
+      try {
+        fs.rmSync(ws, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+      } catch (error) {
+        console.log(`  no se pudo borrar ${ws} (${error.code}): bórralo a mano`);
+      }
+    }
   }
 }
