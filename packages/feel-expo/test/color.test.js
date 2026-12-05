@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { nativeTokens, rgbChannels } from '../src/lib/color.js';
+import { nativeTokens, pixels, rgbChannels } from '../src/lib/color.js';
 
 const themes = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../feel-ui/src/themes');
 
@@ -34,10 +34,17 @@ test('rgbChannels acepta otros formatos CSS y rechaza lo que no es color', () =>
   assert.equal(rgbChannels('0.75rem'), null);
 });
 
-test('nativeTokens deja colores en RGB y radios, y descarta lo que no aplica en nativo', () => {
+test('pixels: rem a 16 px, px y números; lo demás, null', () => {
+  assert.equal(pixels('0.5rem'), 8);
+  assert.equal(pixels('6px'), 6);
+  assert.equal(pixels('4'), 4);
+  assert.equal(pixels('calc(1rem + 2px)'), null);
+});
+
+test('nativeTokens deja colores en RGB y radios en px, y descarta lo que no aplica en nativo', () => {
   assert.deepEqual(
     nativeTokens({ '--color-primary': 'oklch(55% 0.19 262)', '--radius-box': '0.75rem', '--depth': '1', '--noise': '0' }),
-    { '--color-primary': '45 105 222', '--radius-box': '0.75rem' }
+    { '--color-primary': '45 105 222', '--radius-box': 12 }
   );
 });
 
@@ -48,6 +55,7 @@ test('los temas base de feel-ui se convierten enteros', { skip: !fs.existsSync(t
     const colors = Object.keys(source).filter((key) => key.startsWith('--color-'));
     assert.ok(colors.length >= 20, `${name}: tokens de color`);
     for (const key of colors) assert.match(tokens[key], /^\d{1,3} \d{1,3} \d{1,3}$/, `${name} ${key}`);
-    assert.equal(tokens['--radius-box'], source['--radius-box']);
+    assert.equal(tokens['--radius-box'], pixels(source['--radius-box']));
+    assert.equal(typeof tokens['--radius-box'], 'number');
   }
 });

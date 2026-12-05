@@ -15,9 +15,19 @@ export function rgbChannels(value) {
   return [rgb.r, rgb.g, rgb.b].map(channel).join(' ');
 }
 
+/** Una longitud CSS (rem a 16 px, px o un número) a px; null si no se entiende. */
+export function pixels(value) {
+  const match = /^(-?\d*\.?\d+)(rem|px)?$/.exec(String(value).trim());
+  if (!match) return null;
+  return Number(match[1]) * (match[2] === 'rem' ? 16 : 1);
+}
+
 /**
  * Tokens de un tema de feel-ui (`{ '--color-primary': 'oklch(…)', '--radius-box': '0.75rem', … }`) a los
- * que entiende NativeWind: colores en canales RGB; radios tal cual. El resto (depth, noise…) no aplica.
+ * que entiende NativeWind: colores en canales RGB; radios en px, como número. El resto (depth, noise…) no aplica.
+ *
+ * Los radios, número: NativeWind da a `borderRadius` el valor de la variable tal cual, y Android cierra la app si
+ * un TextInput lo recibe como texto ('0.5rem'). En la web ThemeProvider les vuelve a poner la unidad.
  */
 export function nativeTokens(tokens) {
   const out = {};
@@ -26,7 +36,8 @@ export function nativeTokens(tokens) {
       const rgb = rgbChannels(value);
       if (rgb) out[key] = rgb;
     } else if (key.startsWith('--radius-')) {
-      out[key] = String(value);
+      const px = pixels(value);
+      if (px !== null) out[key] = px;
     }
   }
   return out;

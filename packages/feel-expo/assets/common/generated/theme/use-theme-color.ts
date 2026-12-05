@@ -11,7 +11,7 @@ export type ColorName = ColorKey extends `--color-${infer Name}` ? Name : never;
  */
 export function useThemeColor(name: ColorName, alpha = 1): string {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const channels = (tokens[scheme] as Record<string, string>)[`--color-${name}`] ?? '0 0 0';
+  const channels = String((tokens[scheme] as Record<string, string | number>)[`--color-${name}`] ?? '0 0 0');
   const [r, g, b] = channels.split(' ');
   return alpha === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

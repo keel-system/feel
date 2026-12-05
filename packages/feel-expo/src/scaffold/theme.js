@@ -34,7 +34,7 @@ async function themeTokens(name) {
 
 const tokensLiteral = (tokens) =>
   `{\n${Object.entries(tokens)
-    .map(([key, value]) => `    '${key}': '${value}',`)
+    .map(([key, value]) => `    '${key}': ${typeof value === 'number' ? value : `'${value}'`},`)
     .join('\n')}\n  }`;
 
 /** Los tokens de los temas de la app (claro y oscuro) en lo que entiende NativeWind: colores en canales RGB, radios. */
@@ -52,6 +52,7 @@ export async function themeFiles(model) {
  * Seeded from the "${model.theme.default}" and "${model.theme.dark}" themes of @feel-system/ui. Update the values from the
  * Figma variables; never hard-code a color or radius in a component: use the semantic classes (bg-primary,
  * text-base-content, rounded-box…). Colors are RGB channels ("R G B"), so opacity modifiers work (bg-primary/50).
+ * Radii are numbers in px: a phone needs a number (a string such as '0.5rem' crashes a TextInput on Android).
  * Keep the same keys in both modes: tailwind.config.js exposes each one as a class.
  */
 export const tokens = {
@@ -63,11 +64,17 @@ export type ColorScheme = keyof typeof tokens;
 `;
 
   const provider = `${HEADER(model.name)}import type { ReactNode } from 'react';
-import { useColorScheme, View } from 'react-native';
+import { Platform, useColorScheme, View } from 'react-native';
 import { vars } from 'nativewind';
 import { tokens } from './tokens';
 
-const themes = { light: vars(tokens.light), dark: vars(tokens.dark) } as const;
+/** A phone takes the numbers as they are; CSS needs a unit (a bare 8 is not a radius). */
+const forPlatform = (values: Record<string, string | number>) =>
+  Platform.OS === 'web'
+    ? Object.fromEntries(Object.entries(values).map(([key, value]) => [key, typeof value === 'number' ? \`\${value}px\` : value]))
+    : values;
+
+const themes = { light: vars(forPlatform(tokens.light)), dark: vars(forPlatform(tokens.dark)) } as const;
 
 /** Applies the design tokens of the current system mode (light or dark) to everything below. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
