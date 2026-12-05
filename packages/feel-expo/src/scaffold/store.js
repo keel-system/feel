@@ -71,7 +71,7 @@ export function storeFacts(model, stack) {
   return {
     auth: Boolean(model.auth),
     // Apple 5.1.1(v) y Google Play: quien puede crear o tener cuenta debe poder borrarla desde la app.
-    deletesAccount: operations.some((op) => op.method === 'delete' && /\/(me|account|accounts|profile|users\/me)(\/|$)/.test(op.path)),
+    deletesAccount: operations.some((op) => op.method === 'DELETE' && /\/(me|account|accounts|profile|users\/me)(\/|$)/.test(op.path)),
     // Campos file: expo-image-picker (fotos, con permiso) y expo-document-picker (selector del sistema, sin permiso).
     files: uses.files,
     tracking: usesTracking(model),

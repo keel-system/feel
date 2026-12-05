@@ -8,7 +8,7 @@ import { buildAppModel } from '@feel-system/feel-core/gen';
 import { fixtureWorkspace } from '../../feel-react/test/helpers.js';
 import { circleIcon, hexOf, rgbOf } from '../src/lib/png.js';
 import { scaffoldApp } from '../src/scaffold/index.js';
-import { appleLocale } from '../src/scaffold/store.js';
+import { appleLocale, storeFacts } from '../src/scaffold/store.js';
 import { placeholderAppId } from '../src/lib/stack.js';
 
 const ws = fixtureWorkspace();
@@ -131,4 +131,10 @@ test('docs/expo: la ruta llega a las tiendas (niveles 3 a 7) con los datos de la
   }
   assert.match(content('docs/expo/03-environments.md'), /`com\.example\.store\.preview` \| Store \(Preview\)/);
   assert.match(content('docs/expo/05-store-accounts.md'), /\*\*`com\.example\.store`\*\*/);
+});
+
+test('storeFacts: un DELETE sobre la cuenta cuenta como borrado (los métodos del modelo van en mayúsculas)', () => {
+  assert.equal(storeFacts(model, { appId: 'com.example.store' }).deletesAccount, false);
+  const withDelete = { ...model, operations: new Map([...model.operations, ['identity.deleteMe', { method: 'DELETE', path: '/me' }]]) };
+  assert.equal(storeFacts(withDelete, { appId: 'com.example.store' }).deletesAccount, true);
 });
