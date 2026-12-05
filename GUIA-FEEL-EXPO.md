@@ -374,17 +374,54 @@ npm start         # terminal 2: Metro (expo start --dev-client)
 
 Abre **App (Dev)** en el teléfono. Encontrará el Metro de tu PC (misma Wi-Fi), o escanea el QR del terminal.
 
-**Qué está pasando.** Un development build es **la parte nativa de tu app con las herramientas de desarrollo
-dentro, pero sin tu JavaScript**. Al abrirse, pide el JS a **Metro**, el empaquetador que corre en tu PC: cada vez
-que guardas un archivo, Metro manda el cambio y la pantalla se actualiza sin perder el estado (Fast Refresh).
+### Antes de seguir: una app de React Native son dos piezas
+
+Es fácil pensar que el JavaScript "se convierte" en código nativo al compilar. **No es así.** En React Native el
+JavaScript viaja dentro de la app como **un archivo aparte**, y un motor lo ejecuta en el teléfono:
+
+```
+App.apk / App.ipa
+├── Código nativo compilado (Kotlin/Java en Android, Objective-C/Swift en iOS)
+│   ├── React Native: el puente entre el JS y las vistas nativas
+│   ├── Hermes: un motor de JavaScript (como el V8 de Chrome, pero para móviles)
+│   ├── Módulos nativos: notificaciones, MMKV, SecureStore, expo-updates…
+│   └── Icono, splash, nombre, permisos, appId (lo que el sistema lee sin abrir la app)
+│
+└── index.android.bundle  ← tu JavaScript: pantallas, lógica, textos, estilos
+    (un archivo más dentro de la app, como una imagen)
+```
+
+Cuando abres la app:
+
+1. El sistema arranca la **parte nativa**, que sí es código máquina.
+2. Esa parte arranca **Hermes** y le da a ejecutar el `bundle`.
+3. Tu JavaScript va diciendo "pinta un botón aquí, un texto allá", y React Native lo convierte en **vistas nativas
+   de verdad**: un `<Text>` es un `TextView` en Android y un `UILabel` en iOS. Por eso se ve y se siente nativa.
+4. Cuando el JS necesita algo del teléfono (guardar en MMKV, pedir un permiso), llama a un **módulo nativo** que ya
+   viene compilado en el binario.
+
+> Hermes precompila tu JS a *bytecode* durante el build, para arrancar más rápido. Pero el bytecode no es código
+> máquina: lo sigue interpretando Hermes, y sigue siendo un archivo aparte que se puede sustituir.
+
+**Una analogía**: el binario es un **navegador** (se instala una vez y pesa) y el `bundle` es **la página web** (un
+archivo que el navegador ejecuta). Cambiar la página no obliga a reinstalar el navegador. Pero si la página pide algo
+que tu navegador no sabe hacer, falla.
+
+Esta separación explica tres cosas de esta guía:
+- el development build con Metro (este paso);
+- EAS Update (paso 12);
+- por qué algunos cambios piden un build nuevo y otros no (paso 12).
+
+### Qué está pasando con el development build
+
+Un development build es **la parte nativa de tu app con las herramientas de desarrollo dentro, pero sin tu
+`bundle`**. Al abrirse, pide el JS a **Metro**, el empaquetador que corre en tu PC. Cada vez que guardas un archivo,
+Metro manda el JS nuevo y la pantalla se actualiza sin perder el estado (Fast Refresh). No se compila nada.
 
 - **No hace falta otro build** para cambios de JavaScript: pantallas, textos, lógica y estilos.
-- **Sí hace falta otro build** para cambios **nativos**:
-  - una librería con código nativo (`npx expo install …`);
-  - un permiso;
-  - un cambio en `app.config.ts`.
-
-  El síntoma de olvidarlo es `Cannot find native module '…'`: el JS pide algo que el binario instalado no tiene.
+- **Sí hace falta otro build** cuando cambia la parte nativa: una librería con código nativo
+  (`npx expo install …`), un permiso, el icono, `app.config.ts`… La lista completa está en el paso 12. El síntoma de
+  olvidarlo es `Cannot find native module '…'`: el JS pide algo que el binario instalado no tiene.
 - La app llama a los mocks usando la IP que Metro le pasa, así que `npm run mocks` debe estar corriendo en el PC.
 
 **Si el teléfono no encuentra Metro (Windows):**
@@ -476,14 +513,53 @@ Para usar en local los valores de un entorno de EAS: `npx eas-cli@latest env:pul
 npm run update:preview -- -m "Corrige el formato del precio"
 ```
 
-**Qué está pasando.** Una app instalada son dos cosas: el **binario nativo** (lo que compiló EAS Build) y el
-**JavaScript**. EAS Update publica un JavaScript nuevo y las apps ya instaladas lo descargan. Sin build ni revisión
-de tienda: un error de texto se arregla en minutos.
+**Qué está pasando.** Como viste en el paso 9, una app instalada son dos piezas: el **binario nativo** (lo que
+compiló EAS Build) y el **`bundle` de JavaScript**. EAS Update publica **solo un `bundle` nuevo**. Las apps ya
+instaladas lo descargan, y en el siguiente arranque Hermes ejecuta ese en lugar del que venía dentro. Sin build ni
+revisión de tienda: un error de texto se arregla en minutos.
+
+### ¿Update o build nuevo?
+
+**La regla:** hace falta un build nuevo cuando cambia algo que el sistema operativo o el código compilado necesitan
+**antes de que tu JavaScript arranque**. Lo que solo usa tu JavaScript mientras corre se actualiza por aire.
+
+No es solo "cuando cambia un módulo nativo": el icono, por ejemplo, no es un módulo, pero el teléfono lo muestra sin
+abrir la app, así que va dentro del binario.
+
+| Cambio | ¿Build nuevo? | Cómo llega |
+|---|---|---|
+| Pantallas, componentes, estilos, tema (`tokens.ts`) | No | Update |
+| Lógica: validaciones, cálculos, navegación, pantallas nuevas | No | Update |
+| Imágenes, fuentes y textos que usa tu JS | No | Update (viajan con el `bundle`) |
+| Una variable `EXPO_PUBLIC_*` | No | Update (se incrusta en el JS al publicarlo) |
+| Añadir, quitar o actualizar una **librería con código nativo** (cámara, push, mapas, pagos) | **Sí** | Build (y, para la tienda, submit y revisión) |
+| Un **permiso** (cámara, ubicación, notificaciones) | **Sí** | Build |
+| **Icono**, **splash**, **nombre** bajo el icono | **Sí** | Build |
+| appId, esquema de enlaces, config plugins (`app.config.ts`) | **Sí** | Build |
+| Subir el **SDK de Expo** o React Native | **Sí** | Build |
+
+Una librería de solo JavaScript (fechas, utilidades) no cuenta como nativa: viaja con el update.
+
+**No tienes que llevar la cuenta a mano.** El **fingerprint** calcula un hash de toda la parte nativa (librerías,
+`app.config.ts`, permisos, assets nativos). `preview.yml` lo usa para decidir solo (paso 13): si el hash no cambió,
+update; si cambió, build. En local: `npx expo-updates fingerprint:generate`.
+
+### Tres cuidados
+
+1. **Un `--refresh` de feel-expo puede traer cambios nativos.** Si el diseño añade `mobile.push` o un campo de subir
+   archivos, el generador añade librerías nativas y permisos. El fingerprint lo detecta.
+2. **Respeta la runtime version.** Un update solo llega a builds con la misma runtime version. En este proyecto es la
+   `version` del diseño. **Cuando hagas un cambio nativo, sube `version` en `app.feel.yaml` y regenera**: así los
+   teléfonos con el binario viejo dejan de recibir updates pensados para el nuevo. Si se te olvida, un update que
+   llama a un módulo nativo que el binario viejo no tiene **rompe la app** de esos usuarios. Es el error más típico
+   con EAS Update.
+3. **Las tiendas ponen límites.** Apple y Google permiten actualizar el JS por aire para **arreglar y mejorar**, no
+   para **cambiar lo que la app es** sin pasar por revisión (convertir una tienda en un juego, activar funciones que
+   esquivan lo revisado). Correcciones, ajustes de diseño y mejoras de pantallas existentes son el uso normal.
+
+### Cómo funciona la entrega
 
 - **Canales**: cada build escucha el canal de su perfil (`preview` o `production`). El update va a un canal.
-- **Runtime version**: un update solo llega a builds con el mismo runtime. Aquí es la `version` del diseño. Si
-  cambias algo nativo, sube `version` en `app.feel.yaml` y regenera, para que los builds viejos no reciban un JS
-  que los rompería.
 - **Cuándo se ve**: la app busca updates al arrancar y al volver a primer plano (como mucho cada 15 min), los
   descarga y **los aplica en el siguiente arranque**. Nunca recarga una pantalla mientras alguien la usa. En la
   práctica: cierras la app del todo, la abres (descarga) y la vuelves a abrir (ves el cambio).
