@@ -41,6 +41,29 @@ Gradle; una de iOS pide un Mac con Xcode. feel-expo no te pide ninguno de los do
 es JavaScript (typecheck, lint, tests, la versión web, la aceptación) y **EAS Build** compila los binarios en
 servidores de Expo. La contrapartida es que necesitas una cuenta de Expo desde el primer build para el teléfono.
 
+### Qué es EAS
+
+**EAS** son las siglas de **Expo Application Services**: los servicios en la nube de Expo, la empresa que hace el
+framework. Conviene separar dos cosas que llevan el mismo nombre:
+
+- **Expo, el framework.** Gratis y de código abierto; corre en tu PC. Es el SDK, Expo Router, Metro, `expo start` y
+  `expo prebuild`.
+- **EAS, los servicios.** Corren en los servidores de Expo y piden una cuenta. Tienen un plan gratuito con límites y
+  planes de pago.
+
+Los servicios de EAS que usa esta guía:
+
+| Servicio | Qué hace | Comando |
+|---|---|---|
+| **EAS Build** | Compila el binario nativo (APK, AAB o IPA) en la nube | `eas build` |
+| **EAS Submit** | Sube un build a Google Play o a App Store Connect | `eas submit` |
+| **EAS Update** | Manda JavaScript nuevo a las apps ya instaladas, sin pasar por la tienda | `eas update` |
+| **EAS Workflows** | CI/CD: encadena comprobaciones, builds, updates y envíos | `eas workflow:run` |
+| **EAS Metadata** | Sube la ficha de la App Store (textos, capturas) | `eas metadata:push` |
+
+**`eas-cli`** es la herramienta de terminal que habla con esos servicios. Por eso los comandos empiezan por
+`npx eas-cli@latest …` y la configuración de los builds vive en **`eas.json`**.
+
 ---
 
 ## 1. Requisitos
