@@ -592,6 +592,119 @@ Para usar en local los valores de un entorno de EAS: `npx eas-cli@latest env:pul
 `.env.local`). Detalle: [`03-environments.md`](packages/feel-expo/assets/docs/expo/03-environments.md) y
 [`04-internal-distribution.md`](packages/feel-expo/assets/docs/expo/04-internal-distribution.md).
 
+### Variables de entorno: dónde se ponen y cómo se leen
+
+Lo primero es separar **dos momentos** en los que se leen variables. La mayoría de las confusiones vienen de
+mezclarlos:
+
+| Momento | Quién lee | Qué variables | Dónde terminan |
+|---|---|---|---|
+| **Al configurar el build** | `app.config.ts`, ejecutado por Node en tu PC o en la máquina de EAS | Cualquiera: `APP_VARIANT`, `EAS_BUILD`, `SENTRY_ORG`… | En la configuración nativa: appId, nombre, permisos. **No** llegan al JS |
+| **Al empaquetar el JS** | Metro, mientras arma el bundle | **Solo** las que empiezan por `EXPO_PUBLIC_` | **Copiadas literalmente dentro del bundle** |
+
+**Por qué `EXPO_PUBLIC_*` es especial.** En el teléfono no hay `process.env`: no hay un sistema operativo con
+variables como en un servidor de Node. Lo que hace Expo es buscar en tu código cada `process.env.EXPO_PUBLIC_ALGO` al
+empaquetar y **sustituirlo por su valor**, como un buscar y reemplazar. De ahí salen tres consecuencias:
+
+1. **Son públicas.** El valor queda escrito dentro de la app, y cualquiera puede extraerlo del APK. Nunca pongas ahí
+   una contraseña, un token ni una clave con permisos de escritura.
+2. **Se fijan al empaquetar.** Cambiar una en EAS no afecta a las apps ya instaladas hasta el siguiente build o
+   update.
+3. **Se leen por su nombre completo.** `process.env.EXPO_PUBLIC_API_BASE_URL` funciona; `process.env[nombre]` o
+   `const { EXPO_PUBLIC_X } = process.env` **no**, porque el reemplazo busca el texto exacto.
+
+#### Las variables del proyecto
+
+| Variable | Para qué | Si no la pones |
+|---|---|---|
+| `EXPO_PUBLIC_API_BASE_URL` | La URL del backend | Se usan los mocks de tu PC |
+| `EXPO_PUBLIC_API_MOCKS` | `false` obliga a usar el backend real | `true` |
+| `EXPO_PUBLIC_FEATURES` | Feature flags encendidos, separados por comas | Los valores por defecto del diseño |
+| `EXPO_PUBLIC_SENTRY_DSN` | A dónde se reportan los errores | No se envía nada |
+| `EXPO_PUBLIC_E2E` | Solo la pone el perfil `e2e` de `eas.json`: fuerza los mocks para Maestro | `false` |
+| `APP_VARIANT` | La variante (development, preview o production). La leen `app.config.ts` y cada perfil de `eas.json` | `development` |
+| `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Subir los source maps a Sentry al compilar. El token es **secreto** | No se suben |
+
+#### Dónde se ponen los valores
+
+Depende de **dónde se empaqueta** el JS:
+
+| Situación | De dónde salen los valores |
+|---|---|
+| `npm start`, `npm run web` (tu PC, con Metro) | **`.env`** y **`.env.local`** de la carpeta del proyecto. `.env.local` gana si una variable está en los dos |
+| `npm run build:*` (EAS Build) | El **entorno de EAS** que indica el perfil (`"environment": "preview"`) y el bloque `env` del perfil en `eas.json`. Si una variable está en los dos sitios, gana `eas.json` |
+| `npm run update:*` (EAS Update) | **Solo** el entorno de EAS de `--environment` (los scripts ya lo llevan). Desde el SDK 55, los `.env` de tu PC se ignoran |
+| EAS Workflows | Lo mismo que el build o el update que lanza el job. Además, el `env` del job en el YAML gana sobre todo lo demás |
+
+**Los `.env` nunca salen de tu PC.** Están en `.gitignore`, así que EAS no los recibe al subir el proyecto. Es
+intencionado: lo que va a un build o a un update se configura en EAS, y así es el mismo valor para todo el equipo y
+para la CI.
+
+**En tu PC:**
+
+```bash
+cp .env.example .env                                     # la plantilla, con comentarios
+npx eas-cli@latest env:pull --environment preview        # o trae los valores de un entorno de EAS a .env.local
+```
+
+Después de cambiar un `.env`, **reinicia Metro** (`npm start`). Si el valor viejo sigue apareciendo, usa
+`npx expo start --dev-client --clear`, que vacía la caché del bundle.
+
+**En EAS** (o en expo.dev → tu proyecto → **Environment variables**):
+
+```bash
+npx eas-cli@latest env:set --environment production --name EXPO_PUBLIC_API_BASE_URL \
+  --value https://api.tuempresa.com --visibility plaintext
+npx eas-cli@latest env:set --environment production --name SENTRY_AUTH_TOKEN \
+  --value <token> --visibility secret
+npx eas-cli@latest env:list --environment production
+```
+
+La **visibilidad** decide quién puede ver el valor después:
+- **`plaintext`**: visible en la web y en el CLI. Úsala para las `EXPO_PUBLIC_*`; de todos modos acaban dentro de la
+  app.
+- **`sensitive`**: oculta en los logs, pero legible con `env:pull`.
+- **`secret`**: solo la leen las máquinas de EAS durante el build. No puede bajarse ni usarse en un `eas update`
+  local. Es para tokens que usa el build, como el de Sentry, y **nunca** con nombre `EXPO_PUBLIC_`.
+
+#### Cómo se leen en el código
+
+**En la app, solo a través de `src/common/lib/env.ts`.** Es un archivo `@generated` que:
+1. lee cada `process.env.EXPO_PUBLIC_*` por su nombre completo, para que el reemplazo funcione;
+2. las valida con **zod** al arrancar la app: una URL mal escrita la detiene con un error claro, en lugar de fallar
+   después en una pantalla cualquiera;
+3. calcula valores derivados (la URL de los mocks a partir de la IP de Metro) y exporta un objeto tipado:
+
+```ts
+import { env } from '../common/lib/env';   // ruta relativa: el proyecto no usa alias
+
+fetch(`${env.apiBaseUrl}/products`);   // string, ya resuelta: backend o mocks
+if (env.sentryDsn) { /* … */ }         // string | null
+env.features;                          // string[] | null
+```
+
+El propio archivo lo avisa: *Never read process.env elsewhere*. Las pantallas y los hooks importan `env`, y así
+hay un único sitio donde ver qué variables usa la app.
+
+**Para añadir una variable tuya**, ten en cuenta que `env.ts` es del generador y se reescribe en cada `--refresh`.
+Por eso:
+1. Créala en un archivo tuyo (por ejemplo `src/common/lib/app-env.ts`) con el mismo patrón: lectura por nombre
+   completo, validación con zod y un objeto exportado.
+2. Añádela a `.env.example` con un comentario.
+3. Dale valor en cada entorno de EAS que la necesite.
+
+**En `app.config.ts`**, `process.env` se lee directamente, porque se ejecuta en Node: es configuración del build,
+no código de la app. Ahí viven `APP_VARIANT`, la comprobación que **rompe a propósito** un build de producción sin
+`EXPO_PUBLIC_API_BASE_URL` en `https://`, y las variables de Sentry. Si necesitas un valor del build dentro de la app
+(no secreto), pásalo por `extra` en `app.config.ts` y léelo con `Constants.expoConfig.extra`.
+
+**Comprobar qué resolvió cada variante**, sin compilar:
+
+```bash
+APP_VARIANT=preview npx expo config --type public             # Git Bash
+$env:APP_VARIANT='preview'; npx expo config --type public     # PowerShell
+```
+
 ---
 
 ## 12. Actualizaciones sin pasar por la tienda (EAS Update)
