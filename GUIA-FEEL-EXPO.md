@@ -640,6 +640,31 @@ Depende de **dónde se empaqueta** el JS:
 intencionado: lo que va a un build o a un update se configura en EAS, y así es el mismo valor para todo el equipo y
 para la CI.
 
+**¿Entonces solo uso el `.env`?** No: el `.env` es solo para tu PC.
+
+| Qué estás haciendo | Dónde pones los valores |
+|---|---|
+| `npm start` con el development build | `.env` en tu PC |
+| `npm run web`, `npm run accept` | `.env` en tu PC (la aceptación pone los suyos) |
+| `npm run build:preview` / `build:prod` | **EAS**, entorno `preview` / `production` |
+| `npm run update:preview` / `update:production` | **EAS**, el mismo entorno |
+| Workflows (CI) | **EAS** |
+
+El `.env` no sirve para los builds por dos razones:
+1. **No viaja.** Está en `.gitignore`, así que EAS nunca lo recibe.
+2. **Aunque viajara, EAS lo ignora.** Los builds y los updates usan el entorno de EAS que indica el perfil.
+
+En la práctica:
+- **Al empezar, casi nunca hace falta un `.env`.** Sin valores, la app usa los mocks de tu PC (`npm run mocks`).
+  Solo lo necesitas para apuntar a un backend real mientras desarrollas.
+- **Antes del primer build de preview o de producción**, configuras las variables una vez en EAS (`env:set` o
+  expo.dev → **Environment variables**).
+- **Si quieres que tu PC use lo mismo que EAS**, ejecuta
+  `npx eas-cli@latest env:pull --environment preview`. Así EAS es la fuente y tu `.env.local`, una copia.
+
+> **La trampa habitual.** Cambias un valor en tu `.env`, haces `npm run update:preview` y los testers siguen viendo
+> el valor viejo: el update usó el de EAS. Cámbialo **en EAS** y publica el update otra vez.
+
 **En tu PC:**
 
 ```bash
