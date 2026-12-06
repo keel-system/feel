@@ -20,10 +20,10 @@ build its `EXPO_PUBLIC_*` values and secrets. The step-by-step guides are `docs/
 
 ## Before you start one
 
-- **The user's accounts.** EAS needs the user's Expo account (`npx eas-cli@latest whoami`; if it fails, ask the user
-  to run `npx eas-cli@latest login` themselves: never type their credentials). iOS builds for a device need the
+- **The user's accounts.** EAS needs the user's Expo account (`eas whoami`; if it fails, ask the user
+  to run `eas login` themselves: never type their credentials). iOS builds for a device need the
   Apple Developer Program; Android does not. Stop and tell the user exactly which step of `docs/expo/` needs them.
-- `eas-project.json` must have `projectId` and `owner` (`npx eas-cli@latest init` prints them: write them there,
+- `eas-project.json` must have `projectId` and `owner` (`eas init` prints them: write them there,
   `app.config.ts` reads that file).
 - **Ask before building**: a build takes 10–30 minutes and spends the build quota of the user's Expo plan.
 - The gates are green (`npm run check`) and `npm ci --dry-run` passes: EAS installs with `npm ci`, which rejects a
@@ -32,13 +32,13 @@ build its `EXPO_PUBLIC_*` values and secrets. The step-by-step guides are `docs/
 
 ## Variables
 
-`npx eas-cli@latest env:set --environment <env> --name <NAME> --value <value> --visibility plaintext|sensitive|secret`,
+`eas env:set --environment <env> --name <NAME> --value <value> --visibility plaintext|sensitive|secret`,
 `env:list`, `env:pull` (writes `.env.local` for your computer). `EXPO_PUBLIC_*` values end up inside the app: never
 a secret. A changed variable needs a new build or an update to reach the phones.
 
 ## When a build fails
 
-1. Read why it failed: `npx eas-cli@latest build:list` → `npx eas-cli@latest build:view <id> --json` (status, error and
+1. Read why it failed: `eas build:list` → `eas build:view <id> --json` (status, error and
    the build page). The full log is on that page; with the Expo MCP server connected, `build_logs` reads it here.
 2. Typical causes: `npm ci` (lockfile, above), a config plugin error (run `npm run native:check` locally: it is
    `expo prebuild` and fails the same way for Android), a missing variable (`env:list`), credentials (iOS: the

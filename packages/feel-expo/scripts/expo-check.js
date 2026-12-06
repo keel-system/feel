@@ -58,6 +58,13 @@ const portFree = (port) =>
     server.listen(port, () => server.close(() => resolve(true)));
   });
 
+// expo-doctor (`npm run doctor`) empieza por `eas --version`: EAS CLI global es requisito del proyecto generado.
+const easCli = spawnSync('eas', ['--version'], { encoding: 'utf8', shell: isWindows });
+if (easCli.status !== 0) {
+  console.error('✖ falta EAS CLI global (requisito del proyecto generado): npm install -g eas-cli');
+  process.exit(1);
+}
+
 const ws = fixtureWorkspace();
 const app = path.join(ws, 'apps', 'store-expo');
 try {

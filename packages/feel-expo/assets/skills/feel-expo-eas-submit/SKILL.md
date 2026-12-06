@@ -19,7 +19,7 @@ TestFlight), the scripts `npm run submit:ios` / `submit:android` (the latest pro
    which step of `docs/expo/05-store-accounts.md` they must do; never sign in for them.
 3. **Google Play's first upload is manual** (Google does not let a tool create the first release): the user uploads
    the first `.aab` in Play Console. After that, `npm run submit:android` works, with the service account key
-   uploaded to EAS (`npx eas-cli@latest credentials --platform android`).
+   uploaded to EAS (`eas credentials --platform android`).
 4. iOS: the first `npm run submit:ios` creates the app in App Store Connect and its API key; then write `ascAppId`
    in `eas.json` (CI needs it).
 

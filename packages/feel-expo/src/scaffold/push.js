@@ -109,7 +109,7 @@ export async function registerForPush(): Promise<PushStatus> {
     if (status !== 'granted') return 'denied';
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (!projectId) {
-      warn('no EAS project id: run \`npx eas-cli@latest init\` (docs/expo/02-development-build.md)');
+      warn('no EAS project id: run \`eas init\` (docs/expo/02-development-build.md)');
       return 'unavailable';
     }
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });

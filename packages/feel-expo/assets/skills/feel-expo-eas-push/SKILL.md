@@ -15,7 +15,7 @@ the screen that explains it calls `registerForPush()`. The guide is `docs/expo/0
 
 - **Android**: a Firebase project (free) → `google-services.json` (an EAS file variable `GOOGLE_SERVICES_JSON` or the
   file next to `app.config.ts`) and the FCM v1 service account key uploaded to EAS
-  (`npx eas-cli@latest credentials --platform android`). Without them the app builds, but Android gets no token.
+  (`eas credentials --platform android`). Without them the app builds, but Android gets no token.
 - **iOS**: an APNs key, created by EAS on the first iOS build with the Apple Developer Program.
 
 These are native configuration: **a new build** after adding them (`feel-expo-eas-build`).

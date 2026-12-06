@@ -61,8 +61,8 @@ Los servicios de EAS que usa esta guía:
 | **EAS Workflows** | CI/CD: encadena comprobaciones, builds, updates y envíos | `eas workflow:run` |
 | **EAS Metadata** | Sube la ficha de la App Store (textos, capturas) | `eas metadata:push` |
 
-**`eas-cli`** es la herramienta de terminal que habla con esos servicios. Por eso los comandos empiezan por
-`npx eas-cli@latest …` y la configuración de los builds vive en **`eas.json`**.
+**`eas-cli`** es la herramienta de terminal que habla con esos servicios. Se instala global y se invoca como
+**`eas`**: por eso los comandos son `eas build`, `eas update`… La configuración de los builds vive en **`eas.json`**.
 
 ---
 
@@ -72,6 +72,7 @@ Los servicios de EAS que usa esta guía:
 |---|---|
 | **Node 22.13 o posterior** y **git** | Lo exige el SDK 58 de Expo; git, porque EAS sube el repositorio del proyecto |
 | **feel-system instalado** (ver abajo) | Los paquetes aún no están en npm: se usan desde este repo |
+| **EAS CLI global**: `npm install -g eas-cli` | Los scripts del proyecto (`build:*`, `update:*`, `workflow:*`, `submit:*`) llaman a `eas`. Detalle en el paso 6 |
 | **Cuenta de Expo** (gratuita) | Desde el primer build para el teléfono. [expo.dev/signup](https://expo.dev/signup) |
 | **Un teléfono Android** | Para empezar. No hace falta cuenta de Google para instalar builds de desarrollo |
 | *(Opcional)* **Apple Developer Program**, 99 USD/año | Apple solo deja instalar builds en un iPhone físico con una cuenta de pago |
@@ -82,6 +83,7 @@ git clone <este repo> feel-system && cd feel-system
 npm install
 npm run build                                          # compila @feel-system/ui (los tokens del tema salen de aquí)
 npm link -w packages/feel-core -w packages/feel-expo   # comandos `feel` y `feel-expo` globales
+npm install -g eas-cli                                 # comando `eas` global
 ```
 
 **Qué está pasando.** `npm link` crea en tu instalación global de npm un enlace a cada paquete, así `feel` y
@@ -260,8 +262,8 @@ feel-react, pero no los usa para arrancar.
 ## 6. Login en Expo con `--device`
 
 ```bash
-npx eas-cli@latest login --device
-npx eas-cli@latest whoami          # debe imprimir tu usuario
+eas login --device
+eas whoami          # debe imprimir tu usuario
 ```
 
 **Qué está pasando.** `eas login` tiene varias formas de autenticarte:
@@ -276,19 +278,26 @@ npx eas-cli@latest whoami          # debe imprimir tu usuario
 Con `--device` el CLI no necesita que el navegador "vuelva" a él. El login se completa del lado de Expo y el CLI
 solo pregunta "¿ya aprobó?" hasta que la respuesta es sí; es el mismo flujo que usan las teles para iniciar
 sesión. La sesión queda guardada en tu carpeta de usuario y sirve para todos tus proyectos hasta que hagas
-`npx eas-cli@latest logout`.
+`eas logout`.
 
-**¿Por qué `npx eas-cli@latest` y no una dependencia?** Es lo que recomienda Expo: el CLI de EAS cambia a menudo y
-habla con servicios que también cambian, así que conviene usar siempre el último. `eas.json` fija la versión mínima
-que el proyecto acepta. Si lo prefieres corto, `npm install -g eas-cli` y escribe `eas …`. Los scripts del
-proyecto (`npm run build:dev` y compañía) ya llevan el `npx eas-cli@latest` dentro.
+**¿Por qué global y no una dependencia del proyecto?** Es lo que recomienda Expo, y tiene tres razones:
+- **No es una dependencia.** `expo-doctor` lo marca si va en `package.json`, y engordaría el `npm install` de cada
+  clon y de la CI.
+- **`npx eas-cli@latest` es lento.** Consulta el registro de npm en cada ejecución (aquí llegó a tardar más de 3
+  minutos) y sin red no arranca. El agente, que encadena muchos comandos, lo sufre más que nadie.
+- **Las versiones están cubiertas.** `eas.json` fija la versión mínima (`cli.version`) y la CLI se niega a trabajar
+  con una más vieja. Además, ella misma avisa cuando hay una nueva: actualízala con `npm install -g eas-cli@latest`.
+
+Los scripts del proyecto (`npm run build:dev` y compañía) llaman a `eas`. `npm run doctor` empieza por
+`eas --version`, así que si falta, falla ahí. En la nube (EAS Build y Workflows) no hace falta nada: las máquinas de
+Expo traen la suya.
 
 ---
 
 ## 7. Crear el proyecto en EAS
 
 ```bash
-npx eas-cli@latest init
+eas init
 ```
 
 Crea el proyecto en tu cuenta y te imprime su **project id**. Cópialo, junto con tu usuario, en
@@ -361,8 +370,8 @@ Hay tres enlaces distintos, y se hacen en momentos distintos:
 
 | Enlace | Cuándo | Dónde queda guardado |
 |---|---|---|
-| **Tu terminal ↔ tu cuenta** | Paso 6: `npx eas-cli@latest login --device` | En tu PC (la sesión del CLI). **No** está en el repo |
-| **El proyecto ↔ un proyecto en EAS** | Este paso: `npx eas-cli@latest init` | En **`eas-project.json`**, dentro del repo y versionado |
+| **Tu terminal ↔ tu cuenta** | Paso 6: `eas login --device` | En tu PC (la sesión del CLI). **No** está en el repo |
+| **El proyecto ↔ un proyecto en EAS** | Este paso: `eas init` | En **`eas-project.json`**, dentro del repo y versionado |
 | **Tu repo de GitHub ↔ el proyecto en EAS** (opcional) | Paso 13: expo.dev → tu proyecto → **Project settings → GitHub** | En expo.dev |
 
 El enlace que importa es el segundo:
@@ -444,7 +453,7 @@ La primera vez EAS pregunta si **genera un keystore**: responde que sí.
 Abre el enlace en el teléfono e instala. Android pedirá permitir instalaciones desde el navegador. Verás
 **App (Dev)** en el cajón de apps.
 
-> **iOS** (con Apple Developer Program): primero `npx eas-cli@latest device:create` para registrar tu iPhone
+> **iOS** (con Apple Developer Program): primero `eas device:create` para registrar tu iPhone
 > (abres el enlace en el iPhone), y después `npm run build:dev -- --platform ios`. EAS te pide la cuenta de Apple y
 > crea el certificado y el perfil. En el iPhone, activa **Ajustes → Privacidad y seguridad → Modo desarrollador**.
 
@@ -592,7 +601,7 @@ configuración no tiene errores conocidos.
 ## 11. Probar con testers: el build de preview
 
 ```bash
-npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL \
+eas env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL \
   --value https://api-de-pruebas.tuempresa.com --visibility plaintext
 npm run build:preview -- --platform android
 ```
@@ -610,7 +619,7 @@ pide un build nuevo o un update.
 > `--value http://<IP del PC>:4318`. Para estos builds, feel-expo permite `http` (en producción exige `https`).
 > Quítalo cuando tengas backend.
 
-Para usar en local los valores de un entorno de EAS: `npx eas-cli@latest env:pull --environment preview` (escribe
+Para usar en local los valores de un entorno de EAS: `eas env:pull --environment preview` (escribe
 `.env.local`). Detalle: [`03-environments.md`](packages/feel-expo/assets/docs/expo/03-environments.md) y
 [`04-internal-distribution.md`](packages/feel-expo/assets/docs/expo/04-internal-distribution.md).
 
@@ -682,7 +691,7 @@ En la práctica:
 - **Antes del primer build de preview o de producción**, configuras las variables una vez en EAS (`env:set` o
   expo.dev → **Environment variables**).
 - **Si quieres que tu PC use lo mismo que EAS**, ejecuta
-  `npx eas-cli@latest env:pull --environment preview`. Así EAS es la fuente y tu `.env.local`, una copia.
+  `eas env:pull --environment preview`. Así EAS es la fuente y tu `.env.local`, una copia.
 
 > **La trampa habitual.** Cambias un valor en tu `.env`, haces `npm run update:preview` y los testers siguen viendo
 > el valor viejo: el update usó el de EAS. Cámbialo **en EAS** y publica el update otra vez.
@@ -691,7 +700,7 @@ En la práctica:
 
 ```bash
 cp .env.example .env                                     # la plantilla, con comentarios
-npx eas-cli@latest env:pull --environment preview        # o trae los valores de un entorno de EAS a .env.local
+eas env:pull --environment preview        # o trae los valores de un entorno de EAS a .env.local
 ```
 
 Después de cambiar un `.env`, **reinicia Metro** (`npm start`). Si el valor viejo sigue apareciendo, usa
@@ -700,11 +709,11 @@ Después de cambiar un `.env`, **reinicia Metro** (`npm start`). Si el valor vie
 **En EAS** (o en expo.dev → tu proyecto → **Environment variables**):
 
 ```bash
-npx eas-cli@latest env:set --environment production --name EXPO_PUBLIC_API_BASE_URL \
+eas env:set --environment production --name EXPO_PUBLIC_API_BASE_URL \
   --value https://api.tuempresa.com --visibility plaintext
-npx eas-cli@latest env:set --environment production --name SENTRY_AUTH_TOKEN \
+eas env:set --environment production --name SENTRY_AUTH_TOKEN \
   --value <token> --visibility secret
-npx eas-cli@latest env:list --environment production
+eas env:list --environment production
 ```
 
 La **visibilidad** decide quién puede ver el valor después:
@@ -890,7 +899,7 @@ motivo: las migas, los eventos de analítica, elegir un archivo del teléfono…
   nuevo), levanta los mocks en la misma máquina y corre los flujos en un emulador.
 - **En local, gratis**:
   1. Instala Maestro.
-  2. Compila el build con `npx eas-cli@latest build --profile e2e --platform android` e instálalo en un emulador
+  2. Compila el build con `eas build --profile e2e --platform android` e instálalo en un emulador
      Android. El emulador necesita Android Studio (o al menos su emulador), aunque el build siga haciéndose en EAS.
   3. Arranca `npm run mocks`.
   4. Ejecuta `npm run accept:native`.
@@ -954,8 +963,8 @@ basta con un update.
 | Generar | `feel-expo build specs/<app> --app-id com.tuempresa.app` |
 | Instalar (y dejar el lockfile listo para EAS) | `npm install && npm install --package-lock-only && npm ci --dry-run` |
 | En local | `npm run mocks` · `npm run web` · `npm run check` |
-| Login | `npx eas-cli@latest login --device` · `whoami` |
-| Proyecto EAS | `npx eas-cli@latest init` → `eas-project.json` |
+| Login | `eas login --device` · `whoami` |
+| Proyecto EAS | `eas init` → `eas-project.json` |
 | Build de desarrollo | `npm run build:dev -- --platform android` |
 | Trabajar con el teléfono | `npm run mocks` · `npm start` |
 | Agentes | `/feel-generate-expo` |

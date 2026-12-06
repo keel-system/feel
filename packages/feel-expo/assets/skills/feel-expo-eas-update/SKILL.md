@@ -26,18 +26,18 @@ A wrong update over another native part crashes the app at launch. When unsure, 
 ```bash
 npm run update:preview -- -m "What changed"        # testers, all at once
 npm run update:production -- -m "What changed"     # 10 % of the store phones
-npx eas-cli@latest update:edit --rollout-percentage 50
-npx eas-cli@latest update:rollback                 # undo: phones go back to the previous update
+eas update:edit --rollout-percentage 50
+eas update:rollback                 # undo: phones go back to the previous update
 ```
 
 **Ask before publishing to production**: it reaches the user's customers. Raise the rollout only after watching it:
-`npx eas-cli@latest observe:errors --update-id <id>` (new errors of that update), expo.dev → Updates for adoption,
+`eas observe:errors --update-id <id>` (new errors of that update), expo.dev → Updates for adoption,
 and Sentry (`docs/expo/11-observability.md`) filtered by the update id. The Expo MCP server, when connected, reads
 the same.
 
 ## When it does not reach a phone
 
-Same channel as the build (`npx eas-cli@latest build:view`)? Same runtime version (app version)? The app was closed
+Same channel as the build (`eas build:view`)? Same runtime version (app version)? The app was closed
 and opened twice (it downloads on one launch and applies on the next)? A development build does not take updates
 from the channels: it loads from Metro. Expo's own `eas-update` and `eas-update-insights` skills, when installed,
 cover generic questions; this project's docs win where they differ.

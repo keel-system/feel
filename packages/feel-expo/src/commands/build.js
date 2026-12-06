@@ -122,6 +122,6 @@ ${evolution}`);
     console.log(`\nSiguiente (docs/expo/ explica cada paso):\n  cd ${where}\n  npm install\n  npm run check     # typecheck, lint, tests y web, en local\n  npm run web       # la app en el navegador, contra los mocks
   npm run agent:setup   # una vez por clon: skills oficiales de Expo para Claude Code (opcional)
   /${SKILL}  # con el agente: compone las pantallas fieles a Figma`);
-    console.log(pc.dim('  En el móvil: un development build de EAS, en la nube (docs/expo/02-development-build.md).'));
+    console.log(pc.dim('  En el móvil: EAS CLI global (npm install -g eas-cli) y un development build de EAS, en la nube (docs/expo/02-development-build.md).'));
   }
 }

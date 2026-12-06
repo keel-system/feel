@@ -35,7 +35,7 @@ Push needs a **real phone with a native build** (your development build works): 
    That JSON **is a secret**: keep it out of the repo. Upload it:
 
    ```bash
-   npx eas-cli@latest credentials --platform android
+   eas credentials --platform android
    # pick the profile (development first) → Google Service Account
    # → Manage your Google Service Account Key for Push Notifications (FCM V1) → upload the JSON
    ```
@@ -49,7 +49,7 @@ On EAS you can use an EAS file variable named `GOOGLE_SERVICES_JSON` instead of 
 ### iOS (needs the Apple Developer Program)
 
 The first `eas build` for iOS after adding push asks to create a **push key (APNs)**: answer yes and EAS keeps it.
-Later: `npx eas-cli@latest credentials --platform ios`.
+Later: `eas credentials --platform ios`.
 
 ### Your backend
 

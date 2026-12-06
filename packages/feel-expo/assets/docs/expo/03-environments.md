@@ -48,13 +48,13 @@ Create them in EAS (or in the Expo website: your project → **Environment varia
 public anyway.
 
 ```bash
-npx eas-cli@latest env:set --environment production --name EXPO_PUBLIC_API_BASE_URL --value https://api.example.com --visibility plaintext
-npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL --value https://staging-api.example.com --visibility plaintext
-npx eas-cli@latest env:list --environment production
+eas env:set --environment production --name EXPO_PUBLIC_API_BASE_URL --value https://api.example.com --visibility plaintext
+eas env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL --value https://staging-api.example.com --visibility plaintext
+eas env:list --environment production
 ```
 
 On your computer, `.env` (copy `.env.example`) holds the values for `npm start` and `npm run web`. To use the ones of
-an EAS environment instead: `npx eas-cli@latest env:pull --environment preview` (writes `.env.local`, which git ignores).
+an EAS environment instead: `eas env:pull --environment preview` (writes `.env.local`, which git ignores).
 
 > Phones block plain `http://` in builds that do not run from Metro. `app.config.ts` only allows it when the backend
 > of a development or preview build is an `http://` address (a test server on your network) and in the `e2e` build

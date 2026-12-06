@@ -630,8 +630,11 @@ paso a paso con el agente.
   rutas tipadas. Revisarlo en cada subida de SDK.
 - **appId**: `--app-id` (validado como identificador inverso) en `feel-stack.json`; sin él, `dev.feel.<app>` con aviso.
   Variantes: `.dev` y `.preview` en id, nombre y esquema de deep link.
-- **`eas-cli` fuera del proyecto**: `expo-doctor` lo marca; los scripts usan `npx eas-cli@latest` y `eas.json` fija
-  la versión mínima. Quitarlo ahorró 275 paquetes. `eas.json` y `eas-project.json` (owner y projectId, que
+- **`eas-cli` fuera del proyecto, global y requisito** (2026-12-05): `expo-doctor` lo marca si va en el proyecto. Los
+  scripts usaban `npx eas-cli@latest`, pero consulta el registro en cada ejecución (medido: más de 3 min el primero,
+  sin red no arranca) y el agente encadena muchos comandos. Ahora se instala con `npm install -g eas-cli`, los
+  scripts, skills y docs llaman a `eas`, `npm run doctor` empieza por `eas --version` y `eas.json` fija la versión
+  mínima; la nube trae la suya. Quitarlo ahorró 275 paquetes. `eas.json` y `eas-project.json` (owner y projectId, que
   `eas init` no puede escribir en un `app.config.ts` dinámico) son del usuario.
 - **Jest sin MMKV**: Nitro (de MMKV 4) arrastra `nitro-core`, solo ESM, que jest-expo no transforma. En lugar de
   copiar su `transformIgnorePatterns` (cambia con el SDK), `src/test/setup.ts` sustituye MMKV por memoria.

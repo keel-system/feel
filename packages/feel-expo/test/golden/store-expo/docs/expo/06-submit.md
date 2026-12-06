@@ -48,7 +48,7 @@ EAS needs a **Google service account key** to upload for you:
 2. Give the key to EAS (never commit it; `.gitignore` already keeps keys out):
 
    ```bash
-   npx eas-cli@latest credentials --platform android
+   eas credentials --platform android
    # production → Google Service Account → Manage your Google Service Account Key for Play Store Submissions → Set up
    ```
 

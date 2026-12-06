@@ -43,18 +43,18 @@ To the store apps, gradually:
 
 ```bash
 npm run update:production -- -m "Fix the price format"     # 10% of the phones
-npx eas-cli@latest update:edit --rollout-percentage 50     # then more, watching for errors (step 11)
-npx eas-cli@latest update:edit --rollout-percentage 100
-npx eas-cli@latest update:rollback                         # or undo it: phones go back to the previous one
+eas update:edit --rollout-percentage 50     # then more, watching for errors (step 11)
+eas update:edit --rollout-percentage 100
+eas update:rollback                         # or undo it: phones go back to the previous one
 ```
 
-`update:edit` and `update:rollback` ask which update; `npx eas-cli@latest update:list` shows them.
+`update:edit` and `update:rollback` ask which update; `eas update:list` shows them.
 
 ## Check it worked
 
 1. Install a **preview** build on your phone (step 4) and open it once. No backend yet? Point the preview builds to
    the mocks of your computer before building (same Wi-Fi, `npm run mocks` running; remove it when you have a
-   backend): `npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL --value http://<your computer's IP>:4318 --visibility plaintext`.
+   backend): `eas env:set --environment preview --name EXPO_PUBLIC_API_BASE_URL --value http://<your computer's IP>:4318 --visibility plaintext`.
 2. Change a visible text in a `*-screen.tsx` and run `npm run update:preview -- -m "Test update"`.
 3. On the phone close the app completely and open it twice: the first launch downloads the update, the second one
    shows the new text.

@@ -106,5 +106,5 @@ fails while it exists).
 ```bash
 npm run check      # typecheck, lint, feel:check, tests and the web export
 npm run accept     # the acceptance derived from the spec, on a phone-sized Chromium
-npm run doctor     # expo-doctor: the dependencies match the SDK
+npm run doctor     # EAS CLI installed (eas --version), then expo-doctor: the dependencies match the SDK
 ```

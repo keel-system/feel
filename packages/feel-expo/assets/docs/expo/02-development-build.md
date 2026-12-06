@@ -21,18 +21,19 @@ The free Expo plan includes a monthly quota of cloud builds in a lower-priority 
 ## 1. Sign in to EAS
 
 ```bash
-npx eas-cli@latest login     # your Expo account
-npx eas-cli@latest whoami    # checks it
+eas login     # your Expo account
+eas whoami    # checks it
 ```
 
-EAS CLI is not installed in the project (that is what Expo recommends): `npx eas-cli@latest` always runs the
-current one, and `eas.json` sets the minimum version the project accepts. Every `npx eas-cli@latest …` below can
-also be `eas …` if you install it globally (`npm install -g eas-cli`).
+EAS CLI is a **requirement, installed globally** (`npm install -g eas-cli`), not a dependency of the project (that
+is what Expo recommends). The npm scripts (`build:dev`, `update:preview`…) call `eas`; `npm run doctor` checks it is
+there. `eas.json` sets the minimum version the project accepts and the CLI says when a newer one exists: update it
+with `npm install -g eas-cli@latest`. The cloud (EAS Build and Workflows) brings its own.
 
 ## 2. Create the EAS project
 
 ```bash
-npx eas-cli@latest init
+eas init
 ```
 
 It creates the project in your Expo account and prints its **project id**. This project's configuration is dynamic
@@ -58,7 +59,7 @@ phone and install the app (allow installing from that source when Android asks).
 ## 4. Build for iOS (needs the Apple Developer Program)
 
 ```bash
-npx eas-cli@latest device:create   # registers your iPhone: open the link it gives on the iPhone
+eas device:create   # registers your iPhone: open the link it gives on the iPhone
 npm run build:dev -- --platform ios
 ```
 

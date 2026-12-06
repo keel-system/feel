@@ -24,9 +24,9 @@ test('EAS Update: busca al volver al primer plano y aplica en el siguiente arran
   assert.doesNotMatch(updates, /reloadAsync/, 'nunca recarga con el usuario dentro');
   assert.match(content('src/app/_layout.tsx'), /import \{ AppUpdates \} from '\.\.\/common\/lib\/updates';[\s\S]*<AppUpdates \/>/);
   const pkg = JSON.parse(content('package.json'));
-  assert.equal(pkg.scripts['update:preview'], 'npx eas-cli@latest update --channel preview --environment preview');
-  assert.equal(pkg.scripts['update:production'], 'npx eas-cli@latest update --channel production --environment production --rollout-percentage 10');
-  assert.equal(pkg.scripts['workflow:e2e'], 'npx eas-cli@latest workflow:run .eas/workflows/e2e.yml');
+  assert.equal(pkg.scripts['update:preview'], 'eas update --channel preview --environment preview');
+  assert.equal(pkg.scripts['update:production'], 'eas update --channel production --environment production --rollout-percentage 10');
+  assert.equal(pkg.scripts['workflow:e2e'], 'eas workflow:run .eas/workflows/e2e.yml');
 });
 
 test('build e2e: la app de preview contra los mocks, con http solo fuera de producción', () => {
@@ -93,7 +93,7 @@ test('workflows: semillas del usuario; preview gratis con huella (update o build
   assert.equal(release.jobs.submit_android.params.build_id, '${{ needs.build_android.outputs.build_id }}');
   const hotfix = YAML.parse(content('.eas/workflows/hotfix.yml'));
   assert.deepEqual(hotfix.jobs.update_production.params, { channel: 'production', rollout_percentage: 10 });
-  assert.equal(JSON.parse(content('package.json')).scripts['workflow:preview'], 'npx eas-cli@latest workflow:run .eas/workflows/preview.yml');
+  assert.equal(JSON.parse(content('package.json')).scripts['workflow:preview'], 'eas workflow:run .eas/workflows/preview.yml');
 });
 
 test('docs/expo: actualizaciones (8) y CI/CD (10) en la ruta', () => {

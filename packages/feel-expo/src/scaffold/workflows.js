@@ -201,9 +201,9 @@ jobs:
 
 const hotfix = `# A JavaScript-only fix for the store apps, without going through the stores: an EAS Update to the production channel
 # for 10% of the phones. Watch it in expo.dev (Updates, and Insights), then raise it with
-#   npx eas-cli@latest update:edit --rollout-percentage 100
-# or undo it with npx eas-cli@latest update:rollback. Native changes never go this way: they need a release.
-# Run it from expo.dev (Workflows) or: npx eas-cli@latest workflow:run .eas/workflows/hotfix.yml
+#   eas update:edit --rollout-percentage 100
+# or undo it with eas update:rollback. Native changes never go this way: they need a release.
+# Run it from expo.dev (Workflows) or: eas workflow:run .eas/workflows/hotfix.yml
 name: Hotfix
 
 on:

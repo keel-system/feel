@@ -13,8 +13,8 @@
 //   - NativeWind 4.2.7 (estable) va con Tailwind CSS 3.4: la v5 (Tailwind 4) sigue en RC.
 //   - react-native-mmkv 4 necesita react-native-nitro-modules como dependencia directa (autolinking).
 //   - TypeScript 6.0: la plantilla del SDK 58 ya lo trae (igual que feel-react).
-//   - eas-cli NO va en el proyecto (expo-doctor lo marca): se usa con `npx eas-cli@latest`, y eas.json fija la
-//     versión mínima (cli.version).
+//   - eas-cli NO va en el proyecto (expo-doctor lo marca): es requisito, instalado global (`npm install -g eas-cli`);
+//     `npm run doctor` lo comprueba y eas.json fija la versión mínima (cli.version).
 //   - Jest 30 + jest-expo y Testing Library 14 (`render` es asíncrono). Vitest no es el estándar en RN.
 //
 // `use`: el paquete solo se instala si el diseño lo pide (un módulo nativo de más pesa en la app y puede pedir

@@ -33,10 +33,10 @@ After an update (step 8), Insights shows how far it reached and Sentry whether i
 3. Put them in the EAS environments where you build (`preview`, `production`):
 
    ```bash
-   npx eas-cli@latest env:set --environment preview --environment production --name EXPO_PUBLIC_SENTRY_DSN --value <DSN> --visibility plaintext
-   npx eas-cli@latest env:set --environment preview --environment production --name SENTRY_ORG --value <organization slug> --visibility plaintext
-   npx eas-cli@latest env:set --environment preview --environment production --name SENTRY_PROJECT --value <project slug> --visibility plaintext
-   npx eas-cli@latest env:set --environment preview --environment production --name SENTRY_AUTH_TOKEN --value <token> --visibility sensitive
+   eas env:set --environment preview --environment production --name EXPO_PUBLIC_SENTRY_DSN --value <DSN> --visibility plaintext
+   eas env:set --environment preview --environment production --name SENTRY_ORG --value <organization slug> --visibility plaintext
+   eas env:set --environment preview --environment production --name SENTRY_PROJECT --value <project slug> --visibility plaintext
+   eas env:set --environment preview --environment production --name SENTRY_AUTH_TOKEN --value <token> --visibility sensitive
    ```
 
    The DSN is not a secret (it only lets the app send events): it goes inside the app, like every `EXPO_PUBLIC_*`.

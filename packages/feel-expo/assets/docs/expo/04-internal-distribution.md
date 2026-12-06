@@ -30,12 +30,12 @@ Apple only installs apps outside the App Store on iPhones registered in your dev
 Each tester registers their iPhone once:
 
 ```bash
-npx eas-cli@latest device:create    # gives a link: the tester opens it on the iPhone and installs a profile
+eas device:create    # gives a link: the tester opens it on the iPhone and installs a profile
 npm run build:preview -- --platform ios
 ```
 
 The build only installs on iPhones registered **before** it was made: after adding one, build again (or run
-`npx eas-cli@latest build:resign` on the last build). Testers also enable **Settings → Privacy & Security →
+`eas build:resign` on the last build). Testers also enable **Settings → Privacy & Security →
 Developer Mode**.
 
 For more than a few testers on iOS, use **TestFlight** instead: it needs the store accounts ([step 5](05-store-accounts.md))

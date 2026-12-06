@@ -231,7 +231,9 @@ Zustand, React Hook Form + Zod and NativeWind with the tokens of \`@feel-system/
 - **Skills of the Expo services**: ${services.map((name) => `\`${name}\``).join(', ')}. They know what is already wired
   and follow \`docs/expo/\`. Builds, submits, updates, workflow runs and anything that reaches the stores spend the
   user's quota or reach their customers: ask first. Accounts (Expo, Apple, Google, Firebase, Sentry) are the
-  user's: say which step needs them and wait.
+  user's: say which step needs them and wait. EAS CLI is installed globally and called as \`eas\` (never
+  \`npx eas-cli\`); if \`eas\` is missing (\`npm run doctor\` fails on \`eas --version\`), ask the user to run
+  \`npm install -g eas-cli\`.
 - **Expo's official skills and MCP server** (optional): the \`expo\` skills answer generic Expo and EAS questions;
   \`eas-cli\` already reads workflow logs, validates workflows and queries Observe; the MCP server adds what it
   cannot: full build logs, Sentry issues, TestFlight crashes and feedback, and store reviews. ${EXPO_OFFICIAL[harness.id]}
@@ -250,7 +252,7 @@ agents review the code and verify the screens; the acceptance and the gates deci
 \`\`\`bash
 npm run check      # typecheck, lint, feel:check, tests and the web export
 npm run accept     # the acceptance derived from the spec, on a phone-sized Chromium (the first run downloads it)
-npm run doctor     # expo-doctor
+npm run doctor     # EAS CLI installed, then expo-doctor
 \`\`\`
 `;
 }

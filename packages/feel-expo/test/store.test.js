@@ -87,8 +87,8 @@ test('eas.json y scripts: submit a la pista interna de Play en borrador; subir, 
   assert.equal(eas.cli.appVersionSource, 'remote');
   assert.equal(eas.build.production.autoIncrement, true);
   const { scripts } = JSON.parse(content('package.json'));
-  assert.equal(scripts['submit:ios'], 'npx eas-cli@latest submit --platform ios --profile production --latest');
-  assert.equal(scripts['submit:android'], 'npx eas-cli@latest submit --platform android --profile production --latest');
+  assert.equal(scripts['submit:ios'], 'eas submit --platform ios --profile production --latest');
+  assert.equal(scripts['submit:android'], 'eas submit --platform android --profile production --latest');
   for (const name of ['metadata:push', 'metadata:pull', 'metadata:lint']) assert.ok(scripts[name], name);
 });
 
