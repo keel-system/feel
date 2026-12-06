@@ -38,7 +38,8 @@ listing). Google Play's listing is written in Play Console (`docs/expo/07-store-
 
 ## After
 
-With the Expo MCP server connected: `testflight_crashes`, `testflight_feedback`, `appstore_reviews`,
-`playstore_crashes`, `playstore_reviews` read what testers and users report. **Replying to a review is public**:
+What testers and users report lives in App Store Connect (TestFlight crashes and feedback, reviews) and Play
+Console; the CLI does not read it. With the Expo MCP server connected, `testflight_crashes`, `testflight_feedback`,
+`appstore_reviews`, `playstore_crashes` and `playstore_reviews` read it here; else ask the user what they see there. **Replying to a review is public**:
 draft it and let the user approve it. Expo's own `eas-app-stores` skill, when installed, covers generic submission
 questions; this project's docs win where they differ.

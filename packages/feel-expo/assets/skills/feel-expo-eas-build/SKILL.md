@@ -38,8 +38,8 @@ a secret. A changed variable needs a new build or an update to reach the phones.
 
 ## When a build fails
 
-1. Read its logs: with the Expo MCP server connected, `build_list` → `build_info` → `build_logs`; else
-   `npx eas-cli@latest build:list` and open the build page it links.
+1. Read why it failed: `npx eas-cli@latest build:list` → `npx eas-cli@latest build:view <id> --json` (status, error and
+   the build page). The full log is on that page; with the Expo MCP server connected, `build_logs` reads it here.
 2. Typical causes: `npm ci` (lockfile, above), a config plugin error (run `npm run native:check` locally: it is
    `expo prebuild` and fails the same way for Android), a missing variable (`env:list`), credentials (iOS: the
    device is not registered, `device:create`).

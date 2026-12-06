@@ -324,9 +324,12 @@ paso a paso con el agente.
   feel-expo ya cableó, el orden de `docs/expo/` y dónde se para por la cuenta del usuario. Algunas oficiales empujan
   a otra cosa (`expo-data-fetching` con SWR o loaders, `expo-design-system` con Tamagui, `expo-project-structure`),
   así que el contexto fija la precedencia: **mandan los docs y skills del proyecto**.
-- **El MCP de Expo aporta lo que el agente no ve desde el repo**: logs de builds y workflows, `workflow_validate`,
-  Observe, issues de Sentry, cuelgues de TestFlight y reseñas de las tiendas. Las skills de servicio lo usan si está
-  conectado y si no, `eas-cli`. Escribir en las tiendas (contestar reseñas) es público: lo aprueba el usuario.
+- **`eas-cli` primero; el MCP de Expo, opcional.** Medido el 2026-12-05 en `eas-cli@latest`: la CLI ya trae
+  `workflow:logs`, `workflow:validate`, `workflow:runs`/`view`/`status`, `observe:errors`/`metrics-summary`/… y
+  `build:view --json`, así que las skills de servicio usan la CLI. El MCP solo añade lo que la CLI no lee: el log
+  completo de un build (`build_logs`), issues de Sentry, cuelgues y comentarios de TestFlight y reseñas de las
+  tiendas; sin él, el agente pregunta al usuario qué ve en la consola. Escribir en las tiendas (contestar reseñas) es
+  público: lo aprueba el usuario.
 - **Declaración por harness**: en Claude Code, `.mcp.json` (servidor `expo`, http) y `enabledPlugins` en
   `.claude/settings.json`. Medido en la documentación de Claude Code: `enabledPlugins` no instala el plugin (cada
   persona ejecuta `claude plugin install expo@claude-plugins-official --scope project`, que el proyecto expone como

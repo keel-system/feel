@@ -27,8 +27,9 @@ npm run workflow:preview
 npm run workflow:e2e          # paid plan only: on the free plan EAS rejects the whole workflow
 ```
 
-With the Expo MCP server connected: `workflow_validate`, `workflow_run`, `workflow_list`, `workflow_info` and
-`workflow_logs` (read the logs of the failing job before guessing). Running a workflow spends the user's EAS
+With the CLI: `npx eas-cli@latest workflow:validate .eas/workflows/<file>.yml` after every change, `workflow:runs`
+and `workflow:view <id>` for the state, and `workflow:logs <id> --non-interactive` to read the failing job before
+guessing. The Expo MCP server, when connected, has the same (`workflow_validate`, `workflow_logs`…). Running a workflow spends the user's EAS
 quota: **ask before running one** that builds, submits or updates.
 
 ## Changing them

@@ -31,8 +31,9 @@ npx eas-cli@latest update:rollback                 # undo: phones go back to the
 ```
 
 **Ask before publishing to production**: it reaches the user's customers. Raise the rollout only after watching it:
-with the Expo MCP server connected, `observe_errors` and the update insights (crash rate, adoption); else expo.dev
-→ Updates and Insights, and Sentry (`docs/expo/11-observability.md`) filtered by the update id.
+`npx eas-cli@latest observe:errors --update-id <id>` (new errors of that update), expo.dev → Updates for adoption,
+and Sentry (`docs/expo/11-observability.md`) filtered by the update id. The Expo MCP server, when connected, reads
+the same.
 
 ## When it does not reach a phone
 

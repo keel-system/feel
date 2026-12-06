@@ -29,9 +29,10 @@ crashes the app.
 
 ## After any release or update
 
-Watch before widening: crash-free sessions, new errors and adoption. With the Expo MCP server connected,
-`observe_errors`, `observe_metrics_summary` and `sentry_issue`; else expo.dev (Insights, Updates) and Sentry
-(`docs/expo/11-observability.md`). Then:
+Watch before widening: crash-free sessions, new errors and adoption. With the CLI:
+`npx eas-cli@latest observe:errors --environment production --days 1` (add `--update-id` or `--app-version` to scope
+it) and `observe:metrics-summary`; Sentry for its issues (`docs/expo/11-observability.md`). The Expo MCP server, when
+connected, reads the same (`observe_errors`, `sentry_issue`). Then:
 
 - an update: `npx eas-cli@latest update:edit --rollout-percentage 100`, or `update:rollback` if it hurts;
 - a store release: raise the staged rollout in Play Console, or halt it; a broken store build is fixed with an

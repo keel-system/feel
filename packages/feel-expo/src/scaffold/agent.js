@@ -233,7 +233,8 @@ Zustand, React Hook Form + Zod and NativeWind with the tokens of \`@feel-system/
   user's quota or reach their customers: ask first. Accounts (Expo, Apple, Google, Firebase, Sentry) are the
   user's: say which step needs them and wait.
 - **Expo's official skills and MCP server** (optional): the \`expo\` skills answer generic Expo and EAS questions;
-  the MCP server reads build and workflow logs, Observe, Sentry issues, TestFlight and store reviews. ${EXPO_OFFICIAL[harness.id]}
+  \`eas-cli\` already reads workflow logs, validates workflows and queries Observe; the MCP server adds what it
+  cannot: full build logs, Sentry issues, TestFlight crashes and feedback, and store reviews. ${EXPO_OFFICIAL[harness.id]}
   Where they and this project's docs disagree, **this project's docs and skills win** (they know the design, the
   generated code and its owners).
 - **Design changes** come from the designer through \`specs/\` and \`feel-expo build --refresh\`, which appends to

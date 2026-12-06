@@ -532,7 +532,8 @@ npm run agent:setup   # una vez por clon: claude plugin install expo@claude-plug
 ```
 
 **Qué es y por qué a mano.** Instala el **plugin oficial de Expo** para Claude Code: skills con las respuestas
-genéricas de Expo y EAS, y su servidor MCP, que lee logs de builds y workflows, errores, TestFlight y reseñas. Es
+genéricas de Expo y EAS, y su servidor MCP. `eas-cli` ya lee los logs de los workflows y los errores de Observe; el
+MCP añade el log completo de un build, Sentry, TestFlight y las reseñas de las tiendas. Es
 **opcional**: sin él, los agentes trabajan igual con los docs y skills del proyecto, que son los que mandan si hay
 conflicto.
 
