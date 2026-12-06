@@ -332,6 +332,70 @@ El **perfil de submit** `production` dice a dónde va cada plataforma:
 
 `eas.json` es **tuyo** (semilla): cámbialo cuando tu equipo lo necesite (otra pista de Play, más perfiles).
 
+### Cómo se conecta todo: tu cuenta, el proyecto y el repo
+
+Hay tres enlaces distintos, y se hacen en momentos distintos:
+
+| Enlace | Cuándo | Dónde queda guardado |
+|---|---|---|
+| **Tu terminal ↔ tu cuenta** | Paso 6: `npx eas-cli@latest login --device` | En tu PC (la sesión del CLI). **No** está en el repo |
+| **El proyecto ↔ un proyecto en EAS** | Este paso: `npx eas-cli@latest init` | En **`eas-project.json`**, dentro del repo y versionado |
+| **Tu repo de GitHub ↔ el proyecto en EAS** (opcional) | Paso 13: expo.dev → tu proyecto → **Project settings → GitHub** | En expo.dev |
+
+El enlace que importa es el segundo:
+- `eas init` crea el proyecto en expo.dev (por ejemplo, `@tu-usuario/store`) y te da su `projectId`.
+- Tú lo copias a `eas-project.json`.
+- `app.config.ts` lo lee en cada arranque y lo expone como `extra.eas.projectId` y `owner`.
+- Desde ese momento, cualquier comando `eas …` que lances en esa carpeta sabe a qué proyecto pertenece.
+
+Son dos llaves que se complementan:
+- **La sesión dice quién eres.**
+- **`eas-project.json` dice a qué proyecto va el trabajo.**
+
+Si otra persona del equipo clona el repo y hace login con una cuenta que tiene acceso al proyecto (por ejemplo, de la
+misma organización de Expo), trabaja sobre el mismo proyecto: mismos builds, mismas credenciales, mismos updates.
+
+El tercer enlace, el de GitHub, **no hace falta para compilar**. Solo sirve para que los workflows de
+`.eas/workflows/` arranquen solos con tus push y pull requests (paso 13).
+
+### Cómo se lanza cada proceso
+
+**A mano, desde tu terminal.** Los scripts de `package.json` son atajos de `eas-cli` con el perfil ya puesto:
+
+```bash
+npm run build:dev -- --platform android      # eas build --profile development
+npm run build:preview -- --platform android  # eas build --profile preview
+npm run update:preview -- -m "qué cambió"    # eas update --channel preview
+npm run submit:android                       # eas submit --profile production --latest
+```
+
+Qué ocurre al escribir `npm run build:dev -- --platform android`:
+
+1. **Elige la receta.** El CLI lee `eas.json` y toma el perfil `development`: development build, distribución
+   interna y `APP_VARIANT=development`.
+2. **Calcula la configuración.** Evalúa `app.config.ts` con esa variante: el appId con sufijo `.dev`, el esquema
+   `store-development` y el proyecto de `eas-project.json`.
+3. **Sube el proyecto.** Empaqueta la carpeta (respetando `.gitignore`) y la sube a EAS. **No necesita GitHub**: sube
+   lo que tienes en tu disco.
+4. **Compila en la nube.** El build entra en la cola de Expo. Una máquina de EAS hace `npm ci`, el prebuild y Gradle,
+   y deja el APK en expo.dev con un QR (paso 8).
+
+**Con EAS Workflows.** Los archivos de `.eas/workflows/` se lanzan de dos formas:
+- **Bajo demanda:** `npm run workflow:checks`, `workflow:preview` o `workflow:e2e`. Suben la carpeta igual que un
+  build.
+- **Solos, por eventos de git**, una vez conectado GitHub:
+
+| Workflow | Disparador |
+|---|---|
+| `checks.yml` | Pull request hacia `main` |
+| `preview.yml` | Push a `main`: fingerprint y, según el resultado, un update o un build nuevo |
+| `release.yml` | Push de un tag `v*` |
+| `hotfix.yml`, `e2e.yml` | Solo a mano (`workflow_dispatch`) |
+
+**El development build no está en ningún workflow**, y es a propósito: se lanza pocas veces, la primera vez y cuando
+cambia algo nativo. El resto del tiempo el teléfono carga el JavaScript desde Metro (`npm start`, paso 9) y no se
+lanza nada en la nube.
+
 ---
 
 ## 8. El primer development build (Android)
