@@ -552,9 +552,7 @@ Te enterarás por tres vías:
 La primera vez que abras Claude Code en el proyecto te pedirá **aprobar el servidor MCP** de `.mcp.json`. Con `/mcp`
 inicias sesión con tu cuenta de Expo (OAuth).
 
-Después abre Claude Code (u opencode) **dentro de `apps/<app>-expo/`**:
-
-y ejecuta **`/feel-generate-expo`**.
+Después abre Claude Code (u opencode) **dentro de `apps/<app>-expo/`** y ejecuta **`/feel-generate-expo`**.
 
 **Qué está pasando.** El orquestador trabaja por **unidades**: primero el **shell** (tema, layouts y componentes
 comunes) y después **cada módulo**, en el orden de la navegación. Por cada unidad:
