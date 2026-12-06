@@ -31,7 +31,8 @@
     "update:production": "npx eas-cli@latest update --channel production --environment production --rollout-percentage 10",
     "workflow:checks": "npx eas-cli@latest workflow:run .eas/workflows/checks.yml",
     "workflow:preview": "npx eas-cli@latest workflow:run .eas/workflows/preview.yml",
-    "workflow:e2e": "npx eas-cli@latest workflow:run .eas/workflows/e2e.yml"
+    "workflow:e2e": "npx eas-cli@latest workflow:run .eas/workflows/e2e.yml",
+    "agent:setup": "claude plugin install expo@claude-plugins-official --scope project"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.10",

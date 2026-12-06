@@ -5,6 +5,7 @@
 import { readAsset } from '../lib/assets.js';
 import { DEPENDENCIES, DEV_DEPENDENCIES, SDK, versionsOf } from '../lib/stack-catalog.js';
 import { ACCEPT_DIST, ACCEPT_TSCONFIG } from './accept.js';
+import { EXPO_PLUGIN } from './agent.js';
 import { pageUses } from './pages.js';
 import { pushOf } from './push.js';
 import { HEADER, generated, seed } from './render.js';
@@ -62,7 +63,9 @@ function packageJson(model) {
       // The workflows of .eas/workflows/ on demand, with this folder as it is (docs/expo/10-ci-cd.md).
       'workflow:checks': eas('workflow:run .eas/workflows/checks.yml'),
       'workflow:preview': eas('workflow:run .eas/workflows/preview.yml'),
-      'workflow:e2e': eas('workflow:run .eas/workflows/e2e.yml')
+      'workflow:e2e': eas('workflow:run .eas/workflows/e2e.yml'),
+      // Once per clone and person: Expo's official skills for Claude Code (.claude/settings.json only enables them).
+      'agent:setup': `claude plugin install ${EXPO_PLUGIN} --scope project`
     },
     dependencies: versionsOf(DEPENDENCIES, optionalUses(model)),
     devDependencies: versionsOf(DEV_DEPENDENCIES),
@@ -407,7 +410,7 @@ reviews, and the acceptance as the judge. The conventions are in [docs/feel/](do
 (\`feel-expo-ui\`, \`-data\`, \`-routing\`, \`-forms\`, \`-state\` and the EAS ones: \`feel-expo-eas-build\`, \`-submit\`,
 \`-update\`, \`-workflows\`, \`-release\`) load on their own. Optional, for generic Expo questions and to read build logs,
 crashes and store reviews from the agent: Expo's official skills and MCP server
-(\`claude plugin install expo@claude-plugins-official --scope project\`, or \`npx skills add expo/skills\`; the server
+(\`npm run agent:setup\` once per clone in Claude Code, or \`npx skills add expo/skills\` in opencode; the server
 is \`.mcp.json\`). Where they disagree with this project, this project wins.
 `
   );

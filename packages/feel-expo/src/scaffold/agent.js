@@ -132,7 +132,9 @@ ${unitsTable(model)}
    for the designer, who fixes \`specs/\` and runs \`feel-expo build --refresh\`. Check the Figma MCP server answers
    (\`whoami\` or a \`get_metadata\` on one frame); if it does not, warn the user once: units will be composed from
    images or from the spec only, and the design review will report them as \`unverifiable\`. Nothing here needs the
-   user's Expo account: the gates run on this computer, on the web export.
+   user's Expo account: the gates run on this computer, on the web export. If Expo's official skills are not
+   available (no \`expo\` skills in your list), tell the user once how to install them (the context file says how; in
+   Claude Code, \`npm run agent:setup\`) and go on without them: they are optional.
 
    **Evolution mode.** If \`EVOLUTION.md\` exists, the project was already composed and the design changed: read it
    whole. The units are only those its entries belong to (the module of a page; the shell for layouts, reseeded
@@ -198,8 +200,8 @@ looked at the app on a phone yet.
 
 /** Cómo llega cada harness a las skills y al MCP oficiales de Expo. */
 const EXPO_OFFICIAL = {
-  claude: `Install it once per clone: \`claude plugin install ${EXPO_PLUGIN} --scope project\` (\`.claude/settings.json\`
-  already enables it). Its MCP server is declared in \`.mcp.json\`: approve it and sign in with \`/mcp\`.`,
+  claude: `Install it once per clone with \`npm run agent:setup\` (\`claude plugin install ${EXPO_PLUGIN} --scope project\`;
+  \`.claude/settings.json\` only enables it). Its MCP server is declared in \`.mcp.json\`: approve it and sign in with \`/mcp\`.`,
   opencode: `Install the skills with \`npx skills add expo/skills\`, and add the remote MCP server \`${EXPO_MCP_URL}\` to
   \`opencode.json\` (\`/mcps\` signs in).`
 };

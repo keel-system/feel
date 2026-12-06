@@ -39,5 +39,5 @@ reviews, and the acceptance as the judge. The conventions are in [docs/feel/](do
 (`feel-expo-ui`, `-data`, `-routing`, `-forms`, `-state` and the EAS ones: `feel-expo-eas-build`, `-submit`,
 `-update`, `-workflows`, `-release`) load on their own. Optional, for generic Expo questions and to read build logs,
 crashes and store reviews from the agent: Expo's official skills and MCP server
-(`claude plugin install expo@claude-plugins-official --scope project`, or `npx skills add expo/skills`; the server
+(`npm run agent:setup` once per clone in Claude Code, or `npx skills add expo/skills` in opencode; the server
 is `.mcp.json`). Where they disagree with this project, this project wins.

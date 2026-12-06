@@ -329,7 +329,9 @@ paso a paso con el agente.
   conectado y si no, `eas-cli`. Escribir en las tiendas (contestar reseñas) es público: lo aprueba el usuario.
 - **Declaración por harness**: en Claude Code, `.mcp.json` (servidor `expo`, http) y `enabledPlugins` en
   `.claude/settings.json`. Medido en la documentación de Claude Code: `enabledPlugins` no instala el plugin (cada
-  persona ejecuta `claude plugin install expo@claude-plugins-official --scope project`), y el servidor del plugin y
+  persona ejecuta `claude plugin install expo@claude-plugins-official --scope project`, que el proyecto expone como
+  `npm run agent:setup`: viaja con cada clon, lo anuncian la salida de `build` y el README, y `/feel-generate-expo`
+  avisa una vez si falta; `build` no lo ejecuta porque un generador solo escribe archivos), y el servidor del plugin y
   el de `.mcp.json` comparten URL, así que se conecta una vez. Las dos son semillas. En opencode no se emite
   `opencode.json` (el formato de `mcp` cambia entre la v1 y la v2): su `AGENTS.md` da la URL y `npx skills add expo/skills`.
 - **Sin `expo-mcp` local** (capturas y toques en el dispositivo con `EXPO_UNSTABLE_MCP_SERVER=1`): es inestable, pide

@@ -525,11 +525,34 @@ Metro manda el JS nuevo y la pantalla se actualiza sin perder el estado (Fast Re
 ## 10. Completar la interfaz con agentes
 
 Lo generado arranca, pero las pantallas sembradas son **funcionales y genéricas**. Hacerlas fieles a Figma es
-trabajo de agentes. Abre Claude Code (u opencode) **dentro de `apps/<app>-expo/`**:
+trabajo de agentes. Antes de abrir Claude Code, desde la carpeta del proyecto:
 
 ```bash
-claude plugin install expo@claude-plugins-official --scope project   # skills oficiales de Expo (una vez)
+npm run agent:setup   # una vez por clon: claude plugin install expo@claude-plugins-official --scope project
 ```
+
+**Qué es y por qué a mano.** Instala el **plugin oficial de Expo** para Claude Code: skills con las respuestas
+genéricas de Expo y EAS, y su servidor MCP, que lee logs de builds y workflows, errores, TestFlight y reseñas. Es
+**opcional**: sin él, los agentes trabajan igual con los docs y skills del proyecto, que son los que mandan si hay
+conflicto.
+
+`feel-expo build` lo deja **declarado**, no instalado. Escribe `.claude/settings.json` con
+`enabledPlugins: { "expo@claude-plugins-official": true }` y `.mcp.json` con el servidor. Es como un `package.json`
+sin `npm install`. No lo instala él por tres motivos:
+- **Es por clon y por persona.** Quien clona el repo nunca ejecuta el generador, pero sí tiene el script.
+- **Un generador solo escribe archivos.** Instalar un plugin mete código de terceros en tu Claude Code, y eso no se
+  ve en un diff.
+- **No todos usan Claude Code.** En opencode las skills se instalan con `npx skills add expo/skills`.
+
+Te enterarás por tres vías:
+1. el mensaje *Siguiente* de `feel-expo build`;
+2. el `README.md` del proyecto;
+3. `/feel-generate-expo`, que al arrancar avisa una vez si las skills de Expo no están y sigue sin ellas.
+
+La primera vez que abras Claude Code en el proyecto te pedirá **aprobar el servidor MCP** de `.mcp.json`. Con `/mcp`
+inicias sesión con tu cuenta de Expo (OAuth).
+
+Después abre Claude Code (u opencode) **dentro de `apps/<app>-expo/`**:
 
 y ejecuta **`/feel-generate-expo`**.
 
