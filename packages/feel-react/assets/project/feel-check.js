@@ -18,6 +18,7 @@
 //                  hears only serves to pass a test; a spec text the design does not show is a design gap
 //   fidelity       every section and layout region the design fidelity gate measures carries its anchor
 //                  (data-feel-section / data-feel-region) in src/, and every exception of the gate gives its reason
+//   assets         (a warning) images of src/assets over 400 KB: an export heavier than what it shows
 //   texts          (a warning) no literal text in JSX: texts come from the catalogs (messages), so they can be
 //                  translated and the spec stays their only source
 
@@ -272,6 +273,16 @@ if (exists('accept/design-fidelity.gen.json')) {
       fail('fidelity', `${file} #${i + 1}`, `an exception needs page, metric (${metrics.join(', ')}) and the reason the app cannot match the frame.`);
     }
   }
+}
+
+// ── asset weight (a warning, never a failure) ───────────────────────────────────────────────
+// Exports of the design that weigh more than they show: a photo as png, a 2× render of a full-width band.
+const heavy = walk('src/assets')
+  .filter((file) => /\.(png|jpe?g|webp|gif|svg)$/i.test(file))
+  .map((file) => ({ file, size: fs.statSync(path.join(root, file)).size }))
+  .filter(({ size }) => size > 400 * 1024);
+if (heavy.length) {
+  console.warn(`! heavy images (${heavy.length}): ${heavy.map(({ file, size }) => `${file} ${Math.round(size / 1024)} KB`).join(', ')} — photos as jpg, vectors as svg, exported at the size they are drawn (feel-react figma export picks the format by itself without --format).`);
 }
 
 // ── texts (a warning, never a failure) ──────────────────────────────────────────────────────

@@ -44,8 +44,10 @@ variant over changing an existing one; when you must change one, check the other
    **Static content is part of the view**, never a design gap: the brand logo (not the app title in text),
    editorial and decorative images, icons, the links of the header and the footer, social networks, payment
    badges, ornaments. Export each asset from its Figma node into `src/assets/design/` and import it:
-   `feel-react figma export <url-with-node-id>… --out src/assets/design [--format svg|png|jpg] [--name <name>]`
-   (it reads `FIGMA_TOKEN` from the design workspace's `.env`), or download it from `get_design_context`. A
+   `feel-react figma export <url-with-node-id>… --out src/assets/design [--name <name>]` (it reads `FIGMA_TOKEN`
+   from the design workspace's `.env`), or download it from `get_design_context`. Export each picture by itself
+   (not a row of photos as one image) and let the command pick the format and scale: svg for vectors, jpg for
+   opaque photos, png only when it needs transparency; `feel:check` warns of images over 400 KB. A
    static link whose destination the spec does not declare is drawn inert (a `button` without action or a
    `span`) **and** listed in `designGaps`. Data images (cards, rows) come from the mocks: the contract's
    examples already carry the design's pictures (`/feel-media/…`).

@@ -282,3 +282,17 @@ test('figma export: renderiza los nodos con el nombre de su capa (o --name) y el
     if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token;
   }
 });
+
+test('figma export: sin --format ni --scale, cada nodo toma el formato y la escala que le van', async () => {
+  const { exportChoice } = await import('../src/commands/figma.js');
+  const box = (width, height) => ({ absoluteBoundingBox: { x: 0, y: 0, width, height } });
+  const photo = (extra = {}) => ({ type: 'RECTANGLE', fills: [{ type: 'IMAGE' }], ...box(400, 300), ...extra });
+  // Un logo vectorial: svg.
+  assert.deepEqual(exportChoice({ type: 'FRAME', ...box(200, 70), children: [{ type: 'VECTOR', ...box(200, 70) }] }), { format: 'svg', scale: 2 });
+  // Una foto que llena su caja: jpg.
+  assert.deepEqual(exportChoice({ type: 'FRAME', ...box(400, 300), children: [photo()] }), { format: 'jpg', scale: 2 });
+  // La misma foto con esquinas redondeadas necesita transparencia: png.
+  assert.deepEqual(exportChoice({ type: 'FRAME', ...box(400, 300), children: [photo({ cornerRadius: 160 })] }), { format: 'png', scale: 2 });
+  // Un banner a sangre con fondo opaco y foto: jpg a escala 1 (más de 1200 px).
+  assert.deepEqual(exportChoice({ type: 'FRAME', fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], ...box(1920, 776), children: [photo()] }), { format: 'jpg', scale: 1 });
+});

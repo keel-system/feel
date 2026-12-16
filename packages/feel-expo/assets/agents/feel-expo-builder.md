@@ -44,7 +44,9 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
    **Static content is part of the screen**, never a design gap: the brand logo, editorial and decorative
    images, icons, links, social or payment badges. Export each asset from its Figma node into
    `assets/images/design/` (`feel-react figma export <url-with-node-id>… --out assets/images/design`, with
-   `FIGMA_TOKEN` from the design workspace's `.env`, or from `get_design_context`). A static link without a
+   `FIGMA_TOKEN` from the design workspace's `.env`, or from `get_design_context`). Export each picture by itself and let the command
+   pick the format and scale (svg for vectors, jpg for opaque photos, png only with transparency): a phone app
+   pays every kilobyte. A static link without a
    declared destination is drawn inert **and** listed in `designGaps`. Data images come from the mocks: the
    contract's examples carry the design's pictures (`/feel-media/…`, served on the web export).
 3. **Map before writing.** For each element of each frame decide: which section renderer, which common component

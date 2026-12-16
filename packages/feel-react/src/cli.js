@@ -49,8 +49,8 @@ program
   .description('Exporta nodos de Figma (logos, fotos, iconos, decoración) a archivos: lo estático del frame que la vista dibuja tal cual')
   .argument('<urls...>', 'URLs de Figma con node-id (clic derecho → Copy link to selection)')
   .option('--out <carpeta>', 'carpeta de salida', '.')
-  .option('--format <formato>', 'png, jpg o svg', 'png')
-  .option('--scale <n>', 'escala del render (png y jpg)', '2')
+  .option('--format <formato>', 'png, jpg o svg (sin él, según el nodo: svg si es vectorial, jpg si es una foto opaca, png si necesita transparencia)')
+  .option('--scale <n>', 'escala del render de png y jpg (sin ella, 2; 1 si el nodo pasa de 1200 px)')
   .option('--name <nombre>', 'nombre del archivo (sin extensión), con una sola URL')
   .action(run((urls, options) => exportFigma(urls, options)));
 
