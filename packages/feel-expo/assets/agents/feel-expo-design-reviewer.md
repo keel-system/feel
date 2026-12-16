@@ -43,7 +43,7 @@ frame) and the state (`loaded`, `modal «…» open`). Verify them all in one pa
 
 | Item | Blocking when |
 |---|---|
-| `structure` | a section, field, action or region of the frame is missing, extra, or in another order or area |
+| `structure` | a section, field, action or region of the frame is missing, extra, or in another order or area; static content of the frame (logo, editorial or decorative image, icon, links, badges) is missing or replaced by text or a grey box |
 | `hierarchy` | the title levels, emphasis or reading order differ (a secondary action looks primary, a heading looks like body text) |
 | `components` | another component or variant than the frame's (outline vs solid button, list vs cards, badge vs plain text) |
 | `layout` | the arrangement at this width differs visibly (columns, alignment, what is pinned to the bottom) |
@@ -53,8 +53,9 @@ frame) and the state (`loaded`, `modal «…» open`). Verify them all in one pa
 | `states` | an empty, error, selected or disabled state looks other than the frame shows |
 | `touch` | a primary action is smaller than a finger (under 44 pt high) or out of reach where the frame puts it in reach |
 
-**Ignore**: different data (Figma shows sample content, the app shows the mocks), text length, placeholder
-images, the status bar, antialiasing, a font substitution that keeps size and weight, and differences of a few
+**Ignore**: text that the spec corrected, provisional mock values ("Name 1") when the contract has no design
+examples (with `feel contract examples` the mocks carry the frame's content: then a difference is a finding),
+the status bar, antialiasing, a font substitution that keeps size and weight, and differences of a few
 pixels. A difference that only a different design would fix is not a finding of the screen: if the frame and the
 spec contradict each other, it is a `designGap`.
 

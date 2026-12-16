@@ -154,8 +154,13 @@ ${unitsTable(model)}
    without the spec there is nothing to be faithful to). You never edit the spec, \`*.gen.*\` files, \`accept/**\`
    or \`feel-generated.json\`: a wrong behavior or a missing field is a **design gap** for the designer, who fixes
    \`specs/\` and runs \`feel-react build --refresh\`. Check the Figma MCP server answers (\`whoami\` or a
-   \`get_metadata\` on one frame); if it does not, warn the user once: units will be composed from images or
-   from the spec only, and the design review will report them as \`unverifiable\`.
+   \`get_metadata\` on one frame); if it does not, the builders export what they need with
+   \`feel-react figma export\` (\`FIGMA_TOKEN\` of the design workspace's \`.env\`); with neither, warn the user once:
+   units will be composed from images or from the spec only, and the design review will report them as
+   \`unverifiable\`. Pages whose frame is in \`accept/design-frames/\` are measured by the **fidelity gate**
+   (\`npm run design:fidelity\`): if \`accept/design-fidelity.gen.json\` has pages with \`"frame": null\`, tell the
+   user once that the designer can fill them (\`FIGMA_TOKEN\` or \`feel preview --figma\`, then
+   \`feel-react build --refresh\`).
 
    **Evolution mode.** If \`EVOLUTION.md\` exists, the project was already composed and the design changed:
    read it whole. The units are only those its entries belong to (the module of a page or a module layout;
@@ -187,17 +192,31 @@ ${unitsTable(model)}
 
       At most **3 cycles**; what is still red goes to the report as \`blocked\`, with its evidence. Never edit a
       test or a generated file to make it pass.
-   d. **Design review** (only with Figma or reference images). One \`feel-react-design-reviewer\` with the unit: it
+   d. **Fidelity gate** (you, without agents; pages with a frame in \`accept/design-fidelity.gen.json\`):
+
+      \`\`\`bash
+      npm run design:fidelity -- -g "<module>/"
+      \`\`\`
+
+      It measures every section and layout region against its Figma node: presence and order, geometry,
+      images (broken or missing) and similarity; \`accept/design-fidelity/<page>/\` keeps \`report.json\` and a
+      frame | app crop per anchor. Each failing metric → relaunch the unit's builder with the failing lines,
+      the report and the crops, then step c again. At most **3 cycles**. An exception
+      (\`accept/design-fidelity.exceptions.json\`) is valid only when the app cannot match the frame (data the
+      contract does not have, a font without a license): the design review validates each one. The shell is
+      measured through the pages of the first module built after it.
+   e. **Design review** (only with Figma or reference images). One \`feel-react-design-reviewer\` with the unit: it
       checks every screen of the unit (\`accept/design-screens.gen.json\`, entries with this \`module\`; \`null\` is the
-      shell) against its frame. \`blocking\` findings → relaunch the builder with the findings and both images,
-      then step c again (a design fix must not break the acceptance), then review the design again. At most **2 design
-      cycles**: it is a judgment, not a measurement. \`minor\` findings, \`designGaps\` and \`unverifiable\` go to
-      the report.
+      shell) against its frame, starting from the fidelity report. \`blocking\` findings → relaunch the builder
+      with the findings and both images, then steps c and d again (a design fix must not break the acceptance or
+      the gate), then review the design again. At most **2 design cycles**. \`minor\` findings, \`designGaps\` and
+      \`unverifiable\` go to the report.
 
 2. **Final gates** (you, without agents), once every unit is done:
 
    \`\`\`bash
    npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build && npm run accept
+   npm run design:fidelity   # every page with a Figma frame
    \`\`\`
 
    A unit may have changed \`src/common\` under the units built before it: the full acceptance is the safety
@@ -208,7 +227,8 @@ ${unitsTable(model)}
 ## Report
 
 A table: unit → status, design verdict (\`matches\` / \`differs\` / \`unverifiable\`, from \`feel-react-design-reviewer\`),
-acceptance (passed / failed tests), files, open findings. Then the **design gaps** of all units grouped by page
+acceptance (passed / failed tests), fidelity gate (passed / failing metrics / exceptions, or no frame), files,
+open findings. Then the **design gaps** of all units grouped by page
 (for the designer: they are fixed in \`specs/\`, never here), the generator bugs, what remains open and the
 gates' result. The work is done only when the final gates are green and \`EVOLUTION.md\` does not exist.
 `;
@@ -244,6 +264,7 @@ agents review the code and verify the screens; the acceptance and the gates deci
 \`\`\`bash
 npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
 npm run accept     # acceptance derived from the spec (the first run downloads Chromium)
+npm run design:fidelity   # each page against its Figma frame, section by section (accept/design-fidelity/)
 \`\`\`
 `;
 }

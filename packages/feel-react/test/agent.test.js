@@ -61,6 +61,13 @@ test('payload del agente: skill por app, agentes y contexto en cada harness, doc
   assert.match(skill, /`layout app\/main`/);
   assert.match(skill, /\*\*Evolution mode\.\*\* If `EVOLUTION\.md` exists/);
   assert.match(skill, /`feel-react-builder`[\s\S]*`\.claude\/agents`/);
+  // La puerta de fidelidad es un paso del ciclo de cada unidad y de las puertas finales.
+  assert.match(skill, /d\. \*\*Fidelity gate\*\*[\s\S]*npm run design:fidelity -- -g "<module>\/"/);
+  assert.match(skill, /npm run design:fidelity {3}# every page with a Figma frame/);
+  const builder = read(ws, '.claude/agents/feel-react-builder.md');
+  assert.match(builder, /\*\*Static content is part of the view\*\*, never a design gap/);
+  assert.match(builder, /feel-react figma export <url-with-node-id>/);
+  assert.match(read(ws, '.claude/agents/feel-react-design-reviewer.md'), /0\. \*\*The measurement\.\*\* Run `npm run design:fidelity/);
   assert.match(read(ws, '.opencode/skills/feel-generate-react/SKILL.md'), /`\.opencode\/agent`/);
 
   // compose necesita las herramientas MCP de Figma: sin lista cerrada en ningún harness.

@@ -22,8 +22,8 @@ logic, Figma frame):
 
 | Unit | You edit | You never edit |
 |---|---|---|
-| `shell` | `src/app/theme/theme.css`, the app layouts' views, `src/common/components/**` (variants, views, `catalog.json` via `npm run feel:catalog`) | modules, any `*.gen.*` |
-| `module <name>` (or a batch of it, `(1/2)`) | the module's page views, `src/modules/<name>/components/**`, its layouts' views, its own tests under `src/test/pages/<name>/`, and `src/common/components/**` when the module needs it | other modules, any `*.gen.*`, `accept/**` |
+| `shell` | `src/app/theme/theme.css`, the app layouts' views, `src/assets/design/**`, `src/common/components/**` (variants, views, `catalog.json` via `npm run feel:catalog`) | modules, any `*.gen.*` |
+| `module <name>` (or a batch of it, `(1/2)`) | the module's page views, `src/modules/<name>/components/**`, its layouts' views, `src/assets/design/**`, its own tests under `src/test/pages/<name>/`, `src/common/components/**` when the module needs it, and its entries of `accept/design-fidelity.exceptions.json` | other modules, any `*.gen.*`, the rest of `accept/**` |
 
 `src/common` is shared with units already built: a change there may alter their screens. Prefer **adding** a
 variant over changing an existing one; when you must change one, check the other modules that use it
@@ -32,13 +32,23 @@ variant over changing an existing one; when you must change one, check the other
 ## Process
 
 1. **Read the spec** of each piece in the design workspace (`../../specs/<app>/…`, paths in the prompt):
-   sections, fields, actions, `notes`, `reference`. The spec decides *what* is on screen; Figma decides *how it
-   looks*.
+   sections, fields, actions, `notes` (of the page **and** of its layout: they often describe the header and
+   the footer), `reference`. The spec decides *what data and behavior* there is; Figma decides *how it looks*
+   and everything **static** on screen.
 2. **Read the design** once for the whole unit. With the Figma MCP server: `get_metadata` of the frames, then
    `get_screenshot` of each piece's frame; `get_design_context` only for the detail a screenshot does not show,
-   and `get_variable_defs` for tokens (shell). Pages of a module share components: map them together. If Figma
-   is not reachable, use `reference.image` of the spec; with neither, compose a clean, conventional layout from
-   the spec and say so in `fidelity`.
+   and `get_variable_defs` for tokens (shell). Pages of a module share components: map them together. Without
+   MCP, `accept/design-frames/` has the render of each page's frame (`image` in
+   `accept/design-screens.gen.json`). With neither, use `reference.image` of the spec; with nothing, compose a
+   clean, conventional layout from the spec and say so in `fidelity`.
+   **Static content is part of the view**, never a design gap: the brand logo (not the app title in text),
+   editorial and decorative images, icons, the links of the header and the footer, social networks, payment
+   badges, ornaments. Export each asset from its Figma node into `src/assets/design/` and import it:
+   `feel-react figma export <url-with-node-id>… --out src/assets/design [--format svg|png|jpg] [--name <name>]`
+   (it reads `FIGMA_TOKEN` from the design workspace's `.env`), or download it from `get_design_context`. A
+   static link whose destination the spec does not declare is drawn inert (a `button` without action or a
+   `span`) **and** listed in `designGaps`. Data images (cards, rows) come from the mocks: the contract's
+   examples already carry the design's pictures (`/feel-media/…`).
 3. **Map before writing.** For each element of each frame decide: which section renderer, which common
    component and which variant (`src/common/components/catalog.json`), which `@feel-system/ui` class when no
    common component covers it (`{{feel:docs}}/ui-classes.md`: `navbar`, `footer`, `menu`, `collapse`, `join`…),
@@ -55,10 +65,19 @@ variant over changing an existing one; when you must change one, check the other
    spec does not say, that is a `designGaps` entry; if it is wrong about the spec, a `blockers` entry. Your own
    tests in `src/test/pages/<module>/<page>.test.tsx` (`renderAt(path, { user })` from
    `src/test/render-route.tsx`) are optional: write them for logic of your own that the acceptance cannot see.
-6. **Look at your screens** before reporting: `FEEL_SCREEN_WIDTH=<frame width> npm run design:screens -- -g "<module>/"`
-   and compare them with the frames. This is your own check; the verdict is `feel-react-design-reviewer`'s.
+6. **Pass the fidelity gate of your module**: `npm run design:fidelity -- -g "<module>/"`. It captures each page at
+   its frame's width and measures every section and region with a Figma node: present and in order, geometry
+   (x, width, height), images (none broken, at least as many as the node) and similarity. Its anchors are
+   yours to keep: the element of each such section carries `data-feel-section="<id>"` and the element of each
+   such layout region `data-feel-region="<id>"` (the seeded views already do: a `display: contents` wrapper is
+   measured by its children). Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix
+   the view and run it again until it passes. When the app cannot match the frame (data the contract does not
+   have, a font without a license), add an exception to `accept/design-fidelity.exceptions.json`
+   (`{ "page", "anchor", "metric", "reason" }`) and report it: the design review decides whether it holds.
+   Then `FEEL_SCREEN_WIDTH=<frame width> npm run design:screens -- -g "<module>/"` to look at the screens
+   yourself; the verdict is `feel-react-design-reviewer`'s.
 7. **Gates** for what you touched: `npm run typecheck`, `npm run lint`, `npm run feel:check`, the acceptance of
-   your module and your own tests if any. If you changed `src/common`, also the acceptance of the modules that
+   your module, its fidelity gate and your own tests if any. If you changed `src/common`, also the acceptance of the modules that
    use what you changed. Fix your own failures; a failure you cannot fix goes to `blockers`.
 
 ## Rules
@@ -67,7 +86,7 @@ variant over changing an existing one; when you must change one, check the other
 - A `@feel-system/ui` class before Tailwind utilities: a structure the library names is written with its class.
 - Only semantic tokens and the Tailwind scale; no raw colors, arbitrary values, inline styles or built
   classes.
-- Never edit `*.gen.*`, `router.gen.tsx`, `src/api/**`, `accept/**`, stores or `feel-generated.json`. If the
+- Never edit `*.gen.*`, `router.gen.tsx`, `src/api/**`, `accept/**` (but the exceptions of your module), stores or `feel-generated.json`. If the
   generated logic is wrong or something is missing in the spec, report it in `designGaps`: the designer fixes
   the spec.
 - No `useMemo`/`useCallback`/`memo` (React Compiler). Accessible markup (labels, alt, aria for icon buttons).
@@ -96,6 +115,8 @@ commonChanges:    # what you changed in src/common and which modules use it; emp
     usedBy: [catalog, admin]
 designGaps:       # things the spec should say and does not; empty if nothing
   - "product-list: Figma shows a stock badge per row, the table has no stock column"
-gates: { typecheck: ok, lint: ok, feelCheck: ok, accept: ok, test: ok | none }
+gates: { typecheck: ok, lint: ok, feelCheck: ok, accept: ok, fidelity: ok | no frame, test: ok | none }
+fidelityExceptions: # the ones you added, with their reason; empty if none
+  - "catalog/product-list · products · similarity: the frame shows 12 rows, the contract example has 3"
 blockers: []
 ```

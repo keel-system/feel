@@ -33,14 +33,20 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
 ## Process
 
 1. **Read the spec** of each piece in the design workspace (`../../specs/<app>/…`, paths in the prompt): sections,
-   fields, actions, `notes`, `reference`, `mobile`. The spec decides *what* is on screen; Figma decides *how it
-   looks*.
+   fields, actions, `notes` (of the page and of its layout), `reference`, `mobile`. The spec decides *what data and
+   behavior* there is; Figma decides *how it looks* and everything **static** on screen.
 2. **Read the design** once for the whole unit. With the Figma MCP server: `get_metadata` of the frames, then
    `get_screenshot` of each piece's frame; `get_design_context` only for the detail a screenshot does not show,
    and `get_variable_defs` for tokens (shell). If the design has only desktop frames, keep their content,
    hierarchy and tokens and lay them out as a phone screen (one column, the table as cards, actions within thumb
    reach), and say so in `fidelity`. If Figma is not reachable, use `reference.image` of the spec; with neither,
    compose a clean, conventional screen from the spec and say so.
+   **Static content is part of the screen**, never a design gap: the brand logo, editorial and decorative
+   images, icons, links, social or payment badges. Export each asset from its Figma node into
+   `assets/images/design/` (`feel-react figma export <url-with-node-id>… --out assets/images/design`, with
+   `FIGMA_TOKEN` from the design workspace's `.env`, or from `get_design_context`). A static link without a
+   declared destination is drawn inert **and** listed in `designGaps`. Data images come from the mocks: the
+   contract's examples carry the design's pictures (`/feel-media/…`, served on the web export).
 3. **Map before writing.** For each element of each frame decide: which section renderer, which common component
    and which variant (`src/common/components/catalog.json`), which theme token. The code Figma returns is web
    code: never paste it. Translate its colors to tokens, its sizes to the Tailwind scale, its divs to `View`,
