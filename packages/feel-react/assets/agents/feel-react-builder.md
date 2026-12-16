@@ -86,6 +86,10 @@ variant over changing an existing one; when you must change one, check the other
 
 ## Rules
 
+- **Never hide a text to pass a test.** A spec text the design does not show is not put in the DOM hidden
+  (`sr-only` with `aria-hidden`, `hidden`, zero opacity, off screen) to satisfy the acceptance: nobody sees or
+  hears it, and `npm run feel:check` fails (`hidden-text`). It is a `designGaps` entry: the spec puts that text
+  in `description` or `notes`, or the block is `custom`. `sr-only` alone, for screen readers, is fine.
 - Variant before component; promotion to `src/common` only for what two modules share.
 - A `@feel-system/ui` class before Tailwind utilities: a structure the library names is written with its class.
 - Only semantic tokens and the Tailwind scale; no raw colors, arbitrary values, inline styles or built

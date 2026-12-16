@@ -71,6 +71,10 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
 
 ## Rules
 
+- **Never hide a text to pass a test.** A spec text the design does not show is not put in the DOM hidden
+  (`accessibilityElementsHidden`, `opacity-0`, zero size, off screen) to satisfy the acceptance: nobody sees or
+  hears it,. It is a `designGaps` entry: the spec puts that text
+  in `description` or `notes`, or the block is `custom`.
 - **It must run on a phone, not only in the browser.** The acceptance runs on the web, where mistakes that crash
   the native app pass: every string inside a `<Text>` (never loose in a `View`), no DOM elements (`div`, `span`,
   `img`), no `window` or `document`, no CSS a phone ignores (`hover:`, `grid`, `position: fixed`). Use a

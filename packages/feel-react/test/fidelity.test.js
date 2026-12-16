@@ -59,6 +59,11 @@ test('las secciones y regiones con nodo en Figma nacen con su ancla y feel:check
   assert.equal(result.status, 1);
   assert.match(result.stderr, new RegExp(`\\[fidelity\\] catalog/product-list: section "${id}" has a Figma node but no element carries`));
   assert.match(result.stderr, /\[fidelity\] accept\/design-fidelity\.exceptions\.json #1: an exception needs page, metric/);
+
+  // Un texto escondido a todos (sr-only y aria-hidden) solo sirve para aprobar un test: hidden-text.
+  fs.writeFileSync(viewFile, view.replace('</h1>', '</h1>\n      <p className="sr-only" aria-hidden="true">{messages.pages.productList.title}</p>'));
+  result = check();
+  assert.match(result.stderr, /\[hidden-text\] src\/modules\/catalog\/pages\/product-list\/product-list-page\.tsx:\d+: sr-only and aria-hidden on the same element/);
 });
 
 test('un filtro contra un query param con enum: el texto de la URL se acota a sus valores antes de llamar', () => {

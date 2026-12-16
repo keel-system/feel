@@ -36,8 +36,10 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 4. **Promotion.** Markup duplicated in two modules → promote to `src/common/components/`.
 5. **Theme.** Colors through semantic classes only (and `useThemeColor` for color props); spacing from the scale;
    nothing that breaks in the dark theme (`text-black`, `'white'`, `bg-gray-100` instead of `bg-base-200`).
-6. **Fidelity to the spec.** Every section, field, column and action of the spec is rendered; nothing on screen
-   that the spec does not declare (that is a design gap, not a feature).
+6. **Fidelity to the spec.** Every section, field, column and action of the spec is rendered; no data or behavior
+   on screen that the spec does not declare (that is a design gap, not a feature). Static content of the frame
+   (logo, images, icons, links) is expected. A spec text hidden to pass the acceptance (`opacity-0`, zero size,
+   `accessibilityElementsHidden`) is `blocking`: it is a design gap.
 7. **Logic stays generated.** Screens do not fetch, validate, navigate after submit or show toasts on their own:
    they call the section hooks. No server data in Zustand, no URL state in `useState`, no `useEffect` syncing one
    state into another, no new package with native code.

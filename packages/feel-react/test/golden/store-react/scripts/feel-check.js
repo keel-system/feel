@@ -15,6 +15,8 @@
 //   catalog        src/common/components/catalog.json lists every component and its real variants
 //   generated      files with the @generated header are not edited by hand (feel-generated.json)
 //   evolution      EVOLUTION.md is resolved and deleted
+//   hidden-text    no element is hidden from everyone (sr-only and aria-hidden at once): text nobody sees or
+//                  hears only serves to pass a test; a spec text the design does not show is a design gap
 //   fidelity       every section and layout region the design fidelity gate measures carries its anchor
 //                  (data-feel-section / data-feel-region) in src/, and every exception of the gate gives its reason
 //   texts          (a warning) no literal text in JSX: texts come from the catalogs (messages), so they can be
@@ -240,6 +242,17 @@ if (exists('feel-generated.json')) {
 
 // ── evolution ───────────────────────────────────────────────────────────────────────────────
 if (exists('EVOLUTION.md')) fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
+
+// ── hidden-text ─────────────────────────────────────────────────────────────────────────────
+for (const file of sources.filter((f) => f.endsWith('.tsx') && !f.startsWith('src/test/'))) {
+  const text = stripComments(read(file));
+  for (const match of text.matchAll(/<[A-Za-z][\w.]*\s[^<>]*?>/g)) {
+    const tag = match[0];
+    if (/\bsr-only\b/.test(tag) && /aria-hidden(=\{?\s*(true|["']true["'])\s*\}?|[\s/>])/.test(tag)) {
+      fail('hidden-text', `${file}:${lineOf(text, match.index)}`, 'sr-only and aria-hidden on the same element: nobody sees or hears it. If the acceptance asks for a text the design does not show, report it as a design gap (the spec puts it in description or notes).');
+    }
+  }
+}
 
 // ── fidelity ────────────────────────────────────────────────────────────────────────────────
 if (exists('accept/design-fidelity.gen.json')) {
