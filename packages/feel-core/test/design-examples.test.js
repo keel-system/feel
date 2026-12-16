@@ -247,3 +247,38 @@ test('contract examples: no toca un contrato real ni funciona sin token', async 
   assert.equal(noToken.status, 1);
   assert.match(noToken.out, /necesita un token de Figma/);
 });
+
+test('figma export: renderiza los nodos con el nombre de su capa (o --name) y el token del .env de arriba', async () => {
+  const { exportFigma, findFigmaToken } = await import('../src/commands/figma.js');
+  const ws = workspace();
+  fs.writeFileSync(path.join(ws, '.env'), 'FIGMA_TOKEN=desde-env\n');
+  const project = path.join(ws, 'apps', 'shop-react');
+  fs.mkdirSync(project, { recursive: true });
+  const saved = { cwd: process.cwd(), token: process.env.FIGMA_TOKEN };
+  delete process.env.FIGMA_TOKEN;
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    seen.push({ url: String(url), token: init?.headers?.['X-Figma-Token'] });
+    const u = new URL(url);
+    const json = (body) => ({ ok: true, json: async () => body });
+    if (u.pathname.endsWith('/nodes')) return json({ nodes: { '7:1': { document: { id: '7:1', name: 'Logo Coral' } }, '7:2': { document: { id: '7:2', name: 'Hero photo' } } } });
+    if (u.pathname.startsWith('/v1/images/')) return json({ err: null, images: { '7:1': 'https://cdn/7-1', '7:2': 'https://cdn/7-2' } });
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode(`render ${u.pathname}`).buffer };
+  };
+  try {
+    process.chdir(project);
+    assert.equal(findFigmaToken(), 'desde-env');
+    const url = (id) => `https://www.figma.com/design/AbC/T?node-id=${id}`;
+    await exportFigma([url('7-1'), url('7-2')], { out: 'src/assets/design', format: 'svg', fetch: fakeFetch });
+    assert.deepEqual(fs.readdirSync(path.join(project, 'src/assets/design')).sort(), ['hero-photo.svg', 'logo-coral.svg']);
+    assert.ok(seen.every((s) => s.url.startsWith('https://cdn') || s.token === 'desde-env'));
+    assert.match(seen.find((s) => s.url.includes('/v1/images/')).url, /format=svg/);
+
+    await exportFigma([url('7-2')], { out: 'src/assets/design', name: 'hero', format: 'jpg', fetch: fakeFetch });
+    assert.equal(fs.readFileSync(path.join(project, 'src/assets/design/hero.jpg'), 'utf8'), 'render /7-2');
+    await assert.rejects(exportFigma([url('7-1'), url('7-2')], { name: 'x', fetch: fakeFetch }), /--name solo vale con una URL/);
+  } finally {
+    process.chdir(saved.cwd);
+    if (saved.token !== undefined) process.env.FIGMA_TOKEN = saved.token;
+  }
+});

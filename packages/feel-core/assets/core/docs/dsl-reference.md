@@ -373,6 +373,10 @@ la respuesta: un registro por tarjeta o fila, con sus textos repartidos entre lo
 (el campo vale `media/<archivo>`). Los mocks, la aceptación y las capturas del front enseñan así lo mismo que el
 frame. Revisa con el diseñador lo que salió; repetirlo rehace los ejemplos. Un contrato real no se toca.
 
+**Recursos estáticos.** Lo que el frame enseña y no es dato (logos, fotos editoriales, iconos, decoración) no se
+declara en el spec: lo dibuja la vista. `feel figma export <url-con-node-id>… --out <carpeta> [--format png|jpg|svg]`
+(también `feel-react figma export`) los renderiza desde Figma, con el token del entorno o del `.env` del workspace.
+
 ### Acciones
 
 | `kind` | Requiere | Hace |

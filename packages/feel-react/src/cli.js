@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import pc from 'picocolors';
 import { packageVersion } from './lib/assets.js';
+import { exportFigma } from '@feel-system/feel-core';
 import { build } from './commands/build.js';
 
 /** Los errores esperados (app inexistente, proyecto ya generado…) se dicen en una línea, sin traza. */
@@ -40,5 +41,17 @@ program
   .option('--accept-unready', 'evalúa como lo haría build --accept-unready', false)
   .option('--ui <modo>', 'evalúa con ese origen de @feel-system/ui (registry, vendor o link)')
   .action(run((app, options) => build(app, { ...options, check: true })));
+
+program
+  .command('figma')
+  .description('Recursos del diseño en Figma (con FIGMA_TOKEN del entorno o del .env del workspace)')
+  .command('export')
+  .description('Exporta nodos de Figma (logos, fotos, iconos, decoración) a archivos: lo estático del frame que la vista dibuja tal cual')
+  .argument('<urls...>', 'URLs de Figma con node-id (clic derecho → Copy link to selection)')
+  .option('--out <carpeta>', 'carpeta de salida', '.')
+  .option('--format <formato>', 'png, jpg o svg', 'png')
+  .option('--scale <n>', 'escala del render (png y jpg)', '2')
+  .option('--name <nombre>', 'nombre del archivo (sin extensión), con una sola URL')
+  .action(run((urls, options) => exportFigma(urls, options)));
 
 await program.parseAsync();

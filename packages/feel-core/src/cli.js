@@ -14,6 +14,7 @@ import { describe } from './commands/describe.js';
 import { list } from './commands/list.js';
 import { needs } from './commands/needs.js';
 import { preview } from './commands/preview.js';
+import { exportFigma } from './commands/figma.js';
 
 /** Los errores esperados (nombre inválido, app inexistente…) se dicen en una línea, sin traza. */
 const run = (fn) => async (...args) => {
@@ -117,6 +118,18 @@ contract
   .command('list', { isDefault: true })
   .description('Lista los contratos y sus operaciones referenciables')
   .action(run(() => listContracts()));
+
+const figma = program.command('figma').description('Recursos del diseño en Figma (con FIGMA_TOKEN)');
+
+figma
+  .command('export')
+  .description('Exporta nodos de Figma (logos, fotos, iconos, decoración) a archivos: lo estático del frame que la vista dibuja tal cual')
+  .argument('<urls...>', 'URLs de Figma con node-id (clic derecho → Copy link to selection)')
+  .option('--out <carpeta>', 'carpeta de salida', '.')
+  .option('--format <formato>', 'png, jpg o svg', 'png')
+  .option('--scale <n>', 'escala del render (png y jpg)', '2')
+  .option('--name <nombre>', 'nombre del archivo (sin extensión), con una sola URL')
+  .action(run((urls, options) => exportFigma(urls, options)));
 
 program
   .command('validate')

@@ -231,9 +231,10 @@ const figmaApi = (api) => api ?? process.env.FIGMA_API_URL ?? 'https://api.figma
  * El árbol completo de cada nodo pedido (node-id de URL, 12-34), para quien necesita algo más que el resumen
  * del preview: textos, rellenos de imagen, tachados. Devuelve Map<nodeId, document>; un nodo que no existe no está.
  */
-export async function fetchNodeTrees(fileKey, nodeIds, { token, api, fetch: fetchFn = globalThis.fetch }) {
+export async function fetchNodeTrees(fileKey, nodeIds, { token, api, depth = null, fetch: fetchFn = globalThis.fetch }) {
   const ids = [...new Set(nodeIds)];
-  const tree = await getJson(fetchFn, `${figmaApi(api)}/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(ids.map(apiNodeId).join(','))}`, token);
+  const limit = depth ? `&depth=${depth}` : '';
+  const tree = await getJson(fetchFn, `${figmaApi(api)}/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(ids.map(apiNodeId).join(','))}${limit}`, token);
   const out = new Map();
   for (const id of ids) {
     const document = tree.nodes?.[apiNodeId(id)]?.document;
