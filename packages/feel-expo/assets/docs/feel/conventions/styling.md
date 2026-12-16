@@ -2,10 +2,10 @@
 
 ## One design system: `src/theme/tokens.ts`
 
-It holds the two themes of the app (light and dark), seeded from the base themes of `app.feel.yaml` in
-`@feel-system/ui` and converted to what React Native understands. **Colors and radii are defined only there.**
-`tailwind.config.js` (generated) exposes each token as a semantic class, and `ThemeProvider` applies the light or
-dark values with the mode of the phone.
+It holds the themes of the app, seeded from the base themes of `app.feel.yaml` in `@feel-system/ui` and converted
+to what React Native understands: a light one and, **only if the design has a dark mode** (`theme.dark`), a dark
+one. **Colors and radii are defined only there.** `tailwind.config.js` (generated) exposes each token as a semantic
+class, and `ThemeProvider` applies them (with a dark mode, the light or dark values with the mode of the phone).
 
 - Colors are **RGB channels** (`'45 105 222'`), so the opacity modifiers work (`bg-primary/50`). Convert Figma's
   hex or oklch values to channels.
@@ -24,7 +24,8 @@ When composing from Figma, read its variables (the Figma MCP server's `get_varia
 | card / modal radius | `--radius-box` |
 | button / input radius | `--radius-field`, `--radius-selector` |
 
-Keep both themes coherent (the dark theme is not an inversion: check the contrast of every `-content` pair).
+With a dark theme, keep both coherent (the dark theme is not an inversion: check the contrast of every `-content`
+pair).
 
 ## In components
 
@@ -41,5 +42,10 @@ Keep both themes coherent (the dark theme is not an inversion: check the contras
 
 ## Light and dark
 
-The mode is the phone's (`useColorScheme`). Check every composed screen in both: a color that only works in one
-means a raw value slipped in. In the browser, switch the system or the DevTools color scheme.
+Only when `tokens.ts` has a `dark` mode (the design has one and `app.feel.yaml` declares `theme.dark`). The mode is
+the phone's (`useColorScheme`). Check every composed screen in both: a color that only works in one means a raw
+value slipped in. In the browser, switch the system or the DevTools color scheme.
+
+Without it the app has one mode (`userInterfaceStyle: 'light'`), also when the phone is in dark mode. **Do not
+invent a dark mode the design does not have**: if it is needed, it is a design decision that comes back through
+`app.feel.yaml`.

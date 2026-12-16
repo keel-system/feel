@@ -28,7 +28,7 @@ const image = (name) => `${IMAGES_DIR}/${name}.png`;
 
 /**
  * Iconos y splash del proyecto y los colores que app.config.ts necesita: `{ files, variants, splash }`.
- * `variants[v]`: `{ icon, adaptiveIcon, background }`; `splash`: `{ image, background, dark: { image, background } }`.
+ * `variants[v]`: `{ icon, adaptiveIcon, background }`; `splash`: `{ image, background, dark: { image, background } | null }` (null sin modo oscuro).
  */
 export async function brandOf(model) {
   const { light, dark } = await themeColors(model);
@@ -51,10 +51,10 @@ export async function brandOf(model) {
   const splash = {
     image: image('splash-icon'),
     background: hexOf(color(light, 'base-100')),
-    dark: { image: image('splash-icon-dark'), background: hexOf(color(dark, 'base-100')) }
+    dark: dark ? { image: image('splash-icon-dark'), background: hexOf(color(dark, 'base-100')) } : null
   };
   files.push(seed(splash.image, circleIcon({ size: 512, mark: color(light, 'primary'), diameter: 0.9 })));
-  files.push(seed(splash.dark.image, circleIcon({ size: 512, mark: color(dark, 'primary'), diameter: 0.9 })));
+  if (splash.dark) files.push(seed(splash.dark.image, circleIcon({ size: 512, mark: color(dark, 'primary'), diameter: 0.9 })));
   const favicon = image('favicon');
   files.push(seed(favicon, circleIcon({ size: 48, background: color(light, 'primary'), mark: color(light, 'primary-content'), diameter: 0.5 })));
   return { files, variants, monochrome, splash, favicon };
@@ -181,7 +181,11 @@ first submission ([06-submit.md](06-submit.md)).
 |---|---|---|
 ${rows.join('\n')}
 
-Splash colors: \`${brand.splash.background}\` (light) and \`${brand.splash.dark.background}\` (dark), the \`base-100\` of the theme.
+${
+  brand.splash.dark
+    ? `Splash colors: \`${brand.splash.background}\` (light) and \`${brand.splash.dark.background}\` (dark), the \`base-100\` of the theme.`
+    : `Splash color: \`${brand.splash.background}\`, the \`base-100\` of the theme (the design has no dark mode).`
+}
 `
   );
 }

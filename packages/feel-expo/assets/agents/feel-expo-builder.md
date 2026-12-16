@@ -64,7 +64,7 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
    it: if it asks for something the spec does not say, that is a `designGaps` entry; if it is wrong about the
    spec, a `blockers` entry.
 6. **Look at your screens** before reporting: `FEEL_SCREEN_WIDTH=<frame width> npm run design:screens -- -g "<module>/"`
-   and compare them with the frames, in the light and the dark theme. This is your own check; the verdict is
+   and compare them with the frames, in each mode of `tokens.ts` (dark only if the design has it; never add one). This is your own check; the verdict is
    `feel-expo-design-reviewer`'s.
 7. **Gates** for what you touched: `npm run typecheck`, `npm run lint`, `npm run feel:check`, the acceptance of
    your module and your own tests if any (`npx jest src/test/<module>`). If you changed `src/common`, also the

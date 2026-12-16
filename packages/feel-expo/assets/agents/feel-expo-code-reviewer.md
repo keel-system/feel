@@ -35,7 +35,8 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
    Combinations of axes go in `compoundVariants`.
 4. **Promotion.** Markup duplicated in two modules → promote to `src/common/components/`.
 5. **Theme.** Colors through semantic classes only (and `useThemeColor` for color props); spacing from the scale;
-   nothing that breaks in the dark theme (`text-black`, `'white'`, `bg-gray-100` instead of `bg-base-200`).
+   no raw palette colors (`text-black`, `'white'`, `bg-gray-100` instead of `bg-base-200`). A `dark` mode
+   in `tokens.ts` or `dark:` variants when the design has none (no `theme.dark`) are `blocking`.
 6. **Fidelity to the spec.** Every section, field, column and action of the spec is rendered; no data or behavior
    on screen that the spec does not declare (that is a design gap, not a feature). Static content of the frame
    (logo, images, icons, links) is expected. A spec text hidden to pass the acceptance (`opacity-0`, zero size,

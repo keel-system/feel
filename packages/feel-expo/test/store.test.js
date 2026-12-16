@@ -138,3 +138,20 @@ test('storeFacts: un DELETE sobre la cuenta cuenta como borrado (los métodos de
   const withDelete = { ...model, operations: new Map([...model.operations, ['identity.deleteMe', { method: 'DELETE', path: '/me' }]]) };
   assert.equal(storeFacts(withDelete, { appId: 'com.example.store' }).deletesAccount, true);
 });
+
+test('sin theme.dark (el diseño no tiene modo oscuro) la app tiene un solo modo, también con el teléfono en oscuro', async () => {
+  const single = await scaffoldApp({ ...model, theme: { ...model.theme, dark: null } }, { stack: { appId: 'com.example.store' } });
+  const out = new Map(single.map((f) => [f.path, f.content]));
+  assert.doesNotMatch(out.get('src/theme/tokens.ts'), /^\s+dark: \{/m);
+  assert.match(out.get('src/theme/tokens.ts'), /The design has no dark mode/);
+  const provider = out.get('src/theme/theme-provider.tsx');
+  assert.doesNotMatch(provider, /useColorScheme|tokens\.dark/);
+  const config = out.get('app.config.ts');
+  assert.match(config, /userInterfaceStyle: 'light'/);
+  assert.doesNotMatch(config, /splash-icon-dark|dark: \{/);
+  assert.ok(![...out.keys()].some((p) => p.includes('splash-icon-dark')));
+  // Con theme.dark (la fixture), los dos modos.
+  assert.match(content('src/theme/tokens.ts'), /^\s+dark: \{/m);
+  assert.match(content('app.config.ts'), /userInterfaceStyle: 'automatic'/);
+  assert.match(content('app.config.ts'), /dark: \{ image: '.*splash-icon-dark\.png'/);
+});

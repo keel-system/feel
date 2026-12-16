@@ -120,8 +120,9 @@ function appConfig(model, stack, brand) {
         image: '${asset(brand.splash.image)}',
         imageWidth: 200,
         resizeMode: 'contain',
-        backgroundColor: '${brand.splash.background}',
-        dark: { image: '${asset(brand.splash.dark.image)}', backgroundColor: '${brand.splash.dark.background}' },
+        backgroundColor: '${brand.splash.background}',${
+          brand.splash.dark ? `\n        dark: { image: '${asset(brand.splash.dark.image)}', backgroundColor: '${brand.splash.dark.background}' },` : ''
+        }
       },
     ]`,
     uses.has('files')
@@ -184,7 +185,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   icon: ICON[VARIANT].icon,
   scheme: \`${scheme}\${VARIANT === 'production' ? '' : \`-\${VARIANT}\`}\`,
-  userInterfaceStyle: 'automatic',
+  userInterfaceStyle: '${model.theme.dark ? 'automatic' : 'light'}',
   ios: {
     bundleIdentifier: \`\${APP_ID}\${SUFFIX[VARIANT]}\`,
     // Phone only: an iPad app needs its own screenshots and review. iPads still run it, in a phone-sized window.
@@ -395,7 +396,7 @@ npm run build:dev  # a development build for your phone, built by EAS (needs you
 | Path | What |
 |---|---|
 | \`src/app/\` | Expo Router: one file per route (generated, no logic). Every file in it is a route. |
-| \`src/theme/tokens.ts\` | The design system: colors and radii, light and dark. The only place with colors. |
+| \`src/theme/tokens.ts\` | The design system: colors and radii${model.theme.dark ? ', light and dark' : ' (one mode: the design has no dark mode)'}. The only place with colors. |
 | \`src/common/components/\` | Base components with their variants (\`*.variants.ts\`) and \`catalog.json\`: look there before creating one. |
 | \`src/common/sections/\` | One renderer per section type of the design (form, table, list, cards, detail…). |
 | \`src/common/\` | Everything else shared: navigation guard, stores, typed env, storage, HTTP, formats, texts. |

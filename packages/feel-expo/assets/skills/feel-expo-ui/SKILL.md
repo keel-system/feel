@@ -32,7 +32,8 @@ shape.
   (`w-[48%]`); `style` only for runtime values (safe-area insets).
 - Classes are literal; join conditional ones with `cn()` (`src/common/lib/cn.ts`), never a template literal.
 - Icons: `SymbolView` from `expo-symbols` with `{ ios, android, web }` names. Pictures: `Image` from `expo-image`.
-- Check every screen in light and dark (the phone's mode).
+- Check every screen in each mode of `tokens.ts`: light and, only if the design has one, dark (the phone's mode).
+  Never add a dark mode the design does not have.
 
 ## Accessibility contract
 
