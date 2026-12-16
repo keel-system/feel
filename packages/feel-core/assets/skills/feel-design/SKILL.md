@@ -164,6 +164,12 @@ Por cada página, mirando su captura:
 
 1. Divide la pantalla en **secciones** con intención (`form`, `table`, `list`, `cards`, `detail`, `stats`,
    `hero`, `content`, `tabs`, `custom`). Una sección es un bloque que el usuario reconoce, no cada caja del frame.
+   Un bloque **visual sin datos ni texto propio** (tira de logos, mosaico o galería editorial, fotos de redes) es
+   `custom` con una `description` precisa y su `reference`: nunca `content` con una nota como contenido.
+   `title`, `content` y las `label` son el **texto que se lee en pantalla**, copiado del frame: el front lo pinta y
+   la aceptación lo busca. Lo que es para quien construye va en `description` y `notes`. Si el frame trae una
+   errata evidente, pregunta al diseñador si se corrige y anótalo en `notes` («Texto corregido con el diseñador:
+   en Figma pone …»).
    Guarda en su `reference.figma` el enlace de **su** nodo: así `feel preview --figma` la dibuja como bloque con
    nombre sobre el frame, y lo que quede sin bloque salta a la vista. Haz lo mismo con cada región del layout
    (sobre el frame del layout) y con cada CTA que navega (el nodo del botón, en la acción). Si la pantalla está

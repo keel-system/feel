@@ -343,12 +343,22 @@ otra ruta (`CHK-MODAL-ROUTE`).
 | `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
-| `hero` · `content` | Contenido estático | `content` |
+| `hero` · `content` | Texto estático que se lee en pantalla | `content` (el texto tal cual se ve, nunca una nota) |
 | `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
-| `custom` | Lo que el generador no sabe deducir | `description`, `notes` |
+| `custom` | Lo que el generador no sabe deducir, y los bloques visuales sin datos ni texto propio (tira de logos, mosaico o galería editorial, fotos de redes) | `description`, `notes` |
 
 Todas admiten `title`, `description`, `reference` (el nodo de Figma de la sección), `component` (componente de
-`@feel-system/ui` sugerido), `actions` y `notes`. Las que leen datos, también `refresh`, `cache` y `realtime` (DSL 0.2,
+`@feel-system/ui` sugerido), `actions` y `notes`. `title`, `content` y las `label` son **textos de la pantalla**: el
+front los pinta y la aceptación los busca. Lo que es para el agente (qué hay, cómo se ve, de dónde salen las
+imágenes) va en `description` y `notes`, que no se pintan:
+
+```yaml
+- id: brands
+  type: custom                     # una tira de logos: visual, sin datos ni texto propio
+  description: Tira de 5 logos de marcas, en línea y centrados verticalmente.
+  reference: { figma: "https://www.figma.com/design/…?node-id=505-815" }
+  notes: Logos estáticos exportados de Figma (feel figma export).
+``` Las que leen datos, también `refresh`, `cache` y `realtime` (DSL 0.2,
 *Datos vivos y caché*).
 
 ### `needs`: datos que aún no ofrece ningún contrato
