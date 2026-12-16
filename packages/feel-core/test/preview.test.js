@@ -266,7 +266,17 @@ test('--figma avisa del texto del spec que no está en su nodo (CHK-FIGMA-TEXT),
     p.reference.figma = url('1-2');
     p.sections = [
       // Título del nodo (otra caja de letra) y una nota de autoría como contenido: solo avisa la nota.
-      { id: 'help', type: 'content', title: 'AYUDA', content: 'Bloque de ayuda (estático).', reference: { figma: url('1-7') } },
+      {
+        id: 'help',
+        type: 'content',
+        title: 'AYUDA',
+        content: 'Bloque de ayuda (estático).',
+        reference: { figma: url('1-7') },
+        // La label de una acción se compara con su propio nodo: «Ayuda» en Figma.
+        actions: [{ id: 'edit', label: 'Modificar', kind: 'custom', reference: { figma: url('1-7') } }]
+      },
+      // Un nodo sin texto (una tira de logos) con una nota como contenido: también avisa.
+      { id: 'strip', type: 'content', content: 'Logos (estáticos).', reference: { figma: url('1-4') } },
       // Una corrección deliberada, anotada: no avisa.
       { id: 'fixed', type: 'content', content: 'Ayuda y soporte', reference: { figma: url('1-7') }, notes: 'Texto corregido con el diseñador: en Figma pone «Ayuda».' },
       // Lo estático sin texto propio es custom: no se compara.
@@ -278,8 +288,10 @@ test('--figma avisa del texto del spec que no está en su nodo (CHK-FIGMA-TEXT),
     const { status, out } = await feelAsync(ws, { FIGMA_TOKEN: 'secreto', FIGMA_API_URL: api }, 'preview', '--figma');
     assert.equal(status, 0, out);
     const warned = out.split('\n').filter((line) => line.includes('[CHK-FIGMA-TEXT]'));
-    assert.equal(warned.length, 1, out);
+    assert.equal(warned.length, 3, out);
     assert.match(warned[0], /sections\.help\.content «Bloque de ayuda \(estático\)\.» no es un texto de su nodo de Figma \(«Ayuda»\)/);
+    assert.match(warned[1], /sections\.help\.actions\.edit\.label «Modificar» no es un texto de su nodo de Figma \(«Ayuda»\)/);
+    assert.match(warned[2], /sections\.strip\.content «Logos \(estáticos\)\.» no es un texto de su nodo de Figma \(el nodo no tiene ningún texto/);
     assert.match(fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8'), /CHK-FIGMA-TEXT/);
   } finally {
     server.close();

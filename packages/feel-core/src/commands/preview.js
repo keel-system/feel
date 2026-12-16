@@ -50,7 +50,10 @@ export function figmaRequests(model) {
       add('frames', page.data.reference.figma);
       const layout = layoutOf(model, module, page);
       add('measure', layout?.data?.reference?.figma);
-      for (const region of layout?.data?.regions ?? []) add('nodes', region.reference?.figma);
+      for (const region of layout?.data?.regions ?? []) {
+        add('nodes', region.reference?.figma);
+        for (const action of region.actions ?? []) add('nodes', action.reference?.figma);
+      }
       walkSections(page.data, (section) => {
         add('nodes', section.reference?.figma);
         for (const { action } of sectionActions(section)) add('nodes', action.reference?.figma);

@@ -50,43 +50,53 @@ const normalize = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLow
 /** Una nota que dice que el texto se corrigió o se tradujo a propósito. */
 const DELIBERATE = /corregid|correcci|traduc|translat|correct|renam|renombr/i;
 
+/** Un texto con letras: lo que se lee. Un glifo de una fuente de iconos no lo es. */
+const READS = /\p{L}/u;
+
 /**
- * CHK-FIGMA-TEXT: los textos del spec (`title` y `content` de cada sección, `label` de sus acciones y de las de
- * las regiones del layout) que no están entre los textos de su nodo de Figma, sin distinguir mayúsculas ni
- * espacios. Suele ser una nota de autoría puesta como contenido, o una errata corregida sin decirlo. Una `notes`
- * que dice que se corrigió o tradujo lo silencia. `textsOf(fileKey, nodeId)` da los textos del nodo, o null si
- * no se leyeron (entonces no se avisa).
+ * CHK-FIGMA-TEXT: los textos del spec que no están entre los textos de su nodo de Figma, sin distinguir mayúsculas
+ * ni espacios: el `title` y el `content` de cada sección (no `custom`) con su nodo, y la `label` de cada acción (de
+ * una sección o de una región) que cita su propio nodo y no es solo un icono (su `label` es entonces un nombre
+ * accesible, no un texto visible). Suele ser una nota de autoría puesta como contenido (también en un nodo sin texto,
+ * como una tira de logos) o una errata corregida sin decirlo. Una `notes` que dice que se corrigió o tradujo lo
+ * silencia. `textsOf(fileKey, nodeId)` da los textos del nodo, o null si no se leyeron (entonces no se avisa).
  */
 export function figmaTextIssues(model, textsOf) {
   const issues = [];
-  const check = (file, where, owner, entries) => {
+  const check = (file, where, owner, entries, { iconless = false } = {}) => {
     const ref = parseFigmaUrl(owner.reference?.figma);
     if (!ref.fileKey || !ref.nodeId) return;
-    const texts = textsOf(ref.fileKey, ref.nodeId);
-    if (!texts?.length) return;
-    if (DELIBERATE.test(owner.notes ?? '')) return;
+    const all = textsOf(ref.fileKey, ref.nodeId);
+    if (!all || DELIBERATE.test(owner.notes ?? '')) return;
+    const texts = all.filter((t) => READS.test(t));
+    // Una acción cuyo nodo no tiene texto que se lea es un botón de icono: su label no está en el frame.
+    if (iconless && texts.length === 0) return;
     const joined = texts.map(normalize).join(' ');
     for (const [key, value] of entries) {
       if (typeof value !== 'string' || !value.trim()) continue;
-      if (joined.includes(normalize(value))) continue;
-      const sample = texts.slice(0, 4).map((t) => `«${t.slice(0, 40)}»`).join(', ');
+      if (texts.length && joined.includes(normalize(value))) continue;
+      const found = texts.length
+        ? `(${texts.slice(0, 4).map((t) => `«${t.slice(0, 40)}»`).join(', ')}${texts.length > 4 ? ', …' : ''})`
+        : '(el nodo no tiene ningún texto: ¿es un bloque visual? entonces es custom)';
       issues.push({
         id: 'CHK-FIGMA-TEXT',
         file,
-        message: `${where}${key} «${value.slice(0, 60)}» no es un texto de su nodo de Figma (${sample}${texts.length > 4 ? ', …' : ''}). Es lo que se lee en pantalla: cópialo del frame, pasa la nota a description o notes, o anota en notes que es una corrección deliberada.`
+        message: `${where}${key} «${value.slice(0, 60)}» no es un texto de su nodo de Figma ${found}. Es lo que se lee en pantalla: cópialo del frame, pasa la nota a description o notes, o anota en notes que es una corrección deliberada.`
       });
     }
   };
-  const actionsOf = (owner) => (owner.actions ?? []).map((a, i) => [`actions.${a.id ?? i}.label`, a.label]);
+  const actions = (file, where, owner) =>
+    (owner.actions ?? []).forEach((a, i) => check(file, `${where}actions.${a.id ?? i}.`, a, [['label', a.label]], { iconless: true }));
   for (const layout of [...(model.layouts ?? []), ...model.modules.flatMap((m) => m.layouts ?? [])]) {
-    for (const region of layout.data?.regions ?? []) check(layout.file, `regions.${region.id}.`, region, actionsOf(region));
+    for (const region of layout.data?.regions ?? []) actions(layout.file, `regions.${region.id}.`, region);
   }
   for (const module of model.modules) {
     for (const page of module.pages) {
       if (!page.data) continue;
       walkSections(page.data, (section, where) => {
         if (section.type === 'custom') return;
-        check(page.file, `${where}.`, section, [['title', section.title], ['content', section.content], ...actionsOf(section)]);
+        check(page.file, `${where}.`, section, [['title', section.title], ['content', section.content]]);
+        actions(page.file, `${where}.`, section);
       });
     }
   }
