@@ -1,12 +1,21 @@
 {
   "thresholds": {
+    "level": "default",
     "geometry": {
       "ratio": 0.1,
       "px": 24
     },
     "similarity": 0.6,
     "pageSimilarity": 0.55,
-    "height": 0.15
+    "height": 0.15,
+    "typography": {
+      "size": {
+        "ratio": 0.1,
+        "px": 1
+      },
+      "weight": 100,
+      "color": 0.12
+    }
   },
   "pages": [
     {
@@ -21,7 +30,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "admin/product-edit",
@@ -37,7 +47,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "admin/product-new",
@@ -53,7 +64,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "auth/forbidden",
@@ -62,7 +74,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "auth/login",
@@ -71,7 +84,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "catalog/product-detail",
@@ -80,7 +94,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "catalog/product-list",
@@ -89,7 +104,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "storefront/cart",
@@ -98,7 +114,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "storefront/home",
@@ -107,7 +124,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     },
     {
       "id": "storefront/server-error",
@@ -116,7 +134,8 @@
       "frame": null,
       "width": null,
       "height": null,
-      "anchors": []
+      "anchors": [],
+      "states": []
     }
   ]
 }

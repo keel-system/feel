@@ -2,13 +2,15 @@
 //
 // La revisión de diseño la hace un agente que compara capturas (I9); esta puerta le da números: con los mocks
 // llevando el contenido del frame (`feel contract examples`), la captura de la app y el render del frame se
-// pueden comparar por geometría, imágenes y similitud. Aquí, neutral: el render de cada frame, el plan
-// (`accept/design-fidelity.gen.json`: anclas, cajas, imágenes, umbrales) y el runner de Playwright, que busca
-// cada sección o región en el DOM por su ancla (`data-feel-section` / `data-feel-region`). El generador añade
-// el proyecto de Playwright, su script y el archivo de excepciones del agente.
+// pueden comparar por geometría, imágenes, similitud y tipografía. Aquí, neutral: el render de cada nodo, el
+// plan (`accept/design-fidelity.gen.json`: páginas, modales y pestañas, con sus anclas, cajas, imágenes, textos y
+// umbrales) y el runner de Playwright, que busca cada sección o región en el DOM por su ancla
+// (`data-feel-section` / `data-feel-region`) y cada modal por su diálogo. El generador añade el proyecto de
+// Playwright, su script y el archivo de excepciones del agente.
 //
-// Los frames llegan en `model.designFrames` (lib/design-frames.js, con la API de Figma y caché): sin ellos, el
-// plan sale con las páginas sin frame y el runner las salta diciendo por qué.
+// Los nodos llegan en `model.designFrames` (lib/design-frames.js, con la API de Figma y caché): sin ellos, el
+// plan sale con las páginas sin frame y el runner las salta diciendo por qué. Los umbrales son del diseñador
+// (`fidelity` de app.feel.yaml: un nivel y, si hace falta, valores sueltos): el agente no los puede relajar.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,57 +23,159 @@ export const FIDELITY_TEST = 'accept/design-fidelity.gen.ts';
 export const FIDELITY_EXCEPTIONS = 'accept/design-fidelity.exceptions.json';
 export const FRAMES_DIR = 'accept/design-frames';
 
-/** Umbrales por defecto: tolerantes a fuentes y a algún píxel, no a una sección que falta o se ve distinta. */
-export const FIDELITY_THRESHOLDS = Object.freeze({
-  geometry: { ratio: 0.1, px: 24 },
-  similarity: 0.6,
-  pageSimilarity: 0.55,
-  height: 0.15
+/**
+ * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
+ * distinta (calibrado en ecomerce); `strict`, para un diseño cerrado; `loose`, para uno aún en borrador.
+ */
+export const FIDELITY_LEVELS = Object.freeze({
+  loose: {
+    geometry: { ratio: 0.15, px: 32 },
+    similarity: 0.5,
+    pageSimilarity: 0.45,
+    height: 0.25,
+    typography: { size: { ratio: 0.15, px: 2 }, weight: 200, color: 0.2 }
+  },
+  default: {
+    geometry: { ratio: 0.1, px: 24 },
+    similarity: 0.6,
+    pageSimilarity: 0.55,
+    height: 0.15,
+    typography: { size: { ratio: 0.1, px: 1 }, weight: 100, color: 0.12 }
+  },
+  strict: {
+    geometry: { ratio: 0.05, px: 12 },
+    similarity: 0.75,
+    pageSimilarity: 0.7,
+    height: 0.08,
+    typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.06 }
+  }
 });
 
+const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const merge = (base, over) =>
+  Object.fromEntries(Object.entries(base).map(([k, v]) => [k, isObject(v) ? merge(v, isObject(over?.[k]) ? over[k] : {}) : (over?.[k] ?? v)]));
+
+/** Umbrales de una app: los de su nivel (`fidelity.level`, por defecto `default`) con lo que declare encima. */
+export function fidelityThresholds(declared = null) {
+  const level = FIDELITY_LEVELS[declared?.level] ? declared.level : 'default';
+  const { level: _, ...overrides } = declared ?? {};
+  return { level, ...merge(FIDELITY_LEVELS[level], overrides) };
+}
+
 const sessionOf = (page) => (page.access === 'public' ? null : { roles: page.roles.length ? [page.roles[0]] : [], permissions: page.permissions });
-const relative = (box, frame) => ({ x: Math.round(box.x - frame.x), y: Math.round(box.y - frame.y), w: Math.round(box.w), h: Math.round(box.h) });
+const relative = (box, origin) => ({ x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y), w: Math.round(box.w), h: Math.round(box.h) });
+const fileKeyOf = (url) => (typeof url === 'string' ? (url.match(/figma\.com\/(?:design|file)\/([A-Za-z0-9]+)/)?.[1] ?? null) : null);
+const nodeIdOf = (url) => (typeof url === 'string' ? (url.match(/node-id=([0-9]+-[0-9]+)/)?.[1] ?? null) : null);
+
+/** Lo que la puerta sabe de un nodo citado por `url`, o null. */
+function nodeOf(model, url) {
+  const key = fileKeyOf(url) && nodeIdOf(url) ? `${fileKeyOf(url)}/${nodeIdOf(url)}` : null;
+  return key ? (model.designFrames?.nodes?.get(key) ?? null) : null;
+}
+
+const anchorOf = (kind, id, node, origin) => ({ kind, id, box: relative(node.box, origin), images: node.images ?? null, texts: node.texts ?? [] });
 
 /** Las anclas de una página que su vista debe marcar: secciones de primer nivel y regiones con nodo en el frame. */
 export function fidelityAnchors(model, page) {
-  const frame = model.designFrames?.frames?.get(page.id);
-  if (!frame) return [];
+  const frame = nodeOf(model, page.spec.reference?.figma);
+  if (!frame?.png) return [];
   const anchors = [];
   const layout = model.layouts.find((l) => page.layout && l.name === page.layout.name && l.scope === page.layout.scope);
-  const nodeOf = (url) => (typeof url === 'string' ? (url.match(/node-id=([0-9]+-[0-9]+)/)?.[1] ?? null) : null);
   const add = (kind, id, url) => {
-    const found = frame.nodes[nodeOf(url)];
-    if (found?.box) anchors.push({ kind, id, box: relative(found.box, frame.box), images: found.images ?? null });
+    const node = nodeOf(model, url);
+    if (node?.box && nodeIdOf(url) !== nodeIdOf(page.spec.reference?.figma)) anchors.push(anchorOf(kind, id, node, frame.box));
   };
   for (const region of layout?.regions ?? []) add('region', region.id, region.reference?.figma);
   for (const section of page.spec.sections ?? []) add('section', section.id, section.reference?.figma);
   return anchors;
 }
 
+/** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */
+function frameFile(files, file, node) {
+  if (!files.some((f) => f.path === file)) files.push({ path: file, content: node.png });
+  return file;
+}
+
 /**
- * Plan de la puerta, renders de los frames y runner. Sin páginas con frame de Figma no se emite nada. `screens`
- * (screensPlan) da la URL de cada página con sus parámetros resueltos contra los mocks.
+ * Los estados de una página que se miden aparte: cada modal con nodo propio (abierto como lo abre la aceptación)
+ * y cada sección de una pestaña con nodo propio (con su pestaña activa), comparada con su propio render.
+ */
+function pageStates(model, page, screens, files) {
+  const states = [];
+  const base = `${FRAMES_DIR}/${page.module}/${page.name}`;
+  for (const modal of page.spec.modals ?? []) {
+    const node = nodeOf(model, modal.reference?.figma);
+    const screen = screens.find((s) => s.id === `${page.id}#${modal.id}`);
+    if (!node?.png || !screen?.open) continue;
+    const anchors = (modal.sections ?? [])
+      .map((section) => ({ section, inner: nodeOf(model, section.reference?.figma) }))
+      .filter(({ section, inner }) => inner?.box && nodeIdOf(section.reference?.figma) !== nodeIdOf(modal.reference?.figma))
+      .map(({ section, inner }) => anchorOf('section', section.id, inner, node.box));
+    states.push({
+      kind: 'modal',
+      id: modal.id,
+      press: screen.open.press,
+      dialog: screen.open.dialog,
+      frame: frameFile(files, `${base}--${modal.id}.png`, node),
+      width: Math.round(node.box.w),
+      height: Math.round(node.box.h),
+      images: node.images ?? null,
+      texts: node.texts ?? [],
+      anchors
+    });
+  }
+  const walk = (sections) => {
+    for (const section of sections ?? []) {
+      for (const tab of section.tabs ?? []) {
+        for (const inner of tab.sections ?? []) {
+          const node = nodeOf(model, inner.reference?.figma);
+          if (!node?.png) continue;
+          states.push({
+            kind: 'tab',
+            id: `${section.id}/${tab.id}/${inner.id}`,
+            tab: tab.label,
+            frame: frameFile(files, `${base}--${section.id}-${tab.id}-${inner.id}.png`, node),
+            anchors: [{ kind: 'section', id: inner.id, box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) }, images: node.images ?? null, texts: node.texts ?? [] }]
+          });
+        }
+        walk(tab.sections);
+      }
+    }
+  };
+  walk(page.spec.sections);
+  return states;
+}
+
+/**
+ * Plan de la puerta, renders de los nodos y runner. Sin páginas con frame de Figma no se emite nada. `screens`
+ * (screensPlan) da la URL de cada página con sus parámetros resueltos contra los mocks y cómo se abre cada modal.
  */
 export function fidelityFiles(model, { header = '', screens = [] } = {}) {
-  const pages = model.pages.filter((page) => /node-id=/.test(page.spec.reference?.figma ?? ''));
+  const pages = model.pages.filter((page) => nodeIdOf(page.spec.reference?.figma));
   if (pages.length === 0) return [];
   const files = [];
   const entries = pages.map((page) => {
-    const frame = model.designFrames?.frames?.get(page.id) ?? null;
-    const file = frame ? `${FRAMES_DIR}/${page.module}/${page.name}.png` : null;
-    if (frame) files.push({ path: file, content: frame.png });
+    const frame = nodeOf(model, page.spec.reference?.figma);
+    const file = frame?.png ? frameFile(files, `${FRAMES_DIR}/${page.module}/${page.name}.png`, frame) : null;
     return {
       id: page.id,
       url: screens.find((s) => s.id === page.id)?.url ?? page.path,
       signIn: sessionOf(page),
       frame: file,
-      width: frame ? Math.round(frame.box.w) : null,
-      height: frame ? Math.round(frame.box.h) : null,
-      anchors: fidelityAnchors(model, page)
+      width: file ? Math.round(frame.box.w) : null,
+      height: file ? Math.round(frame.box.h) : null,
+      anchors: fidelityAnchors(model, page),
+      states: pageStates(model, page, screens, files)
     };
   });
-  const plan = { thresholds: FIDELITY_THRESHOLDS, pages: entries };
+  const plan = { thresholds: fidelityThresholds(model.fidelity), pages: entries };
   files.push({ path: FIDELITY_PLAN, content: `${JSON.stringify(plan, null, 2)}\n` });
   files.push({ path: FIDELITY_TEST, content: `${header}${fs.readFileSync(path.join(here, 'fidelity-runner.ts.txt'), 'utf8')}` });
   return files;
+}
+
+/** El render del frame de una página como imagen de referencia para el revisor, o null. */
+export function frameImageOf(model, page) {
+  const frame = nodeOf(model, page?.spec?.reference?.figma);
+  return frame?.png ? `${FRAMES_DIR}/${page.module}/${page.name}.png` : null;
 }

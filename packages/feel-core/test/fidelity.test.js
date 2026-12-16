@@ -2,14 +2,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { acceptanceFiles, buildAppModel, fidelityFiles } from '../src/gen/index.js';
+import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityFiles, fidelityThresholds, screensPlan } from '../src/gen/index.js';
 import { frameTargets, loadDesignFrames } from '../src/lib/design-frames.js';
-import { appDir, editYaml, pageFile, workspace } from './helpers.js';
+import { appDir, editYaml, feel, pageFile, workspace } from './helpers.js';
 
 const url = (node) => `https://www.figma.com/design/AbC/Tienda?node-id=${node}`;
 const B = (x, y, width, height) => ({ absoluteBoundingBox: { x, y, width, height } });
+const text = (id, characters, box, { size = 16, weight = 400, rgb = [0, 0, 0] } = {}) => ({
+  id,
+  name: characters,
+  type: 'TEXT',
+  characters,
+  style: { fontSize: size, fontWeight: weight, lineHeightPx: size * 1.5 },
+  fills: [{ type: 'SOLID', color: { r: rgb[0], g: rgb[1], b: rgb[2], a: 1 } }],
+  ...box
+});
 
-/** Página con frame 1-2, una sección con nodo propio (1-4) y otra sin él; el layout main con cabecera 1-3. */
+/**
+ * Página con frame 1-2: una tabla con nodo propio (1-4), una sección sin él, unas pestañas cuya sección «notes»
+ * tiene su nodo (2-1) y un modal «quick» con nodo (3-1) y una sección con nodo dentro (3-2); el layout main con su
+ * cabecera (1-3).
+ */
 function withFrames() {
   const ws = workspace();
   editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
@@ -21,34 +34,62 @@ function withFrames() {
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
     p.reference.figma = url('1-2');
     p.sections = [
-      { id: 'products', type: 'table', operation: 'catalog.listProducts', reference: { figma: url('1-4') } },
-      { id: 'intro', type: 'content', content: 'Hola' }
+      {
+        id: 'products',
+        type: 'table',
+        operation: 'catalog.listProducts',
+        reference: { figma: url('1-4') },
+        columns: [{ field: 'name', label: 'Nombre' }],
+        actions: [{ label: 'Alta rápida', kind: 'open', to: 'quick' }]
+      },
+      { id: 'intro', type: 'content', content: 'Hola' },
+      {
+        id: 'more',
+        type: 'tabs',
+        tabs: [
+          { id: 'main', label: 'General', sections: [{ id: 'summary', type: 'content', content: 'Resumen' }] },
+          { id: 'extra', label: 'Notas', sections: [{ id: 'notes', type: 'content', content: 'Notas', reference: { figma: url('2-1') } }] }
+        ]
+      }
     ];
+    p.modals = [{ id: 'quick', title: 'Alta rápida', reference: { figma: url('3-1') }, sections: [{ id: 'quick-intro', type: 'content', content: 'Rápido', reference: { figma: url('3-2') } }] }];
   });
   return ws;
 }
 
-/** El frame 1-2 a partir de (100, 1000): cabecera arriba y la tabla, con dos imágenes (una oculta no cuenta). */
-function frameTree() {
+/** Los árboles de Figma de los nodos raíz (frame, modal y la sección de la pestaña). */
+function trees() {
   return {
-    id: '1:2',
-    name: 'Productos',
-    type: 'FRAME',
-    ...B(100, 1000, 1440, 900),
-    children: [
-      { id: '1:3', name: 'Cabecera', type: 'INSTANCE', ...B(100, 1000, 1440, 80) },
-      {
-        id: '1:4',
-        name: 'Tabla',
-        type: 'FRAME',
-        ...B(200, 1100, 1200, 600),
-        children: [
-          { id: '9:1', name: 'foto', type: 'RECTANGLE', fills: [{ type: 'IMAGE' }], ...B(200, 1100, 100, 100) },
-          { id: '9:2', name: 'foto', type: 'RECTANGLE', fills: [{ type: 'IMAGE' }], ...B(300, 1100, 100, 100) },
-          { id: '9:3', name: 'oculta', type: 'RECTANGLE', visible: false, fills: [{ type: 'IMAGE' }], ...B(400, 1100, 100, 100) }
-        ]
-      }
-    ]
+    '1:2': {
+      id: '1:2',
+      name: 'Productos',
+      type: 'FRAME',
+      ...B(100, 1000, 1440, 900),
+      children: [
+        { id: '1:3', name: 'Cabecera', type: 'INSTANCE', ...B(100, 1000, 1440, 80), children: [text('t1', 'Tienda', B(120, 1020, 80, 24), { size: 20, weight: 700 })] },
+        {
+          id: '1:4',
+          name: 'Tabla',
+          type: 'FRAME',
+          ...B(200, 1100, 1200, 600),
+          children: [
+            text('t2', 'Productos', B(200, 1100, 200, 32), { size: 24, weight: 600, rgb: [0.1, 0.1, 0.1] }),
+            { id: '9:1', name: 'foto', type: 'RECTANGLE', fills: [{ type: 'IMAGE' }], ...B(200, 1150, 100, 100) },
+            { id: '9:2', name: 'foto', type: 'RECTANGLE', fills: [{ type: 'IMAGE' }], ...B(300, 1150, 100, 100) },
+            { id: '9:3', name: 'oculta', type: 'RECTANGLE', visible: false, fills: [{ type: 'IMAGE' }], ...B(400, 1150, 100, 100) },
+            { ...text('t3', 'Oculto', B(400, 1300, 50, 20)), visible: false }
+          ]
+        }
+      ]
+    },
+    '3:1': {
+      id: '3:1',
+      name: 'Modal',
+      type: 'FRAME',
+      ...B(3000, 0, 480, 320),
+      children: [{ id: '3:2', name: 'Intro', type: 'FRAME', ...B(3020, 40, 440, 100), children: [text('t4', 'Rápido', B(3020, 40, 100, 20))] }]
+    },
+    '2:1': { id: '2:1', name: 'Notas', type: 'FRAME', ...B(5000, 0, 1200, 400), children: [] }
   };
 }
 
@@ -57,16 +98,17 @@ function fakeFetch(calls) {
     const u = new URL(String(target));
     calls.push(u.pathname);
     const json = (body) => ({ ok: true, json: async () => body });
-    if (u.pathname === '/v1/files/AbC/nodes') return json({ nodes: { '1:2': { document: frameTree() } } });
+    const ids = (u.searchParams.get('ids') ?? '').split(',');
+    if (u.pathname === '/v1/files/AbC/nodes') return json({ nodes: Object.fromEntries(ids.map((id) => [id, { document: trees()[id] }])) });
     if (u.pathname === '/v1/images/AbC') {
       assert.match(u.search, /scale=1/);
-      return json({ err: null, images: { '1:2': 'https://cdn/frame' } });
+      return json({ err: null, images: Object.fromEntries(ids.map((id) => [id, `https://cdn/${id}`])) });
     }
-    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('PNG-FRAME').buffer };
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode(`PNG ${u.pathname}`).buffer };
   };
 }
 
-test('frameTargets: por página con frame, las secciones y regiones con nodo propio del mismo archivo', () => {
+test('frameTargets: el frame, lo que se mide dentro, los modales y las secciones de las pestañas', () => {
   const ws = withFrames();
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
   assert.deepEqual(frameTargets(model), [
@@ -74,16 +116,28 @@ test('frameTargets: por página con frame, las secciones y regiones con nodo pro
       page: 'catalog/product-list',
       fileKey: 'AbC',
       frame: '1-2',
-      anchors: [
-        { kind: 'region', id: 'header', node: '1-3' },
-        { kind: 'section', id: 'products', node: '1-4' }
-      ]
+      inside: ['1-3', '1-4'],
+      modals: [{ id: 'quick', node: '3-1', inside: ['3-2'] }],
+      tabs: [{ tabs: 'more', tab: 'extra', label: 'Notas', section: 'notes', node: '2-1' }]
     }
   ]);
 });
 
-test('loadDesignFrames + fidelityFiles: render, cajas relativas al frame, imágenes visibles y caché sin red', async () => {
+test('fidelityThresholds: un nivel y umbrales sueltos encima; sin nada, default', () => {
+  assert.deepEqual(fidelityThresholds(null), { level: 'default', ...FIDELITY_LEVELS.default });
+  const strict = fidelityThresholds({ level: 'strict', similarity: 0.8, typography: { color: 0.1 } });
+  assert.equal(strict.level, 'strict');
+  assert.equal(strict.similarity, 0.8);
+  assert.equal(strict.pageSimilarity, FIDELITY_LEVELS.strict.pageSimilarity);
+  assert.deepEqual(strict.typography, { ...FIDELITY_LEVELS.strict.typography, color: 0.1 });
+  assert.equal(fidelityThresholds({ level: 'otro' }).level, 'default');
+});
+
+test('loadDesignFrames + fidelityFiles: página, modal y pestaña, con imágenes, textos, umbrales del diseñador y caché', async () => {
   const ws = withFrames();
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (a) => {
+    a.fidelity = { level: 'strict', similarity: 0.8 };
+  });
   const saved = process.env.FIGMA_TOKEN;
   process.env.FIGMA_TOKEN = 'secreto';
   try {
@@ -93,35 +147,53 @@ test('loadDesignFrames + fidelityFiles: render, cajas relativas al frame, imáge
     assert.equal(model.designFrames.source, 'figma');
     assert.deepEqual(model.designFrames.warnings, []);
 
-    const files = fidelityFiles(model, { header: '// @generated\n' });
+    const files = fidelityFiles(model, { header: '// @generated\n', screens: screensPlan(model) });
     const plan = JSON.parse(files.find((f) => f.path === 'accept/design-fidelity.gen.json').content);
-    assert.deepEqual(plan.pages, [
-      {
-        id: 'catalog/product-list',
-        url: '/catalog',
-        signIn: { roles: [], permissions: [] },
-        frame: 'accept/design-frames/catalog/product-list.png',
-        width: 1440,
-        height: 900,
-        anchors: [
-          { kind: 'region', id: 'header', box: { x: 0, y: 0, w: 1440, h: 80 }, images: 0 },
-          { kind: 'section', id: 'products', box: { x: 100, y: 100, w: 1200, h: 600 }, images: 2 }
-        ]
-      }
-    ]);
-    assert.equal(files.find((f) => f.path === 'accept/design-frames/catalog/product-list.png').content.toString(), 'PNG-FRAME');
+    assert.equal(plan.thresholds.level, 'strict');
+    assert.equal(plan.thresholds.similarity, 0.8);
+    const [page] = plan.pages;
+    assert.equal(page.frame, 'accept/design-frames/catalog/product-list.png');
+    assert.deepEqual([page.width, page.height], [1440, 900]);
+    assert.deepEqual(
+      page.anchors.map(({ kind, id, box, images }) => ({ kind, id, box, images })),
+      [
+        { kind: 'region', id: 'header', box: { x: 0, y: 0, w: 1440, h: 80 }, images: 0 },
+        { kind: 'section', id: 'products', box: { x: 100, y: 100, w: 1200, h: 600 }, images: 2 }
+      ]
+    );
+    // Los textos visibles, con su estilo en Figma; el oculto no.
+    assert.deepEqual(page.anchors[1].texts, [{ text: 'Productos', size: 24, weight: 600, lineHeight: 36, color: '#1a1a1a' }]);
+
+    const [modal, tab] = page.states;
+    assert.deepEqual(
+      { ...modal, texts: undefined, anchors: undefined },
+      { kind: 'modal', id: 'quick', press: 'Alta rápida', dialog: 'Alta rápida', frame: 'accept/design-frames/catalog/product-list--quick.png', width: 480, height: 320, images: 0, texts: undefined, anchors: undefined }
+    );
+    assert.deepEqual(modal.anchors.map((a) => [a.id, a.box]), [['quick-intro', { x: 20, y: 40, w: 440, h: 100 }]]);
+    assert.deepEqual(
+      { ...tab, anchors: undefined },
+      { kind: 'tab', id: 'more/extra/notes', tab: 'Notas', frame: 'accept/design-frames/catalog/product-list--more-extra-notes.png', anchors: undefined }
+    );
+    assert.deepEqual(tab.anchors[0].box, { x: 0, y: 0, w: 1200, h: 400 });
+    assert.equal(files.find((f) => f.path === modal.frame).content.toString(), 'PNG /3:1');
     assert.match(files.find((f) => f.path === 'accept/design-fidelity.gen.ts').content, /^\/\/ @generated\n\/\/ Design fidelity gate/);
+
     // El índice de capturas toma el render como imagen de referencia del revisor.
     const index = JSON.parse(acceptanceFiles(model).find((f) => f.path === 'accept/design-screens.gen.json').content);
-    assert.equal(index.screens[0].image, 'accept/design-frames/catalog/product-list.png');
-    assert.ok(fs.existsSync(path.join(appDir(ws), '.preview', 'fidelity', 'AbC_1-2.png')));
+    assert.equal(index.screens.find((s) => s.unit === 'page catalog/product-list' && s.state === 'loaded').image, 'accept/design-frames/catalog/product-list.png');
+    assert.ok(fs.existsSync(path.join(appDir(ws), '.preview', 'fidelity', 'AbC_3-1.png')));
 
     // Sin red (check): lo guardado, sin llamar a Figma.
     const offline = buildAppModel({ root: ws, appDir: appDir(ws) });
     const before = calls.length;
     offline.designFrames = await loadDesignFrames(offline, { online: false, fetch: fakeFetch(calls) });
     assert.equal(calls.length, before);
-    assert.equal(offline.designFrames.frames.get('catalog/product-list').nodes['1-4'].images, 2);
+    assert.equal(offline.designFrames.nodes.get('AbC/1-4').images, 2);
+    assert.equal(offline.designFrames.nodes.get('AbC/2-1').png.toString(), 'PNG /2:1');
+
+    // El manifiesto con fidelity sigue siendo válido.
+    const validated = feel(ws, 'validate', 'shop');
+    assert.equal(validated.status, 0, validated.out);
   } finally {
     if (saved === undefined) delete process.env.FIGMA_TOKEN;
     else process.env.FIGMA_TOKEN = saved;
@@ -134,10 +206,20 @@ test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las sal
   model.designFrames = await loadDesignFrames(model, { online: false });
   assert.match(model.designFrames.warnings.join('\n'), /Sin frame de Figma para catalog\/product-list/);
   const plan = JSON.parse(fidelityFiles(model).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
-  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, frame: null, width: null, height: null, anchors: [] });
+  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, frame: null, width: null, height: null, anchors: [], states: [] });
 
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
     delete p.reference;
   });
   assert.deepEqual(fidelityFiles(buildAppModel({ root: ws, appDir: appDir(ws) })), []);
+});
+
+test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () => {
+  const ws = workspace();
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (a) => {
+    a.fidelity = { level: 'máximo' };
+  });
+  const result = feel(ws, 'validate', 'shop');
+  assert.equal(result.status, 1, result.out);
+  assert.match(result.out, /fidelity/);
 });

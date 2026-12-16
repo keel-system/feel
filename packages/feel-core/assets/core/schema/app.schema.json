@@ -184,6 +184,93 @@
         }
       }
     },
+    "fidelity": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Exigencia de la puerta de fidelidad visual del front generado (npm run design:fidelity): un nivel y, si hace falta, umbrales sueltos encima. La decide el diseñador; el agente no la puede relajar.",
+      "properties": {
+        "level": {
+          "enum": [
+            "loose",
+            "default",
+            "strict"
+          ],
+          "description": "loose: diseño en borrador · default: tolera fuentes y algún píxel · strict: diseño cerrado."
+        },
+        "similarity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Similitud mínima de cada sección o región con su nodo (0–1)."
+        },
+        "pageSimilarity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Similitud mínima de la página entera con su frame."
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Desvío máximo de la altura de la página (fracción)."
+        },
+        "geometry": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Fracción del tamaño del nodo."
+            },
+            "px": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Píxeles."
+            }
+          },
+          "description": "Tolerancia de posición x, ancho y alto de cada sección: la mayor de ratio × tamaño y px."
+        },
+        "typography": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Tolerancias de los textos frente a su estilo en Figma.",
+          "properties": {
+            "size": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ratio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Fracción del tamaño del nodo."
+                },
+                "px": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Píxeles."
+                }
+              },
+              "description": "Tamaño de letra: la mayor de ratio × tamaño y px."
+            },
+            "weight": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Diferencia máxima de peso (100 = un paso: 400 → 500)."
+            },
+            "color": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "Distancia máxima de color (RGB normalizado, 0–1)."
+            }
+          }
+        }
+      }
+    },
     "i18n": {
       "type": "object",
       "required": [

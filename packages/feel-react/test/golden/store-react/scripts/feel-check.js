@@ -246,13 +246,13 @@ if (exists('accept/design-fidelity.gen.json')) {
   const plan = JSON.parse(read('accept/design-fidelity.gen.json'));
   const views = sources.filter((file) => file.endsWith('.tsx')).map((file) => stripComments(read(file))).join(' ');
   for (const entry of plan.pages ?? []) {
-    for (const anchor of entry.anchors ?? []) {
+    for (const anchor of [...(entry.anchors ?? []), ...(entry.states ?? []).flatMap((state) => state.anchors ?? [])]) {
       if (!views.includes(`data-feel-${anchor.kind}="${anchor.id}"`)) {
         fail('fidelity', entry.id, `${anchor.kind} "${anchor.id}" has a Figma node but no element carries data-feel-${anchor.kind}="${anchor.id}": the fidelity gate cannot measure it.`);
       }
     }
   }
-  const metrics = ['present', 'order', 'geometry', 'images', 'similarity', 'height'];
+  const metrics = ['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height'];
   const file = 'accept/design-fidelity.exceptions.json';
   const listed = exists(file) ? (JSON.parse(read(file)).exceptions ?? []) : [];
   for (const [i, e] of listed.entries()) {

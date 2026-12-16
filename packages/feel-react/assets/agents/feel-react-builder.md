@@ -67,7 +67,11 @@ variant over changing an existing one; when you must change one, check the other
    `src/test/render-route.tsx`) are optional: write them for logic of your own that the acceptance cannot see.
 6. **Pass the fidelity gate of your module**: `npm run design:fidelity -- -g "<module>/"`. It captures each page at
    its frame's width and measures every section and region with a Figma node: present and in order, geometry
-   (x, width, height), images (none broken, at least as many as the node) and similarity. Its anchors are
+   (x, width, height), images (none broken, at least as many as the node), similarity and the typography of
+   each text of the node the screen shows (size, weight, color: take them from the frame's text styles into
+   `theme.css` tokens and variants, not by eye). It also opens each modal and activates each tab whose section
+   has a node of its own, and measures them against their node. The thresholds are the designer's (`fidelity`
+   in `app.feel.yaml`): never relax them. Its anchors are
    yours to keep: the element of each such section carries `data-feel-section="<id>"` and the element of each
    such layout region `data-feel-region="<id>"` (the seeded views already do: a `display: contents` wrapper is
    measured by its children). Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix

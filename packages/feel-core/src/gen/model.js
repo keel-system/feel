@@ -678,6 +678,8 @@ export function buildAppModel({ root, appDir }) {
     },
     // La plantilla del título del documento (D5): «{page} · Tienda».
     document: manifest.document?.title ? { title: manifest.document.title } : null,
+    // La exigencia de la puerta de fidelidad visual (gen/fidelity.js): nivel y umbrales del diseñador, o null.
+    fidelity: manifest.fidelity ?? null,
     // La política global de errores (D9, gen/errors.js): null si no se declara.
     errors: errorPolicy(manifest.errors, manifest.routing),
     // Las feature flags (D10, gen/features.js): `{ id, description, default }`.

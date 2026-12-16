@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
-import { FRAMES_DIR, fidelityFiles } from './fidelity.js';
+import { fidelityFiles, frameImageOf } from './fidelity.js';
 import { confirmOf, failurePolicy } from './errors.js';
 import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 import { createMockState, mockRespond } from './mock-server.js';
@@ -1723,10 +1723,7 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
 function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
   // Sin captura de referencia propia, el render del frame que guarda la puerta de fidelidad: el revisor tiene
   // con qué comparar aunque no tenga el MCP de Figma.
-  const frameOf = (id) => {
-    const page = model.page(id);
-    return page && model.designFrames?.frames?.has(id) ? `${FRAMES_DIR}/${page.module}/${page.name}.png` : null;
-  };
+  const frameOf = (id) => frameImageOf(model, model.page(id));
   const layouts = model.layouts.map((layout) => {
     const page = model.pages.find((p) => p.layout?.name === layout.name && p.layout?.scope === layout.scope);
     const shot = page ? screens.find((s) => s.id === page.id) : null;
@@ -1751,7 +1748,9 @@ function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
       ...(s.open
         ? [
             `await action(page, ${q(s.open.press)}).click();`,
-            s.open.dialog ? `await expect(page.getByRole('dialog', { name: ${q(s.open.dialog)} })).toBeVisible();` : 'await expect(dialog(page)).toBeVisible();'
+            s.open.dialog ? `await expect(page.getByRole('dialog', { name: ${q(s.open.dialog)} })).toBeVisible();` : 'await expect(dialog(page)).toBeVisible();',
+            // Su contenido puede seguir cargando (un chunk perezoso, una consulta suspendida): se espera a que acabe.
+            `await ${s.open.dialog ? `page.getByRole('dialog', { name: ${q(s.open.dialog)} })` : 'dialog(page)'}.getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);`
           ]
         : []),
       `await page.screenshot({ path: ${q(s.file)}, fullPage: true, animations: 'disabled' });`

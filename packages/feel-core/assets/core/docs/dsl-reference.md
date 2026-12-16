@@ -167,6 +167,25 @@ archivo, `CHK-FIGMA-FILE`.
 `feel describe <app> --frames` lista, por archivo, los frames que el spec ya cita (páginas, layouts, regiones,
 modales, secciones, acciones) y los descartados: lo que una entrega nueva no tiene que volver a inventariar.
 
+### Fidelidad visual (`fidelity`)
+
+El front generado lleva una puerta de fidelidad (`npm run design:fidelity`). Compara cada página con su frame de
+Figma, sección a sección: presencia y orden, geometría, imágenes, similitud y tipografía de los textos (tamaño,
+peso y color). Mide también los modales y las secciones de las pestañas que citan su propio nodo. Cuanto más cite
+el spec (`reference.figma` en las secciones, las regiones, los modales y las secciones de las pestañas), más se mide.
+La exigencia la decides tú, no el agente que compone las vistas:
+
+```yaml
+fidelity:
+  level: strict                  # loose (borrador) | default | strict (diseño cerrado)
+  similarity: 0.8                # y, si hace falta, umbrales sueltos encima del nivel
+  typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.05 }
+```
+
+Los valores sueltos son `similarity` y `pageSimilarity` (0–1), `height` (desvío de la altura de la página),
+`geometry` (`ratio` y `px`) y `typography` (`size`, `weight` y `color`). La build lee los frames de Figma con
+`FIGMA_TOKEN` (o los de `feel preview --figma`): sin ellos, la página no se mide y la build lo avisa.
+
 ## `modules/<módulo>/module.feel.yaml`
 
 ```yaml

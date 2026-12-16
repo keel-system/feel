@@ -20,6 +20,8 @@ test('las secciones y regiones con nodo en Figma nacen con su ancla y feel:check
   const pageYaml = path.join(app, 'modules', 'catalog', 'pages', 'product-list.page.feel.yaml');
   const page = YAML.parse(fs.readFileSync(pageYaml, 'utf8'));
   page.sections[0].reference = { figma: node('1-4') };
+  // También las secciones de una pestaña: se miden con su pestaña activa.
+  page.sections.push({ id: 'more', type: 'tabs', tabs: [{ id: 'notes-tab', label: 'Notas', sections: [{ id: 'notes', type: 'content', content: 'Notas', reference: { figma: node('1-5') } }] }] });
   fs.writeFileSync(pageYaml, YAML.stringify(page));
   const id = page.sections[0].id;
 
@@ -30,6 +32,7 @@ test('las secciones y regiones con nodo en Figma nacen con su ancla y feel:check
 
   const view = read(ws, 'src/modules/catalog/pages/product-list/product-list-page.tsx');
   assert.match(view, new RegExp(`<div className="contents" data-feel-section="${id}">`));
+  assert.match(view, /<div className="contents" data-feel-section="notes">/);
   assert.match(read(ws, 'src/common/layouts/main-layout.tsx'), /<header data-feel-region="header" className=/);
   assert.match(read(ws, 'playwright.config.ts'), /name: 'design-fidelity'/);
   assert.equal(JSON.parse(read(ws, 'package.json')).scripts['design:fidelity'], 'playwright test --project design-fidelity');

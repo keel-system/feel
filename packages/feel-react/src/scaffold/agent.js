@@ -198,8 +198,9 @@ ${unitsTable(model)}
       npm run design:fidelity -- -g "<module>/"
       \`\`\`
 
-      It measures every section and layout region against its Figma node: presence and order, geometry,
-      images (broken or missing) and similarity; \`accept/design-fidelity/<page>/\` keeps \`report.json\` and a
+      It measures every section and layout region against its Figma node (and each modal and tab section that
+      has one): presence and order, geometry, images (broken or missing), similarity and typography; the
+      thresholds are the designer's (\`fidelity\` in \`app.feel.yaml\`); \`accept/design-fidelity/<page>/\` keeps \`report.json\` and a
       frame | app crop per anchor. Each failing metric → relaunch the unit's builder with the failing lines,
       the report and the crops, then step c again. At most **3 cycles**. An exception
       (\`accept/design-fidelity.exceptions.json\`) is valid only when the app cannot match the frame (data the

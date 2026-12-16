@@ -255,9 +255,13 @@ eran relleno («Name 1», imágenes rotas). El builder dejaba lo estático del f
 3. **Puerta de fidelidad** (`npm run design:fidelity`): la build lee de Figma (con caché) el render de cada frame
    y la caja e imágenes de cada sección y región con nodo propio. El runner neutral de feel-core captura la
    página al ancho del frame y mide cada ancla (`data-feel-section` / `data-feel-region`, sembradas en las
-   vistas): presencia y orden, geometría, imágenes y similitud (SSIM a 64 px + color medio). Las excepciones las
-   escribe el agente, con su motivo, y las valida el revisor. Es el paso d de cada unidad y una puerta final. El
-   revisor de diseño parte de su informe.
+   vistas): presencia y orden, geometría, imágenes, similitud (SSIM a 64 px + color medio) y tipografía (tamaño,
+   peso y color de cada texto del nodo que se ve en pantalla, con los estilos calculados del navegador). Mide
+   también cada modal con nodo propio (abierto como en la aceptación, contra su nodo, con sus secciones dentro) y
+   cada sección de una pestaña con nodo propio (con la pestaña activa, contra su propio render). Los umbrales son
+   del diseñador: `fidelity` en `app.feel.yaml` (nivel `loose` | `default` | `strict` y valores sueltos
+   encima), fuera del alcance del agente. Las excepciones las escribe el agente, con su motivo, y las valida el
+   revisor. Es el paso d de cada unidad y una puerta final. El revisor de diseño parte de su informe.
 
 ## Verificación
 
@@ -420,3 +424,13 @@ eran relleno («Name 1», imágenes rotas). El builder dejaba lo estático del f
 - **I13: el render de los frames se cachea en `specs/<app>/.preview/fidelity/`** (no se versiona): `check` y una
   build sin token usan lo guardado, o lo de `feel preview --figma`; sin nada, la página queda sin frame y la
   puerta la salta diciéndolo.
+- **I13: tipografía por texto, no por sección**: se comparan solo los textos del nodo que la pantalla enseña igual
+  (sin distinguir mayúsculas; un texto que el spec corrigió no se compara). El color se mezcla sobre blanco con su
+  opacidad a los dos lados: en Figma, la del relleno y la de las capas que lo contienen; en el navegador, con un
+  canvas, que convierte también `oklch()` y los colores translúcidos del tema. Así, un negro al 60 % y un gris del
+  tema se comparan por cómo se ven.
+- **I13: umbrales en el spec, no en `feel-stack.json`**: `feel-stack.json` vive en el proyecto, al alcance del agente
+  que la puerta juzga, y `app.feel.yaml` es del diseñador.
+- **I13: modales y pestañas contra su propio nodo**: el frame de la página enseña la primera pestaña y ningún modal,
+  así que cada estado se compara con el render de su nodo (un modal también con sus secciones dentro, y una sección
+  de pestaña sin su posición x, porque su nodo no tiene contexto de página).

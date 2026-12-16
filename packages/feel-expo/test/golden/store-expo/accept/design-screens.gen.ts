@@ -64,6 +64,7 @@ test.describe('design-screens', () => {
     await ready(page);
     await action(page, "Alta rápida").click();
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
+    await page.getByRole('dialog', { name: "Alta rápida" }).getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
     await page.screenshot({ path: "accept/design-screens/catalog/product-list--quick-create.png", fullPage: true, animations: 'disabled' });
   });
 

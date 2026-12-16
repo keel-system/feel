@@ -1,10 +1,16 @@
-// Los frames de Figma de cada página, para la puerta de fidelidad visual (gen/fidelity.js): el render del frame
-// (PNG a escala 1, en el mismo espacio de píxeles que una captura del navegador a ese ancho), su caja y, dentro
-// de él, la caja y el número de imágenes de cada sección y región del layout que cita un nodo propio.
+// Los nodos de Figma que mide la puerta de fidelidad visual (gen/fidelity.js). Por página con frame:
+//
+//   - el frame de la página (render PNG a escala 1, en el mismo espacio de píxeles que una captura del navegador a
+//     ese ancho) y, dentro de él, cada sección de primer nivel y región del layout con nodo propio;
+//   - cada modal con nodo propio (render) y, dentro de él, sus secciones con nodo;
+//   - cada sección de una pestaña con nodo propio (render: suele vivir en otro frame que la página).
+//
+// De cada nodo: su caja, cuántas imágenes se ven en él y el estilo de sus textos (tamaño, peso, color, interlineado),
+// que la puerta compara con los estilos calculados del navegador.
 //
 // Se leen de la API de Figma con FIGMA_TOKEN y se guardan en specs/<app>/.preview/fidelity/ (no se versiona):
-// sin token, sin red o en `check`, vale lo guardado; sin nada guardado, lo que dejó `feel preview --figma`
-// (cajas de las capas de primer nivel y el render), y si tampoco, la página queda sin frame y la puerta lo dice.
+// sin token, sin red o en `check`, vale lo guardado; sin nada guardado, lo que dejó `feel preview --figma` (cajas
+// de las capas de primer nivel y el render del frame), y si tampoco, el nodo falta y la puerta lo dice.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,22 +19,52 @@ import { parseFigmaUrl } from './figma.js';
 
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
+/** Textos por nodo que se guardan para la tipografía: los primeros en orden del árbol. */
+const MAX_TEXTS = 40;
 
 const boxOf = (node) => {
   const b = node?.absoluteBoundingBox;
   return b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null;
 };
+const visible = (node) => node && node.visible !== false;
+const apiId = (urlId) => urlId.replace(/-/g, ':');
+const hex = (n) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, '0');
 
 /** Imágenes que se ven dentro de un nodo: capas visibles con relleno de imagen. */
 function imagesIn(node) {
-  if (!node || node.visible === false) return 0;
+  if (!visible(node)) return 0;
   const own = (node.fills ?? []).some((f) => f?.type === 'IMAGE' && f.visible !== false) ? 1 : 0;
   return own + (node.children ?? []).reduce((sum, child) => sum + imagesIn(child), 0);
 }
 
-/** Busca un nodo por id dentro de un árbol (las secciones suelen estar dentro del frame de la página). */
+/**
+ * Estilo de los textos visibles de un nodo: { text, size, weight, lineHeight, color }. El color, en #rrggbb, mezclado
+ * sobre blanco con su opacidad (la del relleno y la de las capas que lo contienen): la puerta mezcla igual el color
+ * calculado del navegador, así que un negro al 60 % y un gris del tema se comparan por cómo se ven.
+ */
+function textsIn(node, out = [], opacity = 1) {
+  if (!visible(node) || out.length >= MAX_TEXTS) return out;
+  const alpha = opacity * (node.opacity ?? 1);
+  if (node.type === 'TEXT' && node.characters?.trim()) {
+    const style = node.style ?? {};
+    const fill = (node.fills ?? []).find((f) => f?.type === 'SOLID' && f.visible !== false && f.color);
+    const a = fill ? alpha * (fill.opacity ?? 1) * (fill.color.a ?? 1) : 0;
+    const over = (c) => c * a + (1 - a);
+    out.push({
+      text: node.characters.trim().replace(/\s+/g, ' '),
+      size: style.fontSize ?? null,
+      weight: style.fontWeight ?? null,
+      lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
+      color: fill ? `#${hex(over(fill.color.r))}${hex(over(fill.color.g))}${hex(over(fill.color.b))}` : null
+    });
+  }
+  for (const child of node.children ?? []) textsIn(child, out, alpha);
+  return out;
+}
+
+/** Busca un nodo por id dentro de un árbol. */
 function findNode(tree, id) {
   if (!tree) return null;
   if (tree.id === id) return tree;
@@ -39,11 +75,12 @@ function findNode(tree, id) {
   return null;
 }
 
-const apiId = (urlId) => urlId.replace(/-/g, ':');
+const describe = (node) => ({ box: boxOf(node), images: imagesIn(node), texts: textsIn(node) });
 
 /**
- * Qué nodos necesita la puerta: por página con frame, el frame y los nodos de sus secciones de primer nivel y de
- * las regiones de su layout, del mismo archivo de Figma. [{ page, fileKey, frame, anchors: [{ kind, id, node }] }]
+ * Qué nodos necesita la puerta, por página con frame: [{ page, fileKey, frame, inside: [ids], modals: [{ id, node,
+ * inside }], tabs: [{ tabs, tab, label, section, node }] }]. `inside`: nodos que se buscan dentro de su raíz (no se
+ * renderizan); los demás (frame, modales, secciones de pestañas) se renderizan.
  */
 export function frameTargets(model) {
   const layoutOf = (page) => model.layouts.find((l) => page.layout && l.name === page.layout.name && l.scope === page.layout.scope) ?? null;
@@ -51,14 +88,31 @@ export function frameTargets(model) {
   for (const page of model.pages) {
     const { fileKey, nodeId } = parseFigmaUrl(page.spec.reference?.figma);
     if (!fileKey || !nodeId) continue;
-    const anchors = [];
-    const add = (kind, id, url) => {
+    const nodeOf = (url) => {
       const ref = parseFigmaUrl(url);
-      if (ref.fileKey === fileKey && ref.nodeId && ref.nodeId !== nodeId) anchors.push({ kind, id, node: ref.nodeId });
+      return ref.fileKey === fileKey && ref.nodeId ? ref.nodeId : null;
     };
-    for (const region of layoutOf(page)?.regions ?? []) add('region', region.id, region.reference?.figma);
-    for (const section of page.spec.sections ?? []) add('section', section.id, section.reference?.figma);
-    targets.push({ page: page.id, fileKey, frame: nodeId, anchors });
+    const inside = [
+      ...(layoutOf(page)?.regions ?? []).map((r) => nodeOf(r.reference?.figma)),
+      ...(page.spec.sections ?? []).map((s) => nodeOf(s.reference?.figma))
+    ].filter((n) => n && n !== nodeId);
+    const modals = (page.spec.modals ?? [])
+      .map((m) => ({ id: m.id, node: nodeOf(m.reference?.figma), inside: (m.sections ?? []).map((s) => nodeOf(s.reference?.figma)).filter(Boolean) }))
+      .filter((m) => m.node);
+    const tabs = [];
+    const walk = (sections) => {
+      for (const section of sections ?? []) {
+        for (const tab of section.tabs ?? []) {
+          for (const inner of tab.sections ?? []) {
+            const node = nodeOf(inner.reference?.figma);
+            if (node) tabs.push({ tabs: section.id, tab: tab.id, label: tab.label, section: inner.id, node });
+          }
+          walk(tab.sections);
+        }
+      }
+    };
+    walk(page.spec.sections);
+    targets.push({ page: page.id, fileKey, frame: nodeId, inside: [...new Set(inside)], modals, tabs });
   }
   return targets;
 }
@@ -71,34 +125,31 @@ function readJson(file) {
   }
 }
 
-/** Lo que dejó `feel preview --figma`: la caja de las capas de primer nivel del frame y su render. */
-function fromPreview(dir, target) {
+/** Lo que dejó `feel preview --figma` de un frame: su caja y render, y la caja de sus capas de primer nivel. */
+function fromPreview(dir, fileKey, frame) {
   const cache = readJson(path.join(dir, PREVIEW_CACHE, 'figma.json'));
-  const summary = cache?.files?.[target.fileKey]?.summaries?.[target.frame];
-  const png = path.join(dir, PREVIEW_CACHE, `${target.fileKey}_${target.frame}.png`);
+  const summary = cache?.files?.[fileKey]?.summaries?.[frame];
+  const png = path.join(dir, PREVIEW_CACHE, `${fileKey}_${frame}.png`);
   if (!summary?.box || !fs.existsSync(png)) return null;
-  const layers = new Map((summary.layers ?? []).map((l) => [l.id, l.box]));
-  return {
-    box: summary.box,
-    png: fs.readFileSync(png),
-    nodes: Object.fromEntries(target.anchors.filter((a) => layers.has(a.node)).map((a) => [a.node, { box: layers.get(a.node), images: null }]))
-  };
+  const entries = new Map([[`${fileKey}/${frame}`, { box: summary.box, png: fs.readFileSync(png), images: null, texts: [] }]]);
+  for (const layer of summary.layers ?? []) entries.set(`${fileKey}/${layer.id}`, { box: layer.box, png: null, images: null, texts: [] });
+  return entries;
 }
 
 /**
- * Los frames de las páginas de `model`. `online`: si se puede ir a Figma (con token). Devuelve
- * { frames: Map<pageId, { box, png: Buffer, nodes: { nodeId: { box, images } } }>, warnings, source }.
+ * Los nodos de Figma de las páginas de `model`. `online`: si se puede ir a Figma (con token). Devuelve
+ * { nodes: Map<"fileKey/nodeId", { box, png: Buffer|null, images, texts }>, warnings, source }.
  */
 export async function loadDesignFrames(model, { online = true, fetch: fetchFn } = {}) {
   const targets = frameTargets(model);
-  const frames = new Map();
+  const nodes = new Map();
   const warnings = [];
-  if (targets.length === 0) return { frames, warnings, source: null };
+  if (targets.length === 0) return { nodes, warnings, source: null };
 
   const dir = path.join(model.dir, CACHE_DIR);
   const cacheFile = path.join(dir, CACHE_FILE);
   const cache = readJson(cacheFile);
-  const stored = cache?.version === CACHE_VERSION ? cache : { version: CACHE_VERSION, frames: {} };
+  const stored = cache?.version === CACHE_VERSION ? cache : { version: CACHE_VERSION, nodes: {} };
   const token = online ? findFigmaToken(model.root) : null;
   let source = 'cache';
 
@@ -106,51 +157,57 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
     const options = { token, ...(fetchFn ? { fetch: fetchFn } : {}) };
     try {
       for (const [fileKey, group] of Map.groupBy(targets, (t) => t.fileKey)) {
-        const trees = await fetchNodeTrees(fileKey, group.map((t) => t.frame), options);
-        const renders = await renderNodes(fileKey, group.map((t) => t.frame), { ...options, format: 'png', scale: 1 });
+        // Raíces: lo que se renderiza. Lo de dentro se busca en el árbol de su raíz.
+        const roots = new Map();
+        for (const t of group) {
+          roots.set(t.frame, t.inside);
+          for (const m of t.modals) roots.set(m.node, m.inside);
+          for (const tab of t.tabs) roots.set(tab.node, []);
+        }
+        const ids = [...roots.keys()];
+        const trees = await fetchNodeTrees(fileKey, ids, options);
+        const renders = await renderNodes(fileKey, ids, { ...options, format: 'png', scale: 1 });
         fs.mkdirSync(dir, { recursive: true });
-        for (const target of group) {
-          const tree = trees.get(target.frame);
-          const png = renders.get(target.frame);
+        for (const [root, inside] of roots) {
+          const tree = trees.get(root);
+          const png = renders.get(root);
           if (!tree || !png) {
-            warnings.push(`${target.page}: Figma no devolvió el frame ${target.frame}.`);
+            warnings.push(`Figma no devolvió el nodo ${root} de ${fileKey}.`);
             continue;
           }
-          const nodes = {};
-          for (const anchor of target.anchors) {
-            const node = findNode(tree, apiId(anchor.node));
-            if (node) nodes[anchor.node] = { box: boxOf(node), images: imagesIn(node) };
-            else warnings.push(`${target.page}: el nodo ${anchor.node} (${anchor.kind} ${anchor.id}) no está dentro del frame ${target.frame}; no se mide.`);
+          const file = `${fileKey}_${root}.png`;
+          fs.writeFileSync(path.join(dir, file), png);
+          stored.nodes[`${fileKey}/${root}`] = { ...describe(tree), png: file };
+          for (const id of inside) {
+            const node = findNode(tree, apiId(id));
+            if (node) stored.nodes[`${fileKey}/${id}`] = { ...describe(node), png: null };
+            else warnings.push(`El nodo ${id} no está dentro de ${root} (${fileKey}): no se mide.`);
           }
-          const png_ = `${fileKey}_${target.frame}.png`;
-          fs.writeFileSync(path.join(dir, png_), png);
-          stored.frames[`${fileKey}/${target.frame}`] = { box: boxOf(tree), png: png_, nodes };
         }
       }
       fs.writeFileSync(path.join(dir, '.gitignore'), '*\n');
       fs.writeFileSync(cacheFile, JSON.stringify(stored));
       source = 'figma';
     } catch (error) {
-      warnings.push(`Figma: ${error.message}. Uso los frames guardados.`);
+      warnings.push(`Figma: ${error.message}. Uso lo guardado.`);
     }
   }
 
-  for (const target of targets) {
-    const entry = stored.frames[`${target.fileKey}/${target.frame}`];
-    const png = entry ? path.join(dir, entry.png) : null;
-    if (entry?.box && png && fs.existsSync(png)) {
-      frames.set(target.page, { box: entry.box, png: fs.readFileSync(png), nodes: entry.nodes ?? {} });
-      continue;
-    }
-    const preview = fromPreview(model.dir, target);
-    if (preview) {
-      frames.set(target.page, preview);
-      if (source !== 'figma') source = 'preview';
-    }
+  for (const [key, entry] of Object.entries(stored.nodes ?? {})) {
+    const png = entry.png ? path.join(dir, entry.png) : null;
+    if (png && !fs.existsSync(png)) continue;
+    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: entry.texts ?? [] });
   }
-  const missing = targets.filter((t) => !frames.has(t.page)).map((t) => t.page);
+  for (const target of targets) {
+    if (nodes.get(`${target.fileKey}/${target.frame}`)?.png) continue;
+    const preview = fromPreview(model.dir, target.fileKey, target.frame);
+    if (!preview) continue;
+    for (const [key, entry] of preview) if (!nodes.has(key) || key.endsWith(`/${target.frame}`)) nodes.set(key, entry);
+    if (source !== 'figma') source = 'preview';
+  }
+  const missing = targets.filter((t) => !nodes.get(`${t.fileKey}/${t.frame}`)?.png).map((t) => t.page);
   if (missing.length) {
     warnings.push(`Sin frame de Figma para ${missing.join(', ')}: la puerta de fidelidad no podrá medirlas (FIGMA_TOKEN o feel preview --figma).`);
   }
-  return { frames, warnings, source };
+  return { nodes, warnings, source };
 }
