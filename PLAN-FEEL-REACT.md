@@ -282,6 +282,18 @@ con 1 desviado. Pero destapó atajos y huecos que en otro diseño saldrían peor
 5. **Recursos**: pesaban 3,9 MB. `feel figma export` elige formato y escala por nodo y dice el peso, y `feel:check`
    avisa de lo que pasa de 400 KB.
 
+### I15 — Un solo tema si el diseño no tiene modo oscuro, y todo modal con disparador
+`feel-test/data-client` salió fiel (página 0,945; header 0,998; footer 0,993; formulario 0,894; sin desbordamiento),
+pero destapó dos huecos:
+1. **Modo oscuro que nadie diseñó**: la plantilla de `feel new` sembraba `theme.dark` y el modelo caía en `feel-dark`
+   sin él, así que toda app salía con dos temas. El agente inventó tokens oscuros, montó placas tras los logos y forzó
+   `prefersdark` a mano. Ahora `theme.dark` es opcional y solo se declara si el Figma tiene modo oscuro
+   (`/feel-design`). Sin él, `theme.css` tiene un tema, que no cambia con el sistema, y `themes.gen.ts` solo `light`.
+   El payload del agente deja de pedir revisar el modo oscuro y prohíbe inventarlo. En feel-expo, lo mismo.
+2. **Un modal que nada abre**: el de inactividad no tenía acción `kind: open` ni nada en el spec que dijera qué lo
+   abre, así que quedó montado sin abrirse. El modal admite `notes` con su disparador, `feel validate` avisa
+   (`CHK-MODAL-OPENER`) y los builders implementan lo que dicen esas notas.
+
 ## Verificación
 
 - `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
@@ -294,7 +306,7 @@ con 1 desviado. Pero destapó atajos y huecos que en otro diseño saldrían peor
   contiene código de `modules/`, ningún chunk de módulo importa otro, y presupuesto de tamaño del shell.
 - Cancelación HTTP: test con MSW de respuesta lenta que verifica que cambiar de página aborta la petición.
 - Manual: `feel-react build specs/<app>` en un workspace real → `cd apps/<app>-react && npm run dev` y
-  revisar en el navegador el cambio de tema claro/oscuro y que solo el tema define colores.
+  revisar en el navegador que solo el tema define colores (y, si el diseño tiene modo oscuro, el cambio de tema).
 
 ## Estado
 
@@ -313,6 +325,7 @@ con 1 desviado. Pero destapó atajos y huecos que en otro diseño saldrían peor
 | I10 — orquestación por módulo | hecho | `workUnits` en `feel-react/src/scaffold/agent.js` (shell + módulos en orden de navegación, tandas de 6 páginas); skill secuencial: constructor → revisión de código → puertas del módulo → revisión de diseño, por unidad; el constructor sin `commonRequests` (`commonChanges`); `design-screens.gen.json` con `module` |
 | I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-sync-contract` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
 | I14 — robustez | hecho | `CHK-FIGMA-TEXT` (`feel-core/src/lib/figma-texts.js`, compartido con la tipografía de la puerta), guía de `custom` en `/feel-design`, regla `hidden-text` y aviso de peso en `feel-check.js`, emparejado por `textCase` y posición y métrica `overflow` (`fidelity.widths`) en `gen/fidelity-runner.ts.txt`, `vite.feel-media.ts` + `mocks/feel-media/`, poda de carpetas vacías en `gen/materialize.js`, `exportChoice` en `commands/figma.js`. Probado sobre una copia de `feel-test`: el preview avisa de las tres notas, `feel:check` marca los tres escondites y los tres recursos pesados, el pie pasa sin la excepción y `overflow` falla a 390 px nombrando la cabecera, «Filter» y «Show All» |
+| I15 — tema único y disparador de modales | hecho | `theme.dark` opcional (`gen/model.js`, plantilla de `feel new`, `/feel-design`), `scaffold/theme.js` con un solo tema, payload del agente condicionado al modo oscuro (también en feel-expo: `tokens.ts`, `ThemeProvider`, `userInterfaceStyle`, splash), `CHK-MODAL-OPENER` y `notes` de modal en `validate-app.js`. Probado sobre una copia de `feel-test/data-client` sin `theme.dark`: un solo tema, typecheck, lint, build y `feel:check` en verde |
 | I13 — fidelidad medida | hecho | `feel contract examples` (`feel-core/src/lib/design-examples.js`), `/feel-media` en `gen/model.js` + `mediaFiles` (react y expo), `feel figma export` (`commands/figma.js`), puerta en `lib/design-frames.js` + `gen/fidelity.js` + `gen/fidelity-runner.ts.txt`, anclas en `pages.js`/`layouts.js`, regla `fidelity` de `feel-check.js`; guía de builder, revisor y skill; tests en `feel-core/test/{design-examples,fidelity}.test.js` y `feel-react/test/fidelity.test.js`. Probada sobre `ecomerce`: suspende hero, cabecera, marcas, banner, Instagram y pie (similitud 0,30–0,56) y aprueba las rejillas con las fotos del diseño (0,74–0,78) |
 | I12 — skills de la pila | hecho | `assets/skills/{feel-ui,feel-react-data,feel-react-routing,feel-react-forms,feel-react-state}`, `STACK_SKILLS`/`stackSkills` y tokens de versión en `src/scaffold/agent.js`; `src/scaffold/ui-classes.js` → `docs/feel/ui-classes.md`; builder y revisores aplican «clase de feel-ui antes que utilidades»; tests en `test/agent.test.js` |
 
@@ -462,3 +475,6 @@ con 1 desviado. Pero destapó atajos y huecos que en otro diseño saldrían peor
 - **I14: las imágenes de los mocks, fuera de `public/`**: `public/` se copia entero a `dist/`. Un plugin de Vite las
   sirve donde hacen falta (dev y `vite preview`, que es donde corren la aceptación y la puerta) y solo un build con
   mocks las emite.
+- **I15: sin `theme.dark`, un solo tema**: un modo oscuro que el diseño no tiene obliga al agente a inventar colores y
+  a dibujar lo que nadie ha revisado. Es una decisión de diseño: se declara en `app.feel.yaml` cuando el Figma la trae.
+  Cambia el valor por defecto (antes `feel-dark`); los workspaces creados antes lo tienen declarado y no cambian.

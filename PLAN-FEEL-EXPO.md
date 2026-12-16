@@ -263,6 +263,9 @@ paso a paso con el agente.
 
 ## Decisiones tomadas durante la implementación
 
+- **Sin `theme.dark`, un solo modo** (I15 de `PLAN-FEEL-REACT.md`): `tokens.ts` solo con `light`, `ThemeProvider` sin
+  mirar el modo del teléfono, `userInterfaceStyle: 'light'` y el splash sin variante oscura.
+
 ### Requisito de uso
 
 - **Los builds nativos se hacen en la nube con EAS Build**: feel-expo no pide Android Studio ni Xcode en el equipo
