@@ -12,6 +12,7 @@ import {
   readStackConfig,
   resolveStack
 } from '@feel-system/feel-core/gen';
+import { loadDesignFrames } from '@feel-system/feel-core';
 import { GENERATOR, SKILL, SUPPORTED_DSL, packageVersion, projectDirFor } from '../lib/assets.js';
 import { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from '../lib/evolution.js';
 import { STACK_QUESTIONS } from '../lib/stack.js';
@@ -43,6 +44,9 @@ export async function build(inputPath, { check = false, refresh = false, prune =
   }
 
   const model = buildAppModel({ root: workspace, appDir: gate.appDir });
+  // Los frames de Figma para la puerta de fidelidad: con token, de Figma (check no sale a la red); si no, lo guardado.
+  model.designFrames = await loadDesignFrames(model, { online: !check });
+  for (const warning of model.designFrames.warnings) console.log(pc.yellow(`! ${warning}`));
   const projectDir = projectDirFor(workspace, model.name);
   const exists = fs.existsSync(projectDir) && fs.readdirSync(projectDir).length > 0;
   if (exists && !refresh && !check && !force) {

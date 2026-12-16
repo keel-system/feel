@@ -16,7 +16,9 @@
     "preaccept": "playwright install chromium",
     "accept": "playwright test --project acceptance",
     "predesign:screens": "playwright install chromium",
-    "design:screens": "playwright test --project design-screens"
+    "design:screens": "playwright test --project design-screens",
+    "predesign:fidelity": "playwright install chromium",
+    "design:fidelity": "playwright test --project design-fidelity"
   },
   "dependencies": {
     "@feel-system/ui": "^0.1.0",
@@ -43,6 +45,7 @@
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.12",
     "@types/node": "26.6.6",
+    "@types/pngjs": "6.0.5",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
@@ -53,6 +56,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
     "jsdom": "31.0.1",
+    "pngjs": "7.0.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",

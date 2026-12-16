@@ -2280,7 +2280,13 @@ export function pageView(model, page, hooks, { platform = WEB, file = pageFile(p
   const inPage = modals.filter((m) => !screenModals.includes(m));
   for (const m of inPage) imports.add(V.overlay(m).file, V.overlay(m).tag);
   const pageTexts = `messages.pages${prop(camelCase(page.name))}`;
-  const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '));
+  // Ancla de la puerta de fidelidad (design:fidelity): una sección con nodo propio en Figma se mide dentro de su
+  // marca; `contents` no crea caja, así que no cambia la maqueta. Solo en la web: la puerta mide el DOM.
+  const anchored = (section, jsx) =>
+    platform.name === 'web' && /node-id=/.test(section.reference?.figma ?? '')
+      ? `<div className="contents" data-feel-section="${section.id}">\n${indentBlock(jsx, '  ')}\n</div>`
+      : jsx;
+  const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(anchored(e.section, view.usage(e.section)), '      '));
   const modalBlocks = inPage.map((m) => {
     const inner = sections.filter((e) => e.modal === m.id && e.tab === null).map((e) => indentBlock(view.usage(e.section), '          '));
     const { tag, extra } = V.overlay(m);

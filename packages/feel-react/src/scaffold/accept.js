@@ -3,10 +3,10 @@
 // cómo se entra con una sesión, el texto del botón de confirmar) y la configuración de Playwright, que
 // construye la app contra el servidor de mocks (sin MSW) y la sirve con `vite preview`.
 
-import { ACCEPT_DIR, MOCKS_PORT, acceptanceFiles, acceptanceLabels } from '@feel-system/feel-core/gen';
+import { ACCEPT_DIR, FIDELITY_EXCEPTIONS, FIDELITY_PLAN, MOCKS_PORT, acceptanceFiles, acceptanceLabels } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
 import { multiLocale } from './i18n.js';
-import { HEADER, generated, str } from './render.js';
+import { HEADER, generated, seed, str } from './render.js';
 
 export const ACCEPT_PORT = 4317;
 
@@ -79,6 +79,8 @@ export default defineConfig({
   projects: [
     { name: 'acceptance', testMatch: '**/*.accept.gen.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'design-screens', testMatch: 'design-screens.gen.ts', use: { ...devices['Desktop Chrome'] } },
+    // The design fidelity gate: each page against its Figma frame, section by section (accept/design-fidelity/).
+    { name: 'design-fidelity', testMatch: 'design-fidelity.gen.ts', timeout: 120_000, use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: [
     {
@@ -100,7 +102,9 @@ export default defineConfig({
 }
 
 export function acceptFiles(model) {
-  // feel-core pone la cabecera @generated en todo menos en mocks.gen.json (JSON no admite comentarios).
+  // feel-core pone la cabecera @generated en todo menos en los JSON (no admiten comentarios) y los PNG de los frames.
   const neutral = acceptanceFiles(model, { header: HEADER(model.name) }).map((file) => generated(file.path, file.content));
-  return [...neutral, adapterFile(model), configFile(model)];
+  // Las excepciones de la puerta de fidelidad son del agente: cada una, con su motivo (las revisa el revisor de diseño).
+  const exceptions = neutral.some((file) => file.path === FIDELITY_PLAN) ? [seed(FIDELITY_EXCEPTIONS, '{\n  "exceptions": []\n}\n')] : [];
+  return [...neutral, adapterFile(model), configFile(model), ...exceptions];
 }

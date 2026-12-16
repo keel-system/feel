@@ -15,6 +15,8 @@ export default defineConfig({
   projects: [
     { name: 'acceptance', testMatch: '**/*.accept.gen.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'design-screens', testMatch: 'design-screens.gen.ts', use: { ...devices['Desktop Chrome'] } },
+    // The design fidelity gate: each page against its Figma frame, section by section (accept/design-fidelity/).
+    { name: 'design-fidelity', testMatch: 'design-fidelity.gen.ts', timeout: 120_000, use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: [
     {

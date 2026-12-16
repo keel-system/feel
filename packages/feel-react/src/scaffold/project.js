@@ -27,7 +27,9 @@ export function projectFiles(model, { header, uiDependency = null }) {
       preaccept: 'playwright install chromium',
       accept: 'playwright test --project acceptance',
       'predesign:screens': 'playwright install chromium',
-      'design:screens': 'playwright test --project design-screens'
+      'design:screens': 'playwright test --project design-screens',
+      'predesign:fidelity': 'playwright install chromium',
+      'design:fidelity': 'playwright test --project design-fidelity'
     },
     dependencies: { ...versionsOf(DEPENDENCIES), ...(uiDependency ? { '@feel-system/ui': uiDependency } : {}) },
     devDependencies: versionsOf(DEV_DEPENDENCIES)

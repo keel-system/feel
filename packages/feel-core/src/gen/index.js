@@ -9,6 +9,7 @@ export { designSnapshot, diffDesign } from './evolution.js';
 export { isProvisional } from '../lib/provisional.js';
 export { ACCEPT_DIR, MOCKS_PORT, SCREENS_DIR, acceptanceFiles, acceptanceLabels, acceptancePlan, mockData, screensPlan } from './acceptance.js';
 export { createMockState, mockRespond } from './mock-server.js';
+export { FIDELITY_EXCEPTIONS, FIDELITY_PLAN, FIDELITY_TEST, FIDELITY_THRESHOLDS, FRAMES_DIR, fidelityAnchors, fidelityFiles } from './fidelity.js';
 export { MAESTRO_DIR, maestroFlows } from './maestro.js';
 export { actionTextKeys, appTexts, humanize, localizeTexts, mergeTranslation, pageTexts, placeholders, sectionTexts, translationGaps } from './texts.js';
 export { STATE_ACTIONS, declaredStates, emptyValue, readState, stateChange, stateReferences, stateType, stateValue, statesIn, valueType } from './state.js';

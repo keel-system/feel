@@ -50,7 +50,10 @@ export const DEV_DEPENDENCIES = {
   '@testing-library/jest-dom': { version: '7.0.1', license: 'MIT' },
   '@testing-library/user-event': { version: '14.6.12', license: 'MIT' },
   // Acceptance tests (npm run accept); the browser is downloaded by the `preaccept` and `predesign:screens` scripts.
-  '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' }
+  '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' },
+  // Design fidelity gate (npm run design:fidelity): decodes the frame and the screenshot to compare them.
+  pngjs: { version: '7.0.0', license: 'MIT' },
+  '@types/pngjs': { version: '6.0.5', license: 'MIT' }
 };
 
 export const versionsOf = (catalog) =>

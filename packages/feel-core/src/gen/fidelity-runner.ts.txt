@@ -1,0 +1,240 @@
+// Design fidelity gate (`npm run design:fidelity`): every page with a Figma frame is captured at the frame's width,
+// with the mocks of the acceptance (the design's own examples when `feel contract examples` filled them), and
+// compared with the frame, section by section. Each section and layout region with a Figma node of its own is
+// found in the DOM by its anchor (`data-feel-section="<id>"` / `data-feel-region="<id>"`) and measured:
+//
+//   present     the anchor is on the screen
+//   order       the anchors come in the frame's vertical order
+//   geometry    x, width and height match the node's box (tolerance: max(px, ratio × the node's size))
+//   images      no broken image, and at least as many images as the node has image fills
+//   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
+//
+// and the whole page: its height and its similarity. Side-by-side crops (frame | app) and the report go to
+// accept/design-fidelity/. A difference the app cannot fix (data the contract does not have, a licensed font)
+// is declared, with its reason, in accept/design-fidelity.exceptions.json; anything else fails the gate.
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { PNG } from 'pngjs';
+import { ready, signIn } from './adapter';
+import { mocks } from './feel.gen';
+
+interface Box { x: number; y: number; w: number; h: number }
+interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: number | null }
+interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; frame: string | null; width: number; height: number; anchors: Anchor[] }
+interface Plan { thresholds: { geometry: { ratio: number; px: number }; similarity: number; pageSimilarity: number; height: number }; pages: Entry[] }
+interface Exception { page: string; anchor?: string; metric: string; reason: string }
+interface Finding { anchor: string; metric: string; expected: string; actual: string }
+
+const ACCEPT = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const OUT = path.join(ACCEPT, 'design-fidelity');
+const plan: Plan = JSON.parse(fs.readFileSync(path.join(ACCEPT, 'design-fidelity.gen.json'), 'utf8'));
+const exceptionsFile = path.join(ACCEPT, 'design-fidelity.exceptions.json');
+const exceptions: Exception[] = fs.existsSync(exceptionsFile) ? (JSON.parse(fs.readFileSync(exceptionsFile, 'utf8')).exceptions ?? []) : [];
+
+// ── Images ────────────────────────────────────────────────────────────────────────────────────────────────
+const SIDE = 64;
+
+function crop(png: PNG, box: Box): PNG {
+  const x = Math.max(0, Math.round(box.x));
+  const y = Math.max(0, Math.round(box.y));
+  const w = Math.max(1, Math.min(png.width - x, Math.round(box.w)));
+  const h = Math.max(1, Math.min(png.height - y, Math.round(box.h)));
+  const out = new PNG({ width: w, height: h });
+  for (let row = 0; row < h; row++) png.data.copy(out.data, row * w * 4, ((y + row) * png.width + x) * 4, ((y + row) * png.width + x + w) * 4);
+  return out;
+}
+
+/** Box-average downscale to w × h, as RGB floats. */
+function shrink(png: PNG, w: number, h: number): Float64Array {
+  const out = new Float64Array(w * h * 3);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const x0 = Math.floor((i * png.width) / w), x1 = Math.max(x0 + 1, Math.floor(((i + 1) * png.width) / w));
+      const y0 = Math.floor((j * png.height) / h), y1 = Math.max(y0 + 1, Math.floor(((j + 1) * png.height) / h));
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = y0; y < Math.min(y1, png.height); y++) {
+        for (let x = x0; x < Math.min(x1, png.width); x++) {
+          const k = (y * png.width + x) * 4;
+          const a = png.data[k + 3] / 255;
+          // Transparent pixels count as white: Figma renders a frame without fill over nothing.
+          r += png.data[k] * a + 255 * (1 - a); g += png.data[k + 1] * a + 255 * (1 - a); b += png.data[k + 2] * a + 255 * (1 - a); n++;
+        }
+      }
+      const o = (j * w + i) * 3;
+      out[o] = r / Math.max(n, 1); out[o + 1] = g / Math.max(n, 1); out[o + 2] = b / Math.max(n, 1);
+    }
+  }
+  return out;
+}
+
+const gray = (rgb: Float64Array) => Float64Array.from({ length: rgb.length / 3 }, (_, i) => 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]);
+
+/** Mean SSIM over 8 × 8 windows (grays 0–255). */
+function ssim(a: Float64Array, b: Float64Array, w: number, h: number): number {
+  const C1 = (0.01 * 255) ** 2, C2 = (0.03 * 255) ** 2, S = 8;
+  let total = 0, windows = 0;
+  for (let y = 0; y + S <= h; y += S / 2) {
+    for (let x = 0; x + S <= w; x += S / 2) {
+      let ma = 0, mb = 0;
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { ma += a[(y + j) * w + x + i]; mb += b[(y + j) * w + x + i]; }
+      ma /= S * S; mb /= S * S;
+      let va = 0, vb = 0, cov = 0;
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+        const da = a[(y + j) * w + x + i] - ma, db = b[(y + j) * w + x + i] - mb;
+        va += da * da; vb += db * db; cov += da * db;
+      }
+      va /= S * S - 1; vb /= S * S - 1; cov /= S * S - 1;
+      total += ((2 * ma * mb + C1) * (2 * cov + C2)) / ((ma * ma + mb * mb + C1) * (va + vb + C2));
+      windows++;
+    }
+  }
+  return windows ? total / windows : 1;
+}
+
+/** 0–1: 0.75 × SSIM of the grays + 0.25 × closeness of the mean colors, both crops at the frame's aspect. */
+function similarity(frame: PNG, app: PNG): number {
+  const w = SIDE;
+  const h = Math.max(8, Math.round((SIDE * frame.height) / frame.width));
+  const fa = shrink(frame, w, h), fb = shrink(app, w, h);
+  const mean = (rgb: Float64Array, c: number) => rgb.filter((_, i) => i % 3 === c).reduce((s, v) => s + v, 0) / (rgb.length / 3);
+  const colorDistance = Math.hypot(...[0, 1, 2].map((c) => mean(fa, c) - mean(fb, c))) / Math.hypot(255, 255, 255);
+  return 0.75 * Math.max(0, ssim(gray(fa), gray(fb), w, h)) + 0.25 * (1 - colorDistance);
+}
+
+/** Frame crop and app crop side by side, at the same height. */
+function sideBySide(frame: PNG, app: PNG, file: string) {
+  const h = Math.min(800, Math.max(frame.height, app.height));
+  const scaleOf = (p: PNG) => h / p.height;
+  const wf = Math.max(1, Math.round(frame.width * scaleOf(frame))), wa = Math.max(1, Math.round(app.width * scaleOf(app)));
+  const out = new PNG({ width: wf + wa + 8, height: h });
+  out.data.fill(255);
+  const paste = (src: PNG, w: number, offset: number) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const sx = Math.min(src.width - 1, Math.floor((x * src.width) / w)), sy = Math.min(src.height - 1, Math.floor((y * src.height) / h));
+      src.data.copy(out.data, (y * out.width + offset + x) * 4, (sy * src.width + sx) * 4, (sy * src.width + sx) * 4 + 4);
+    }
+  };
+  paste(frame, wf, 0);
+  paste(app, wa, wf + 8);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, PNG.sync.write(out));
+}
+
+// ── The page ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Loads every lazy image: scrolls the whole page, waits for the images, and goes back to the top. */
+async function settle(page: Page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += window.innerHeight / 2) {
+      window.scrollTo(0, y);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    window.scrollTo(0, 0);
+  });
+  await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete), undefined, { timeout: 15_000 }).catch(() => undefined);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+interface Measured { box: Box | null; images: number; broken: number }
+
+/** The anchor's box (the union of its rendered boxes: a `display: contents` wrapper has none) and its images. */
+async function measure(page: Page, anchor: Anchor): Promise<Measured> {
+  const selector = `[data-feel-${anchor.kind}="${anchor.id}"]`;
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { box: null, images: 0, broken: 0 };
+    const rects: DOMRect[] = [];
+    const walk = (node: Element) => {
+      if (getComputedStyle(node).display === 'contents') {
+        for (const child of Array.from(node.children)) walk(child);
+        return;
+      }
+      const r = node.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) rects.push(r);
+    };
+    walk(el);
+    if (!rects.length) return { box: null, images: 0, broken: 0 };
+    const x = Math.min(...rects.map((r) => r.left)), y = Math.min(...rects.map((r) => r.top));
+    const box = { x: x + window.scrollX, y: y + window.scrollY, w: Math.max(...rects.map((r) => r.right)) - x, h: Math.max(...rects.map((r) => r.bottom)) - y };
+    const images = Array.from(el.querySelectorAll('img'));
+    const backgrounds = Array.from(el.querySelectorAll('*')).filter((node) => /url\(/.test(getComputedStyle(node).backgroundImage));
+    return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length };
+  }, selector);
+}
+
+const excused = (entry: Entry, finding: Finding) =>
+  exceptions.some((e) => e.page === entry.id && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
+
+const px = (n: number) => `${Math.round(n)}px`;
+
+test.describe('design-fidelity', () => {
+  test.beforeEach(async () => {
+    await mocks.reset();
+  });
+
+  for (const entry of plan.pages) {
+    test(entry.id, async ({ page }) => {
+      test.skip(!entry.frame, `${entry.id}: no Figma frame (FIGMA_TOKEN or feel preview --figma, then build --refresh)`);
+      const t = plan.thresholds;
+      await page.setViewportSize({ width: Math.round(entry.width), height: 900 });
+      if (entry.signIn) await signIn(page, entry.signIn.roles, entry.signIn.permissions);
+      await page.goto(entry.url);
+      await ready(page);
+      await settle(page);
+
+      const frame = PNG.sync.read(fs.readFileSync(path.join(ACCEPT, '..', entry.frame!)));
+      const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
+      const dir = path.join(OUT, ...entry.id.split('/'));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'app.png'), PNG.sync.write(shot));
+
+      const findings: Finding[] = [];
+      const report: Record<string, unknown>[] = [];
+      const tolerance = (size: number) => Math.max(t.geometry.px, t.geometry.ratio * size);
+
+      // The page as a whole.
+      const heightOff = Math.abs(shot.height - entry.height) / entry.height;
+      if (heightOff > t.height) findings.push({ anchor: 'page', metric: 'height', expected: px(entry.height), actual: px(shot.height) });
+      const pageScore = similarity(frame, shot);
+      if (pageScore < t.pageSimilarity) findings.push({ anchor: 'page', metric: 'similarity', expected: `≥ ${t.pageSimilarity}`, actual: pageScore.toFixed(2) });
+      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)) });
+
+      // Section by section, in the frame's order.
+      const anchors = [...entry.anchors].sort((a, b) => a.box.y - b.box.y);
+      // The order is checked only against the previous anchor that ends above this one in the frame: a hero
+      // drawn behind the header overlaps it, and either may come first in the DOM.
+      let previous: { frame: Box; app: Box } | null = null;
+      for (const anchor of anchors) {
+        const name = `${anchor.kind} ${anchor.id}`;
+        const m = await measure(page, anchor);
+        if (!m.box) {
+          findings.push({ anchor: anchor.id, metric: 'present', expected: `[data-feel-${anchor.kind}="${anchor.id}"] on screen`, actual: 'missing' });
+          report.push({ anchor: anchor.id, kind: anchor.kind, present: false });
+          continue;
+        }
+        if (previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4 && m.box.y < previous.app.y + previous.app.h - 4) {
+          findings.push({ anchor: anchor.id, metric: 'order', expected: 'below the previous anchor, as in the frame', actual: `${name} starts above its end` });
+        }
+        if (!previous || anchor.box.y >= previous.frame.y + previous.frame.h - 4) previous = { frame: anchor.box, app: m.box };
+        for (const [key, label] of [['x', 'x'], ['w', 'width'], ['h', 'height']] as const) {
+          const size = key === 'x' ? anchor.box.w : anchor.box[key];
+          if (Math.abs(m.box[key] - anchor.box[key]) > tolerance(size)) findings.push({ anchor: anchor.id, metric: 'geometry', expected: `${label} ${px(anchor.box[key])}`, actual: px(m.box[key]) });
+        }
+        if (m.broken > 0) findings.push({ anchor: anchor.id, metric: 'images', expected: 'every image loads', actual: `${m.broken} broken` });
+        if (anchor.images !== null && m.images < anchor.images) findings.push({ anchor: anchor.id, metric: 'images', expected: `≥ ${anchor.images} images`, actual: String(m.images) });
+        const frameCrop = crop(frame, anchor.box);
+        const appCrop = crop(shot, m.box);
+        const score = similarity(frameCrop, appCrop);
+        if (score < t.similarity) findings.push({ anchor: anchor.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
+        sideBySide(frameCrop, appCrop, path.join(dir, `${anchor.kind}-${anchor.id}.png`));
+        report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: m.box, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)) });
+      }
+
+      const failing = findings.filter((f) => !excused(entry, f));
+      fs.writeFileSync(path.join(dir, 'report.json'), `${JSON.stringify({ page: entry.id, frame: entry.frame, measures: report, findings, failing }, null, 2)}\n`);
+      const lines = failing.map((f) => `  ${f.anchor} · ${f.metric}: expected ${f.expected}, got ${f.actual}`);
+      expect(failing, `${entry.id} differs from its frame (crops and report in accept/design-fidelity/${entry.id}/):\n${lines.join('\n')}`).toEqual([]);
+    });
+  }
+});

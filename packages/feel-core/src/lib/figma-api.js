@@ -267,3 +267,17 @@ export async function renderNodes(fileKey, nodeIds, { token, api, format = 'png'
   }
   return out;
 }
+
+/** FIGMA_TOKEN del entorno o del primer .env que lo tenga, de `dir` hacia arriba. */
+export function findFigmaToken(dir = process.cwd()) {
+  if (process.env.FIGMA_TOKEN) return process.env.FIGMA_TOKEN;
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    const file = path.join(at, '.env');
+    if (fs.existsSync(file)) {
+      const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((l) => /^\s*FIGMA_TOKEN\s*=/.test(l));
+      const value = line?.split('=').slice(1).join('=').trim().replace(/^['"]|['"]$/g, '');
+      if (value) return value;
+    }
+    if (path.dirname(at) === at) return null;
+  }
+}

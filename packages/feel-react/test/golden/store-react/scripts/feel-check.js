@@ -15,6 +15,8 @@
 //   catalog        src/common/components/catalog.json lists every component and its real variants
 //   generated      files with the @generated header are not edited by hand (feel-generated.json)
 //   evolution      EVOLUTION.md is resolved and deleted
+//   fidelity       every section and layout region the design fidelity gate measures carries its anchor
+//                  (data-feel-section / data-feel-region) in src/, and every exception of the gate gives its reason
 //   texts          (a warning) no literal text in JSX: texts come from the catalogs (messages), so they can be
 //                  translated and the spec stays their only source
 
@@ -238,6 +240,27 @@ if (exists('feel-generated.json')) {
 
 // ── evolution ───────────────────────────────────────────────────────────────────────────────
 if (exists('EVOLUTION.md')) fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
+
+// ── fidelity ────────────────────────────────────────────────────────────────────────────────
+if (exists('accept/design-fidelity.gen.json')) {
+  const plan = JSON.parse(read('accept/design-fidelity.gen.json'));
+  const views = sources.filter((file) => file.endsWith('.tsx')).map((file) => stripComments(read(file))).join(' ');
+  for (const entry of plan.pages ?? []) {
+    for (const anchor of entry.anchors ?? []) {
+      if (!views.includes(`data-feel-${anchor.kind}="${anchor.id}"`)) {
+        fail('fidelity', entry.id, `${anchor.kind} "${anchor.id}" has a Figma node but no element carries data-feel-${anchor.kind}="${anchor.id}": the fidelity gate cannot measure it.`);
+      }
+    }
+  }
+  const metrics = ['present', 'order', 'geometry', 'images', 'similarity', 'height'];
+  const file = 'accept/design-fidelity.exceptions.json';
+  const listed = exists(file) ? (JSON.parse(read(file)).exceptions ?? []) : [];
+  for (const [i, e] of listed.entries()) {
+    if (!e?.page || !metrics.includes(e.metric) || !String(e.reason ?? '').trim()) {
+      fail('fidelity', `${file} #${i + 1}`, `an exception needs page, metric (${metrics.join(', ')}) and the reason the app cannot match the frame.`);
+    }
+  }
+}
 
 // ── texts (a warning, never a failure) ──────────────────────────────────────────────────────
 // Text written between a tag and its closing tag (<h2>Orders</h2>). Attributes and symbols (·, —) pass.

@@ -56,7 +56,17 @@ export const NAVIGATION: readonly NavigationItem[] = ${navigation};
   );
 }
 
+/**
+ * El marcado de una región y, si tiene nodo propio en Figma, su ancla para la puerta de fidelidad
+ * (`data-feel-region`) en el elemento que la contiene.
+ */
 function regionMarkup(region, nav) {
+  const markup = regionElement(region, nav);
+  if (!/node-id=/.test(region.reference?.figma ?? '')) return markup;
+  return markup.replace(/<(header|aside|footer|nav|main)\b/, (tag) => `${tag} data-feel-region="${region.id}"`);
+}
+
+function regionElement(region, nav) {
   const navList = (className, pad) =>
     [
       `<ul className="${className}">`,

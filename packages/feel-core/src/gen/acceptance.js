@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { FRAMES_DIR, fidelityFiles } from './fidelity.js';
 import { confirmOf, failurePolicy } from './errors.js';
 import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 import { createMockState, mockRespond } from './mock-server.js';
@@ -1671,7 +1672,9 @@ export function acceptanceFiles(model, { header = '', dialect = null } = {}) {
       .filter((plan) => casesOf(plan, dialect).length > 0)
       .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect) })),
     { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },
-    { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` }
+    { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` },
+    // La puerta de fidelidad mide el DOM de la web: una plataforma con otro dialecto no la lleva (aún).
+    ...(dialect ? [] : fidelityFiles(model, { header, screens }))
   ];
 }
 
@@ -1718,6 +1721,12 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
 
 /** Índice para el agente de verificación: qué frame y qué captura corresponden a cada unidad (`module` null: el shell). */
 function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
+  // Sin captura de referencia propia, el render del frame que guarda la puerta de fidelidad: el revisor tiene
+  // con qué comparar aunque no tenga el MCP de Figma.
+  const frameOf = (id) => {
+    const page = model.page(id);
+    return page && model.designFrames?.frames?.has(id) ? `${FRAMES_DIR}/${page.module}/${page.name}.png` : null;
+  };
   const layouts = model.layouts.map((layout) => {
     const page = model.pages.find((p) => p.layout?.name === layout.name && p.layout?.scope === layout.scope);
     const shot = page ? screens.find((s) => s.id === page.id) : null;
@@ -1727,7 +1736,7 @@ function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
     width: { env: 'FEEL_SCREEN_WIDTH', default: width },
     design: model.design.figma,
     screens: [
-      ...screens.map((s) => ({ unit: s.unit, module: s.module, screen: s.file, figma: s.figma, image: s.image, state: s.open ? `modal «${s.open.dialog ?? s.open.press}» open` : 'loaded' })),
+      ...screens.map((s) => ({ unit: s.unit, module: s.module, screen: s.file, figma: s.figma, image: s.image ?? (s.open ? null : frameOf(s.id)), state: s.open ? `modal «${s.open.dialog ?? s.open.press}» open` : 'loaded' })),
       ...layouts
     ]
   };

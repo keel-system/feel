@@ -6,25 +6,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
-import { fetchNodeTrees, renderNodes } from '../lib/figma-api.js';
-import { parseFigmaUrl } from '../lib/figma.js';
 import { kebabCase } from '../gen/naming.js';
+import { fetchNodeTrees, findFigmaToken, renderNodes } from '../lib/figma-api.js';
+import { parseFigmaUrl } from '../lib/figma.js';
+
+export { findFigmaToken };
 
 const FORMATS = new Set(['png', 'jpg', 'svg']);
-
-/** FIGMA_TOKEN del entorno o del primer .env que lo tenga, de `dir` hacia arriba. */
-export function findFigmaToken(dir = process.cwd()) {
-  if (process.env.FIGMA_TOKEN) return process.env.FIGMA_TOKEN;
-  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
-    const file = path.join(at, '.env');
-    if (fs.existsSync(file)) {
-      const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((l) => /^\s*FIGMA_TOKEN\s*=/.test(l));
-      const value = line?.split('=').slice(1).join('=').trim().replace(/^['"]|['"]$/g, '');
-      if (value) return value;
-    }
-    if (path.dirname(at) === at) return null;
-  }
-}
 
 /**
  * Exporta cada nodo (URL de Figma con node-id) a `out`. El nombre del archivo es `--name` (con una sola URL) o el

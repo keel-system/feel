@@ -1,0 +1,122 @@
+{
+  "thresholds": {
+    "geometry": {
+      "ratio": 0.1,
+      "px": 24
+    },
+    "similarity": 0.6,
+    "pageSimilarity": 0.55,
+    "height": 0.15
+  },
+  "pages": [
+    {
+      "id": "admin/dashboard",
+      "url": "/admin",
+      "signIn": {
+        "roles": [
+          "admin"
+        ],
+        "permissions": []
+      },
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "admin/product-edit",
+      "url": "/admin/products/1/edit",
+      "signIn": {
+        "roles": [
+          "admin"
+        ],
+        "permissions": [
+          "catalog:write"
+        ]
+      },
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "admin/product-new",
+      "url": "/admin/products/new",
+      "signIn": {
+        "roles": [
+          "admin"
+        ],
+        "permissions": [
+          "catalog:write"
+        ]
+      },
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "auth/forbidden",
+      "url": "/auth/forbidden",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "auth/login",
+      "url": "/auth/login",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "catalog/product-detail",
+      "url": "/catalog/p-1",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "catalog/product-list",
+      "url": "/catalog",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "storefront/cart",
+      "url": "/cart",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "storefront/home",
+      "url": "/",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    },
+    {
+      "id": "storefront/server-error",
+      "url": "/error",
+      "signIn": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": []
+    }
+  ]
+}
