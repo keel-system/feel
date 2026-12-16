@@ -6,6 +6,7 @@ import pc from 'picocolors';
 import { requireWorkspace } from '../lib/assets.js';
 import { listApps, loadApp, resolveAppDir, sectionActions, walkSections } from '../lib/app.js';
 import { fetchFigma, figmaToken } from '../lib/figma-api.js';
+import { figmaTextIssues } from '../lib/figma-texts.js';
 import { parseFigmaUrl } from '../lib/figma.js';
 import { appSummary, layoutOf, renderPreview, renderProjectIndex } from '../lib/preview.js';
 import { validateApp } from '../lib/validate-app.js';
@@ -116,6 +117,12 @@ async function buildPreview(root, appDir, { out, token = null, apps = null } = {
     } else {
       figma = await fetchFigma(requests, { token, cacheDir: path.join(outDir, 'figma'), api: process.env.FIGMA_API_URL || undefined });
       for (const warning of figma.warnings) console.log(pc.yellow(`! ${warning}`));
+      // Los textos del spec contra los de su nodo: una nota puesta como contenido o una errata corregida sin decirlo.
+      const texts = figmaTextIssues(model, (fileKey, nodeId) => figma.nodes.get(`${fileKey}/${nodeId}`)?.texts ?? null);
+      for (const issue of texts) {
+        report.warnings.push({ ...issue, file: path.relative(root, issue.file).split(path.sep).join('/') });
+        console.log(pc.yellow(`! [${issue.id}] ${path.relative(root, issue.file).split(path.sep).join('/')}: ${issue.message}`));
+      }
     }
   }
 

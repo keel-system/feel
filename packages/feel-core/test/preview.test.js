@@ -259,6 +259,33 @@ test('--figma separa sobre el frame el layout, la página, sus secciones y sus C
   }
 });
 
+test('--figma avisa del texto del spec que no está en su nodo (CHK-FIGMA-TEXT), salvo corrección anotada', async () => {
+  const ws = workspace();
+  const url = (node) => `https://www.figma.com/design/AbC/Tienda?node-id=${node}`;
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.figma = url('1-2');
+    p.sections = [
+      // Título del nodo (otra caja de letra) y una nota de autoría como contenido: solo avisa la nota.
+      { id: 'help', type: 'content', title: 'AYUDA', content: 'Bloque de ayuda (estático).', reference: { figma: url('1-7') } },
+      // Una corrección deliberada, anotada: no avisa.
+      { id: 'fixed', type: 'content', content: 'Ayuda y soporte', reference: { figma: url('1-7') }, notes: 'Texto corregido con el diseñador: en Figma pone «Ayuda».' },
+      // Lo estático sin texto propio es custom: no se compara.
+      { id: 'logos', type: 'custom', description: 'Logos', reference: { figma: url('1-7') } }
+    ];
+  });
+  const { server, api } = await fakeFigma();
+  try {
+    const { status, out } = await feelAsync(ws, { FIGMA_TOKEN: 'secreto', FIGMA_API_URL: api }, 'preview', '--figma');
+    assert.equal(status, 0, out);
+    const warned = out.split('\n').filter((line) => line.includes('[CHK-FIGMA-TEXT]'));
+    assert.equal(warned.length, 1, out);
+    assert.match(warned[0], /sections\.help\.content «Bloque de ayuda \(estático\)\.» no es un texto de su nodo de Figma \(«Ayuda»\)/);
+    assert.match(fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8'), /CHK-FIGMA-TEXT/);
+  } finally {
+    server.close();
+  }
+});
+
 test('--figma sin FIGMA_TOKEN explica cómo conseguirlo', async () => {
   const ws = workspace();
   const { status, out } = await feelAsync(ws, { FIGMA_TOKEN: '' }, 'preview', '--figma');

@@ -843,6 +843,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
+| `CHK-FIGMA-TEXT` | aviso | Con `feel preview --figma`: un `title`, `content` o `label` del spec que no está entre los textos de su nodo de Figma (sin distinguir mayúsculas). Suele ser una nota de autoría puesta como contenido (va a `description` o `notes`; lo visual sin texto es `custom`) o una errata corregida sin decirlo (anótalo en `notes`). |
 | `CHK-CONTRACT-PROVISIONAL` | aviso | El contrato del servicio es provisional (`feel contract fake`): falta sustituirlo por el del backend (`/feel-sync-contract`). |
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |

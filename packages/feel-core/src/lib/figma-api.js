@@ -10,6 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { visibleTexts } from './figma-texts.js';
 
 const CACHE_FILE = 'figma.json';
 const CACHE_VERSION = 2;
@@ -94,7 +95,9 @@ function summarize(document) {
     ...layerOf(document),
     wrappers,
     layers: layers.map(layerOf),
-    links: document.children ? prototypeLinks(document) : []
+    links: document.children ? prototypeLinks(document) : [],
+    // Lo que se lee en el nodo: CHK-FIGMA-TEXT compara con ello los textos del spec.
+    texts: visibleTexts(document).map((t) => t.text)
   };
 }
 
@@ -167,7 +170,7 @@ export async function fetchFigma(requests, { token, cacheDir, api = 'https://api
           warnings.push(`El nodo ${id} no existe en el archivo ${fileKey} (¿frame borrado o movido?).`);
           continue;
         }
-        nodes.set(`${fileKey}/${id}`, { name: summary.name, box: summary.box, component: summary.component });
+        nodes.set(`${fileKey}/${id}`, { name: summary.name, box: summary.box, component: summary.component, texts: summary.texts ?? null });
       }
 
       const rendered = frameIds.filter((id) => nodes.has(`${fileKey}/${id}`));
