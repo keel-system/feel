@@ -118,7 +118,7 @@
         },
         "dark": {
           "type": "string",
-          "description": "Tema cuando el sistema prefiere modo oscuro (feel-dark)."
+          "description": "Tema cuando el sistema prefiere modo oscuro (feel-dark). Solo si el diseño tiene modo oscuro: sin declararlo, la app tiene un solo tema y no cambia con el modo del sistema."
         }
       }
     },

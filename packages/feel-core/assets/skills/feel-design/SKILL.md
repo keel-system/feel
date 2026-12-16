@@ -103,6 +103,10 @@ Cuando encuentres una de ellas:
   `feel validate <app> --wip`.
 - `feel contract list` para saber qué hay ya. **No hace falta tener contratos para empezar**: se piden por el
   camino (ver *Contrato bajo demanda*).
+- **Modo oscuro, solo si el diseño lo tiene.** Mira si el Figma lo define: una colección de variables con un modo
+  Dark (`get_variable_defs`) o frames en oscuro. Si lo tiene, declara `theme.dark` en `app.feel.yaml`; si no, no
+  lo declares (ni lo preguntes): la app tendrá un solo tema y no cambiará con el modo del sistema. Implementar un
+  modo oscuro que nadie diseñó obliga a inventar colores.
 
 ### 1 bis. Retomar, o recibir una entrega nueva
 

@@ -666,7 +666,7 @@ export function buildAppModel({ root, appDir }) {
     },
     dsl: manifest.feel ?? null,
     design: { figma: manifest.design?.figma ?? null },
-    theme: { default: manifest.theme?.default ?? 'feel-light', dark: manifest.theme?.dark ?? 'feel-dark' },
+    theme: { default: manifest.theme?.default ?? 'feel-light', dark: manifest.theme?.dark ?? null },
     routing: {
       layout: manifest.routing?.layout ?? null,
       home: manifest.routing?.home ?? null,

@@ -37,7 +37,7 @@ design:
 contracts: [catalog, identity] # contracts/<servicio>/openapi.yaml
 theme:
   default: feel-light          # temas de @feel-system/ui
-  dark: feel-dark
+  dark: feel-dark              # solo si el diseño tiene modo oscuro: sin él, la app tiene un solo tema (el claro)
 routing:
   layout: main                 # layout por defecto (layouts/main.layout.feel.yaml)
   home: dashboard/overview     # página de '/'

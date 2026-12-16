@@ -17,7 +17,7 @@ contracts: []
 
 theme:
   default: feel-light
-  dark: feel-dark
+  # dark: feel-dark            solo si el diseño tiene modo oscuro (modos de las variables de Figma o frames oscuros)
 
 routing:
   layout: main

@@ -940,7 +940,9 @@ export function renderPreview(model, { report = { errors: [], warnings: [], pend
   const shots = pageShots(model, figma);
 
   const app = model.manifest.data ?? {};
-  const themes = { light: app.theme?.default ?? 'feel-light', dark: app.theme?.dark ?? 'feel-dark' };
+  // Sin theme.dark la app tiene un solo tema: el preview lo usa también con el sistema en oscuro.
+  const light = app.theme?.default ?? 'feel-light';
+  const themes = { light, dark: app.theme?.dark ?? light };
   const themeOptions = [...new Set([themes.light, themes.dark, 'feel-light', 'feel-dark', 'light', 'dark'])];
   const views = [
     renderMap(model, { issuesFor, report, shots }),
