@@ -1,12 +1,20 @@
 // Archivos raíz del proyecto: package.json, TypeScript, Vite, ESLint, index.html.
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { assetsDir } from '../lib/assets.js';
 import { DEPENDENCIES, DEV_DEPENDENCIES, versionsOf } from '../lib/stack-catalog.js';
 import { multiLocale } from './i18n.js';
 import { generated } from './render.js';
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
+/** Carpeta del proyecto con las imágenes de los ejemplos del contrato (mediaFiles de mocks.js), fuera de public/. */
+export const MEDIA_DIR = 'mocks/feel-media';
+
 export function projectFiles(model, { header, uiDependency = null }) {
+  // Con imágenes en los ejemplos del contrato, el plugin que las sirve sin publicarlas (vite.feel-media.ts).
+  const media = (model.media ?? []).length > 0;
   const packageJson = {
     name: `${model.name}-react`,
     private: true,
@@ -70,7 +78,7 @@ export function projectFiles(model, { header, uiDependency = null }) {
       skipLibCheck: true,
       noEmit: true
     },
-    include: ['vite.config.ts', 'eslint.config.js', 'playwright.config.ts', 'accept/**/*.ts']
+    include: ['vite.config.ts', ...(media ? ['vite.feel-media.ts'] : []), 'eslint.config.js', 'playwright.config.ts', 'accept/**/*.ts']
   };
 
   const viteConfig = `${header}/// <reference types="vitest/config" />
@@ -79,11 +87,11 @@ import tailwindcss from '@tailwindcss/vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { msw } from 'msw/vite';
 import { defineConfig } from 'vite';
-
+${media ? "import { feelMedia } from './vite.feel-media';\n" : ''}
 export default defineConfig({
   // React Compiler memoizes components and hooks: no manual useMemo/useCallback.
   // msw() serves the mock service worker script (VITE_API_MOCKS=true).
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), msw()],
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss(), msw()${media ? ', feelMedia()' : ''}],
   build: {
     rolldownOptions: {
       output: {
@@ -216,6 +224,7 @@ VITE_API_MOCKS=true
     generated('tsconfig.json', json(tsconfig)),
     generated('tsconfig.node.json', json(tsconfigNode)),
     generated('vite.config.ts', viteConfig),
+    ...(media ? [generated('vite.feel-media.ts', `${header}${fs.readFileSync(path.join(assetsDir, 'project', 'vite.feel-media.ts'), 'utf8')}`)] : []),
     generated('eslint.config.js', eslintConfig),
     generated('index.html', indexHtml),
     generated('src/vite-env.d.ts', viteEnv),

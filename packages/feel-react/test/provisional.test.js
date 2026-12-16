@@ -36,7 +36,7 @@ test('el front se genera contra un contrato provisional y lo dice', () => {
   assert.ok(fs.existsSync(path.join(projectDir(ws), 'accept/catalog/product-list.accept.gen.ts')));
 });
 
-test('las imágenes de los ejemplos del contrato (media/) se publican en public/ y los mocks las nombran por su URL', () => {
+test('las imágenes de los ejemplos del contrato (media/) van a mocks/feel-media, fuera de public/, y los mocks las nombran por su URL', () => {
   // Lo que deja `feel contract examples`: el ejemplo con `media/<archivo>` y el archivo junto al contrato.
   const doc = YAML.parse(fs.readFileSync(contractYaml, 'utf8'));
   const media = doc.paths['/review'].get.responses['200'].content['application/json'];
@@ -49,10 +49,17 @@ test('las imágenes de los ejemplos del contrato (media/) se publican en public/
 
   const refresh = feelReact(ws, 'build', 'shop', '--refresh', '--defaults');
   assert.equal(refresh.status, 0, refresh.out);
-  assert.deepEqual(fs.readFileSync(path.join(projectDir(ws), 'public/feel-media/reviews/listReview-1.jpg')), jpg);
+  // Fuera de public/: un build contra el backend no las publica; las sirve el plugin de vite.feel-media.ts.
+  assert.deepEqual(fs.readFileSync(path.join(projectDir(ws), 'mocks/feel-media/reviews/listReview-1.jpg')), jpg);
+  assert.ok(!fs.existsSync(path.join(projectDir(ws), 'public/feel-media')));
+  const viteConfig = read(ws, 'vite.config.ts');
+  assert.ok(viteConfig.includes("import { feelMedia } from './vite.feel-media';"));
+  assert.ok(viteConfig.includes('msw(), feelMedia()]'));
+  assert.match(read(ws, 'vite.feel-media.ts'), /configurePreviewServer: serve/);
+  assert.ok(JSON.parse(read(ws, 'tsconfig.node.json')).include.includes('vite.feel-media.ts'));
   assert.match(read(ws, 'src/api/reviews/mocks.gen.ts'), /avatarUrl: '\/feel-media\/reviews\/listReview-1\.jpg'/);
   assert.match(read(ws, 'accept/mocks.gen.json'), /"avatarUrl": "\/feel-media\/reviews\/listReview-1\.jpg"/);
-  assert.equal(JSON.parse(read(ws, 'feel-generated.json')).files['public/feel-media/reviews/listReview-1.jpg']?.owner, 'generator');
+  assert.equal(JSON.parse(read(ws, 'feel-generated.json')).files['mocks/feel-media/reviews/listReview-1.jpg']?.owner, 'generator');
 });
 
 test('al sustituirlo por el real, el refresh anota el cambio de contrato en EVOLUTION.md', () => {

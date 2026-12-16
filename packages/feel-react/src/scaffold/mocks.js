@@ -1,10 +1,11 @@
 // Mocks: los handlers MSW de todos los servicios juntos (src/app/mocks.gen.ts), que sirven al
 // navegador en desarrollo (main.tsx los carga perezosamente si VITE_API_MOCKS=true) y a los tests
 // (src/test/server.ts). Y el test de la capa HTTP: mock, error tipado y cancelación. Y las imágenes de los
-// ejemplos del contrato (feel contract examples), en public/ para que el servidor de la app las sirva.
+// ejemplos del contrato (feel contract examples), fuera de public/: no se publican sin mocks.
 
 import fs from 'node:fs';
 import { camelCase } from '@feel-system/feel-core/gen';
+import { MEDIA_DIR } from './project.js';
 import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
 import { probeQuery, queryName } from './api.js';
 
@@ -94,11 +95,12 @@ describe('${op.service}.${op.operationId}', () => {
 
 /**
  * Las imágenes de los ejemplos de los contratos (`model.media`, de contracts/<servicio>/media/): los mocks las
- * nombran por su URL (/feel-media/<servicio>/<archivo>) y public/ las sirve tal cual en desarrollo, en la
- * aceptación y en las capturas. Son del generador: cambian cuando cambian los ejemplos.
+ * nombran por su URL (/feel-media/<servicio>/<archivo>). Van a mocks/feel-media/, fuera de public/: las sirve el
+ * plugin de vite.feel-media.ts en desarrollo y en `vite preview` (aceptación y capturas), y solo un build con
+ * mocks las publica. Son del generador: cambian cuando cambian los ejemplos. `dir`: otro destino (feel-expo).
  */
-export function mediaFiles(model) {
-  return (model.media ?? []).map((m) => generated(`public${m.url}`, fs.readFileSync(m.source)));
+export function mediaFiles(model, { dir = MEDIA_DIR } = {}) {
+  return (model.media ?? []).map((m) => generated(`${dir}/${m.service}/${m.file}`, fs.readFileSync(m.source)));
 }
 
 export function mockFiles(model) {

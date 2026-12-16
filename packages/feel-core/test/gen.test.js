@@ -490,3 +490,16 @@ test('maestro: un flujo por caso traducible, con el servidor de mocks por script
   assert.ok(files.some((f) => f.path === '.maestro/scripts/mocks.js' && f.content.startsWith('// gen') && /http\.post\(base \+ paths\[ACTION\]/.test(f.content)));
   assert.match(files.find((f) => f.path === '.maestro/config.yaml').content, /flows:\n {2}- "\*\/\*\/\*"/);
 });
+
+test('materialize: la poda borra también las carpetas que deja vacías, sin tocar las que siguen en uso', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-gen-'));
+  const v1 = [
+    { path: 'public/feel-media/catalog/a.jpg', content: 'a', owner: 'generator' },
+    { path: 'public/robots.txt', content: 'r', owner: 'generator' }
+  ];
+  applyMaterialize(planMaterialize(v1, dir), v1, dir);
+  const v2 = [{ path: 'public/robots.txt', content: 'r', owner: 'generator' }];
+  applyMaterialize(planMaterialize(v2, dir), v2, dir, { prune: true });
+  assert.equal(fs.existsSync(path.join(dir, 'public/feel-media')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'public/robots.txt')), true);
+});

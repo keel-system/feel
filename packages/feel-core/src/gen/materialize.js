@@ -102,6 +102,11 @@ export function applyMaterialize(plan, files, projectDir, { prune = false, stamp
     for (const relative of plan.prune) {
       fs.rmSync(path.join(projectDir, relative), { force: true });
       removed.push(relative);
+      // Y las carpetas que deja vacías (una copia de public/ las publicaría vacías), sin salir del proyecto.
+      for (let dir = path.dirname(path.join(projectDir, relative)); dir.startsWith(projectDir) && dir !== projectDir; dir = path.dirname(dir)) {
+        if (!fs.existsSync(dir) || fs.readdirSync(dir).length > 0) break;
+        fs.rmdirSync(dir);
+      }
     }
   }
 

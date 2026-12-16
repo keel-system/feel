@@ -27,7 +27,7 @@ export async function sharedFiles(model) {
     optimisticLibFile(model),
     recordLibFile(REACT_HEADER(model.name)),
     // Las imágenes de los ejemplos de los contratos, en public/: Expo las sirve en la web (aceptación y capturas).
-    ...mediaFiles(model)
+    ...mediaFiles(model, { dir: 'public/feel-media' })
   ].filter(Boolean);
   return rebrand(files, model.name, 'feel-expo');
 }
