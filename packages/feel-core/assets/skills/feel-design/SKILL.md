@@ -140,7 +140,9 @@ menos fiable.
    listar los frames de nivel superior y, por frame, `get_screenshot` (y `get_design_context` si hace falta
    detalle). Si el archivo es grande, inventaría **módulo a módulo** con la URL de su sección. Sin acceso a
    Figma, trabaja con las capturas del diseñador. Salta los frames que ya estén en `design.excluded`.
-2. **Clasifica cada frame**: página, modal, estado de una sección, variante responsive o descartado.
+2. **Clasifica cada frame**: página, modal, estado de una sección, variante responsive o descartado. Cada modal
+   necesita su disparador: la acción `kind: open` que lo abre o, si lo abre otra cosa (inactividad, un evento),
+   su `notes` lo dice; si el frame no lo deja claro, pregúntalo (`CHK-MODAL-OPENER`).
 3. **Presenta el mapa** al diseñador:
    - el **árbol** app → layouts → módulos → páginas (con sus modales), con rutas y acceso;
    - la **tabla de evidencia**: cada frame, la decisión y la señal que la justifica;

@@ -91,6 +91,10 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
 - Never add a package with native code (`npx expo install …`): it needs a new build on every phone. If the design
   needs one, it is a `blockers` entry for the user.
 - No `useMemo`/`useCallback`/`memo` (React Compiler).
+- **Every modal opens.** A modal that no `kind: open` action opens and has no `route` is opened by what its
+  `notes` in the spec say (an inactivity timer, an event, the answer of an operation): implement that trigger in
+  the view, with the actions that close it. Never leave a modal mounted that nothing opens; if the spec does not
+  say what opens it, that is a `designGaps` entry.
 - **Accessibility contract** (the acceptance and Maestro rely on it): the screen title is the only
   `role="heading"` with `aria-level={1}` in the screen; a modal is a `dialog` named by its title (the common
   `Modal` does it); a toast is `role="status"` (success) or `role="alert"` (error), and so is an error state; a

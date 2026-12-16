@@ -175,3 +175,21 @@ test('CHK-FIGMA-NODE también en el reference.figma de una acción', () => {
   assert.ok(report.errors.every((e) => e.id !== 'SCHEMA'), JSON.stringify(report.errors));
   assert.ok(report.warnings.some((w) => w.id === 'CHK-FIGMA-NODE' && /actions\.Ver\.reference\.figma/.test(w.message)));
 });
+
+test('CHK-MODAL-OPENER: un modal sin acción que lo abra, sin route y sin notes que digan qué lo dispara', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [{ id: 'hero', type: 'hero', title: 'Hola', actions: [{ label: 'Ver', kind: 'open', to: 'opened' }] }];
+    p.modals = [
+      { id: 'opened', sections: [{ id: 'a', type: 'content', content: 'A' }] },
+      { id: 'routed', route: 'preview', sections: [{ id: 'b', type: 'content', content: 'B' }] },
+      { id: 'timer', notes: 'Se abre tras 5 minutos sin actividad.', sections: [{ id: 'c', type: 'content', content: 'C' }] },
+      { id: 'orphan', sections: [{ id: 'd', type: 'content', content: 'D' }] }
+    ];
+  });
+  const report = validateApp(loadApp(appDir(ws)), { root: ws });
+  assert.ok(report.errors.every((e) => e.id !== 'SCHEMA'), JSON.stringify(report.errors));
+  const warned = report.warnings.filter((w) => w.id === 'CHK-MODAL-OPENER');
+  assert.equal(warned.length, 1, JSON.stringify(warned));
+  assert.match(warned[0].message, /^modals\.orphan: nada lo abre/);
+});

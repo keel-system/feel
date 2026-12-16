@@ -333,6 +333,17 @@ modals:
 - { label: Vista rápida, kind: open, to: order-preview, params: { orderId: item.id } }
 ```
 
+Todo modal tiene un disparador: una acción `kind: open`, su `route` o, si lo abre otra cosa (un temporizador de
+inactividad, un evento, la respuesta de una operación), su `notes` lo dice (`CHK-MODAL-OPENER`):
+
+```yaml
+modals:
+  - id: keep-session-alive
+    title: Mantén tu sesión activa
+    notes: Se abre tras 5 minutos sin actividad del usuario; «Seguir en línea» lo cierra y reinicia el temporizador.
+    sections: [...]
+```
+
 Una sección `tabs` de primer nivel con `routed: true` lleva cada pestaña, salvo la primera, en su subruta
 (`/orders/42/history`); sin ella, la pestaña activa va en un search param. Una subruta no puede tener la forma de
 otra ruta (`CHK-MODAL-ROUTE`).
@@ -848,6 +859,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
 | `CHK-FIGMA-TEXT` | aviso | Con `feel preview --figma`: un `title`, `content` o `label` del spec que no está entre los textos de su nodo de Figma (sin distinguir mayúsculas). Suele ser una nota de autoría puesta como contenido (va a `description` o `notes`; lo visual sin texto es `custom`) o una errata corregida sin decirlo (anótalo en `notes`). |
 | `CHK-FIGMA-REGION` | aviso | Con `feel preview --figma`: una región del layout (no `outlet`) sin capa en el frame de ninguna de sus páginas (añade su `reference.figma`: sin ella ni el preview la resalta ni la puerta de fidelidad la mide), o una sección cuyo nodo incluye una región (cita el nodo interior de la sección, o su ancla mediría también la región). Con un solo frame, una capa de primer nivel que se llama como su región («Header», «Footer») se reconoce sola. |
+| `CHK-MODAL-OPENER` | aviso | Un modal que ninguna acción `kind: open` abre, sin `route` y sin `notes`: nada lo dispara. Declara la acción que lo abre o, si lo abre otra cosa (un temporizador de inactividad, un evento), descríbelo en su `notes`. |
 | `CHK-CONTRACT-PROVISIONAL` | aviso | El contrato del servicio es provisional (`feel contract fake`): falta sustituirlo por el del backend (`/feel-sync-contract`). |
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |

@@ -614,6 +614,16 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
 
     // Ids de sección únicos y modales existentes.
     const modalIds = new Set((data.modals ?? []).map((m) => m.id));
+    // CHK-MODAL-OPENER: un modal que ninguna acción abre, sin ruta propia y sin notes que digan qué lo dispara (un
+    // temporizador, un evento) se queda montado sin abrirse, y la aceptación no lo puede abrir para medirlo.
+    const opened = new Set();
+    walkSections(data, (section) => {
+      for (const { action } of sectionActions(section)) if (action.kind === 'open') opened.add(action.to);
+    });
+    for (const modal of data.modals ?? []) {
+      if (opened.has(modal.id) || modal.route || modal.notes) continue;
+      add('warnings', 'CHK-MODAL-OPENER', file, `modals.${modal.id}: nada lo abre; declara la acción kind: open que lo abre o describe en notes qué lo dispara (un temporizador, un evento)`);
+    }
     const sectionIds = new Set();
     walkSections(data, (section, where) => {
       if (sectionIds.has(section.id)) add('errors', 'CHK-SECTION-ID', file, `${where}: id de sección repetido`);

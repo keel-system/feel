@@ -164,6 +164,10 @@
           "reference": {
             "$ref": "./common.schema.json#/definitions/reference"
           },
+          "notes": {
+            "type": "string",
+            "description": "Qué abre el modal cuando no es una acción kind: open (un temporizador de inactividad, un evento, la respuesta de una operación), y lo demás que el agente debe saber."
+          },
           "sections": {
             "type": "array",
             "minItems": 1,

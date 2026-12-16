@@ -103,6 +103,10 @@ variant over changing an existing one; when you must change one, check the other
   generated logic is wrong or something is missing in the spec, report it in `designGaps`: the designer fixes
   the spec.
 - No `useMemo`/`useCallback`/`memo` (React Compiler). Accessible markup (labels, alt, aria for icon buttons).
+- **Every modal opens.** A modal that no `kind: open` action opens and has no `route` is opened by what its
+  `notes` in the spec say (an inactivity timer, an event, the answer of an operation): implement that trigger in
+  the view, with the actions that close it. Never leave a modal mounted that nothing opens; if the spec does not
+  say what opens it, that is a `designGaps` entry.
 - **Accessibility contract** (the acceptance relies on it): the page title is the only `h1`; a modal is a
   `dialog` named by its title; a toast is `role="status"` (success) or `role="alert"` (error), and so is an
   error state; a table keeps `th` column headers and `td` cells; tabs are `role="tab"` with `aria-selected`;
