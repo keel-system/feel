@@ -15,14 +15,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fetchNodeTrees, findFigmaToken, renderNodes } from './figma-api.js';
+import { visibleTexts } from './figma-texts.js';
 import { parseFigmaUrl } from './figma.js';
 
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
-/** Textos por nodo que se guardan para la tipografía: los primeros en orden del árbol. */
-const MAX_TEXTS = 40;
 
 const boxOf = (node) => {
   const b = node?.absoluteBoundingBox;
@@ -30,38 +29,12 @@ const boxOf = (node) => {
 };
 const visible = (node) => node && node.visible !== false;
 const apiId = (urlId) => urlId.replace(/-/g, ':');
-const hex = (n) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, '0');
 
 /** Imágenes que se ven dentro de un nodo: capas visibles con relleno de imagen. */
 function imagesIn(node) {
   if (!visible(node)) return 0;
   const own = (node.fills ?? []).some((f) => f?.type === 'IMAGE' && f.visible !== false) ? 1 : 0;
   return own + (node.children ?? []).reduce((sum, child) => sum + imagesIn(child), 0);
-}
-
-/**
- * Estilo de los textos visibles de un nodo: { text, size, weight, lineHeight, color }. El color, en #rrggbb, mezclado
- * sobre blanco con su opacidad (la del relleno y la de las capas que lo contienen): la puerta mezcla igual el color
- * calculado del navegador, así que un negro al 60 % y un gris del tema se comparan por cómo se ven.
- */
-function textsIn(node, out = [], opacity = 1) {
-  if (!visible(node) || out.length >= MAX_TEXTS) return out;
-  const alpha = opacity * (node.opacity ?? 1);
-  if (node.type === 'TEXT' && node.characters?.trim()) {
-    const style = node.style ?? {};
-    const fill = (node.fills ?? []).find((f) => f?.type === 'SOLID' && f.visible !== false && f.color);
-    const a = fill ? alpha * (fill.opacity ?? 1) * (fill.color.a ?? 1) : 0;
-    const over = (c) => c * a + (1 - a);
-    out.push({
-      text: node.characters.trim().replace(/\s+/g, ' '),
-      size: style.fontSize ?? null,
-      weight: style.fontWeight ?? null,
-      lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
-      color: fill ? `#${hex(over(fill.color.r))}${hex(over(fill.color.g))}${hex(over(fill.color.b))}` : null
-    });
-  }
-  for (const child of node.children ?? []) textsIn(child, out, alpha);
-  return out;
 }
 
 /** Busca un nodo por id dentro de un árbol. */
@@ -75,7 +48,18 @@ function findNode(tree, id) {
   return null;
 }
 
-const describe = (node) => ({ box: boxOf(node), images: imagesIn(node), texts: textsIn(node) });
+/**
+ * Caja, imágenes y textos de un nodo. Cada texto, como se ve (con su caja de letra), con su estilo y su caja
+ * relativa al nodo: la puerta empareja por texto y, si se repite, por posición.
+ */
+function describe(node) {
+  const box = boxOf(node);
+  const texts = visibleTexts(node).map(({ box: at, ...text }) => ({
+    ...text,
+    box: at && box ? { x: Math.round(at.x - box.x), y: Math.round(at.y - box.y), w: Math.round(at.w), h: Math.round(at.h) } : null
+  }));
+  return { box, images: imagesIn(node), texts };
+}
 
 /**
  * Qué nodos necesita la puerta, por página con frame: [{ page, fileKey, frame, inside: [ids], modals: [{ id, node,

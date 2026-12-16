@@ -25,7 +25,7 @@ import { ready, signIn } from './adapter';
 import { action, mocks } from './feel.gen';
 
 interface Box { x: number; y: number; w: number; h: number }
-interface Text { text: string; size: number | null; weight: number | null; lineHeight: number | null; color: string | null }
+interface Text { text: string; size: number | null; weight: number | null; lineHeight: number | null; color: string | null; box: Box | null }
 interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: number | null; texts: Text[] }
 interface Modal { kind: 'modal'; id: string; press: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
@@ -194,24 +194,33 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         const [r = 0, g = 0, b = 0] = paint.getImageData(0, 0, 1, 1).data;
         return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
       };
-      // Elements that hold text of their own, with what they show (innerText applies text-transform).
+      const x = rects.length ? Math.min(...rects.map((r) => r.left)) : 0, y = rects.length ? Math.min(...rects.map((r) => r.top)) : 0;
+      const box = rects.length
+        ? { x: x + window.scrollX, y: y + window.scrollY, w: Math.max(...rects.map((r) => r.right)) - x, h: Math.max(...rects.map((r) => r.bottom)) - y }
+        : null;
+      // Elements that hold text of their own, with what they show (innerText applies text-transform) and where.
+      const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
       const holders = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) =>
         Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
       );
-      const shown = holders.map((node) => ({ node, text: normalize(node.innerText ?? '') }));
-      const styles = wanted.map((text) => {
-        const hit = shown.find((s) => s.text === normalize(text));
-        if (!hit) return null;
+      const shown = holders.map((node) => ({ node, text: collapse(node.innerText ?? ''), rect: node.getBoundingClientRect() }));
+      // Each text of the node: the element that shows it as it reads (case included), else ignoring case; among
+      // several (a column title «ABOUT US» and a link «About Us»), the nearest to where the frame puts it.
+      const styles = wanted.map((want) => {
+        const exact = shown.filter((s) => s.text === collapse(want.text));
+        const candidates = exact.length ? exact : shown.filter((s) => normalize(s.text) === normalize(want.text));
+        if (!candidates.length) return null;
+        const distance = (s: (typeof shown)[number]) =>
+          want.x === null || want.y === null ? 0 : Math.hypot(s.rect.left - x - want.x, s.rect.top - y - want.y);
+        const hit = candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best));
         const cs = getComputedStyle(hit.node);
         const lh = parseFloat(cs.lineHeight);
         return { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color) };
       });
-      if (!rects.length) return { box: null, images: 0, broken: 0, styles };
-      const x = Math.min(...rects.map((r) => r.left)), y = Math.min(...rects.map((r) => r.top));
-      const box = { x: x + window.scrollX, y: y + window.scrollY, w: Math.max(...rects.map((r) => r.right)) - x, h: Math.max(...rects.map((r) => r.bottom)) - y };
+      if (!box) return { box: null, images: 0, broken: 0, styles };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles };
     },
-    { sel: selector, wanted: texts.map((text) => text.text) }
+    { sel: selector, wanted: texts.map((text) => ({ text: text.text, x: text.box?.x ?? null, y: text.box?.y ?? null })) }
   );
 }
 

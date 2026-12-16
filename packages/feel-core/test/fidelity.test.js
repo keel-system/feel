@@ -162,7 +162,7 @@ test('loadDesignFrames + fidelityFiles: página, modal y pestaña, con imágenes
       ]
     );
     // Los textos visibles, con su estilo en Figma; el oculto no.
-    assert.deepEqual(page.anchors[1].texts, [{ text: 'Productos', size: 24, weight: 600, lineHeight: 36, color: '#1a1a1a' }]);
+    assert.deepEqual(page.anchors[1].texts, [{ text: 'Productos', size: 24, weight: 600, lineHeight: 36, color: '#1a1a1a', box: { x: 0, y: 0, w: 200, h: 32 } }]);
 
     const [modal, tab] = page.states;
     assert.deepEqual(
@@ -222,4 +222,22 @@ test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () =
   const result = feel(ws, 'validate', 'shop');
   assert.equal(result.status, 1, result.out);
   assert.match(result.out, /fidelity/);
+});
+
+test('visibleTexts: el texto como se ve (caja de letra de Figma), su color sobre blanco con opacidad y su caja', async () => {
+  const { visibleTexts } = await import('../src/lib/figma-texts.js');
+  const node = {
+    type: 'FRAME',
+    opacity: 0.5,
+    children: [
+      { type: 'TEXT', characters: 'About us', style: { fontSize: 16, fontWeight: 600, textCase: 'UPPER' }, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], absoluteBoundingBox: { x: 10, y: 20, width: 80, height: 22 } },
+      { type: 'TEXT', characters: 'scroll to top', style: { fontSize: 14, textCase: 'TITLE' }, fills: [], absoluteBoundingBox: { x: 0, y: 0, width: 10, height: 10 } },
+      { type: 'TEXT', characters: 'Oculto', visible: false, style: {}, fills: [] }
+    ]
+  };
+  const texts = visibleTexts(node);
+  assert.deepEqual(texts.map((t) => t.text), ['ABOUT US', 'Scroll To Top']);
+  assert.equal(texts[0].color, '#808080', 'negro al 50 % sobre blanco');
+  assert.deepEqual(texts[0].box, { x: 10, y: 20, w: 80, h: 22 });
+  assert.equal(texts[1].color, null);
 });
