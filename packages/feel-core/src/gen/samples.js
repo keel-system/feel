@@ -17,6 +17,19 @@ const FORMATS = {
   uuid: (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 };
 
+/** Nombre de una propiedad que guarda una imagen (imageUrl, photo, avatar, coverSrc…); un id de imagen no lo es. */
+const IMAGE_NAME = /(image|img|photo|picture|thumbnail|thumb|avatar|cover|logo|banner)(url|uri|src|href)?$/i;
+
+/**
+ * Imagen de relleno: un SVG en data URI, determinista y sin red, que el navegador pinta como una imagen
+ * cualquiera (una URL inventada se vería rota). Tono gris distinto por índice para distinguir los elementos.
+ */
+export function placeholderImage(n = 1) {
+  const tone = ['#e5e7eb', '#d1d5db', '#e2e8f0', '#d6d3d1'][(n - 1) % 4];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><rect width="600" height="800" fill="${tone}"/><path d="M220 470l70-90 60 70 40-45 90 110H140z" fill="#9ca3af"/><circle cx="380" cy="320" r="34" fill="#9ca3af"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 function humanize(name) {
   const text = String(name ?? '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : 'Text';
@@ -66,6 +79,7 @@ export function sampleFromSchema(doc, schema, { name = '', n = 1, depth = 0 } = 
     case 'string': {
       if (FORMATS[s.format]) return FORMATS[s.format](n);
       if (/^id$|Id$|_id$/.test(name)) return String(n);
+      if (IMAGE_NAME.test(name)) return placeholderImage(n);
       const text = `${humanize(name)} ${n}`;
       return s.maxLength ? text.slice(0, s.maxLength) : text;
     }

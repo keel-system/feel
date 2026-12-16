@@ -317,6 +317,12 @@ test('samples: lo que declara el contrato y, si no, un valor determinista del sc
   const list = { type: 'array', items: { $ref: '#/components/schemas/Product' } };
   assert.deepEqual(sampleFromSchema(doc, list)[1], { id: '2', name: 'Name 2', price: 20.5, status: 'live' });
   assert.deepEqual(sampleFromSchema(doc, list), sampleFromSchema(doc, list));
+  // Un campo de imagen da una imagen que se pinta (no «Image Url 1»); su id sigue siendo un id.
+  const card = { type: 'object', properties: { imageUrl: { type: 'string' }, photo: { type: 'string' }, imageId: { type: 'string' } } };
+  const sample = sampleFromSchema(doc, card);
+  assert.ok(sample.imageUrl.startsWith('data:image/svg+xml,'));
+  assert.ok(sample.photo.startsWith('data:image/svg+xml,'));
+  assert.equal(sample.imageId, '1');
   const ok = (content) => ({ responses: { 400: { description: 'bad' }, 201: { description: 'ok', content } } });
   assert.deepEqual(successResponse(doc, ok({ 'application/json': { example: { id: 'x' } } })), { status: 201, body: { id: 'x' } });
   assert.deepEqual(successResponse(doc, ok({ 'application/json': { examples: { one: { value: [1] } } } })), { status: 201, body: [1] });

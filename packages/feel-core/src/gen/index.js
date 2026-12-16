@@ -4,7 +4,7 @@ export { words, pascalCase, camelCase, kebabCase, constantCase, safeIdentifier }
 export { gateDesign } from './gate.js';
 export { GENERATED_MANIFEST, sha256, readGeneratedManifest, planMaterialize, applyMaterialize } from './materialize.js';
 export { STACK_FILE, readStackConfig, stackFileContent, resolveStack } from './stack.js';
-export { sampleFromSchema, successResponse } from './samples.js';
+export { placeholderImage, sampleFromSchema, successResponse } from './samples.js';
 export { designSnapshot, diffDesign } from './evolution.js';
 export { isProvisional } from '../lib/provisional.js';
 export { ACCEPT_DIR, MOCKS_PORT, SCREENS_DIR, acceptanceFiles, acceptanceLabels, acceptancePlan, mockData, screensPlan } from './acceptance.js';
