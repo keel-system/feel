@@ -131,6 +131,10 @@ test('fidelityThresholds: un nivel y umbrales sueltos encima; sin nada, default'
   assert.equal(strict.pageSimilarity, FIDELITY_LEVELS.strict.pageSimilarity);
   assert.deepEqual(strict.typography, { ...FIDELITY_LEVELS.strict.typography, color: 0.1 });
   assert.equal(fidelityThresholds({ level: 'otro' }).level, 'default');
+  // Los anchos de desbordamiento: por defecto 1280/768/390; lo declarado los sustituye entero ([] no comprueba).
+  assert.deepEqual(fidelityThresholds(null).widths, [1280, 768, 390]);
+  assert.deepEqual(fidelityThresholds({ level: 'strict', widths: [] }).widths, []);
+  assert.deepEqual(fidelityThresholds({ widths: [1024] }).widths, [1024]);
 });
 
 test('loadDesignFrames + fidelityFiles: página, modal y pestaña, con imágenes, textos, umbrales del diseñador y caché', async () => {

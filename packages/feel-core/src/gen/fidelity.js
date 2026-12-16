@@ -25,7 +25,8 @@ export const FRAMES_DIR = 'accept/design-frames';
 
 /**
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
- * distinta (calibrado en ecomerce); `strict`, para un diseño cerrado; `loose`, para uno aún en borrador.
+ * distinta (calibrado en ecomerce); `strict`, para un diseño cerrado; `loose`, para uno aún en borrador. `widths`:
+ * anchos a los que la página no debe desbordarse (sin compararla con el frame, que suele ser de escritorio).
  */
 export const FIDELITY_LEVELS = Object.freeze({
   loose: {
@@ -33,21 +34,24 @@ export const FIDELITY_LEVELS = Object.freeze({
     similarity: 0.5,
     pageSimilarity: 0.45,
     height: 0.25,
-    typography: { size: { ratio: 0.15, px: 2 }, weight: 200, color: 0.2 }
+    typography: { size: { ratio: 0.15, px: 2 }, weight: 200, color: 0.2 },
+    widths: [1280, 768, 390]
   },
   default: {
     geometry: { ratio: 0.1, px: 24 },
     similarity: 0.6,
     pageSimilarity: 0.55,
     height: 0.15,
-    typography: { size: { ratio: 0.1, px: 1 }, weight: 100, color: 0.12 }
+    typography: { size: { ratio: 0.1, px: 1 }, weight: 100, color: 0.12 },
+    widths: [1280, 768, 390]
   },
   strict: {
     geometry: { ratio: 0.05, px: 12 },
     similarity: 0.75,
     pageSimilarity: 0.7,
     height: 0.08,
-    typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.06 }
+    typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.06 },
+    widths: [1280, 768, 390]
   }
 });
 

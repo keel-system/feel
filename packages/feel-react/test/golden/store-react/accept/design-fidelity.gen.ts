@@ -12,6 +12,7 @@
 //   images      no broken image, and at least as many images as the node has image fills
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
 //   typography  each text of the node found on the screen keeps its size, weight and color
+//   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll and no anchor out of the window
 //
 // and the whole page: its height and its similarity. The thresholds are the designer's (`fidelity` in
 // app.feel.yaml). Side-by-side crops (frame | app) and the report go to accept/design-fidelity/. A difference the
@@ -36,6 +37,7 @@ interface Thresholds {
   pageSimilarity: number;
   height: number;
   typography: { size: { ratio: number; px: number }; weight: number; color: number };
+  widths: number[];
 }
 interface Plan { thresholds: Thresholds; pages: Entry[] }
 interface Exception { page: string; anchor?: string; metric: string; reason: string }
@@ -399,6 +401,82 @@ test.describe('design-fidelity', () => {
           await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix, findings, report }, { geometryX: false, order: false });
         }
         conclude(entry, prefix, dir, findings, report);
+      });
+    }
+
+    // The page at narrower widths: not compared with the frame (usually a desktop one), only that nothing
+    // overflows — no horizontal scroll and no anchor out of the window. With or without a frame.
+    if (t.widths.length) {
+      test(`${entry.id} · overflow`, async ({ page }) => {
+        const findings: Finding[] = [];
+        const report: Record<string, unknown>[] = [];
+        if (entry.signIn) await signIn(page, entry.signIn.roles, entry.signIn.permissions);
+        for (const width of t.widths) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(entry.url);
+          await ready(page);
+          await settle(page);
+          const measured = await page.evaluate((anchors) => {
+            const scroll = document.documentElement.scrollWidth;
+            const out = anchors
+              .map(({ kind, id }) => {
+                const el = document.querySelector(`[data-feel-${kind}="${id}"]`);
+                if (!el) return null;
+                const boxes: DOMRect[] = [];
+                const walk = (node: Element) => {
+                  if (getComputedStyle(node).display === 'contents') {
+                    for (const child of Array.from(node.children)) walk(child);
+                    return;
+                  }
+                  const r = node.getBoundingClientRect();
+                  if (r.width > 0 && r.height > 0) boxes.push(r);
+                };
+                walk(el);
+                if (!boxes.length) return null;
+                const left = Math.min(...boxes.map((r) => r.left)), right = Math.max(...boxes.map((r) => r.right));
+                return left < -1 || right > window.innerWidth + 1 ? { id, left: Math.round(left), right: Math.round(right) } : null;
+              })
+              .filter((a): a is { id: string; left: number; right: number } => a !== null);
+            // What makes the page scroll: elements past the window edge that no ancestor clips, the outermost ones,
+            // named by their anchor (or the page) and a hint of what they are.
+            const clips = (node: Element) => getComputedStyle(node).overflowX !== 'visible';
+            const offenders: Element[] = [];
+            if (scroll > window.innerWidth + 1) {
+              for (const node of Array.from(document.body.querySelectorAll('*'))) {
+                const r = node.getBoundingClientRect();
+                if (r.width === 0 || (r.right <= window.innerWidth + 1 && r.left >= -1)) continue;
+                let clipped = false;
+                for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) if (clips(up)) clipped = true;
+                if (clipped || offenders.some((o) => o.contains(node))) continue;
+                offenders.push(node);
+                if (offenders.length >= 3) break;
+              }
+            }
+            const culprits = offenders.map((node) => {
+              const anchor = node.closest('[data-feel-section], [data-feel-region]');
+              const r = node.getBoundingClientRect();
+              const what = `<${node.tagName.toLowerCase()}${node.className && typeof node.className === 'string' ? ` class="${node.className.slice(0, 60)}"` : ''}>`;
+              const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30);
+              return {
+                anchor: anchor ? (anchor.getAttribute('data-feel-section') ?? anchor.getAttribute('data-feel-region') ?? 'page') : 'page',
+                what: `${what}${text ? ` «${text}»` : ''}`,
+                right: Math.round(r.right),
+              };
+            });
+            return { scroll, inner: window.innerWidth, out, culprits };
+          }, entry.anchors.map(({ kind, id }) => ({ kind, id })));
+          if (measured.scroll > measured.inner + 1) {
+            const why = measured.culprits.map((c) => `${c.anchor}: ${c.what} reaches ${c.right}px`).join(' · ');
+            findings.push({ anchor: 'page', metric: 'overflow', expected: `no horizontal scroll at ${width}px`, actual: `content ${measured.scroll}px wide${why ? ` (${why})` : ''}` });
+          }
+          for (const a of measured.out) {
+            findings.push({ anchor: a.id, metric: 'overflow', expected: `inside the window at ${width}px`, actual: `from ${a.left}px to ${a.right}px` });
+          }
+          fs.mkdirSync(dir, { recursive: true });
+          await page.screenshot({ path: path.join(dir, `overflow-${width}.png`), fullPage: true, animations: 'disabled' });
+          report.push({ width, scrollWidth: measured.scroll, outOfWindow: measured.out, culprits: measured.culprits });
+        }
+        conclude(entry, 'overflow-', dir, findings, report);
       });
     }
   }

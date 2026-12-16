@@ -73,7 +73,9 @@ variant over changing an existing one; when you must change one, check the other
    each text of the node the screen shows (size, weight, color: take them from the frame's text styles into
    `theme.css` tokens and variants, not by eye). It also opens each modal and activates each tab whose section
    has a node of its own, and measures them against their node. The thresholds are the designer's (`fidelity`
-   in `app.feel.yaml`): never relax them. Its anchors are
+   in `app.feel.yaml`): never relax them. At the widths of `fidelity.widths` (1280, 768 and 390 by default) the gate
+   also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
+   that wrap, images that shrink), without horizontal scroll or sections out of the window. Its anchors are
    yours to keep: the element of each such section carries `data-feel-section="<id>"` and the element of each
    such layout region `data-feel-region="<id>"` (the seeded views already do: a `display: contents` wrapper is
    measured by its children). Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix
