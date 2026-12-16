@@ -180,6 +180,10 @@ function coerce(expr, kind, from) {
     const optional = expr.startsWith('search.');
     if (type === 'integer' || type === 'number') return optional ? `(${expr} === undefined ? undefined : Number(${expr}))` : `Number(${expr})`;
     if (type === 'boolean') return optional ? `(${expr} === undefined ? undefined : ${expr} === 'true')` : `${expr} === 'true'`;
+    // Un search param es texto libre de la URL; el contrato solo admite sus valores (enum): fuera de ellos, no se envía.
+    if (optional && kind?.enum?.every((v) => typeof v === 'string')) {
+      return `([${kind.enum.map((v) => str(v)).join(', ')}] as const).find((value) => value === ${expr})`;
+    }
     return expr;
   }
   if (type === 'string' && !kind.enum) return `String(${expr})`;

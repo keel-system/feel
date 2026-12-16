@@ -57,3 +57,17 @@ test('las secciones y regiones con nodo en Figma nacen con su ancla y feel:check
   assert.match(result.stderr, new RegExp(`\\[fidelity\\] catalog/product-list: section "${id}" has a Figma node but no element carries`));
   assert.match(result.stderr, /\[fidelity\] accept\/design-fidelity\.exceptions\.json #1: an exception needs page, metric/);
 });
+
+test('un filtro contra un query param con enum: el texto de la URL se acota a sus valores antes de llamar', () => {
+  const ws = readyWorkspace();
+  const contract = path.join(ws, 'contracts', 'catalog', 'openapi.yaml');
+  const doc = YAML.parse(fs.readFileSync(contract, 'utf8'));
+  doc.paths['/products'].get.parameters[0].schema = { type: 'string', enum: ['lamp', 'desk'] };
+  fs.writeFileSync(contract, YAML.stringify(doc));
+  const build = feelReact(ws, 'build', 'shop', '--defaults');
+  assert.equal(build.status, 0, build.out);
+  // La URL sigue admitiendo texto (lo escribe la vista); la petición solo lleva un valor del contrato.
+  const narrowed = "q: (['lamp', 'desk'] as const).find((value) => value === search.q)";
+  assert.ok(read(ws, 'src/app/router.gen.tsx').includes(narrowed));
+  assert.ok(read(ws, 'src/modules/catalog/pages/product-list/use-product-list.gen.ts').includes(narrowed));
+});
