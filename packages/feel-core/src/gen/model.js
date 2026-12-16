@@ -6,6 +6,7 @@
 // Regla: nada de este directorio nombra un framework ni una librería de interfaz
 // (test/gen-neutral.test.js).
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { effectiveLayout, fullRoute, loadApp, nestedFields, sectionActions, walkSections } from '../lib/app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape } from '../lib/contracts.js';
@@ -19,6 +20,28 @@ import { declaredStates, readState, stateReferences } from './state.js';
 import { appTexts, localizeTexts } from './texts.js';
 
 const QUERY_METHODS = new Set(['GET', 'HEAD']);
+
+/**
+ * Ruta desde la que el front sirve las imágenes de los ejemplos de un contrato: un ejemplo que vale
+ * `media/<archivo>` (feel contract examples) apunta a contracts/<servicio>/media/<archivo>, y el generador lo
+ * copia a donde su servidor publique `${MEDIA_URL}/<servicio>/<archivo>`.
+ */
+export const MEDIA_URL = '/feel-media';
+const MEDIA_REF = /^media\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+
+/** El cuerpo de ejemplo con sus `media/<archivo>` (los que existen) cambiados por su URL; `found` recoge los archivos. */
+function withMedia(value, service, dir, found) {
+  if (typeof value === 'string') {
+    const match = value.match(MEDIA_REF);
+    const source = match ? path.join(dir, match[1]) : null;
+    if (!source || !fs.existsSync(source)) return value;
+    found.push({ service, file: match[1], source, url: `${MEDIA_URL}/${service}/${match[1]}` });
+    return `${MEDIA_URL}/${service}/${match[1]}`;
+  }
+  if (Array.isArray(value)) return value.map((v) => withMedia(v, service, dir, found));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withMedia(v, service, dir, found)]));
+  return value;
+}
 
 /**
  * Raíces de la gramática de expresiones del DSL. Las cuatro primeras son de 0.1; `session` lee el usuario de
@@ -73,6 +96,8 @@ function resolveOperations(root, services) {
     const declaredPath = operationParameters(contract.doc, pathItem, operation, 'path');
     const declaredPathParams = declaredPath.map((p) => p.name);
     const queryParams = operationParameters(contract.doc, pathItem, operation, 'query');
+    const media = [];
+    const success = successResponse(contract.doc, operation);
     return {
       ref,
       service,
@@ -89,7 +114,9 @@ function resolveOperations(root, services) {
         body: bodyKinds(contract.doc, operation)
       },
       request: requestBodyOf(contract.doc, operation),
-      success: successResponse(contract.doc, operation),
+      success: { ...success, body: withMedia(success.body, service, path.join(path.dirname(contract.file), 'media'), media) },
+      // Las imágenes de su ejemplo (contracts/<servicio>/media/): { service, file, source, url }.
+      media,
       responseMedia: responseMedia(contract.doc, operation),
       summary: operation.summary ?? null,
       usedBy: []
@@ -668,6 +695,8 @@ export function buildAppModel({ root, appDir }) {
     // Servicios cuyo contrato es provisional (feel contract fake): el front se genera, pero contra una propuesta.
     provisionalServices: services.filter((s) => isProvisional(contracts.get(s)?.doc)),
     operations,
+    // Las imágenes de los ejemplos de las operaciones usadas, sin repetir: cada generador las publica en su url.
+    media: [...new Map([...operations.values()].flatMap((op) => op.media).map((m) => [m.url, m])).values()].sort((a, b) => a.url.localeCompare(b.url)),
     layouts,
     modules,
     pages,

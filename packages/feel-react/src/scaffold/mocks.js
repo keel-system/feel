@@ -1,7 +1,9 @@
 // Mocks: los handlers MSW de todos los servicios juntos (src/app/mocks.gen.ts), que sirven al
 // navegador en desarrollo (main.tsx los carga perezosamente si VITE_API_MOCKS=true) y a los tests
-// (src/test/server.ts). Y el test de la capa HTTP: mock, error tipado y cancelación.
+// (src/test/server.ts). Y el test de la capa HTTP: mock, error tipado y cancelación. Y las imágenes de los
+// ejemplos del contrato (feel contract examples), en public/ para que el servidor de la app las sirva.
 
+import fs from 'node:fs';
 import { camelCase } from '@feel-system/feel-core/gen';
 import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
 import { probeQuery, queryName } from './api.js';
@@ -90,6 +92,15 @@ describe('${op.service}.${op.operationId}', () => {
   ];
 }
 
+/**
+ * Las imágenes de los ejemplos de los contratos (`model.media`, de contracts/<servicio>/media/): los mocks las
+ * nombran por su URL (/feel-media/<servicio>/<archivo>) y public/ las sirve tal cual en desarrollo, en la
+ * aceptación y en las capturas. Son del generador: cambian cuando cambian los ejemplos.
+ */
+export function mediaFiles(model) {
+  return (model.media ?? []).map((m) => generated(`public${m.url}`, fs.readFileSync(m.source)));
+}
+
 export function mockFiles(model) {
-  return [handlersFile(model), serverFile(model), ...apiTest(model)];
+  return [handlersFile(model), serverFile(model), ...apiTest(model), ...mediaFiles(model)];
 }

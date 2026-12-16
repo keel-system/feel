@@ -20,6 +20,7 @@
 export { TANSTACK_ROUTER, WEB } from './scaffold/platform.js';
 export { HEADER, apiFile, generated, literal, messagesFile, rebrand, relativeImport, seed, str } from './scaffold/render.js';
 export { apiFiles, keysVar, mutationName, probeQuery, queryName } from './scaffold/api.js';
+export { mediaFiles } from './scaffold/mocks.js';
 export { SESSION_STORE_FILE, sessionStoreFile } from './scaffold/app.js';
 export { CLIENT_STATE_FILE, stateFiles, stateHookName, stateStoreFile } from './scaffold/state.js';
 export { CONDITIONS_FILE, conditionsFile } from './scaffold/conditions.js';
