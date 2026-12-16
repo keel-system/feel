@@ -137,7 +137,26 @@ function figmaNodes() {
     '1:7': { document: help },
     '3:1': { document: { id: '3:1', name: 'Editar producto', type: 'FRAME', ...B(2000, 1000, 1000, 800), children: [] } },
     // El frame del layout main: solo se mide. Su cabecera se llama distinto, pero sale del mismo componente.
-    '2:1': { document: { id: '2:1', name: 'Layout main', type: 'FRAME', ...B(2000, 0, 1000, 800), children: [{ id: '2:2', name: 'Cabecera', type: 'INSTANCE', componentId: 'C:1', ...B(2000, 0, 1000, 80) }] } }
+    '2:1': { document: { id: '2:1', name: 'Layout main', type: 'FRAME', ...B(2000, 0, 1000, 800), children: [{ id: '2:2', name: 'Cabecera', type: 'INSTANCE', componentId: 'C:1', ...B(2000, 0, 1000, 80) }] } },
+    ...singleFrame()
+  };
+}
+
+/**
+ * Una app de una sola pantalla, con el layout y la página en el mismo frame: no hay otro frame con el que ver qué
+ * se repite. El pie, con un nombre que no lo dice, está dentro del envoltorio de la página, junto al formulario.
+ */
+function singleFrame() {
+  const form = { id: '4:4', name: 'Tarjeta', type: 'FRAME', ...B(300, 1100, 600, 500) };
+  const footer = { id: '4:5', name: 'Marcas del grupo', type: 'INSTANCE', componentId: 'C:9', ...B(0, 1700, 1200, 100) };
+  const wrapper = { id: '4:3', name: 'Frame 42', type: 'FRAME', ...B(0, 1100, 1200, 700), children: [form, footer] };
+  const header = { id: '4:2', name: 'Header', type: 'INSTANCE', componentId: 'C:8', ...B(0, 1000, 1200, 80) };
+  return {
+    '4:1': { document: { id: '4:1', name: 'Datos', type: 'FRAME', ...B(0, 1000, 1200, 800), children: [header, wrapper] } },
+    '4:2': { document: header },
+    '4:3': { document: wrapper },
+    '4:4': { document: form },
+    '4:5': { document: footer }
   };
 }
 
@@ -293,6 +312,57 @@ test('--figma avisa del texto del spec que no está en su nodo (CHK-FIGMA-TEXT),
     assert.match(warned[1], /sections\.help\.actions\.edit\.label «Modificar» no es un texto de su nodo de Figma \(«Ayuda»\)/);
     assert.match(warned[2], /sections\.strip\.content «Logos \(estáticos\)\.» no es un texto de su nodo de Figma \(el nodo no tiene ningún texto/);
     assert.match(fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8'), /CHK-FIGMA-TEXT/);
+  } finally {
+    server.close();
+  }
+});
+
+test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que impide medirlas (CHK-FIGMA-REGION)', async () => {
+  const ws = workspace();
+  const url = (node) => `https://www.figma.com/design/AbC/Tienda?node-id=${node}`;
+  const layoutFile = path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml');
+  editYaml(layoutFile, (l) => {
+    l.reference = { figma: url('4-1') };
+    l.regions = [{ id: 'header', type: 'header' }, { id: 'content', type: 'outlet' }, { id: 'footer', type: 'footer' }];
+  });
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.figma = url('4-1');
+    p.sections = [{ id: 'form', type: 'custom', description: 'Formulario', reference: { figma: url('4-3') } }];
+  });
+  const { server, api } = await fakeFigma();
+  const run = async () => {
+    const { status, out } = await feelAsync(ws, { FIGMA_TOKEN: 'secreto', FIGMA_API_URL: api }, 'preview', '--figma');
+    assert.equal(status, 0, out);
+    const all = fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8');
+    return { warned: out.split('\n').filter((line) => line.includes('[CHK-FIGMA-REGION]')), html: all.slice(all.indexOf('data-route="#/catalog/product-list"')) };
+  };
+  try {
+    // Sin referencias: «Header» dice su región por el nombre; el pie no se puede adivinar.
+    const first = await run();
+    assert.match(first.html, /fp-l-layout" style="left:0\.00%;top:0\.00%;width:100\.00%;height:10\.00%" data-node="L:header"/);
+    assert.doesNotMatch(first.html, /fp-l-layout"[^>]*data-node="L:footer"/);
+    assert.doesNotMatch(first.html, /Capa de Figma sin sección/, 'el header ya no es una capa suelta');
+    assert.equal(first.warned.length, 1, first.warned.join('\n'));
+    assert.match(first.warned[0], /main\.layout\.feel\.yaml: la región footer del layout main no tiene capa en el frame/);
+    assert.match(first.html, /Regiones del layout sin capa en el frame: <b>footer<\/b>/);
+    assert.match(first.html, /data-node="L:footer"><em>REGIÓN<\/em> footer · <b>footer<\/b> <small class="fp-muted" title="[^"]*">sin capa · falta reference\.figma/);
+
+    // Con su reference.figma, el pie se dibuja aunque esté anidado; la sección que lo envuelve se señala.
+    editYaml(layoutFile, (l) => {
+      l.regions[2].reference = { figma: url('4-5') };
+    });
+    const second = await run();
+    assert.match(second.html, /fp-l-layout" style="left:0\.00%;top:87\.50%;width:100\.00%;height:12\.50%" data-node="L:footer"/);
+    assert.equal(second.warned.length, 1, second.warned.join('\n'));
+    assert.match(second.warned[0], /product-list\.page\.feel\.yaml: sections\.form: su reference\.figma es un nodo que incluye la región footer/);
+
+    // Citando el nodo interior de la sección, sin avisos.
+    editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+      p.sections[0].reference.figma = url('4-4');
+    });
+    const third = await run();
+    assert.deepEqual(third.warned, []);
+    assert.match(third.html, /data-node="L:footer"><em>REGIÓN<\/em> footer · <b>footer<\/b> <small class="text-success">en el frame/);
   } finally {
     server.close();
   }

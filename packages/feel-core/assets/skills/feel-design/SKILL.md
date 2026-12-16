@@ -217,5 +217,7 @@ Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 3. `feel preview <app>` (con `--figma` si hay `FIGMA_TOKEN`): deja `specs/<app>/.preview/index.html` para el desarrollador. Es el mapa de la app y, por
    página, su jerarquía (módulo › página, layout, secciones, CTA) dibujada sobre el frame. Una capa gris sin
    sección o un aviso de capas de otro layout es algo del diseño que el spec no recoge: corrígelo antes de cerrar.
+   Lo mismo con `CHK-FIGMA-REGION`: una región «sin capa» necesita su `reference.figma`, y una sección cuyo nodo
+   envuelve el header o el footer debe citar su nodo interior.
 4. Resume qué páginas quedaron, qué operaciones usan, qué demandas siguen abiertas y qué quedó como `custom`. El
    siguiente paso es `feel-react build specs/<app>` (o, si hay demandas, `/feel-sync-contract` cuando lleguen los contratos).

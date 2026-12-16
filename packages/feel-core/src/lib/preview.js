@@ -104,6 +104,8 @@ function renderCta(action, node, cls = 'fp-cta', style = '') {
 const contains = (outer, inner) =>
   inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.w <= outer.x + outer.w + 1 && inner.y + inner.h <= outer.y + outer.h + 1;
 
+const sameBox = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.w - b.w) <= 1 && Math.abs(a.h - b.h) <= 1;
+
 const union = (boxes) => {
   if (!boxes.length) return null;
   const x = Math.min(...boxes.map((b) => b.x));
@@ -194,12 +196,6 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     h: (b.h / frame.box.h) * 100
   });
 
-  const layout = layoutOf(model, module, page);
-  const regions = layout?.data?.regions ?? [];
-  const keys = layout ? layoutKeys.get(layout.file) ?? new Set() : new Set();
-  const layoutLayers = frame.children.filter((c) => hasKey(c, keys));
-  const pageLayers = frame.children.filter((c) => !hasKey(c, keys));
-
   const sections = [];
   const ctas = [];
   const actions = [];
@@ -214,6 +210,42 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
       if (at) ctas.push({ action, id, box: pct(at.box) });
     }
   });
+
+  // Capas del layout, de tres fuentes (la primera gana si dos dicen la misma región):
+  //   1. una región con reference.figma, por su nodo, aunque esté anidado en otra capa;
+  //   2. las capas que el layout comparte con otros frames (layoutLayerKeys);
+  //   3. con un solo frame no hay repetición: una capa de primer nivel cuyo nombre dice una región
+  //      («Header», «Footer»…) y que no envuelve ninguna sección (nunca se roba un envoltorio de página).
+  const layout = layoutOf(model, module, page);
+  const regions = layout?.data?.regions ?? [];
+  const keys = layout ? layoutKeys.get(layout.file) ?? new Set() : new Set();
+  const byRef = regions
+    .filter((r) => r.type !== 'outlet')
+    .map((region) => ({ region, node: inFrame(region.reference?.figma) }))
+    .filter((r) => r.node);
+  const covered = (layer) => byRef.some(({ node }) => sameBox(layer.box, node.box) || (node.component && node.component === layer.component));
+  const wrapsSection = (layer) => sections.some((s) => contains(layer.box, s.node.box));
+  const named = (layer) => !hasKey(layer, keys) && !covered(layer) && !wrapsSection(layer) && regionFor(layer, regions, figma);
+  const layoutLayers = frame.children.filter((c) => hasKey(c, keys) || covered(c) || named(c));
+  const pageLayers = frame.children.filter((c) => !layoutLayers.includes(c));
+  const shapes = byRef.map(({ region, node }) => ({
+    name: node.name,
+    region,
+    node: `L:${region.id}`,
+    box: pct(node.box),
+    nested: !frame.children.some((c) => sameBox(c.box, node.box))
+  }));
+  for (const l of layoutLayers) {
+    if (covered(l)) continue;
+    const region = regionFor(l, regions, figma);
+    if (region && shapes.some((s) => s.region === region)) continue;
+    shapes.push({ name: l.name, region, node: region ? `L:${region.id}` : `L:~${l.name}`, box: pct(l.box), nested: false });
+  }
+  // Lo que impide medir el layout: una región sin capa, o una sección que cita un nodo que la incluye.
+  const missing = regions.filter((r) => r.type !== 'outlet' && !shapes.some((s) => s.region === r)).map((r) => r.id);
+  const wraps = sections.flatMap(({ section, node }) =>
+    byRef.filter((r) => !sameBox(node.box, r.node.box) && contains(node.box, r.node.box)).map((r) => ({ section: section.id, region: r.region.id }))
+  );
 
   // Enlaces del prototipo: a qué página (o modal) llevan y con qué acción del spec casan.
   const modalFrames = new Map((data.modals ?? []).map((m) => [nodeKey(m.reference?.figma), m.id]).filter(([k]) => k));
@@ -252,10 +284,9 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     name: frame.name,
     wrappers: frame.wrappers ?? [],
     ratio: frame.box.w / frame.box.h,
-    layout: layoutLayers.map((l) => {
-      const region = regionFor(l, regions, figma);
-      return { name: l.name, region, node: region ? `L:${region.id}` : `L:~${l.name}`, box: pct(l.box) };
-    }),
+    layout: shapes,
+    missing,
+    wraps,
     page: union(pageLayers.map((l) => l.box)) && pct(union(pageLayers.map((l) => l.box))),
     sections: sections.map(({ section, node }) => ({ section, name: node.name, box: pct(node.box) })),
     loose: loose.map((l) => ({ name: l.name, box: pct(l.box) })),
@@ -282,11 +313,10 @@ function renderProtoLink(link) {
 
 function renderCanvas(shot, ctx) {
   const layoutName = ctx.layoutDoc?.name ?? '';
+  const layoutLayer = (l) => `<div class="fp-l fp-l-layout" style="${at(l.box)}" data-node="${esc(l.node)}" title="Layout ${esc(layoutName)} · capa ${esc(l.name)}">
+        <span>LAYOUT ${esc(layoutName)} · ${esc(l.region ? l.region.id : l.name)}</span></div>`;
   const layers = [
-    ...shot.layout.map(
-      (l) => `<div class="fp-l fp-l-layout" style="${at(l.box)}" data-node="${esc(l.node)}" title="Layout ${esc(layoutName)} · capa ${esc(l.name)}">
-        <span>LAYOUT ${esc(layoutName)} · ${esc(l.region ? l.region.id : l.name)}</span></div>`
-    ),
+    ...shot.layout.filter((l) => !l.nested).map(layoutLayer),
     shot.page ? `<div class="fp-l fp-l-page" style="${at(shot.page)}" data-node="P"><span>PÁGINA ${esc(ctx.pageTitle)}</span></div>` : '',
     ...shot.loose.map((l) => `<div class="fp-l fp-l-layer" style="${at(l.box)}" title="Capa de Figma sin sección en el spec"><span>${esc(l.name)}</span></div>`),
     ...shot.sections.map(({ section, name, box }) => {
@@ -297,6 +327,8 @@ function renderCanvas(shot, ctx) {
       return `<div class="fp-l fp-l-section${section.needs ? ' fp-l-need' : ''}" style="${at(box)}" data-node="S:${esc(section.id)}" title="Figma: ${esc(name)}">
         <span>SECCIÓN ${esc(section.type)} · ${esc(section.id)}</span>${chips ? `<div class="fp-chips">${chips}</div>` : ''}</div>`;
     }),
+    // Una región anidada en la capa de una sección va encima de ella.
+    ...shot.layout.filter((l) => l.nested).map(layoutLayer),
     ...shot.ctas.map(({ action, id, box }) => renderCta(action, id, 'fp-l fp-l-cta', at(box))),
     ...shot.links.map((link) => (link.match ? renderCta(link.match.action, link.match.id, 'fp-l fp-l-cta', at(link.box)) : renderProtoLink(link)))
   ];
@@ -379,7 +411,7 @@ function renderHierarchy(ctx, shot, issues) {
 
   const regions = (ctx.layoutDoc?.data?.regions ?? [])
     .map((r) => {
-      const linked = shot ? (onFrame.has(`L:${r.id}`) ? ' <small class="text-success">en el frame</small>' : r.type === 'outlet' ? '' : ' <small class="fp-muted">sin capa</small>') : '';
+      const linked = shot ? (onFrame.has(`L:${r.id}`) ? ' <small class="text-success">en el frame</small>' : r.type === 'outlet' ? '' : ' <small class="fp-muted" title="Sin capa en el frame: el clic no tiene qué resaltar. Añade a la región el enlace de su nodo (Copy link to selection).">sin capa · falta reference.figma</small>') : '';
       return `<li>${node('región', `${esc(r.type)} · <b>${esc(r.id)}</b>`, r.type === 'outlet' ? ' <small>← aquí va la página</small>' : linked, `data-node="${r.type === 'outlet' ? 'P' : `L:${esc(r.id)}`}"`)}</li>`;
     })
     .join('');
@@ -469,6 +501,11 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl }) {
         shot.loose.length ? `Capas de página sin sección: ${esc(shot.loose.map((l) => l.name).join(', '))}.` : ''
       }</p>`
     : '';
+  const layoutGaps = shot && (shot.missing.length || shot.wraps.length)
+    ? `<p class="fp-gaps fp-warn">${shot.missing.length ? `Regiones del layout sin capa en el frame: <b>${esc(shot.missing.join(', '))}</b> (añade su <code>reference.figma</code>). ` : ''}${
+        shot.wraps.length ? `Secciones que citan un nodo que incluye una región del layout: <b>${esc(shot.wraps.map((w) => `${w.section} ⊃ ${w.region}`).join(', '))}</b> (cita el nodo interior de la sección).` : ''
+      }</p>`
+    : '';
   const proto = shot && (shot.protoOnly.length || shot.specOnly.length)
     ? `<p class="fp-gaps fp-warn">${shot.protoOnly.length ? `El prototipo de Figma enlaza y el spec no lo declara: <b>${esc(shot.protoOnly.join(' · '))}</b>. ` : ''}${
         shot.specOnly.length ? `El spec navega y el prototipo no lo enlaza: <b>${esc(shot.specOnly.join(' · '))}</b>.` : ''
@@ -481,7 +518,7 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl }) {
       <main class="fp-main">
         ${renderContextBar(ctx, shot)}
         <div class="fp-canvas">${canvas}</div>
-        ${foreign}${proto}${gaps}
+        ${foreign}${layoutGaps}${proto}${gaps}
         ${image ? `<details class="fp-canvas fp-ref"><summary>Captura de referencia</summary><img src="${esc(image)}" alt="Captura de referencia de ${esc(ctx.pageTitle)}" loading="lazy"></details>` : ''}
         ${renderModals(ctx)}
       </main>
@@ -796,6 +833,67 @@ ${stylesheets.map((href) => `<link rel="stylesheet" href="${esc(href)}">`).join(
 `;
 }
 
+/** El lienzo de cada página con frame de Figma: Map<archivo de la página, pageShot>. */
+export function pageShots(model, figma) {
+  const shots = new Map();
+  if (!figma) return shots;
+  const layoutKeys = layoutLayerKeys(model, figma);
+  // Frame de Figma → página, para saber a qué página lleva cada enlace del prototipo.
+  const framePages = new Map();
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      const key = nodeKey(page.data?.reference?.figma);
+      if (key) framePages.set(key, `${module.name}/${page.name}`);
+    }
+  }
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      const shot = page.data ? pageShot(model, module, page, figma, { layoutKeys, framePages }) : null;
+      if (shot) shots.set(page.file, shot);
+    }
+  }
+  return shots;
+}
+
+/**
+ * CHK-FIGMA-REGION: lo que impide ver y medir el layout sobre los frames. Una región (no outlet) que no tiene
+ * capa en el frame de ninguna de sus páginas (el clic en el preview no resalta nada y la puerta de fidelidad no
+ * la mide), y una sección que cita un nodo que incluye una región (su ancla mediría también la región).
+ * @returns [{ id, file, message }] con el archivo absoluto del layout o de la página
+ */
+export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma)) {
+  const issues = [];
+  const byLayout = new Map();
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      const shot = shots.get(page.file);
+      if (!shot) continue;
+      const layout = layoutOf(model, module, page);
+      if (layout) {
+        const entry = byLayout.get(layout.file) ?? byLayout.set(layout.file, { layout, missing: null }).get(layout.file);
+        entry.missing = entry.missing ? entry.missing.filter((id) => shot.missing.includes(id)) : [...shot.missing];
+      }
+      for (const { section, region } of shot.wraps) {
+        issues.push({
+          id: 'CHK-FIGMA-REGION',
+          file: page.file,
+          message: `sections.${section}: su reference.figma es un nodo que incluye la región ${region} del layout; cita el nodo interior de la sección`
+        });
+      }
+    }
+  }
+  for (const [file, { layout, missing }] of byLayout) {
+    for (const id of missing) {
+      issues.push({
+        id: 'CHK-FIGMA-REGION',
+        file,
+        message: `la región ${id} del layout ${layout.name} no tiene capa en el frame de sus páginas: añade su reference.figma (Copy link to selection sobre su nodo)`
+      });
+    }
+  }
+  return issues;
+}
+
 /**
  * El preview completo de una app como un único documento HTML.
  *
@@ -815,22 +913,7 @@ export function renderPreview(model, { report = { errors: [], warnings: [], pend
   }
   const issuesFor = (file) => byFile.get(rel(file)) ?? [];
 
-  const layoutKeys = layoutLayerKeys(model, figma);
-  // Frame de Figma → página, para saber a qué página lleva cada enlace del prototipo.
-  const framePages = new Map();
-  for (const module of model.modules) {
-    for (const page of module.pages) {
-      const key = nodeKey(page.data?.reference?.figma);
-      if (key) framePages.set(key, `${module.name}/${page.name}`);
-    }
-  }
-  const shots = new Map();
-  for (const module of model.modules) {
-    for (const page of module.pages) {
-      const shot = page.data && figma ? pageShot(model, module, page, figma, { layoutKeys, framePages }) : null;
-      if (shot) shots.set(page.file, shot);
-    }
-  }
+  const shots = pageShots(model, figma);
 
   const app = model.manifest.data ?? {};
   const themes = { light: app.theme?.default ?? 'feel-light', dark: app.theme?.dark ?? 'feel-dark' };
