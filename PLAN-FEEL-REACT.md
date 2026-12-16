@@ -242,6 +242,23 @@ sola cuando la tarea encaja (también fuera de la orquestación): `feel-ui`, `fe
 `@feel-system/ui` leídas de su CSS, con el componente de common que las envuelve: la librería no está en npm y el
 agente no tiene otro sitio donde consultarla.
 
+### I13 — Fidelidad medida: contenido del diseño en los mocks y puerta de fidelidad
+Lo destapó `ecomerce`: la app salía muy lejos del frame y nada lo paraba. Las causas eran del generador. Los mocks
+eran relleno («Name 1», imágenes rotas). El builder dejaba lo estático del frame (logo, fotos, cabecera, pie) como
+*designGap*. El revisor ignoraba las imágenes. Y I9 no medía nada porque los datos diferían.
+1. **Contenido del diseño en el contrato**: `feel contract examples <servicio>` (feel-core) lee de Figma cada
+   colección con `reference.figma` y escribe el `example` del provisional, con las imágenes en
+   `contracts/<servicio>/media/`. El modelo las publica en `/feel-media/<servicio>/` y el generador las copia a
+   `public/`. Los campos de imagen sin ejemplo dan un SVG de relleno, no una URL rota.
+2. **Recursos estáticos**: `feel figma export` (también `feel-react figma export`) renderiza nodos a archivos. El
+   builder dibuja lo estático del frame con ellos y solo es *designGap* lo que implica datos o comportamiento.
+3. **Puerta de fidelidad** (`npm run design:fidelity`): la build lee de Figma (con caché) el render de cada frame
+   y la caja e imágenes de cada sección y región con nodo propio. El runner neutral de feel-core captura la
+   página al ancho del frame y mide cada ancla (`data-feel-section` / `data-feel-region`, sembradas en las
+   vistas): presencia y orden, geometría, imágenes y similitud (SSIM a 64 px + color medio). Las excepciones las
+   escribe el agente, con su motivo, y las valida el revisor. Es el paso d de cada unidad y una puerta final. El
+   revisor de diseño parte de su informe.
+
 ## Verificación
 
 - `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
@@ -272,6 +289,7 @@ agente no tiene otro sitio donde consultarla.
 | I9 — verificación visual contra Figma | hecho | `screensPlan` en `feel-core/src/gen/acceptance.js` → `accept/design-screens.gen.ts` + `design-screens.gen.json` (unidad → frame → captura), `npm run design:screens` (proyecto Playwright `screens`, ancho `FEEL_SCREEN_WIDTH`); agente `feel-react-design-reviewer` con rúbrica; fase 7 de la skill (2 ciclos visuales); `react-check` comprueba que salen las capturas |
 | I10 — orquestación por módulo | hecho | `workUnits` en `feel-react/src/scaffold/agent.js` (shell + módulos en orden de navegación, tandas de 6 páginas); skill secuencial: constructor → revisión de código → puertas del módulo → revisión de diseño, por unidad; el constructor sin `commonRequests` (`commonChanges`); `design-screens.gen.json` con `module` |
 | I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-sync-contract` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
+| I13 — fidelidad medida | hecho | `feel contract examples` (`feel-core/src/lib/design-examples.js`), `/feel-media` en `gen/model.js` + `mediaFiles` (react y expo), `feel figma export` (`commands/figma.js`), puerta en `lib/design-frames.js` + `gen/fidelity.js` + `gen/fidelity-runner.ts.txt`, anclas en `pages.js`/`layouts.js`, regla `fidelity` de `feel-check.js`; guía de builder, revisor y skill; tests en `feel-core/test/{design-examples,fidelity}.test.js` y `feel-react/test/fidelity.test.js`. Probada sobre `ecomerce`: suspende hero, cabecera, marcas, banner, Instagram y pie (similitud 0,30–0,56) y aprueba las rejillas con las fotos del diseño (0,74–0,78) |
 | I12 — skills de la pila | hecho | `assets/skills/{feel-ui,feel-react-data,feel-react-routing,feel-react-forms,feel-react-state}`, `STACK_SKILLS`/`stackSkills` y tokens de versión en `src/scaffold/agent.js`; `src/scaffold/ui-classes.js` → `docs/feel/ui-classes.md`; builder y revisores aplican «clase de feel-ui antes que utilidades»; tests en `test/agent.test.js` |
 
 ## Decisiones tomadas durante la implementación
@@ -389,3 +407,16 @@ agente no tiene otro sitio donde consultarla.
 - **I12: `ui-classes.md` sale del CSS fuente de feel-ui** (`src/components/*.css` en este repo; las hojas compiladas
   en un paquete instalado) y no de `class.json`: este se queda fuera del paquete publicado y mezcla clases de otros
   componentes (`btn` dentro de `menu`).
+- **I13: la fidelidad se mide además de juzgarse** (matiza I9). Con los mocks llevando el contenido del frame, la
+  captura y el render son comparables. Se mide por sección (geometría, imágenes, SSIM en grises a 64 px de ancho
+  + color medio), no píxel a píxel: tolera fuentes y antialiasing. Umbrales por defecto calibrados en `ecomerce`:
+  similitud ≥ 0,6 por ancla y ≥ 0,55 la página, geometría ±max(24 px, 10 %), altura de página ±15 %. El orden
+  solo se compara entre anclas que no se solapan en el frame (un hero que envuelve la cabecera).
+- **I13: anclas `display: contents`** en las vistas sembradas: marcan la sección sin crear caja; el runner mide la
+  unión de las cajas de sus hijos.
+- **I13: `feel contract examples` solo en provisionales**: los ejemplos de un contrato real son del backend. El
+  reparto de textos es genérico (enum, números con el tachado al precio anterior, el texto que cambia entre
+  registros como nombre; los ocultos solo si no hay visibles), sin nombres de dominio.
+- **I13: el render de los frames se cachea en `specs/<app>/.preview/fidelity/`** (no se versiona): `check` y una
+  build sin token usan lo guardado, o lo de `feel preview --figma`; sin nada, la página queda sin frame y la
+  puerta la salta diciéndolo.

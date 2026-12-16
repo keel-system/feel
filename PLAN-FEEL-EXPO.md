@@ -289,6 +289,16 @@ paso a paso con el agente.
 - **Riesgo anotado para E5**: `http.ts` usa `AbortSignal.any` y `AbortSignal.timeout`. RN 0.88 los implementa
   (`src/private/webapis/dom/abort-api`) y su `URL` toma tal cual una URL absoluta; falta confirmarlo en un build real.
 
+### Fidelidad del diseño (I13 de feel-react)
+
+- **Las imágenes de los ejemplos del contrato** (`feel contract examples`) se publican igual que en feel-react, en
+  `public/feel-media/<servicio>/` (`mediaFiles` de feel-react/shared): la exportación web, la aceptación y las
+  capturas las enseñan. **En nativo no cargan**: la URL es relativa al servidor web. Para verlas en el teléfono, los
+  mocks tendrán que dar la URL absoluta del servidor de desarrollo (pendiente).
+- **La puerta de fidelidad (`design:fidelity`) no se emite en Expo**: mide el DOM de la web por sus anclas
+  `data-feel-*`, y las vistas de React Native no las llevan. Los agentes de Expo sí reciben la guía de contenido
+  estático (logo, imágenes, iconos y enlaces del frame, exportados con `feel-react figma export`).
+
 ### E12
 
 - **Una sola fixture para los dos generadores**: la `store` de feel-react gana el bloque `mobile` (`navigation: drawer`
