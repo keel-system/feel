@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import pc from 'picocolors';
 import { requireWorkspace } from '../lib/assets.js';
 import { listApps, loadApp, resolveAppDir, sectionActions, walkSections } from '../lib/app.js';
-import { fetchFigma } from '../lib/figma-api.js';
+import { fetchFigma, figmaToken } from '../lib/figma-api.js';
 import { parseFigmaUrl } from '../lib/figma.js';
 import { appSummary, layoutOf, renderPreview, renderProjectIndex } from '../lib/preview.js';
 import { validateApp } from '../lib/validate-app.js';
@@ -65,19 +65,6 @@ function openInBrowser(file) {
       ? ['cmd', ['/c', 'start', '""', file]]
       : [process.platform === 'darwin' ? 'open' : 'xdg-open', [file]];
   spawn(cmd, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: process.platform === 'win32' }).unref();
-}
-
-/** El token de Figma: del entorno o, si no lo trae, del .env del workspace (ignorado por git). */
-function figmaToken(root) {
-  const envFile = path.join(root, '.env');
-  if (!process.env.FIGMA_TOKEN && fs.existsSync(envFile)) process.loadEnvFile(envFile);
-  const token = process.env.FIGMA_TOKEN;
-  if (!token) {
-    throw new Error(
-      '--figma necesita un token de Figma: FIGMA_TOKEN en el entorno o en el .env del workspace (Figma → Settings → Security → Personal access tokens, con lectura de archivos).'
-    );
-  }
-  return token;
 }
 
 const previewIndex = (root, name) => path.join(root, 'specs', name, PREVIEW_DIR, 'index.html');
@@ -169,7 +156,7 @@ export async function preview(target, { out, open = false, figma: withFigma = fa
 
   if (!all) {
     const appDir = resolveAppDir(root, target, { how: 'feel preview <app>, o todas con feel preview --all' });
-    const token = withFigma ? figmaToken(root) : null;
+    const token = withFigma ? figmaToken(root, '--figma') : null;
     const name = path.basename(appDir);
     // El selector solo lista las apps que ya tienen preview: así no hay enlaces rotos.
     const others = names.filter((n) => n !== name && fs.existsSync(previewIndex(root, n)));
@@ -183,7 +170,7 @@ export async function preview(target, { out, open = false, figma: withFigma = fa
   if (target) throw new Error('--all pinta todas las apps: no le pases una app.');
   if (out) throw new Error('--all escribe cada preview en specs/<app>/.preview: no admite --out.');
   if (names.length === 0) throw new Error('No hay ninguna app en specs/. Crea una con `feel new <app>`.');
-  const token = withFigma ? figmaToken(root) : null;
+  const token = withFigma ? figmaToken(root, '--figma') : null;
   const summaries = [];
   for (const name of names) {
     const apps = names.length > 1 ? { current: name, others: names.filter((n) => n !== name), project: true } : { current: name, others: [], project: true };

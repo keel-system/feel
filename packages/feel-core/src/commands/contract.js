@@ -4,7 +4,11 @@ import pc from 'picocolors';
 import { APP_FILE, requireWorkspace } from '../lib/assets.js';
 import YAML from 'yaml';
 import { loadApp, operationUsage, resolveAppDir } from '../lib/app.js';
-import { CONTRACT_FILES, compareContracts, contractDir, loadContract } from '../lib/contracts.js';
+import { CONTRACT_FILES, compareContracts, contractDir, deref, loadContract, responseSchema } from '../lib/contracts.js';
+import { assignTexts, buildRow, exampleBody, exampleTargets, extractRecords, rowProperties, rowSchemaOf, shownSlots } from '../lib/design-examples.js';
+import { fetchNodeTrees, figmaToken, renderNodes } from '../lib/figma-api.js';
+import { collectionOf } from '../gen/model.js';
+import { sampleFromSchema } from '../gen/samples.js';
 import { PROVISIONAL_COPY, deriveProvisional, isProvisional, provisionalDocument } from '../lib/provisional.js';
 import { assertName } from '../lib/scaffold.js';
 import { readDocument, writeDocument } from '../lib/yaml.js';
@@ -163,6 +167,96 @@ export function fakeContract(service, { app, unassigned = false } = {}) {
   console.log(pc.yellow(`! Contrato PROVISIONAL de ${service}: ${operations.length} operación(es) derivadas de las demandas.`));
   console.log(pc.dim('  Revisa tipos y ejemplos con el diseñador; entrégalo al backend como propuesta (feel needs).'));
   console.log(pc.dim(`  Cuando llegue el real: /feel-sync-contract ${service} <origen>.`));
+}
+
+/** Carpeta, junto al contrato, de las imágenes de sus ejemplos: el valor de un campo de imagen es `media/<archivo>`. */
+export const CONTRACT_MEDIA = 'media';
+
+/**
+ * `feel contract examples <servicio>`: el contenido que el diseño enseña en cada colección que lee del servicio
+ * (tarjetas, filas) pasa a ser el `example` de la respuesta de su operación, con las imágenes renderizadas desde
+ * Figma en contracts/<servicio>/media/. Los mocks, la aceptación y las capturas enseñan entonces lo mismo que el
+ * frame. Solo en contratos provisionales: los ejemplos de un contrato real son del backend.
+ */
+export async function examplesContract(service, { app, fetch: fetchFn } = {}) {
+  const root = requireWorkspace();
+  assertName(service, 'El nombre del servicio');
+  const appDir = resolveAppDir(root, app, { how: '--app <app>' });
+  const contract = loadContract(root, service);
+  if (contract.error) throw new Error(`contracts/${service}: ${contract.error}. Deriva antes el provisional con feel contract fake ${service}.`);
+  if (!isProvisional(contract.doc)) {
+    throw new Error(`contracts/${service} es el contrato real del backend: sus ejemplos son del backend, no del diseño. feel contract examples solo completa provisionales.`);
+  }
+
+  const targets = exampleTargets(loadApp(appDir), service);
+  if (targets.length === 0) {
+    throw new Error(`Ninguna colección (cards, list, table) de ${service} con reference.figma y node-id: no hay de dónde sacar ejemplos.`);
+  }
+  const token = figmaToken(root, 'feel contract examples');
+  const options = { token, ...(fetchFn ? { fetch: fetchFn } : {}) };
+  const { doc } = contract;
+  const mediaDir = path.join(contractDir(root, service), CONTRACT_MEDIA);
+  const file = readDocument(contract.file);
+  const rel = (p) => path.relative(root, p).split(path.sep).join('/');
+  let written = 0;
+
+  for (const [fileKey, group] of Map.groupBy(targets, (t) => t.fileKey)) {
+    const trees = await fetchNodeTrees(fileKey, group.map((t) => t.nodeId), options);
+    for (const target of group) {
+      const tree = trees.get(target.nodeId);
+      const found = contract.operations.get(target.operationId);
+      const schema = found ? responseSchema(doc, found.operation) : null;
+      const label = `${pc.dim(target.where)} → ${pc.cyan(`${service}.${target.operationId}`)}`;
+      if (!tree || !schema) {
+        console.log(`  ${pc.yellow('!')} ${label}: ${!tree ? `el nodo ${target.nodeId} no existe en Figma` : 'la operación no tiene respuesta JSON'}`);
+        continue;
+      }
+      const records = extractRecords(tree);
+      const where = collectionOf(sampleFromSchema(doc, schema));
+      const rowSchema = where.found ? rowSchemaOf(doc, schema, where.path) : null;
+      if (records.length === 0 || !rowSchema) {
+        console.log(`  ${pc.yellow('!')} ${label}: ${records.length === 0 ? 'no encuentro registros repetidos en el frame' : 'la respuesta no tiene una colección'}`);
+        continue;
+      }
+
+      const { image, fields } = shownSlots(target.section);
+      const { properties } = rowProperties(doc, rowSchema);
+      const imageField = image && properties[image] ? image : null;
+      // Las imágenes de esta operación se rehacen enteras: las de una extracción anterior sobran.
+      fs.mkdirSync(mediaDir, { recursive: true });
+      for (const old of fs.readdirSync(mediaDir).filter((f) => f.startsWith(`${target.operationId}-`))) fs.rmSync(path.join(mediaDir, old));
+      const renders = imageField ? await renderNodes(fileKey, records.map((r) => r.image).filter(Boolean), { ...options, format: 'jpg', scale: 2 }) : new Map();
+
+      const unmatched = new Set();
+      const rows = records.map((record, i) => {
+        const { values, unmatched: missing } = assignTexts(record, fields, properties);
+        missing.forEach((m) => unmatched.add(m));
+        const buffer = record.image ? renders.get(record.image) : null;
+        if (imageField && buffer) {
+          const name = `${target.operationId}-${i + 1}.jpg`;
+          fs.writeFileSync(path.join(mediaDir, name), buffer);
+          values[imageField] = `${CONTRACT_MEDIA}/${name}`;
+        } else if (imageField) unmatched.add(imageField);
+        return buildRow(doc, rowSchema, values, i + 1);
+      });
+
+      const status = Object.keys(found.operation.responses ?? {}).filter((c) => /^2\d\d$/.test(c)).sort()[0];
+      const content = deref(doc, found.operation.responses[status])?.content ?? {};
+      const media = content['application/json'] ? 'application/json' : Object.keys(content).find((t) => t.endsWith('+json'));
+      const at = ['paths', found.path, found.method.toLowerCase(), 'responses', status, 'content', media];
+      file.deleteIn([...at, 'examples']);
+      file.setIn([...at, 'example'], file.createNode(exampleBody(doc, schema, rows)));
+      written++;
+      const partial = unmatched.size ? pc.yellow(` · el diseño no enseña ${[...unmatched].join(', ')} en algún registro (se omite, o se rellena si es obligatorio)`) : '';
+      console.log(`  ${pc.green('~')} ${label}: ${rows.length} registro(s)${imageField ? `, ${renders.size} imagen(es)` : ''}${partial}`);
+    }
+  }
+
+  if (written === 0) throw new Error('No saqué ningún ejemplo del diseño: revisa los avisos.');
+  writeDocument(contract.file, file);
+  console.log(`  ${pc.green('~')} ${rel(contract.file)}${fs.existsSync(mediaDir) ? pc.dim(` · imágenes en ${rel(mediaDir)}/`) : ''}`);
+  console.log(pc.green(`✔ ${written} operación(es) de ${service} con los ejemplos del diseño.`));
+  console.log(pc.dim('  Regenera el front (build --refresh) para que los mocks los sirvan.'));
 }
 
 export function listContracts() {

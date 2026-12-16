@@ -91,7 +91,7 @@ Cada sección con datos cita una operación de un contrato (`<servicio>.<operati
 |---|---|
 | El backend ya tiene el contrato | `feel contract add <servicio> --from <openapi.yaml \| carpeta \| workspace keel>` |
 | El endpoint aún no existe | La sección declara `needs` (qué envía y qué recibe). `feel needs tienda` deja `specs/tienda/API-NEEDS.md` para el backend. La app no pasa `--ready` hasta tenerlo |
-| No existe, pero el front no puede esperar | `feel contract fake <servicio>`: deriva de los `needs` un contrato **provisional** marcado. La app pasa `--ready` con un aviso, el front se genera contra mocks y el contrato va al backend como propuesta en `API-NEEDS.md` |
+| No existe, pero el front no puede esperar | `feel contract fake <servicio>`: deriva de los `needs` un contrato **provisional** marcado. La app pasa `--ready` con un aviso, el front se genera contra mocks y el contrato va al backend como propuesta en `API-NEEDS.md`. Después, `feel contract examples <servicio>` le lleva el contenido de ejemplo del frame (textos e imágenes de Figma), que es lo que enseñarán los mocks |
 
 El diseño está listo cuando `feel validate tienda --ready` pasa.
 

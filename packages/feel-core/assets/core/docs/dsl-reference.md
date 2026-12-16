@@ -366,6 +366,13 @@ demanda de la que sale. Cada `needs` pasa a su `operation`, la app pasa `--ready
 `CHK-CONTRACT-PROVISIONAL`) y el front se genera contra mocks. Ese contrato es también la propuesta para el
 backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las operaciones.
 
+**Ejemplos del diseño.** `feel contract examples <servicio>` (con `FIGMA_TOKEN`) lee de Figma el frame de cada
+colección (`cards`, `list`, `table`) que use una operación del provisional y lleva su contenido al `example` de
+la respuesta: un registro por tarjeta o fila, con sus textos repartidos entre los campos que la sección muestra
+(`item` o `columns`) según su tipo en el contrato, y las imágenes renderizadas en `contracts/<servicio>/media/`
+(el campo vale `media/<archivo>`). Los mocks, la aceptación y las capturas del front enseñan así lo mismo que el
+frame. Revisa con el diseñador lo que salió; repetirlo rehace los ejemplos. Un contrato real no se toca.
+
 ### Acciones
 
 | `kind` | Requiere | Hace |

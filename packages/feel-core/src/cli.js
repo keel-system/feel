@@ -5,7 +5,7 @@ import { packageVersion } from './lib/assets.js';
 import { init } from './commands/init.js';
 import { createApp } from './commands/new.js';
 import { addFragment, addLayout, addModule, addPage } from './commands/add.js';
-import { addContract, fakeContract, listContracts } from './commands/contract.js';
+import { addContract, examplesContract, fakeContract, listContracts } from './commands/contract.js';
 import { addDesignFile } from './commands/design.js';
 import { migrate } from './commands/migrate.js';
 import { extractTranslations } from './commands/i18n.js';
@@ -105,6 +105,13 @@ contract
   .option('--app <app>', 'app cuyas demandas se derivan (por defecto, la única de specs/)')
   .option('--unassigned', 'incluye también las demandas sin servicio', false)
   .action(run((service, options) => fakeContract(service, options)));
+
+contract
+  .command('examples')
+  .description('Lleva a un contrato PROVISIONAL el contenido de ejemplo del diseño: textos e imágenes de cada colección, leídos de Figma (FIGMA_TOKEN)')
+  .argument('<servicio>', 'servicio cuyo contrato provisional se completa')
+  .option('--app <app>', 'app cuyas colecciones se leen (por defecto, la única de specs/)')
+  .action(run((service, options) => examplesContract(service, options)));
 
 contract
   .command('list', { isDefault: true })

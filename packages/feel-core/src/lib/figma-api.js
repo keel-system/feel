@@ -208,3 +208,61 @@ export async function fetchFigma(requests, { token, cacheDir, api = 'https://api
   fs.writeFileSync(path.join(cacheDir, CACHE_FILE), JSON.stringify(cache));
   return { frames, nodes, warnings };
 }
+
+/**
+ * El token de Figma: del entorno o, si no lo trae, del .env del workspace (ignorado por git). `purpose` dice en
+ * el error qué lo pedía.
+ */
+export function figmaToken(root, purpose = 'Leer Figma') {
+  const envFile = path.join(root, '.env');
+  if (!process.env.FIGMA_TOKEN && fs.existsSync(envFile)) process.loadEnvFile(envFile);
+  const token = process.env.FIGMA_TOKEN;
+  if (!token) {
+    throw new Error(
+      `${purpose} necesita un token de Figma: FIGMA_TOKEN en el entorno o en el .env del workspace (Figma → Settings → Security → Personal access tokens, con lectura de archivos).`
+    );
+  }
+  return token;
+}
+
+const figmaApi = (api) => api ?? process.env.FIGMA_API_URL ?? 'https://api.figma.com';
+
+/**
+ * El árbol completo de cada nodo pedido (node-id de URL, 12-34), para quien necesita algo más que el resumen
+ * del preview: textos, rellenos de imagen, tachados. Devuelve Map<nodeId, document>; un nodo que no existe no está.
+ */
+export async function fetchNodeTrees(fileKey, nodeIds, { token, api, fetch: fetchFn = globalThis.fetch }) {
+  const ids = [...new Set(nodeIds)];
+  const tree = await getJson(fetchFn, `${figmaApi(api)}/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(ids.map(apiNodeId).join(','))}`, token);
+  const out = new Map();
+  for (const id of ids) {
+    const document = tree.nodes?.[apiNodeId(id)]?.document;
+    if (document) out.set(id, document);
+  }
+  return out;
+}
+
+/**
+ * Render de nodos a archivo (png, jpg o svg), tal como se ven en Figma: recorte, máscara y efectos incluidos.
+ * Devuelve Map<nodeId, Buffer>; el que Figma no pudo renderizar no está.
+ */
+export async function renderNodes(fileKey, nodeIds, { token, api, format = 'png', scale = 2, fetch: fetchFn = globalThis.fetch }) {
+  const ids = [...new Set(nodeIds)];
+  const out = new Map();
+  if (ids.length === 0) return out;
+  const scaleParam = format === 'svg' ? '' : `&scale=${scale}`;
+  const images = await getJson(
+    fetchFn,
+    `${figmaApi(api)}/v1/images/${fileKey}?ids=${encodeURIComponent(ids.map(apiNodeId).join(','))}&format=${format}${scaleParam}`,
+    token
+  );
+  if (images.err) throw new Error(`Figma no pudo renderizar: ${images.err}`);
+  for (const id of ids) {
+    const url = images.images?.[apiNodeId(id)];
+    if (!url) continue;
+    const response = await fetchFn(url);
+    if (!response.ok) throw new Error(`No pude descargar el render de ${id} (${response.status}).`);
+    out.set(id, Buffer.from(await response.arrayBuffer()));
+  }
+  return out;
+}

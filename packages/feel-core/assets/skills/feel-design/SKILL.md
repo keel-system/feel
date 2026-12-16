@@ -85,8 +85,11 @@ Cuando encuentres una de ellas:
      `feel contract fake <servicio>`. Deriva de las demandas de ese servicio un `contracts/<servicio>/openapi.yaml`
      **marcado como provisional** (una operación por demanda, con lo que la sección envía y muestra) y cambia
      cada `needs` por su `operation`. Enséñale al diseñador las operaciones que salieron (método, ruta, campos) y
-     corrige con él los tipos o ejemplos que no encajen editando ese archivo; no añadas operaciones que ninguna
-     pantalla use. Si después aparecen más demandas del mismo servicio, vuelve a ejecutarlo: añade las nuevas.
+     corrige con él los tipos que no encajen editando ese archivo (un precio es `number`, una etiqueta con valores
+     fijos lleva `enum`); no añadas operaciones que ninguna pantalla use. Después, si las colecciones tienen
+     `reference.figma` y hay `FIGMA_TOKEN`, ejecuta `feel contract examples <servicio>`: lleva al contrato el
+     contenido que enseña el frame (textos e imágenes de cada tarjeta o fila) para que el front generado se vea
+     como el diseño. Repásalo con el diseñador y corrige a mano lo que la lectura no haya acertado. Si después aparecen más demandas del mismo servicio, vuelve a ejecutarlo: añade las nuevas.
      La app pasa `--ready` con el aviso `CHK-CONTRACT-PROVISIONAL`, el front se genera contra mocks, y `feel
      needs` deja el contrato en `API-NEEDS.md` como propuesta para el backend. Cuando llegue el real,
      `/feel-sync-contract` lo sustituye y remapea.
