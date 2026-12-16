@@ -106,6 +106,28 @@ const contains = (outer, inner) =>
 
 const sameBox = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.w - b.w) <= 1 && Math.abs(a.h - b.h) <= 1;
 
+/**
+ * Una caja sin las regiones que la cruzan de lado a lado y tocan uno de sus bordes: un footer o un header
+ * (todo el ancho, abajo o arriba) o una sidebar (todo el alto, a un lado). Una región en medio no recorta nada.
+ */
+function trimBox(box, regions) {
+  if (!box) return box;
+  let { x, y } = box;
+  let right = box.x + box.w;
+  let bottom = box.y + box.h;
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  for (const r of regions) {
+    if (!contains({ x, y, w: right - x, h: bottom - y }, r)) continue;
+    const wide = near(r.x, x) && near(r.x + r.w, right);
+    const tall = near(r.y, y) && near(r.y + r.h, bottom);
+    if (wide && near(r.y + r.h, bottom)) bottom = r.y;
+    else if (wide && near(r.y, y)) y = r.y + r.h;
+    else if (tall && near(r.x + r.w, right)) right = r.x;
+    else if (tall && near(r.x, x)) x = r.x + r.w;
+  }
+  return bottom > y && right > x ? { x, y, w: right - x, h: bottom - y } : box;
+}
+
 const union = (boxes) => {
   if (!boxes.length) return null;
   const x = Math.min(...boxes.map((b) => b.x));
@@ -241,6 +263,8 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     if (region && shapes.some((s) => s.region === region)) continue;
     shapes.push({ name: l.name, region, node: region ? `L:${region.id}` : `L:~${l.name}`, box: pct(l.box), nested: false });
   }
+  // La página es lo que queda entre las regiones: sin las anidadas en un envoltorio que toquen su borde.
+  const pageBox = trimBox(union(pageLayers.map((l) => l.box)), byRef.filter(({ node }) => !frame.children.some((c) => sameBox(c.box, node.box))).map(({ node }) => node.box));
   // Lo que impide medir el layout: una región sin capa, o una sección que cita un nodo que la incluye.
   const missing = regions.filter((r) => r.type !== 'outlet' && !shapes.some((s) => s.region === r)).map((r) => r.id);
   const wraps = sections.flatMap(({ section, node }) =>
@@ -287,7 +311,7 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     layout: shapes,
     missing,
     wraps,
-    page: union(pageLayers.map((l) => l.box)) && pct(union(pageLayers.map((l) => l.box))),
+    page: pageBox && pct(pageBox),
     sections: sections.map(({ section, node }) => ({ section, name: node.name, box: pct(node.box) })),
     loose: loose.map((l) => ({ name: l.name, box: pct(l.box) })),
     ctas,

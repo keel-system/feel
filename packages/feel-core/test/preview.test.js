@@ -345,6 +345,8 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     assert.equal(first.warned.length, 1, first.warned.join('\n'));
     assert.match(first.warned[0], /main\.layout\.feel\.yaml: la región footer del layout main no tiene capa en el frame/);
     assert.match(first.html, /Regiones del layout sin capa en el frame: <b>footer<\/b>/);
+    // Sin saber dónde está el pie, la página llega hasta abajo.
+    assert.match(first.html, /fp-l-page" style="left:0\.00%;top:12\.50%;width:100\.00%;height:87\.50%" data-node="P"/);
     assert.match(first.html, /data-node="L:footer"><em>REGIÓN<\/em> footer · <b>footer<\/b> <small class="fp-muted" title="[^"]*">sin capa · falta reference\.figma/);
 
     // Con su reference.figma, el pie se dibuja aunque esté anidado; la sección que lo envuelve se señala.
@@ -353,6 +355,8 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     });
     const second = await run();
     assert.match(second.html, /fp-l-layout" style="left:0\.00%;top:87\.50%;width:100\.00%;height:12\.50%" data-node="L:footer"/);
+    // Y la página acaba donde empieza el pie, aunque el envoltorio lo incluya.
+    assert.match(second.html, /fp-l-page" style="left:0\.00%;top:12\.50%;width:100\.00%;height:75\.00%" data-node="P"/);
     assert.equal(second.warned.length, 1, second.warned.join('\n'));
     assert.match(second.warned[0], /product-list\.page\.feel\.yaml: sections\.form: su reference\.figma es un nodo que incluye la región footer/);
 
