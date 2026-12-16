@@ -59,7 +59,8 @@ variant over changing an existing one; when you must change one, check the other
 4. **Write the views.** Compose the section hooks already imported by each seeded view (`use<Section>Section`);
    keep every text from `messages`; keep the `AsyncBoundary` around each data section; links with typed
    `<Link>`; no logic that duplicates a hook (fetching, validation, navigation after submit). Shell first:
-   tokens in `theme.css`, then the app layouts.
+   tokens in `theme.css`, then the app layouts. Only the themes `theme.css` declares: without a dark one, never
+   add a dark mode.
 5. **Pass the acceptance of your module.** `accept/<module>/*.accept.gen.ts` is generated from the spec and is
    the oracle: it finds things only by role, label, the spec's texts and the URL, so your markup is free as
    long as it honours the accessibility contract below. Run it with

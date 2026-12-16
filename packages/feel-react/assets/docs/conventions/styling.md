@@ -2,8 +2,8 @@
 
 ## One design system: `src/app/theme/theme.css`
 
-It disables the built-in themes of `@feel-system/ui` and declares the two brand themes of the app (light and
-dark), seeded from the base themes of `app.feel.yaml`. **Colors, radii, border widths, sizes and depth are
+It disables the built-in themes of `@feel-system/ui` and declares the brand themes of the app, seeded from the
+base themes of `app.feel.yaml`: a light one and, **only if the design has a dark mode** (`theme.dark`), a dark one. **Colors, radii, border widths, sizes and depth are
 defined only there.**
 
 When composing from Figma, read its variables (the Figma MCP server's `get_variable_defs`) and map them to
@@ -21,8 +21,8 @@ the theme tokens:
 | control size, border width | `--size-field`, `--size-selector`, `--border` |
 | depth, noise | `--depth`, `--noise` |
 
-Write values in `oklch()` when converting; keep both themes coherent (the dark theme is not an inversion:
-check contrast of every `-content` pair). Fonts go in `theme.css` too (`@theme { --font-sans: … }`).
+Write values in `oklch()` when converting; with a dark theme, keep both coherent (the dark theme is not an
+inversion: check contrast of every `-content` pair). Fonts go in `theme.css` too (`@theme { --font-sans: … }`).
 
 ## In components
 
@@ -36,5 +36,10 @@ check contrast of every `-content` pair). Fonts go in `theme.css` too (`@theme {
 
 ## Light and dark
 
-The theme switches with `data-theme` (see `src/common/stores/ui.store.ts` and `use-theme-sync.ts`). Check
-every composed screen in both themes: a color that only works in one means a raw value slipped in.
+Only when `theme.css` declares a dark theme (the design has one and `app.feel.yaml` declares `theme.dark`). The
+theme switches with `data-theme` (see `src/common/stores/ui.store.ts` and `use-theme-sync.ts`). Check every
+composed screen in both themes: a color that only works in one means a raw value slipped in.
+
+Without a dark theme the app has one theme, also when the system prefers dark. **Do not invent a dark mode the
+design does not have** (dark tokens, plates behind logos, `dark:` variants): if it is needed, it is a design
+decision that comes back through `app.feel.yaml`.

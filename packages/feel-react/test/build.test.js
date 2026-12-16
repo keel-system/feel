@@ -54,7 +54,13 @@ test('design system: colores y medidas solo en el tema', () => {
   const theme = read(ws, 'src/app/theme/theme.css');
   assert.match(theme, /themes: false;/);
   assert.match(theme, /name: "shop-light";\n {2}default: true;/);
-  assert.match(theme, /name: "shop-dark";[\s\S]*?prefersdark: true;/);
+  // Sin theme.dark (el diseño no tiene modo oscuro) hay un solo tema, que no cambia con el sistema. Con él, dos:
+  // lo vigila el golden de store.
+  assert.equal(theme.match(/@plugin "@feel-system\/ui\/theme"/g).length, 1);
+  assert.match(theme, /name: "shop-light";[\s\S]*?prefersdark: false;/);
+  assert.doesNotMatch(theme, /shop-dark/);
+  assert.match(theme, /The design has no dark mode/);
+  assert.doesNotMatch(read(ws, 'src/common/lib/themes.gen.ts'), /dark/);
   assert.match(theme, /--color-primary: oklch\(/);
   for (const file of sources(projectDir(ws)).filter((f) => f.endsWith('.tsx') || f.endsWith('.ts'))) {
     const text = read(ws, file);

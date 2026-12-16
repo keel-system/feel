@@ -29,8 +29,9 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
    (`{{feel:docs}}/ui-classes.md`): a header without `navbar`, a footer without `footer`, a `<details>` without
    `collapse`, glued controls without `join`, a link list without `menu` → use the class.
 2. **Promotion.** Markup duplicated in two modules → promote to `src/common/components/`.
-3. **Theme.** Colors through semantic tokens only; spacing from the scale; nothing that would break in the
-   dark theme (`text-white`, `bg-black`, `text-gray-500` instead of `text-base-content/60`).
+3. **Theme.** Colors through semantic tokens only; spacing from the scale; no raw palette colors (`text-white`,
+   `bg-black`, `text-gray-500` instead of `text-base-content/60`). A dark theme, `dark:` variants or plates behind
+   logos when `theme.css` declares a single theme are `blocking`: the design has no dark mode.
 4. **Fidelity to the spec.** Every section, field, column and action of the spec is rendered; no data or
    behavior on screen that the spec does not declare (that is a design gap, not a feature). Static content of
    the frame (logo, images, icons, header and footer links) is expected. A spec text hidden in the DOM to pass

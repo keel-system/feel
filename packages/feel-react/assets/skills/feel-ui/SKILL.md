@@ -41,6 +41,7 @@ tones, sizes and the common component that wraps it.
 - Colors, radii, sizes and depth live only in `theme.css`; in components use semantic tokens (`bg-base-200`,
   `text-base-content/70`, `rounded-box`). No raw colors, arbitrary values or inline styles: `npm run feel:check`
   fails.
-- Check every screen in the light and the dark theme.
+- Check every screen in each theme of `theme.css`: light and, only if the design has one, dark. Never add a dark
+  theme the design does not have.
 
 Full rules: `{{feel:docs}}/conventions/components.md` and `{{feel:docs}}/conventions/styling.md`.
