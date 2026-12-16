@@ -263,6 +263,25 @@ eran relleno («Name 1», imágenes rotas). El builder dejaba lo estático del f
    encima), fuera del alcance del agente. Las excepciones las escribe el agente, con su motivo, y las valida el
    revisor. Es el paso d de cada unidad y una puerta final. El revisor de diseño parte de su informe.
 
+### I14 — Robustez: lo que destapó la primera app generada con I13
+`feel-test/ecomerce` salió muy fiel: similitud de página 0,956, secciones entre 0,93 y 1,0, y 95 textos comparados
+con 1 desviado. Pero destapó atajos y huecos que en otro diseño saldrían peor:
+1. **Diseño**: tres bloques estáticos se habían declarado `content` con una nota de autoría como texto («Logos de
+   marcas (estáticos).»). La skill `/feel-design` y la referencia dicen ahora que lo visual sin texto propio es
+   `custom`, y que `title`, `content` y `label` son el texto de la pantalla. Además, `feel preview --figma` avisa
+   (`CHK-FIGMA-TEXT`) del texto del spec que no está en su nodo, también si el nodo no tiene texto.
+2. **Agentes**: el agente escondió esas notas en el DOM (`sr-only` y `aria-hidden` a la vez) para aprobar la
+   aceptación. `feel:check` las rechaza (`hidden-text`) y el builder y el revisor de código lo prohíben.
+3. **Puerta**: la tipografía emparejaba sin distinguir mayúsculas («ABOUT US» con «About Us»). Ahora empareja por cómo
+   se lee (`textCase` de Figma) y, entre varios candidatos, por posición. Además mide el desbordamiento
+   (`overflow`) a 1280, 768 y 390 px y nombra a los culpables: en ecomerce, a 390 px se salen la cabecera,
+   «Filter» y «Show All».
+4. **Build**: las imágenes de los mocks iban a producción (`dist/feel-media`, 2,2 MB). Ahora van a
+   `mocks/feel-media/` y las sirve `vite.feel-media.ts` en dev y en preview. `--prune` borra también las carpetas
+   que deja vacías.
+5. **Recursos**: pesaban 3,9 MB. `feel figma export` elige formato y escala por nodo y dice el peso, y `feel:check`
+   avisa de lo que pasa de 400 KB.
+
 ## Verificación
 
 - `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
@@ -293,6 +312,7 @@ eran relleno («Name 1», imágenes rotas). El builder dejaba lo estático del f
 | I9 — verificación visual contra Figma | hecho | `screensPlan` en `feel-core/src/gen/acceptance.js` → `accept/design-screens.gen.ts` + `design-screens.gen.json` (unidad → frame → captura), `npm run design:screens` (proyecto Playwright `screens`, ancho `FEEL_SCREEN_WIDTH`); agente `feel-react-design-reviewer` con rúbrica; fase 7 de la skill (2 ciclos visuales); `react-check` comprueba que salen las capturas |
 | I10 — orquestación por módulo | hecho | `workUnits` en `feel-react/src/scaffold/agent.js` (shell + módulos en orden de navegación, tandas de 6 páginas); skill secuencial: constructor → revisión de código → puertas del módulo → revisión de diseño, por unidad; el constructor sin `commonRequests` (`commonChanges`); `design-screens.gen.json` con `module` |
 | I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-sync-contract` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
+| I14 — robustez | hecho | `CHK-FIGMA-TEXT` (`feel-core/src/lib/figma-texts.js`, compartido con la tipografía de la puerta), guía de `custom` en `/feel-design`, regla `hidden-text` y aviso de peso en `feel-check.js`, emparejado por `textCase` y posición y métrica `overflow` (`fidelity.widths`) en `gen/fidelity-runner.ts.txt`, `vite.feel-media.ts` + `mocks/feel-media/`, poda de carpetas vacías en `gen/materialize.js`, `exportChoice` en `commands/figma.js`. Probado sobre una copia de `feel-test`: el preview avisa de las tres notas, `feel:check` marca los tres escondites y los tres recursos pesados, el pie pasa sin la excepción y `overflow` falla a 390 px nombrando la cabecera, «Filter» y «Show All» |
 | I13 — fidelidad medida | hecho | `feel contract examples` (`feel-core/src/lib/design-examples.js`), `/feel-media` en `gen/model.js` + `mediaFiles` (react y expo), `feel figma export` (`commands/figma.js`), puerta en `lib/design-frames.js` + `gen/fidelity.js` + `gen/fidelity-runner.ts.txt`, anclas en `pages.js`/`layouts.js`, regla `fidelity` de `feel-check.js`; guía de builder, revisor y skill; tests en `feel-core/test/{design-examples,fidelity}.test.js` y `feel-react/test/fidelity.test.js`. Probada sobre `ecomerce`: suspende hero, cabecera, marcas, banner, Instagram y pie (similitud 0,30–0,56) y aprueba las rejillas con las fotos del diseño (0,74–0,78) |
 | I12 — skills de la pila | hecho | `assets/skills/{feel-ui,feel-react-data,feel-react-routing,feel-react-forms,feel-react-state}`, `STACK_SKILLS`/`stackSkills` y tokens de versión en `src/scaffold/agent.js`; `src/scaffold/ui-classes.js` → `docs/feel/ui-classes.md`; builder y revisores aplican «clase de feel-ui antes que utilidades»; tests en `test/agent.test.js` |
 
@@ -434,3 +454,11 @@ eran relleno («Name 1», imágenes rotas). El builder dejaba lo estático del f
 - **I13: modales y pestañas contra su propio nodo**: el frame de la página enseña la primera pestaña y ningún modal,
   así que cada estado se compara con el render de su nodo (un modal también con sus secciones dentro, y una sección
   de pestaña sin su posición x, porque su nodo no tiene contexto de página).
+- **I14: `overflow` sin comparar con el frame**: el diseño suele traer solo escritorio. A otros anchos no hay
+  referencia, pero sí un mínimo objetivo: nada se sale de la ventana. Los anchos los decide el diseñador
+  (`fidelity.widths`).
+- **I14: `hidden-text` solo para `sr-only` con `aria-hidden`**: `sr-only` a secas es texto para lectores de pantalla y
+  es legítimo. Con `aria-hidden` no lo percibe nadie, así que solo puede servir para engañar a un test.
+- **I14: las imágenes de los mocks, fuera de `public/`**: `public/` se copia entero a `dist/`. Un plugin de Vite las
+  sirve donde hacen falta (dev y `vite preview`, que es donde corren la aceptación y la puerta) y solo un build con
+  mocks las emite.
