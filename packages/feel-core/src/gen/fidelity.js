@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseFigmaUrl } from '../lib/figma.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -68,8 +69,10 @@ export function fidelityThresholds(declared = null) {
 
 const sessionOf = (page) => (page.access === 'public' ? null : { roles: page.roles.length ? [page.roles[0]] : [], permissions: page.permissions });
 const relative = (box, origin) => ({ x: Math.round(box.x - origin.x), y: Math.round(box.y - origin.y), w: Math.round(box.w), h: Math.round(box.h) });
-const fileKeyOf = (url) => (typeof url === 'string' ? (url.match(/figma\.com\/(?:design|file)\/([A-Za-z0-9]+)/)?.[1] ?? null) : null);
-const nodeIdOf = (url) => (typeof url === 'string' ? (url.match(/node-id=([0-9]+-[0-9]+)/)?.[1] ?? null) : null);
+// Como los lee lib/design-frames.js (la clave de cada nodo): un nodo de instancia (`I12286-177220%3B7701-147080`)
+// también, descodificado (`I12286-177220;7701-147080`).
+const fileKeyOf = (url) => parseFigmaUrl(url).fileKey;
+const nodeIdOf = (url) => parseFigmaUrl(url).nodeId;
 
 /** Lo que la puerta sabe de un nodo citado por `url`, o null. */
 function nodeOf(model, url) {

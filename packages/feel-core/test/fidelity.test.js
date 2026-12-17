@@ -89,7 +89,9 @@ function trees() {
       ...B(3000, 0, 480, 320),
       children: [{ id: '3:2', name: 'Intro', type: 'FRAME', ...B(3020, 40, 440, 100), children: [text('t4', 'Rápido', B(3020, 40, 100, 20))] }]
     },
-    '2:1': { id: '2:1', name: 'Notas', type: 'FRAME', ...B(5000, 0, 1200, 400), children: [] }
+    '2:1': { id: '2:1', name: 'Notas', type: 'FRAME', ...B(5000, 0, 1200, 400), children: [] },
+    // Un nodo dentro de una instancia: su id lleva la ruta de la instancia (I<instancia>;<nodo>).
+    'I2:1;7:1': { id: 'I2:1;7:1', name: 'Aviso', type: 'FRAME', ...B(5000, 0, 600, 120), children: [] }
   };
 }
 
@@ -198,6 +200,26 @@ test('loadDesignFrames + fidelityFiles: página, modal y pestaña, con imágenes
     // El manifiesto con fidelity sigue siendo válido.
     const validated = feel(ws, 'validate', 'shop');
     assert.equal(validated.status, 0, validated.out);
+  } finally {
+    if (saved === undefined) delete process.env.FIGMA_TOKEN;
+    else process.env.FIGMA_TOKEN = saved;
+  }
+});
+
+test('fidelityFiles: una sección citada con un nodo de instancia (I…%3B…) se mide con su render', async () => {
+  const ws = withFrames();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections[2].tabs[1].sections[0].reference.figma = url('I2-1%3B7-1');
+  });
+  const saved = process.env.FIGMA_TOKEN;
+  process.env.FIGMA_TOKEN = 'secreto';
+  try {
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    model.designFrames = await loadDesignFrames(model, { fetch: fakeFetch([]) });
+    const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+    const tab = plan.pages[0].states.find((s) => s.kind === 'tab');
+    assert.equal(tab?.id, 'more/extra/notes');
+    assert.deepEqual(tab.anchors[0].box, { x: 0, y: 0, w: 600, h: 120 });
   } finally {
     if (saved === undefined) delete process.env.FIGMA_TOKEN;
     else process.env.FIGMA_TOKEN = saved;
