@@ -11,7 +11,7 @@ El ciclo (plan y estado en `PLAN-FEEL-REACT.md`, «Robustez»; la nube en `CORRI
 1. elegir      npm run coverage -w @feel-system/feel-react → el rasgo o el TODO(feel) SIN SONDA, o el diseño real del ciclo
 2. sondear     una sonda en fixtures/workspace (fixtures/probes/make-*.mjs, con la CLI) o el diseño real
 3. redes       npm run nets -- run --group all --max-parallel 8        (sin tokens, ~6 min)
-4. corrida     node scripts/cloud-runs/cloud-runs.js launch --workspace <ws> --app <app>   (tokens: con visto bueno)
+4. corrida     la genera el usuario en local (con el MCP de Figma); NO en sandboxes (ver «Corridas»)
 5. clasificar  agente feel-run-classifier, contexto limpio, sobre la carpeta de la corrida
 6. registrar   docs/corridas/<fecha>-<app>.md + F<n> en PLAN-FEEL-REACT.md
 7. arreglar    UNO A UNO desde main: references/fix-loop.md
@@ -43,6 +43,8 @@ El ciclo (plan y estado en `PLAN-FEEL-REACT.md`, «Robustez»; la nube en `CORRI
 - **Invariante:** las vistas sembradas de una sonda pasan typecheck, lint, `feel:check` y la aceptación tal cual. Si no, es un hueco del generador.
 
 ## Corridas
+
+**Los sandboxes de la nube son solo para checks y tests (`npm run nets`).** Decisión del usuario del 2026-12-17: una corrida de agente no se lanza en ellos. `cloud-runs.js` queda en el repo, pero no se usa. Una corrida con un diseño real la genera el usuario en local, con el MCP de Figma; después se clasifica su proyecto con `feel-run-classifier` y se registra en `docs/corridas/`. Lo que sigue describe la herramienta, por si esa decisión cambia.
 
 ```bash
 node scripts/cloud-runs/cloud-runs.js launch --workspace <ws> --app <app> [--setup-only]   # sigue con watch
