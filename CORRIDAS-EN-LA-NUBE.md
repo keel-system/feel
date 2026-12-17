@@ -18,7 +18,8 @@ La de keel-system ya vale para feel-system:
 La política permite ya lo que piden estas redes:
 - npm y nodejs.org;
 - Debian, para las librerías de Chromium;
-- `cdn.playwright.dev` y `playwright.azureedge.net`, para el navegador.
+- `cdn.playwright.dev` y `playwright.azureedge.net`, para el navegador;
+- `api.expo.dev`, `exp.host` y `reactnative.directory`, que `expo-doctor` consulta en `expo-check` (añadidos el 2026-12-17).
 
 Si una descarga falla dentro de un sandbox, `sbx policy log` dice qué dominio se bloqueó.
 
