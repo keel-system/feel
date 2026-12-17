@@ -267,3 +267,37 @@ test('visibleTexts: el texto como se ve (caja de letra de Figma), su color sobre
   assert.deepEqual(texts[0].box, { x: 10, y: 20, w: 80, h: 22 });
   assert.equal(texts[1].color, null);
 });
+
+test('visibleTexts: un texto con estilos por tramos toma el más largo y los da todos en runs', async () => {
+  const { visibleTexts } = await import('../src/lib/figma-texts.js');
+  const solid = (r, g, b) => [{ type: 'SOLID', color: { r, g, b, a: 1 } }];
+  // La base dice Bold, pero todas las letras están en Regular (lo normal en una instancia).
+  const regular = {
+    type: 'TEXT',
+    characters: 'Auxilio funerario',
+    style: { fontSize: 16, fontWeight: 700 },
+    fills: solid(0, 0, 0),
+    characterStyleOverrides: Array(17).fill(1),
+    styleOverrideTable: { 1: { fontWeight: 400 } }
+  };
+  const [only] = visibleTexts(regular);
+  assert.equal(only.weight, 400);
+  assert.equal(only.runs, undefined, 'un solo estilo: sin runs');
+  // Enlace en negrita azul y el resto en Medium negro; la base (20 px, gris) no la usa ninguna letra.
+  const link = 'Activa la asistencia';
+  const rest = ' al agregar 3 coberturas, sin costo de nada.';
+  const mixed = {
+    type: 'TEXT',
+    characters: link + rest,
+    style: { fontSize: 20, fontWeight: 700 },
+    fills: solid(0.8, 0.8, 0.8),
+    characterStyleOverrides: [...Array(link.length).fill(1), ...Array(rest.length).fill(2)],
+    styleOverrideTable: { 1: { fontSize: 16, fontWeight: 700, fills: solid(0, 0, 1) }, 2: { fontSize: 16, fontWeight: 500, fills: solid(0, 0, 0) } }
+  };
+  const [text] = visibleTexts(mixed);
+  assert.deepEqual([text.size, text.weight, text.color], [16, 500, '#000000'], 'el tramo más largo');
+  assert.deepEqual(text.runs, [
+    { size: 16, weight: 500, color: '#000000' },
+    { size: 16, weight: 700, color: '#0000ff' }
+  ]);
+});

@@ -20,7 +20,7 @@ import { parseFigmaUrl } from './figma.js';
 
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
-const CACHE_VERSION = 3;
+const CACHE_VERSION = 4;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
 
 const boxOf = (node) => {

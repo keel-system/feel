@@ -26,7 +26,9 @@ import { ready, signIn } from './adapter';
 import { action, mocks } from './feel.gen';
 
 interface Box { x: number; y: number; w: number; h: number }
-interface Text { text: string; size: number | null; weight: number | null; lineHeight: number | null; color: string | null; box: Box | null }
+interface Run { size: number | null; weight: number | null; color: string | null }
+/** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
+interface Text extends Run { text: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
 interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: number | null; texts: Text[] }
 interface Modal { kind: 'modal'; id: string; press: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
@@ -241,13 +243,19 @@ const colorDistance = (a: string, b: string) => {
 function typography(anchor: string, texts: Text[], styles: (Styled | null)[], findings: Finding[]) {
   const tol = t.typography;
   const off: string[] = [];
+  const differences = (run: Run, s: Styled) => {
+    const wrong: string[] = [];
+    if (run.size !== null && Math.abs(s.size - run.size) > Math.max(tol.size.px, tol.size.ratio * run.size)) wrong.push(`size ${px(run.size)} → ${px(s.size)}`);
+    if (run.weight !== null && Math.abs(s.weight - run.weight) > tol.weight) wrong.push(`weight ${run.weight} → ${s.weight}`);
+    if (run.color !== null && colorDistance(run.color, s.color) > tol.color) wrong.push(`color ${run.color} → ${s.color}`);
+    return wrong;
+  };
   texts.forEach((text, i) => {
     const s = styles[i];
     if (!s) return;
-    const wrong: string[] = [];
-    if (text.size !== null && Math.abs(s.size - text.size) > Math.max(tol.size.px, tol.size.ratio * text.size)) wrong.push(`size ${px(text.size)} → ${px(s.size)}`);
-    if (text.weight !== null && Math.abs(s.weight - text.weight) > tol.weight) wrong.push(`weight ${text.weight} → ${s.weight}`);
-    if (text.color !== null && colorDistance(text.color, s.color) > tol.color) wrong.push(`color ${text.color} → ${s.color}`);
+    // A text in several styles: the element that holds it shows one of them (the rest are its inline children).
+    if (text.runs?.some((run) => differences(run, s).length === 0)) return;
+    const wrong = differences(text, s);
     if (wrong.length) off.push(`«${text.text.slice(0, 40)}» ${wrong.join(', ')}`);
   });
   if (off.length) findings.push({ anchor, metric: 'typography', expected: 'the size, weight and color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });

@@ -19,27 +19,64 @@ function displayed(characters, textCase) {
   return text;
 }
 
+/** El color de unos rellenos en #rrggbb, mezclado sobre blanco con su opacidad y la de las capas; null sin sólido. */
+function colorOf(fills, alpha) {
+  const fill = (fills ?? []).find((f) => f?.type === 'SOLID' && f.visible !== false && f.color);
+  if (!fill) return null;
+  const a = alpha * (fill.opacity ?? 1) * (fill.color.a ?? 1);
+  const over = (c) => c * a + (1 - a);
+  return `#${hex(over(fill.color.r))}${hex(over(fill.color.g))}${hex(over(fill.color.b))}`;
+}
+
 /**
- * Los textos visibles de un nodo: { text, size, weight, lineHeight, color, box }. `text`, como se ve (con su
+ * Los estilos de un texto por tramos ({ size, weight, color, chars }), del que cubre más letras al que menos. El
+ * estilo del nodo (`style`) es solo la base: cada letra puede tener el suyo (`characterStyleOverrides` apunta a
+ * `styleOverrideTable`), y en una instancia es corriente que ninguna letra se quede con la base.
+ */
+function runsOf(node, alpha) {
+  const base = node.style ?? {};
+  const overrides = node.characterStyleOverrides ?? [];
+  const table = node.styleOverrideTable ?? {};
+  const runs = new Map();
+  for (let i = 0; i < node.characters.length; i++) {
+    if (!node.characters[i].trim()) continue;
+    const over = table[overrides[i]] ?? {};
+    const style = {
+      size: over.fontSize ?? base.fontSize ?? null,
+      weight: over.fontWeight ?? base.fontWeight ?? null,
+      color: colorOf(over.fills ?? node.fills, alpha)
+    };
+    const key = `${style.size}|${style.weight}|${style.color}`;
+    const run = runs.get(key) ?? { ...style, chars: 0 };
+    run.chars++;
+    runs.set(key, run);
+  }
+  return [...runs.values()].sort((a, b) => b.chars - a.chars);
+}
+
+/**
+ * Los textos visibles de un nodo: { text, size, weight, lineHeight, color, box, runs? }. `text`, como se ve (con su
  * caja de letra); el color, en #rrggbb, mezclado sobre blanco con su opacidad (la del relleno y la de las capas
- * que lo contienen): la puerta mezcla igual el color calculado del navegador. `box`, la absoluta del texto.
+ * que lo contienen): la puerta mezcla igual el color calculado del navegador. `box`, la absoluta del texto. Con
+ * estilos por tramos, size, weight y color son los del tramo más largo y `runs` los da todos ({ size, weight,
+ * color }): el navegador da el estilo del elemento que lo contiene, que puede ser el de cualquiera.
  */
 export function visibleTexts(node, out = [], opacity = 1) {
   if (!visible(node) || out.length >= MAX_TEXTS) return out;
   const alpha = opacity * (node.opacity ?? 1);
   if (node.type === 'TEXT' && node.characters?.trim()) {
     const style = node.style ?? {};
-    const fill = (node.fills ?? []).find((f) => f?.type === 'SOLID' && f.visible !== false && f.color);
-    const a = fill ? alpha * (fill.opacity ?? 1) * (fill.color.a ?? 1) : 0;
-    const over = (c) => c * a + (1 - a);
+    const runs = runsOf(node, alpha);
+    const main = runs[0];
     const b = node.absoluteBoundingBox;
     out.push({
       text: displayed(node.characters, style.textCase),
-      size: style.fontSize ?? null,
-      weight: style.fontWeight ?? null,
+      size: main.size,
+      weight: main.weight,
       lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
-      color: fill ? `#${hex(over(fill.color.r))}${hex(over(fill.color.g))}${hex(over(fill.color.b))}` : null,
-      box: b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null
+      color: main.color,
+      box: b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null,
+      ...(runs.length > 1 ? { runs: runs.map(({ size, weight, color }) => ({ size, weight, color })) } : {})
     });
   }
   for (const child of node.children ?? []) visibleTexts(child, out, alpha);
