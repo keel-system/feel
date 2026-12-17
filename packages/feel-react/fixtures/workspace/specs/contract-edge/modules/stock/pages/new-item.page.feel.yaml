@@ -1,0 +1,47 @@
+page: new-item
+title: Nuevo artículo
+description: ""
+status: ready
+route: /new
+reference:
+  figma: https://www.figma.com/design/probe/contract-edge?node-id=2-1
+sections:
+  - id: item-form
+    type: form
+    operation: inventory.createItem
+    fields:
+      - name: name
+        label: Nombre
+        widget: input
+        required: true
+      - name: stock
+        label: Existencias
+        widget: input
+        type: number
+        visible:
+          when: form.name
+          empty: false
+      - name: category
+        label: Categoría
+        widget: select
+        options:
+          operation: inventory.getStats
+          value: total
+          label: total
+      - name: fileId
+        label: Ficha técnica
+        widget: file
+        upload:
+          operation: inventory.uploadItemFile
+          accept: application/pdf
+          maxSize: 2MB
+    actions:
+      - label: Guardar
+        kind: submit
+        style: btn-primary
+    on:
+      success:
+        toast: Guardado
+        navigate: stock/items
+      error:
+        alert: No se pudo guardar

@@ -1,0 +1,32 @@
+page: login
+title: Entrar
+description: ""
+status: ready
+route: /login
+reference:
+  figma: https://www.figma.com/design/probe/shell-edge?node-id=2-1
+sections:
+  - id: sign-in
+    type: form
+    operation: identity.login
+    fields:
+      - name: email
+        label: Email
+        widget: input
+        type: email
+        required: true
+      - name: password
+        label: Contraseña
+        widget: input
+        type: password
+        required: true
+    actions:
+      - label: Entrar
+        kind: submit
+        style: btn-primary
+    on:
+      success:
+        toast: Hola
+        navigate: public/home
+      error:
+        alert: No se pudo entrar

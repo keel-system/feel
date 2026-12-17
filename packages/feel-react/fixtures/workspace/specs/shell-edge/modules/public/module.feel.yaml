@@ -1,0 +1,9 @@
+module: public
+title: Público
+description: ""
+basePath: /public
+access: public
+navigation:
+  label: Inicio
+  order: 10
+  page: home

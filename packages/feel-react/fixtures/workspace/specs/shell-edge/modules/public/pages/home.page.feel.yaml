@@ -1,0 +1,27 @@
+page: home
+title: Inicio
+description: ""
+status: ready
+route: /
+reference:
+  figma: https://www.figma.com/design/probe/shell-edge?node-id=1-1
+sections:
+  - id: welcome
+    type: hero
+    title: Bienvenida
+    content: Todo lo que rodea a las páginas, en una sola app.
+    actions:
+      - label: Ayuda
+        kind: link
+        to: https://example.com/help
+      - label: Compartir
+        kind: custom
+        description: Abre el diálogo de compartir del sistema.
+      - label: Vista compacta
+        kind: set
+        to: state.prefs.compact
+        value: true
+      - label: Informes
+        kind: navigate
+        to: admin/reports
+        style: btn-primary

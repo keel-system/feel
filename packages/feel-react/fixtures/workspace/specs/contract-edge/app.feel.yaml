@@ -1,0 +1,13 @@
+feel: "0.2"
+app:
+  name: contract-edge
+  title: Contract edge
+  description: "Sonda: un contrato pobre (sin sort, page, search ni recuento; lecturas sin colección; subida con path params)."
+  version: 0.1.0
+contracts:
+  - inventory
+theme:
+  default: feel-light
+routing:
+  layout: main
+  home: stock/items

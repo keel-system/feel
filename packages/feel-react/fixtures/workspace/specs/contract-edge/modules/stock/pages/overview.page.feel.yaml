@@ -1,0 +1,49 @@
+page: overview
+title: Resumen
+description: ""
+status: ready
+route: /overview
+reference:
+  figma: https://www.figma.com/design/probe/contract-edge?node-id=3-1
+sections:
+  - id: stats-as-rows
+    type: table
+    title: Métricas
+    operation: inventory.getStats
+    columns:
+      - field: total
+        label: Total
+    empty: Sin métricas
+  - id: first-item
+    type: detail
+    title: Primer artículo
+    operation: inventory.listItems
+    fields:
+      - name: name
+        label: Nombre
+        widget: text
+  - id: stock-chart
+    type: chart
+    title: Existencias
+    operation: inventory.listItems
+    fields:
+      - name: stock
+        label: Existencias
+  - id: stats-form
+    type: form
+    title: Filtrar métricas
+    operation: inventory.getStats
+    fields:
+      - name: total
+        label: Total
+        widget: input
+        type: number
+    actions:
+      - label: Aplicar
+        kind: submit
+        style: btn-primary
+    on:
+      success:
+        toast: Aplicado
+      error:
+        alert: No se pudo aplicar

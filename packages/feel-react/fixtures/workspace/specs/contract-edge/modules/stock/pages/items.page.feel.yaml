@@ -1,0 +1,58 @@
+page: items
+title: Artículos
+description: ""
+status: ready
+route: /
+reference:
+  figma: https://www.figma.com/design/probe/contract-edge?node-id=1-1
+sections:
+  - id: items
+    type: table
+    operation: inventory.listItems
+    sort:
+      default: name
+    search:
+      label: Buscar
+    pagination:
+      mode: pages
+      pageSize: 20
+    columns:
+      - field: name
+        label: Nombre
+        sortable: true
+      - field: stock
+        label: Existencias
+        format: number
+    empty: No hay artículos
+    actions:
+      - label: Nuevo
+        kind: navigate
+        to: stock/new-item
+        style: btn-primary btn-wide
+    rowActions:
+      - label: Revisado
+        kind: operation
+        operation: inventory.touchItem
+        params:
+          id: item.id
+        optimistic: true
+        on:
+          success:
+            toast: Marcado
+      - label: Ver ficha
+        kind: operation
+        operation: inventory.getItem
+        params:
+          id: item.id
+        on:
+          success:
+            toast: Ficha leída
+  - id: logs
+    type: list
+    title: Registro
+    operation: inventory.listLogs
+    pagination: pages
+    item:
+      title: message
+      badge: level
+    empty: Sin registro

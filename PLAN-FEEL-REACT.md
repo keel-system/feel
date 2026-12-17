@@ -358,13 +358,40 @@ elegir (coverage) → redes (sin tokens) → corrida (tokens) → scorecard → 
 
 | Incremento | Estado | Notas |
 |---|---|---|
-| R1 — medir | hecho | `scripts/lib/todos.js` (28 tipos, `test/todos.test.js`), `scripts/coverage.js` (`npm run coverage`), `react-check --app/--workspace/--report`, `fixtureWorkspace({ source, app })` en `test/helpers.js`. Línea base sobre `store`: 152 de 242 rasgos con sonda y 1 de 28 tipos de TODO emitidos (`custom-section`) |
-| R2 — sondas sintéticas | pendiente | |
+| R1 — medir | hecho | `scripts/lib/todos.js` (29 tipos, `test/todos.test.js`), `scripts/coverage.js` (`npm run coverage`), `react-check --app/--workspace/--report`, `fixtureWorkspace({ source, app })` en `test/helpers.js`. Línea base sobre `store`: 152 de 242 rasgos con sonda y 1 de 28 tipos de TODO emitidos (`custom-section`) |
+| R2 — sondas sintéticas | hecho | `forms-edge`, `contract-edge` y `shell-edge` en `fixtures/workspace` (scripts de montaje con la CLI). `test/probes.test.js` fija el inventario de TODOs y lo emitido que las hace compilar; `test/probes.accept-known.json` lista los casos de aceptación que dependen de un TODO, y `react-check` falla si aparece otro o si uno de ellos pasa. Cobertura: 197 de 242 rasgos y 19 de 29 tipos de TODO. Los 10 tipos que faltan son de `needs`, que no pasa `--ready`, o de diseños que el validador ya para. Huecos F1–F14, abajo |
 | R3 — redes en la nube | pendiente | |
 | R4 — corrida en la nube | pendiente | |
 | R5 — clasificar y registrar | pendiente | |
 | R6 — skill | pendiente | |
 | R7 — primer ciclo | pendiente | |
+
+**Huecos del generador (F<n>)**, con la sonda que los destapó. Todos dejaban un proyecto «listo» que no compilaba, no
+pasaba sus puertas o no pasaba la aceptación con las vistas sembradas, salvo F1. Cada uno tiene su prueba y su sabotaje.
+- **F1** (`contract-edge`): un `TODO(feel)` dentro de un objeto literal salía con una coma colgando. Lo arregla `literalEntry` en `pages.js`; lo prueba `probes.test.js`.
+- **F2** (`shell-edge`, feel-core): `feel contract fake` escribía el cuerpo plano.
+  - Un fragmento con `prefix` daba `"shipping.street"` en lugar de `{ shipping: { street } }`.
+  - `group`, `repeater`, `multiselect` y `daterange` salían como texto.
+  - El formulario y su contrato no casaban (`CHK-FORM-FIELD`).
+  - Lo prueba `provisional.test.js`.
+- **F3** (`forms-edge`, `contract-edge`): un campo obligatorio en el contrato y condicional en el formulario (`required` o `visible` con condición) no compilaba.
+  - `fake` además lo hacía obligatorio en el contrato.
+  - Ahora `fake` solo marca obligatorio lo que lo es siempre.
+  - El generador envía el cuerpo tipado como el contrato, con el TODO `body-required`.
+  - `CHK-FORM-FIELD` avisa.
+- **F4** (`forms-edge`): `feel:check` tomaba por color crudo el `default` de un campo `type: color` de un archivo generado. La regla `theme` ya no mira los colores de los `@generated`; feel-expo, igual.
+- **F5** (`contract-edge`, feel-core): una colección en un sobre con el array opcional (`data?`) no compilaba. `successResponse` da los `required` de primer nivel (`responseRequired` en el modelo), y las filas llevan `?? []` solo si hace falta.
+- **F6** (`contract-edge`): unas opciones de select cuya lectura no trae colección dejaban la query sin leer. Ya no se emite.
+- **F7** (`shell-edge`): con `routing.notFound`, el router importaba `NotFoundView` sin usarla.
+- **F8** (`shell-edge`): con `token.storage: cookie`, el login y el refresh guardaban `data` sin leerla.
+- **F9** (`shell-edge`): con varios idiomas, una entrada de navegación con feature perdía el tipo de `to`. Ahora lleva `satisfies NavigationItem`.
+- **F10** (`forms-edge`): el test de humo de una página usaba `findByText`, y fallaba si dos secciones pintan el mismo dato. Ahora usa `findAllByText`.
+- **F11** (`forms-edge`): el `RadioGroup` sembrado no tenía nombre accesible y la aceptación no encontraba el campo. Ahora lleva `role="radiogroup"` con `aria-label`, como `Rating` y como en feel-expo.
+- **F12** (`forms-edge`, feel-core): la aceptación escribía texto en un `input type="color"`. `color` es ahora un tipo de valor (`fieldRules`) y la aceptación le da un hex.
+- **F13** (`shell-edge`, feel-core): las capturas y la puerta de fidelidad abrían sin sus flags una página con `feature` apagada por defecto.
+  - La captura retrataba el «no encontrado», y la de su modal no encontraba el botón.
+  - Ahora el plan de cada página lleva sus `features`, y `design:screens` y `design:fidelity` las fijan antes de cargar, como la aceptación.
+- **F14** (`forms-edge`, feel-core): `chooseFirst` y `chooseNext` de la aceptación web solo sabían de `<select>`, y un grupo de radios no se podía elegir. Ahora marcan su radio, como el dialecto de feel-expo.
 
 ## Verificación
 

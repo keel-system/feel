@@ -1,0 +1,25 @@
+page: shipping
+title: Envío
+description: ""
+status: ready
+route: /shipping
+reference:
+  figma: https://www.figma.com/design/probe/shell-edge?node-id=5-1
+sections:
+  - id: shipping-form
+    type: form
+    fields:
+      - use: address
+        with:
+          prefix: shipping
+    actions:
+      - label: Guardar
+        kind: submit
+        style: btn-primary
+    on:
+      success:
+        toast: Guardado
+      error:
+        alert: No se pudo guardar
+    operation: shipping.createShipping
+access: public

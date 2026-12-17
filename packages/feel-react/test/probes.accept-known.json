@@ -1,0 +1,9 @@
+{
+  "contract-edge": [
+    "stock/items › «Ver ficha» se ejecuta",
+    "stock/items › «Ver ficha» con error del servidor lo avisa",
+    "stock/overview › muestra sus secciones con los datos",
+    "stock/overview › «stats-form» se envía",
+    "stock/overview › «stats-form» con error del servidor lo avisa"
+  ]
+}

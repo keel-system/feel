@@ -1,0 +1,158 @@
+openapi: 3.1.0
+info:
+  title: people (provisional)
+  version: 0.0.0-provisional
+  description: "Contrato PROVISIONAL derivado por `feel contract fake` de las demandas del diseño. No es el contrato del backend: es la propuesta de lo que el front necesita. Se sustituye por el real con `/feel-sync-contract`."
+  x-feel-provisional: true
+paths:
+  /people:
+    get:
+      operationId: listPeople
+      summary: Listar las personas
+      x-feel-need:
+        where: people/directory · people
+        description: Listar las personas
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        fullName:
+                          type: string
+                        email:
+                          type: string
+                        website:
+                          type: string
+                        avatar:
+                          type: string
+                        completion:
+                          type: number
+                        birthDate:
+                          type: string
+                          format: date
+                        meetingAt:
+                          type: string
+                          format: date-time
+                        status:
+                          type: string
+                        active:
+                          type: string
+                        score:
+                          type: number
+                required:
+                  - items
+  /team:
+    get:
+      operationId: listTeam
+      summary: Personas destacadas
+      x-feel-need:
+        where: people/directory · team
+        description: Personas destacadas
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        fullName:
+                          type: string
+                        role:
+                          type: string
+                        avatar:
+                          type: string
+                required:
+                  - items
+  /profile:
+    post:
+      operationId: createProfile
+      summary: Dar de alta una persona
+      x-feel-need:
+        where: people/sign-up · profile-form
+        description: Dar de alta una persona
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                phone:
+                  type: string
+                website:
+                  type: string
+                  format: uri
+                searchAlias:
+                  type: string
+                birthDate:
+                  type: string
+                  format: date
+                meetingAt:
+                  type: string
+                  format: date-time
+                wakeUp:
+                  type: string
+                favoriteColor:
+                  type: string
+                password:
+                  type: string
+                passwordRepeat:
+                  type: string
+                kind:
+                  type: string
+                vatId:
+                  type: string
+                newsletter:
+                  type: boolean
+                frequency:
+                  type: string
+                nickname:
+                  type: string
+                budget:
+                  type: number
+                satisfaction:
+                  type: number
+                source:
+                  type: string
+                referralCode:
+                  type: string
+                legacyId:
+                  type: string
+                terms:
+                  type: boolean
+              required:
+                - fullName
+                - password
+                - passwordRepeat
+                - kind
+                - terms
+      responses:
+        "201":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string

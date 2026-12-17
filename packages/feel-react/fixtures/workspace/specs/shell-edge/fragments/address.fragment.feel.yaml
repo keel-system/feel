@@ -1,0 +1,11 @@
+fragment: address
+description: Una dirección postal.
+fields:
+  - name: street
+    label: Calle
+    widget: input
+    required: true
+  - name: city
+    label: Ciudad
+    widget: input
+    required: true

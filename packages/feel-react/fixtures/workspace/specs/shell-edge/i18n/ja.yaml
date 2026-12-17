@@ -1,0 +1,88 @@
+app:
+  title: 訳 app.title
+modules:
+  admin:
+    title: 訳 modules.admin.title
+    navigation: 訳 modules.admin.navigation
+    pages:
+      reports:
+        title: 訳 modules.admin.pages.reports.title
+        sections:
+          intro:
+            content: 訳 modules.admin.pages.reports.sections.intro.content
+            actions:
+              open-details:
+                label: 訳 modules.admin.pages.reports.sections.intro.actions.open-details.label
+              set-prefs-compact:
+                label: 訳 modules.admin.pages.reports.sections.intro.actions.set-prefs-compact.label
+                confirm:
+                  title: 訳 modules.admin.pages.reports.sections.intro.actions.set-prefs-compact.confirm.title
+                  message: 訳 modules.admin.pages.reports.sections.intro.actions.set-prefs-compact.confirm.message
+                  confirmLabel: 訳 modules.admin.pages.reports.sections.intro.actions.set-prefs-compact.confirm.confirmLabel
+                  cancelLabel: 訳 modules.admin.pages.reports.sections.intro.actions.set-prefs-compact.confirm.cancelLabel
+          details-text:
+            content: 訳 modules.admin.pages.reports.sections.details-text.content
+        modals:
+          details:
+            title: 訳 modules.admin.pages.reports.modals.details.title
+      shipping:
+        title: 訳 modules.admin.pages.shipping.title
+        sections:
+          shipping-form:
+            fields:
+              shipping.street:
+                label: 訳 modules.admin.pages.shipping.sections.shipping-form.fields.shipping.street.label
+              shipping.city:
+                label: 訳 modules.admin.pages.shipping.sections.shipping-form.fields.shipping.city.label
+            actions:
+              submit:
+                label: 訳 modules.admin.pages.shipping.sections.shipping-form.actions.submit.label
+            on:
+              success:
+                toast: 訳 modules.admin.pages.shipping.sections.shipping-form.on.success.toast
+              error:
+                alert: 訳 modules.admin.pages.shipping.sections.shipping-form.on.error.alert
+  public:
+    title: 訳 modules.public.title
+    navigation: 訳 modules.public.navigation
+    pages:
+      home:
+        title: 訳 modules.public.pages.home.title
+        sections:
+          welcome:
+            title: 訳 modules.public.pages.home.sections.welcome.title
+            content: 訳 modules.public.pages.home.sections.welcome.content
+            actions:
+              link-1:
+                label: 訳 modules.public.pages.home.sections.welcome.actions.link-1.label
+              custom-2:
+                label: 訳 modules.public.pages.home.sections.welcome.actions.custom-2.label
+              set-prefs-compact:
+                label: 訳 modules.public.pages.home.sections.welcome.actions.set-prefs-compact.label
+              go-reports:
+                label: 訳 modules.public.pages.home.sections.welcome.actions.go-reports.label
+      login:
+        title: 訳 modules.public.pages.login.title
+        sections:
+          sign-in:
+            fields:
+              email:
+                label: 訳 modules.public.pages.login.sections.sign-in.fields.email.label
+              password:
+                label: 訳 modules.public.pages.login.sections.sign-in.fields.password.label
+            actions:
+              submit:
+                label: 訳 modules.public.pages.login.sections.sign-in.actions.submit.label
+            on:
+              success:
+                toast: 訳 modules.public.pages.login.sections.sign-in.on.success.toast
+              error:
+                alert: 訳 modules.public.pages.login.sections.sign-in.on.error.alert
+      not-found:
+        title: 訳 modules.public.pages.not-found.title
+        sections:
+          lost:
+            content: 訳 modules.public.pages.not-found.sections.lost.content
+            actions:
+              go-home:
+                label: 訳 modules.public.pages.not-found.sections.lost.actions.go-home.label

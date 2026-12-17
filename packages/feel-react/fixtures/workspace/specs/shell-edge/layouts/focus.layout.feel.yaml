@@ -1,0 +1,10 @@
+layout: focus
+title: Focus
+status: ready
+regions:
+  - id: content
+    type: outlet
+  - id: footer
+    type: footer
+reference:
+  figma: https://www.figma.com/design/probe/shell-edge?node-id=9-1

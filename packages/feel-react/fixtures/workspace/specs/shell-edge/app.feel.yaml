@@ -1,0 +1,49 @@
+feel: "0.2"
+app:
+  name: shell-edge
+  title: Shell edge
+  description: "Sonda: acceso y layout por página, feature, modal sheet, link/custom/set, notFound, errores, cookie,
+    idioma sin textos comunes."
+  version: 0.1.0
+contracts:
+  - identity
+  - shipping
+theme:
+  default: feel-light
+routing:
+  layout: main
+  home: public/home
+  login: public/login
+  notFound: public/not-found
+i18n:
+  default: es
+  locales:
+    - es
+    - ja
+features:
+  - id: beta-reports
+    description: Los informes nuevos
+state:
+  - id: prefs
+    description: Preferencias de vista
+    persist: session
+    shape:
+      compact: boolean
+errors:
+  "401": signOut
+  "403": toast
+  5xx: toast
+  offline: toast
+auth:
+  signIn: identity.login
+  signOut: identity.logout
+  me: identity.getMe
+  refresh: identity.refresh
+  token:
+    from: accessToken
+    storage: cookie
+  user:
+    id: id
+    name: fullName
+    roles: roles
+    permissions: permissions

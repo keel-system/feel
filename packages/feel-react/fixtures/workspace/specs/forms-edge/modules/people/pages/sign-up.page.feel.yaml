@@ -1,0 +1,157 @@
+page: sign-up
+title: Alta
+description: ""
+status: ready
+route: /sign-up
+reference:
+  figma: https://www.figma.com/design/probe/forms-edge?node-id=2-1
+sections:
+  - id: profile-form
+    type: form
+    title: Tus datos
+    fields:
+      - name: fullName
+        label: Nombre completo
+        widget: input
+        required: true
+        placeholder: Ana García
+        help: Como aparece en tu documento.
+        validation:
+          minLength: 3
+          maxLength: 80
+      - name: phone
+        label: Teléfono
+        widget: input
+        type: tel
+        validation:
+          pattern: ^[0-9+ ]{6,20}$
+          message: Solo números, espacios y +
+      - name: website
+        label: Web
+        widget: input
+        type: url
+      - name: searchAlias
+        label: Alias de búsqueda
+        widget: input
+        type: search
+      - name: birthDate
+        label: Fecha de nacimiento
+        widget: input
+        type: date
+      - name: meetingAt
+        label: Cita
+        widget: input
+        type: datetime
+      - name: wakeUp
+        label: Hora de despertar
+        widget: input
+        type: time
+      - name: favoriteColor
+        label: Color favorito
+        widget: input
+        type: color
+        default: "#336699"
+      - name: password
+        label: Contraseña
+        widget: input
+        type: password
+        required: true
+        validation:
+          minLength: 8
+      - name: passwordRepeat
+        label: Repite la contraseña
+        widget: input
+        type: password
+        required: true
+        validation:
+          match: password
+          message: Las contraseñas no coinciden
+      - name: kind
+        label: Tipo
+        widget: radio
+        required: true
+        options:
+          - value: person
+            label: Particular
+          - value: business
+            label: Empresa
+          - value: public
+            label: Administración
+      - name: vatId
+        label: CIF
+        widget: input
+        visible:
+          when: form.kind
+          in:
+            - business
+            - public
+        required:
+          when: form.kind
+          eq: business
+      - name: newsletter
+        label: Recibir novedades
+        widget: toggle
+        default: true
+      - name: frequency
+        label: Frecuencia
+        widget: select
+        options:
+          - value: weekly
+            label: Semanal
+          - value: monthly
+            label: Mensual
+        disabled:
+          not:
+            when: form.newsletter
+            eq: true
+      - name: nickname
+        label: Apodo
+        widget: input
+        readonly:
+          all:
+            - when: form.kind
+              eq: person
+            - when: form.newsletter
+              eq: false
+      - name: budget
+        label: Presupuesto
+        widget: range
+        default: 50
+        validation:
+          min: 0
+          max: 100
+      - name: satisfaction
+        label: Satisfacción
+        widget: rating
+      - name: source
+        label: Origen
+        widget: hidden
+        default: web
+      - name: referralCode
+        label: Código de invitación
+        widget: input
+        readonly: true
+        default: WELCOME
+      - name: legacyId
+        label: Id antiguo
+        widget: input
+        disabled: true
+      - name: terms
+        label: Acepto las condiciones
+        widget: checkbox
+        required: true
+    actions:
+      - label: Registrarme
+        kind: submit
+        style: btn-primary
+      - label: Volver
+        kind: navigate
+        to: people/directory
+        style: btn-ghost
+    on:
+      success:
+        toast: Alta completada
+        navigate: people/directory
+      error:
+        alert: No se pudo completar el alta
+    operation: people.createProfile

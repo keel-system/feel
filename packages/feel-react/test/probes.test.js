@@ -1,0 +1,86 @@
+// Las sondas de robustez (PLAN-FEEL-REACT.md, R2): apps de fixtures/workspace que fuerzan lo que `store` no
+// ejercita. No tienen golden: su red es react-check (`--app <sonda>`). Aquí se fija lo barato: que están listas,
+// que generan y QUÉ deja el generador sin resolver (el inventario de TODO(feel) por tipo). Un TODO nuevo o uno que
+// desaparece es una decisión, no un efecto secundario.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { todoInventory } from '../scripts/lib/todos.js';
+import { appDir, feelReact, fixtureWorkspace } from './helpers.js';
+
+const EXPECTED = {
+  // Todos los widgets, tipos, validaciones, formatos y condiciones: el generador lo resuelve todo, salvo la acción
+  // masiva `custom`, que es del agente.
+  'forms-edge': { 'custom-action': 1 },
+  // Un contrato pobre: cada sitio donde el generador se rinde sin que el diseño deje de estar listo.
+  'contract-edge': {
+    'action-is-read': 1,
+    'body-required': 1,
+    'button-unwired': 1,
+    'chart-fields': 1,
+    'form-no-submit': 1,
+    optimistic: 1,
+    'options-no-collection': 1,
+    'page-no-count': 1,
+    'page-no-param': 1,
+    'record-not-single': 1,
+    'region-custom': 1,
+    'rows-no-collection': 1,
+    'search-no-param': 1,
+    'sort-no-param': 1,
+    'upload-path-params': 1
+  },
+  // Lo que rodea a las páginas: la acción custom, el idioma sin textos comunes y la región de avisos sin banner.
+  'shell-edge': { 'custom-action': 1, 'i18n-untranslated': 1, 'region-notifications': 1 }
+};
+
+// Lo que hace compilar cada sonda (react-check lo juzga con tsc; aquí, barato y en cada `npm test`).
+const read = (project, file) => fs.readFileSync(path.join(project, file), 'utf8');
+const EMITTED = {
+  'forms-edge': (project) => {
+    // F12: la aceptación escribe en un input de color un hex, no un texto.
+    assert.ok(read(project, 'accept/people/sign-up.accept.gen.ts').includes('field(page, "Color favorito").fill("#336699")'));
+  },
+  'contract-edge': (project) => {
+    const items = read(project, 'src/modules/stock/pages/items/use-items.gen.ts');
+    // F5: `data` es opcional en el sobre de listItems (y `items` en el de listLogs): sin él, filas vacías.
+    assert.match(items, /const rows = \(data\.data \?\? \[\]\);/);
+    assert.match(items, /const rows = \(data\.items \?\? \[\]\);/);
+    // F6: unas opciones sin colección no dejan una query sin leer.
+    assert.doesNotMatch(read(project, 'src/modules/stock/pages/new-item/use-new-item.gen.ts'), /categoryOptions/);
+    // F3: el contrato exige `stock`, que el formulario solo enseña a veces: se envía tipado como el contrato.
+    assert.match(read(project, 'src/modules/stock/pages/new-item/use-new-item.gen.ts'), /body: values as CreateItemBody/);
+  },
+  'shell-edge': (project) => {
+    // F7: con routing.notFound, la vista común de «no encontrado» no se importa.
+    assert.doesNotMatch(read(project, 'src/app/router.gen.tsx'), /NotFoundView/);
+    // F8: con el token en una cookie, la respuesta del login y del refresh no se guarda sin leerla.
+    assert.doesNotMatch(read(project, 'src/common/lib/auth.gen.ts'), /const data = /);
+    // F13: las capturas abren la página con la flag que la hace existir (y la puerta, igual).
+    assert.match(read(project, 'accept/design-screens.gen.ts'), /await features\(page, \["beta-reports"\]\);\s+await signIn\(page, \["admin"\]\);\s+await page\.goto\("\/admin\/reports"\)/);
+    // F9: la entrada de navegación con feature conserva el tipo de `to`.
+    assert.match(read(project, 'src/common/navigation.gen.ts'), /\] satisfies NavigationItem\]|satisfies NavigationItem\] : \[\]/);
+  }
+};
+
+for (const [app, expected] of Object.entries(EXPECTED)) {
+  test(`sonda ${app}: lista, genera y deja los TODO(feel) esperados`, () => {
+    const ws = fixtureWorkspace({ app });
+    try {
+      const built = feelReact(ws, 'build', app, '--defaults');
+      assert.equal(built.status, 0, built.out);
+      const project = appDir(ws, app);
+      const { byKind, items } = todoInventory(project);
+      assert.deepEqual(byKind, expected, items.map((i) => `${i.kind} ${i.file}:${i.line} ${i.text}`).join('\n'));
+      // Un TODO de una línea dentro de un objeto literal no lleva coma (F1): es un comentario, no una entrada.
+      for (const item of items) {
+        const line = fs.readFileSync(path.join(project, item.file), 'utf8').split('\n')[item.line - 1];
+        assert.doesNotMatch(line.trim(), /^\/\/.*,$/, `${item.file}:${item.line}`);
+      }
+      EMITTED[app]?.(project);
+    } finally {
+      fs.rmSync(ws, { recursive: true, force: true });
+    }
+  });
+}

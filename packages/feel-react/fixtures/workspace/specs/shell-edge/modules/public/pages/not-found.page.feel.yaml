@@ -1,0 +1,16 @@
+page: not-found
+title: No encontrada
+description: ""
+status: ready
+route: /not-found
+reference:
+  figma: https://www.figma.com/design/probe/shell-edge?node-id=3-1
+sections:
+  - id: lost
+    type: content
+    content: Esta página no existe.
+    actions:
+      - label: Ir al inicio
+        kind: navigate
+        to: public/home
+layout: focus

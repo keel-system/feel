@@ -1,0 +1,16 @@
+layout: main
+title: Layout principal
+status: ready
+regions:
+  - id: header
+    type: header
+    component: navbar
+  - id: notices
+    type: custom
+    source: notifications
+  - id: navigation
+    type: sidebar
+    component: menu
+    source: navigation
+  - id: content
+    type: outlet

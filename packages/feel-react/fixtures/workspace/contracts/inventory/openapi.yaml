@@ -1,0 +1,135 @@
+openapi: 3.1.0
+info:
+  title: Inventory (sonda contract-edge)
+  version: 1.0.0
+  description: Un contrato pobre a propósito, sin sort, page, search ni recuento de páginas.
+paths:
+  /items:
+    get:
+      operationId: listItems
+      summary: Todos los artículos, en un sobre, sin parámetros
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Item' } }
+              example:
+                data:
+                  - { id: i1, name: Tornillo, stock: 120, category: hardware }
+                  - { id: i2, name: Tuerca, stock: 80, category: hardware }
+    post:
+      operationId: createItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ItemInput' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+  /logs:
+    get:
+      operationId: listLogs
+      summary: Registro, paginado por número pero sin total
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Log' } }
+              example:
+                items:
+                  - { id: l1, message: Arranque, level: info }
+  /stats:
+    get:
+      operationId: getStats
+      summary: Métricas sueltas, sin colección
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Stats' }
+              example: { total: 200, lowStock: 3 }
+  /items/{id}:
+    get:
+      operationId: getItem
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+  /items/{id}/touch:
+    post:
+      operationId: touchItem
+      summary: Marca el artículo como revisado; ni borra ni recibe campos de la fila
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Hecho }
+  /items/{id}/files:
+    post:
+      operationId: uploadItemFile
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Subido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+components:
+  schemas:
+    Item:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        stock: { type: integer }
+        category: { type: string }
+    ItemInput:
+      type: object
+      required: [name, stock]
+      properties:
+        name: { type: string }
+        stock: { type: integer }
+        category: { type: string }
+        fileId: { type: string }
+    Log:
+      type: object
+      properties:
+        id: { type: string }
+        message: { type: string }
+        level: { type: string }
+    Stats:
+      type: object
+      properties:
+        total: { type: integer }
+        lowStock: { type: integer }

@@ -1,0 +1,13 @@
+feel: "0.2"
+app:
+  name: forms-edge
+  title: Forms edge
+  description: "Sonda: todos los widgets, tipos, validaciones, formatos y condiciones de un formulario y una colección."
+  version: 0.1.0
+contracts:
+  - people
+theme:
+  default: feel-light
+routing:
+  layout: main
+  home: people/directory

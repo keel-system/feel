@@ -1,0 +1,75 @@
+page: directory
+title: Personas
+description: ""
+status: ready
+route: /
+reference:
+  figma: https://www.figma.com/design/probe/forms-edge?node-id=1-1
+sections:
+  - id: people
+    type: table
+    title: Directorio
+    loading: skeleton
+    pagination: none
+    selection: single
+    empty: Nadie todavía
+    columns:
+      - field: fullName
+        label: Nombre
+      - field: email
+        label: Email
+        format: email
+      - field: website
+        label: Web
+        format: link
+      - field: avatar
+        label: Foto
+        format: image
+        align: center
+      - field: completion
+        label: Perfil
+        format: percent
+        align: end
+      - field: score
+        label: Puntos
+        format: number
+        align: end
+      - field: birthDate
+        label: Nacimiento
+        format: date
+      - field: meetingAt
+        label: Cita
+        format: datetime
+        visible:
+          when: query.view
+          eq: full
+      - field: status
+        label: Estado
+        format: badge
+        align: start
+      - field: active
+        label: Activa
+        format: boolean
+    bulkActions:
+      - label: Enviar invitación
+        kind: custom
+        description: Abre el cliente de correo con la invitación para la persona elegida.
+    actions:
+      - label: Nueva persona
+        kind: navigate
+        to: people/sign-up
+        style: btn-primary
+    operation: people.listPeople
+  - id: team
+    type: cards
+    title: Equipo destacado
+    loading: spinner
+    item:
+      title: fullName
+      subtitle: role
+      image: avatar
+    empty: Sin destacados
+    operation: people.listTeam
+params:
+  - name: view
+    in: query

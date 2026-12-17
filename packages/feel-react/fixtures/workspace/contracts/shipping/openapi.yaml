@@ -1,0 +1,41 @@
+openapi: 3.1.0
+info:
+  title: shipping (provisional)
+  version: 0.0.0-provisional
+  description: "Contrato PROVISIONAL derivado por `feel contract fake` de las demandas del diseño. No es el contrato del backend: es la propuesta de lo que el front necesita. Se sustituye por el real con `/feel-sync-contract`."
+  x-feel-provisional: true
+paths:
+  /shipping:
+    post:
+      operationId: createShipping
+      summary: Guardar la dirección de envío
+      x-feel-need:
+        where: admin/shipping · shipping-form
+        description: Guardar la dirección de envío
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shipping:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                    city:
+                      type: string
+                  required:
+                    - street
+                    - city
+      responses:
+        "201":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string

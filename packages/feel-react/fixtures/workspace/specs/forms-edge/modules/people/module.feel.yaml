@@ -1,0 +1,9 @@
+module: people
+title: Personas
+description: ""
+basePath: /people
+access: public
+navigation:
+  label: Personas
+  order: 10
+  page: directory

@@ -1,0 +1,39 @@
+page: reports
+title: Informes
+description: ""
+status: ready
+route: /reports
+reference:
+  figma: https://www.figma.com/design/probe/shell-edge?node-id=4-1
+sections:
+  - id: intro
+    type: content
+    content: Informes del mes.
+    actions:
+      - label: Detalles
+        kind: open
+        to: details
+      - label: Reiniciar vista
+        kind: set
+        to: state.prefs.compact
+        value: false
+        confirm:
+          title: Reiniciar
+          message: ¿Volver a la vista normal?
+          tone: warning
+          confirmLabel: Sí
+          cancelLabel: No
+feature: beta-reports
+roles:
+  - admin
+layout: focus
+modals:
+  - id: details
+    title: Detalles
+    kind: sheet
+    reference:
+      figma: https://www.figma.com/design/probe/shell-edge?node-id=4-2
+    sections:
+      - id: details-text
+        type: content
+        content: Cifras del mes en detalle.

@@ -146,7 +146,19 @@ try {
     console.log(lines.join('\n'));
     const count = (word) => Number(new RegExp(`(\\d+) ${word}`).exec(accept.stdout)?.[1] ?? 0);
     report.measures.acceptance = { passed: count('passed'), failed: count('failed'), flaky: count('flaky'), skipped: count('skipped') };
-    if (accept.status !== 0) throw new Error(`aceptación:\n${accept.stdout.slice(-4000)}${accept.stderr.slice(-2000)}`);
+    // Una sonda que deja TODO(feel) a propósito (contract-edge) tiene casos que solo pasan cuando el agente los
+    // completa: test/probes.accept-known.json los lista por app. Falla un caso que no está en la lista y también uno
+    // de la lista que ya pasa (la lista no se pudre).
+    const known = JSON.parse(fs.readFileSync(path.join(here, '..', 'test', 'probes.accept-known.json'), 'utf8'))[appName] ?? [];
+    const failed = [...new Set(accept.stdout.split('\n').filter((line) => line.includes('✘'))
+      .map((line) => line.split(' › ').slice(-2).join(' › ').replace(/\s*\(\d[^)]*\)\s*$/, '').trim()))];
+    const unexpected = failed.filter((title) => !known.includes(title));
+    const fixed = known.filter((title) => !failed.includes(title));
+    report.measures.acceptanceKnownFailures = known.length;
+    if (unexpected.length) throw new Error(`aceptación:\n${accept.stdout.slice(-4000)}${accept.stderr.slice(-2000)}`);
+    if (accept.status !== 0 && !failed.length) throw new Error(`aceptación sin casos fallidos reconocibles:\n${accept.stdout.slice(-4000)}${accept.stderr.slice(-2000)}`);
+    if (fixed.length) throw new Error(`ya pasan y siguen en test/probes.accept-known.json (quítalos): ${fixed.join(' · ')}`);
+    if (known.length) console.log(`✔ aceptación: ${known.length} casos conocidos fallan (TODO(feel) que completa el agente)`);
 
     // Capturas de la revisión de diseño: el juicio contra Figma es del agente, pero las capturas deben salir.
     step('capturas (npm run design:screens)', 'npm', ['run', 'design:screens'], app, { CI: '1', FEEL_SCREEN_WIDTH: '1280' });

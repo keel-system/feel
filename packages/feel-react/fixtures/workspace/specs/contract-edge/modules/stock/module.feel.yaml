@@ -1,0 +1,9 @@
+module: stock
+title: Inventario
+description: ""
+basePath: /stock
+access: public
+navigation:
+  label: Inventario
+  order: 10
+  page: items

@@ -1,0 +1,9 @@
+module: admin
+title: Administración
+description: ""
+basePath: /admin
+access: authenticated
+navigation:
+  label: Informes
+  order: 20
+  page: reports
