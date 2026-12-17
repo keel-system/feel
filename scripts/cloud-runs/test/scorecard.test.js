@@ -46,6 +46,11 @@ test('footprintOf separa los archivos del generador que el agente editó', () =>
     fs.writeFileSync(path.join(dir, 'src', 'b-page.tsx'), 'export {};\n');
     const footprint = footprintOf('M\tsrc/a.gen.ts\nM\tsrc/b-page.tsx\nA\tsrc/c.tsx\nD\tsrc/d.tsx\n', dir);
     assert.deepEqual(footprint, { added: 1, modified: 2, deleted: 1, generatedEdited: ['src/a.gen.ts'] });
+    // Con manifiesto, manda el manifiesto: package.json es del generador aunque no lleve cabecera.
+    fs.writeFileSync(path.join(dir, 'feel-generated.json'), JSON.stringify({ files: { 'package.json': { owner: 'generator' }, 'src/a.gen.ts': { owner: 'generator' }, 'src/b-page.tsx': { owner: 'agent' } } }));
+    fs.writeFileSync(path.join(dir, 'package.json'), '{}');
+    assert.deepEqual(footprintOf('M\tpackage.json\nM\tsrc/a.gen.ts\nM\tsrc/b-page.tsx\n', dir).generatedEdited, ['package.json', 'src/a.gen.ts']);
+    fs.rmSync(path.join(dir, 'feel-generated.json'));
     // Sin nada traído, un scorecard vacío pero bien formado.
     const card = scorecard(dir);
     assert.deepEqual(card.gates, {});
