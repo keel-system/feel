@@ -233,7 +233,7 @@ test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las sal
   model.designFrames = await loadDesignFrames(model, { online: false });
   assert.match(model.designFrames.warnings.join('\n'), /Sin frame de Figma para catalog\/product-list/);
   const plan = JSON.parse(fidelityFiles(model).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
-  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, frame: null, width: null, height: null, anchors: [], states: [] });
+  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, features: null, frame: null, width: null, height: null, anchors: [], states: [] });
 
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
     delete p.reference;

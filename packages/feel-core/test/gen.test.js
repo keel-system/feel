@@ -324,8 +324,11 @@ test('samples: lo que declara el contrato y, si no, un valor determinista del sc
   assert.ok(sample.photo.startsWith('data:image/svg+xml,'));
   assert.equal(sample.imageId, '1');
   const ok = (content) => ({ responses: { 400: { description: 'bad' }, 201: { description: 'ok', content } } });
-  assert.deepEqual(successResponse(doc, ok({ 'application/json': { example: { id: 'x' } } })), { status: 201, body: { id: 'x' } });
-  assert.deepEqual(successResponse(doc, ok({ 'application/json': { examples: { one: { value: [1] } } } })), { status: 201, body: [1] });
+  assert.deepEqual(successResponse(doc, ok({ 'application/json': { example: { id: 'x' } } })), { status: 201, body: { id: 'x' }, required: null });
+  assert.deepEqual(successResponse(doc, ok({ 'application/json': { examples: { one: { value: [1] } } } })), { status: 201, body: [1], required: null });
+  // Lo que el esquema garantiza de primer nivel: un sobre con `data` opcional no siempre lo trae.
+  const envelope = { type: 'object', properties: { data: { type: 'array', items: { type: 'string' } }, total: { type: 'integer' } }, required: ['total'] };
+  assert.deepEqual(successResponse(doc, ok({ 'application/json': { schema: envelope, example: { data: ['a'], total: 1 } } })).required, ['total']);
   assert.deepEqual(successResponse(doc, { responses: { 204: { description: 'gone' } } }), { status: 204, body: null });
 });
 

@@ -72,14 +72,23 @@ async function realOptions(select: Locator, count: number) {
   return read();
 }
 
-/** Picks the first real option of a select, waiting for options that load from an operation. */
+/** A radio group (role radiogroup, named by its label) instead of a select box. */
+const isRadioGroup = async (control: Locator) => (await control.getAttribute('role')) === 'radiogroup';
+
+/** Picks the first real option of a select (or radio group), waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {
+  if (await isRadioGroup(select)) return select.getByRole('radio').first().check();
   const [first] = await realOptions(select, 1);
   if (first !== undefined) await select.selectOption(first);
 }
 
 /** Picks a real option other than the current one (to change a select that others depend on). */
 export async function chooseNext(select: Locator) {
+  if (await isRadioGroup(select)) {
+    const radios = select.getByRole('radio');
+    for (const radio of await radios.all()) if (!(await radio.isChecked())) return radio.check();
+    return;
+  }
   const current = await select.inputValue();
   const next = (await realOptions(select, 2)).find((value) => value !== current);
   if (next !== undefined) await select.selectOption(next);

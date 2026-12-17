@@ -33,7 +33,7 @@ interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: num
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
 interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; frame: string | null; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab)[] }
+interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -304,8 +304,14 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
 const excused = (entry: Entry, finding: Finding) =>
   exceptions.some((e) => e.page === entry.id && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
 
+/** The feature flags the page exists with, set before the app loads (as in the acceptance). */
+async function withFeatures(page: Page, entry: Entry) {
+  if (entry.features) await page.addInitScript(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)), entry.features);
+}
+
 async function open(page: Page, entry: Entry) {
   await page.setViewportSize({ width: Math.round(entry.width ?? DEFAULT_WIDTH), height: 900 });
+  await withFeatures(page, entry);
   if (entry.signIn) await signIn(page, entry.signIn.roles, entry.signIn.permissions);
   await page.goto(entry.url);
   await ready(page);
@@ -430,6 +436,7 @@ test.describe('design-fidelity', () => {
       test(`${entry.id} · overflow`, async ({ page }) => {
         const findings: Finding[] = [];
         const report: Record<string, unknown>[] = [];
+        await withFeatures(page, entry);
         if (entry.signIn) await signIn(page, entry.signIn.roles, entry.signIn.permissions);
         for (const width of t.widths) {
           await page.setViewportSize({ width, height: 900 });

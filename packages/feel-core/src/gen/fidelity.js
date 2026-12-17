@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFigmaUrl } from '../lib/figma.js';
+import { featuresStorageKey } from './features.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -169,6 +170,11 @@ export function fidelityFiles(model, { header = '', screens = [] } = {}) {
       id: page.id,
       url: screens.find((s) => s.id === page.id)?.url ?? page.path,
       signIn: sessionOf(page),
+      // Las flags con las que existe la página (como en la aceptación), o null.
+      features: (() => {
+        const ids = screens.find((s) => s.id === page.id)?.features;
+        return ids ? { key: featuresStorageKey(model.name), ids } : null;
+      })(),
       frame: file,
       width: file ? Math.round(frame.box.w) : null,
       height: file ? Math.round(frame.box.h) : null,

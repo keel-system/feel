@@ -98,8 +98,12 @@ export function successResponse(doc, operation) {
   const content = response?.content ?? {};
   const media = content['application/json'] ?? Object.entries(content).find(([type]) => type.endsWith('+json'))?.[1];
   if (status === 204 || !media) return { status, body: null };
-  if (media.example !== undefined) return { status, body: media.example };
+  // Las propiedades de primer nivel que el contrato garantiza (un sobre con `items` opcional no siempre lo trae);
+  // null si el esquema no es un objeto con propiedades declaradas.
+  const schema = deref(doc, media.schema);
+  const required = schema?.type === 'object' && schema.properties ? [...(schema.required ?? [])] : null;
+  if (media.example !== undefined) return { status, body: media.example, required };
   const named = Object.values(media.examples ?? {}).map((e) => deref(doc, e)).find((e) => e && e.value !== undefined);
-  if (named) return { status, body: named.value };
-  return { status, body: media.schema ? sampleFromSchema(doc, media.schema) : null };
+  if (named) return { status, body: named.value, required };
+  return { status, body: media.schema ? sampleFromSchema(doc, media.schema) : null, required };
 }

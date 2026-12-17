@@ -529,6 +529,9 @@ function validValue(field, rules) {
       return { kind: 'text', value: '2026-01-15T10:00' };
     case 'time':
       return { kind: 'text', value: '10:00' };
+    case 'color':
+      // Un input de color solo admite un hex de 6 cifras: un texto cualquiera no se puede escribir.
+      return { kind: 'text', value: '#336699' };
     default: {
       const text = `Prueba ${field.name}`;
       const min = rules.minLength ?? 0;
@@ -1348,7 +1351,9 @@ export function acceptancePlan(model) {
     }, { tabs: 'first' });
 
     if (pageFeatures) for (const c of cases) c.features ??= pageFeatures;
-    plans.push({ page: page.id, module: page.module, name: page.name, url, cases });
+    // Las flags con las que existe la página: las capturas y la puerta de fidelidad la abren igual (sin ellas, una página
+    // con su flag apagada por defecto sería «no encontrada»).
+    plans.push({ page: page.id, module: page.module, name: page.name, url, features: pageFeatures, cases });
   }
   return plans;
 }
@@ -1629,14 +1634,23 @@ async function realOptions(select: Locator, count: number) {
   return read();
 }
 
-/** Picks the first real option of a select, waiting for options that load from an operation. */
+/** A radio group (role radiogroup, named by its label) instead of a select box. */
+const isRadioGroup = async (control: Locator) => (await control.getAttribute('role')) === 'radiogroup';
+
+/** Picks the first real option of a select (or radio group), waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {
+  if (await isRadioGroup(select)) return select.getByRole('radio').first().check();
   const [first] = await realOptions(select, 1);
   if (first !== undefined) await select.selectOption(first);
 }
 
 /** Picks a real option other than the current one (to change a select that others depend on). */
 export async function chooseNext(select: Locator) {
+  if (await isRadioGroup(select)) {
+    const radios = select.getByRole('radio');
+    for (const radio of await radios.all()) if (!(await radio.isChecked())) return radio.check();
+    return;
+  }
   const current = await select.inputValue();
   const next = (await realOptions(select, 2)).find((value) => value !== current);
   if (next !== undefined) await select.selectOption(next);
@@ -1695,7 +1709,8 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
   for (const plan of plans) {
     const page = model.page(plan.page);
     const signIn = sessionFor(page);
-    screens.push({ id: plan.page, module: plan.module, unit: `page ${plan.page}`, url: plan.url, signIn, open: null, figma: page.spec.reference?.figma ?? null, image: page.spec.reference?.image ?? null, file: `${SCREENS_DIR}/${plan.module}/${plan.name}.png` });
+    const features = plan.features ?? null;
+    screens.push({ id: plan.page, module: plan.module, unit: `page ${plan.page}`, url: plan.url, signIn, features, open: null, figma: page.spec.reference?.figma ?? null, image: page.spec.reference?.image ?? null, file: `${SCREENS_DIR}/${plan.module}/${plan.name}.png` });
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       for (const { action, list } of sectionActions(section)) {
@@ -1708,6 +1723,7 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
           unit: `page ${plan.page}`,
           url: plan.url,
           signIn,
+          features,
           open: { press: action.label, dialog: modal.title ?? null },
           figma: modal.reference?.figma ?? null,
           image: modal.reference?.image ?? null,
@@ -1725,6 +1741,7 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
         unit: `page ${plan.page}`,
         url: plan.url,
         signIn,
+        features,
         open: { goto: modalAddress(model, page, child), dialog: child.modal.title ?? null },
         figma: child.modal.reference?.figma ?? null,
         image: child.modal.reference?.image ?? null,
@@ -1781,6 +1798,7 @@ function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
 function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
   const cases = screens.map((s) => {
     const lines = [
+      ...(s.features ? [`await features(page, ${q(s.features)});`] : []),
       ...(s.signIn ? [signInCode(s.signIn)] : []),
       `await page.goto(${q(s.open?.goto ?? s.url)});`,
       'await ready(page);',
@@ -1796,7 +1814,7 @@ function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
     ];
     return `  test(${q(s.id)}, async ({ page }) => {\n${lines.map((l) => `    ${l}`).join('\n')}\n  });`;
   });
-  const helpers = ['mocks', ...['action', 'dialog'].filter((name) => cases.some((c) => c.includes(`${name}(`)))].sort();
+  const helpers = ['mocks', ...['action', 'dialog', 'features'].filter((name) => cases.some((c) => c.includes(`${name}(`)))].sort();
   const adapter = ['ready', ...(screens.some((s) => s.signIn) ? ['signIn'] : [])];
   return `${header}// Screenshots for the design review against Figma (\`npm run design:screens\`): every page and every modal,
 // at the frame's width (FEEL_SCREEN_WIDTH), with the acceptance data. Judged by an agent, not by pixels.

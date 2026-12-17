@@ -97,7 +97,7 @@ function resolveOperations(root, services) {
     const declaredPathParams = declaredPath.map((p) => p.name);
     const queryParams = operationParameters(contract.doc, pathItem, operation, 'query');
     const media = [];
-    const success = successResponse(contract.doc, operation);
+    const { required: responseRequired, ...success } = successResponse(contract.doc, operation);
     return {
       ref,
       service,
@@ -115,6 +115,8 @@ function resolveOperations(root, services) {
       },
       request: requestBodyOf(contract.doc, operation),
       success: { ...success, body: withMedia(success.body, service, path.join(path.dirname(contract.file), 'media'), media) },
+      // Las propiedades de primer nivel que la respuesta garantiza (null si su esquema no las declara).
+      responseRequired,
       // Las imágenes de su ejemplo (contracts/<servicio>/media/): { service, file, source, url }.
       media,
       responseMedia: responseMedia(contract.doc, operation),
@@ -450,7 +452,8 @@ const INPUT_TYPES = {
   datetime: 'datetime',
   time: 'time',
   email: 'email',
-  url: 'url'
+  url: 'url',
+  color: 'color'
 };
 
 /**
