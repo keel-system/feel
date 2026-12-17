@@ -24,7 +24,7 @@ versiones compatibles de cada módulo), `npx expo-doctor` en CI y subir de SDK u
 | Pieza | Versión | Nota |
 |---|---|---|
 | Node | **22 LTS** (≥ 22.13, lo exige el SDK 58) | El repo pide hoy ≥ 20.12: `feel-expo` comprueba la versión al arrancar |
-| Expo SDK | **58** (`expo ~58.1.1`) | React Native 0.88.1, React 19.3.0, RN Web 0.21, TypeScript 6.0 |
+| Expo SDK | **58** (`expo ~58.1.4`) | React Native 0.88.2, React 19.3.0, RN Web 0.21, TypeScript 6.0 |
 | Arquitectura | **New Architecture** (Fabric/TurboModules, por defecto desde SDK 53) | Sin opción de desactivarla en lo generado |
 | Router | **Expo Router** (rutas por archivo, deep links y web gratis) | Sustituye a TanStack Router |
 | Datos | TanStack Query 5 + `openapi-fetch` + `openapi-typescript` | Igual que feel-react; `fetch` nativo; `expo/fetch` para SSE (streaming) |

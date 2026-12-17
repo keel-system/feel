@@ -7,8 +7,8 @@
 //     vigilan, y el package-lock fija la exacta. No se suben a mano: se suben con el SDK.
 //   - El resto: versión exacta, como en feel-react.
 //
-// Restricciones medidas (E0, spike sobre SDK 58.1.1):
-//   - SDK 58 = React Native 0.88.1 + React 19.3.0 + RN Web 0.21; Node >= 22.13.
+// Restricciones medidas (E0, spike sobre SDK 58.1.1; versiones subidas a 58.1.4 con expo-check):
+//   - SDK 58 = React Native 0.88.2 (desde 58.1.4) + React 19.3.0 + RN Web 0.21; Node >= 22.13.
 //   - Android: targetSdk 36 y compileSdk 37 (medido con `expo prebuild` en E7): lo que exige Google Play.
 //   - NativeWind 4.2.7 (estable) va con Tailwind CSS 3.4: la v5 (Tailwind 4) sigue en RC.
 //   - react-native-mmkv 4 necesita react-native-nitro-modules como dependencia directa (autolinking).
@@ -21,17 +21,17 @@
 // permisos en las tiendas): files (campos file), download (acciones download), offline (errors.offline), push
 // (mobile.push).
 
-export const SDK = { expo: 58, reactNative: '0.88.1', react: '19.3.0', node: '22.13', androidTargetSdk: 36 };
+export const SDK = { expo: 58, reactNative: '0.88.2', react: '19.3.0', node: '22.13', androidTargetSdk: 36 };
 
 export const DEPENDENCIES = {
-  expo: { version: '~58.1.1', license: 'MIT', sdk: true },
+  expo: { version: '~58.1.4', license: 'MIT', sdk: true },
   // Solo es un config plugin (sin código nativo propio): http sin cifrar para los builds que hablan con los mocks (e2e).
   'expo-build-properties': { version: '~58.0.12', license: 'MIT', sdk: true },
   'expo-constants': { version: '~58.0.16', license: 'MIT', sdk: true },
-  'expo-dev-client': { version: '~58.0.22', license: 'MIT', sdk: true },
+  'expo-dev-client': { version: '~58.0.23', license: 'MIT', sdk: true },
   'expo-device': { version: '~58.0.5', license: 'MIT', sdk: true, use: 'push' },
   'expo-document-picker': { version: '~58.0.5', license: 'MIT', sdk: true, use: 'files' },
-  'expo-file-system': { version: '~58.0.16', license: 'MIT', sdk: true, use: 'download' },
+  'expo-file-system': { version: '~58.0.18', license: 'MIT', sdk: true, use: 'download' },
   'expo-font': { version: '~58.0.12', license: 'MIT', sdk: true },
   'expo-image': { version: '~58.0.19', license: 'MIT', sdk: true },
   // EAS Insights: arranques, versiones y adopción de las actualizaciones en expo.dev, sin código.
@@ -39,25 +39,25 @@ export const DEPENDENCIES = {
   'expo-image-picker': { version: '~58.0.10', license: 'MIT', sdk: true, use: 'files' },
   'expo-linking': { version: '~58.0.17', license: 'MIT', sdk: true },
   'expo-localization': { version: '~58.0.5', license: 'MIT', sdk: true },
-  'expo-notifications': { version: '~58.1.11', license: 'MIT', sdk: true, use: 'push' },
-  'expo-router': { version: '~58.0.34', license: 'MIT', sdk: true },
-  'expo-secure-store': { version: '~58.0.3', license: 'MIT', sdk: true },
+  'expo-notifications': { version: '~58.1.12', license: 'MIT', sdk: true, use: 'push' },
+  'expo-router': { version: '~58.1.1', license: 'MIT', sdk: true },
+  'expo-secure-store': { version: '~58.0.4', license: 'MIT', sdk: true },
   'expo-sharing': { version: '~58.0.24', license: 'MIT', sdk: true, use: 'download' },
   'expo-splash-screen': { version: '~58.0.15', license: 'MIT', sdk: true },
-  'expo-status-bar': { version: '~58.0.5', license: 'MIT', sdk: true },
+  'expo-status-bar': { version: '~58.0.6', license: 'MIT', sdk: true },
   'expo-symbols': { version: '~58.0.5', license: 'MIT', sdk: true },
   'expo-system-ui': { version: '~58.0.7', license: 'MIT', sdk: true },
-  'expo-updates': { version: '~58.0.23', license: 'MIT', sdk: true },
+  'expo-updates': { version: '~58.0.24', license: 'MIT', sdk: true },
   react: { version: '19.3.0', license: 'MIT', sdk: true },
   'react-dom': { version: '19.3.0', license: 'MIT', sdk: true },
-  'react-native': { version: '0.88.1', license: 'MIT', sdk: true },
+  'react-native': { version: '0.88.2', license: 'MIT', sdk: true },
   'react-native-gesture-handler': { version: '~3.3.0', license: 'MIT', sdk: true },
   'react-native-reanimated': { version: '4.7.1', license: 'MIT', sdk: true },
   'react-native-safe-area-context': { version: '~5.11.1', license: 'MIT', sdk: true },
-  'react-native-screens': { version: '~4.30.1', license: 'MIT', sdk: true },
+  'react-native-screens': { version: '~4.31.0', license: 'MIT', sdk: true },
   'react-native-svg': { version: '15.16.0', license: 'MIT', sdk: true },
   'react-native-web': { version: '~0.21.4', license: 'MIT', sdk: true },
-  'react-native-worklets': { version: '0.13.0', license: 'MIT', sdk: true },
+  'react-native-worklets': { version: '0.13.3', license: 'MIT', sdk: true },
   // Errores y caídas (JS y nativas) con sus source maps; desactivado sin EXPO_PUBLIC_SENTRY_DSN.
   '@sentry/react-native': { version: '~8.28.1', license: 'MIT', sdk: true },
   '@shopify/flash-list': { version: '~2.3.2', license: 'MIT', sdk: true },
@@ -80,7 +80,7 @@ export const DEPENDENCIES = {
 export const DEV_DEPENDENCIES = {
   typescript: { version: '~6.0.3', license: 'Apache-2.0', sdk: true },
   '@types/react': { version: '~19.3.0', license: 'MIT', sdk: true },
-  'jest-expo': { version: '~58.0.16', license: 'MIT', sdk: true },
+  'jest-expo': { version: '~58.0.17', license: 'MIT', sdk: true },
   jest: { version: '~30.5.2', license: 'MIT', sdk: true },
   'eslint-config-expo': { version: '~58.0.4', license: 'MIT', sdk: true },
   eslint: { version: '9.39.5', license: 'MIT' },

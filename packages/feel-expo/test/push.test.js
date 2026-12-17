@@ -50,7 +50,7 @@ test('sin mobile.push no hay notificaciones: ni dependencias, ni plugin, ni cód
 
 test('con mobile.push: dependencias, plugin con icono y color de la variante, y google-services.json opcional', () => {
   const pkg = JSON.parse(out.get('package.json'));
-  assert.equal(pkg.dependencies['expo-notifications'], '~58.1.11');
+  assert.equal(pkg.dependencies['expo-notifications'], '~58.1.12');
   assert.equal(pkg.dependencies['expo-device'], '~58.0.5');
   const config = out.get('app.config.ts');
   assert.match(config, /import \{ existsSync \} from 'node:fs';/);

@@ -4,7 +4,7 @@
 
 | Name | What it is | In this project |
 |---|---|---|
-| **React Native** | Renders React components as real native views (not a web page in a box). | Version 0.88.1, with the New Architecture. |
+| **React Native** | Renders React components as real native views (not a web page in a box). | Version 0.88.2, with the New Architecture. |
 | **Expo** | The framework on top of React Native: a curated set of native modules (camera, storage, notifications…), the CLI, the router and the build configuration. | SDK 58 (`expo` in `package.json`). |
 | **Expo SDK version** | Expo ships ~3 SDKs a year. Each one pins a React Native and React version; only the current and the previous SDK get fixes. There is no LTS. | Upgrade once per SDK (a later step explains how). |
 | **Expo Router** | Navigation from files: every file in `src/app/` is a screen and its path is its URL. | Generated from the routes of the design. |
