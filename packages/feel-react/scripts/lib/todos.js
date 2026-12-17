@@ -33,6 +33,7 @@ export const KINDS = [
   { id: 'page-no-param', where: 'pages.js (paginación)', match: /takes no page param/ },
   { id: 'page-no-count', where: 'pages.js (paginación)', match: /returns no page count/ },
   { id: 'chart-fields', where: 'pages.js (gráficas)', match: /a chart needs two fields/ },
+  { id: 'body-required', where: 'pages.js (envío de formularios)', match: /^the contract requires .* and the form does not always send/ },
   { id: 'form-no-submit', where: 'pages.js (formularios)', match: /send the values when its contract arrives/ },
   { id: 'button-style', where: 'pages.js (botones)', match: /is no variant of Button/ },
   { id: 'custom-section', where: 'pages.js (sección custom)', match: /^build it from common components/ },

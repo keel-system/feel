@@ -17,7 +17,7 @@ describe('pages', () => {
   it('renders catalog/product-list at /catalog', async () => {
     renderAt('/catalog');
     expect(await screen.findByRole('heading', { level: 1, name: 'Productos' })).toBeTruthy();
-    expect(await screen.findByText('Desk lamp')).toBeTruthy();
+    expect(await screen.findAllByText('Desk lamp')).not.toHaveLength(0);
   });
 
   it('renders storefront/cart at /cart', async () => {

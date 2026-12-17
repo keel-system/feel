@@ -78,9 +78,13 @@ export const safeRedirect = (href: string | undefined): string | null => (href?.
     ? `  useSessionStore.getState().setToken(token);
   const user = toUser(await ${call(me)});`
     : '  const user = toUser(data);';
+  // Con la sesión en una cookie (token.storage: cookie) el token no viaja en el cuerpo: si nada más lo lee, la
+  // respuesta no se guarda (una variable sin leer no compila con noUnusedLocals).
+  const readsData = (code) => /\bdata\b/.test(code);
+  const signInCall = `await ${call(signIn, bodyType ? '{ body }' : '')};`;
   blocks.push(`/** Opens the session with the values of the sign-in form (${auth.signIn})${me ? `, then asks who the user is (${auth.me})` : ''}. */
 export async function signIn(${bodyType ? `body: ${bodyType}` : ''}): Promise<SessionUser> {
-  const data = await ${call(signIn, bodyType ? '{ body }' : '')};
+  ${readsData(tokenOf('data')) || !me ? `const data = ${signInCall}` : signInCall}
   const token = ${tokenOf('data')};
 ${signInBody}
   useSessionStore.getState().signIn(user, token);
@@ -125,7 +129,7 @@ onUnauthorized({
   skip: [${[signIn, refresh].map((op) => `apiUrl(${str(op.path)})`).join(', ')}],
   refresh: async () => {
     try {
-      const data = await ${call(refresh)};
+      ${readsData(tokenOf('data')) ? `const data = await ${call(refresh)};` : `await ${call(refresh)};`}
       useSessionStore.getState().setToken(${tokenOf('data')});
       return true;
     } catch {

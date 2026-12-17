@@ -554,6 +554,32 @@ function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
 }
 
 /**
+ * Si un formulario envía siempre la propiedad `name` que su contrato exige: hay un campo con ese nombre, visible
+ * siempre y sin `required` condicional (sin condición, el modelo lo hace obligatorio porque el contrato lo exige:
+ * `fieldRules`). Un grupo o un prefijo (`name.x`) se da por enviado.
+ */
+function alwaysSent(fields, name) {
+  const field = fields.find((f) => f?.name === name);
+  if (!field) return fields.some((f) => String(f?.name ?? '').startsWith(`${name}.`));
+  if (field.visible !== undefined && field.visible !== true) return false;
+  return !field.required || typeof field.required !== 'object';
+}
+
+/**
+ * Las filas de una respuesta: `data.items`, con `?? []` si el contrato no garantiza esa propiedad del sobre
+ * (`required` de su esquema); sin esquema conocido, como dice el ejemplo.
+ */
+function collectionRows(base, collection, op) {
+  if (!collection.path) return base;
+  const required = op?.responseRequired;
+  const optional = Array.isArray(required) && !required.includes(collection.path);
+  return optional ? `(${base}${prop(collection.path)} ?? [])` : `${base}${prop(collection.path)}`;
+}
+
+/** Una entrada de un objeto literal emitido, con su coma; un comentario de una línea (un TODO) va sin ella. */
+const literalEntry = (line) => (line.endsWith(',') || /^\/\/[^\n]*$/.test(line.trimStart()) ? line : `${line},`);
+
+/**
  * Lo que una acción optimista (D6) cambia en la caché de la lectura de su sección: `{ key, items, change }` (la clave
  * de la operación, dónde están las filas y la llamada a withoutRow o patchRow), `{ todo }` si no se puede deducir, o
  * null si no es optimista.
@@ -781,7 +807,7 @@ function actionEntry(ctx, state, action, key, { list, section, textRef, scope, i
     flags.badge = true;
     fields.push(`badge: ${badge}`);
   }
-  return `${indent}${key}: {\n${fields.map((f) => `${i2}${f},`).join('\n')}\n${indent}},`;
+  return `${indent}${key}: {\n${fields.map((f) => `${i2}${literalEntry(f)}`).join('\n')}\n${indent}},`;
 }
 
 /** Las líneas que suscriben un hook a los stores de estos estados de cliente (D8): `const cartState = useCartStore();`. */
@@ -1130,6 +1156,8 @@ function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.na
   const op = ctx.model.operations.get(opRef);
   if (!op || op.kind !== 'query') return { options: `[] /* TODO(feel): options from ${opRef} */`, onSearch: null };
   const collection = collectionOf(op.success.body);
+  // Sin colección no hay de dónde sacar opciones: ni la query (quedaría sin leer y no compilaría) ni su búsqueda.
+  if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch: null };
   const dataVar = `${camelCase(key)}Options`;
   const query = imports.add(`src/api/${op.service}/queries.gen.ts`, queryName(op));
   const deps = dependsOn(field);
@@ -1147,7 +1175,6 @@ function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.na
     state.queries.push(`${indent}const [${typed}, ${onSearch}] = useState('');`);
     state.queries.push(`${indent}const ${term} = useDebouncedValue(${typed});`);
     state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useQuery({ ...${query}(${args.params ?? ''}), enabled: ${term} !== '' });`);
-    if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch };
     rows = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
   } else if (deps.length) {
     // Opciones que dependen de otros campos (D2): su valor va en la clave de la query, que espera mientras falte.
@@ -1158,15 +1185,13 @@ function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.na
     const enabled = deps.map((name) => `!isEmpty(fieldValue(values, ${str(name)}))`).join(' && ');
     imports.add('@tanstack/react-query', 'useQuery');
     state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useQuery({ ...${query}(${args.params ?? ''}), enabled: ${enabled} });`);
-    if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch };
     rows = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
   } else {
     const args = operationArgs(ctx, op, source.params, {});
     imports.add('@tanstack/react-query', 'useSuspenseQuery');
     state.queries.push(`${todoComment(args.todo, indent)}${indent}const { data: ${dataVar} } = useSuspenseQuery(${query}(${args.params ?? ''}));`);
     state.suspense = true;
-    if (!collection.found) return { options: `[] /* TODO(feel): ${opRef} returns no collection */`, onSearch };
-    rows = collection.path ? `${dataVar}${prop(collection.path)}` : dataVar;
+    rows = collectionRows(dataVar, collection, op);
   }
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
@@ -1224,11 +1249,11 @@ function sectionHook(ctx, entry, imports) {
       // Las páginas cargadas, una tras otra: la vista pinta todas y LoadMore pide la siguiente.
       state.infinite = true;
       body.push(`${todoComment(todo, '  ')}  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(${call});`);
-      body.push(`  const rows = data.pages.flatMap((page) => ${collection.path ? `page${prop(collection.path)}` : 'page'});`);
+      body.push(`  const rows = data.pages.flatMap((page) => ${collectionRows('page', collection, read.op)});`);
     } else if (COLLECTIONS.has(section.type) || section.type === 'chart') {
       if (collection.found) {
         body.push(`${todoComment(todo, '  ')}  const { data } = useSuspenseQuery(${call});`);
-        body.push(`  const rows = ${collection.path ? `data${prop(collection.path)}` : 'data'};`);
+        body.push(`  const rows = ${collectionRows('data', collection, read.op)};`);
       } else {
         body.push(`${todoComment(todo, '  ')}  useSuspenseQuery(${call});`);
         body.push(`  // TODO(feel): ${section.operation} returns no collection in its example: point rows at it.`);
@@ -1583,7 +1608,14 @@ function sectionHook(ctx, entry, imports) {
         variables = op.request ? 'values' : '';
       } else {
         state.mutations.push(`const mutation = useMutation(${imports.add(`src/api/${op.service}/mutations.gen.ts`, mutationName(op))}());`);
-        const parts = [args.params ? `params: ${args.params}` : null, op.request ? 'body: values' : null].filter(Boolean);
+        // Lo que el contrato exige y el formulario no siempre envía (opcional, condicional o ausente) no casa con el
+        // tipo del cuerpo: se envía tipado como el contrato y un TODO lo dice (el validador avisa: CHK-FORM-FIELD).
+        const unsent = op.request && op.body ? op.body.required.filter((name) => !alwaysSent(section.fields ?? [], name)) : [];
+        const body = unsent.length ? `values as ${imports.add(`src/api/${op.service}/types.gen.ts`, `${pascalCase(op.operationId)}Body`, { type: true })}` : 'values';
+        if (unsent.length) {
+          submit.push(`// TODO(feel): the contract requires ${unsent.join(', ')} and the form does not always send ${unsent.length > 1 ? 'them' : 'it'}: make the field required in the spec or send a value here.`);
+        }
+        const parts = [args.params ? `params: ${args.params}` : null, op.request ? `body: ${body}` : null].filter(Boolean);
         variables = parts.length ? `{ ${parts.join(', ')} }` : '';
       }
       if (args.todo.length) submit.push(todoComment(args.todo, '').trimEnd());
@@ -1702,7 +1734,7 @@ function sectionHook(ctx, entry, imports) {
   if (rowActions) ret.push(rowActions.trimStart());
   if (bulkActions) ret.push(bulkActions.trimStart());
   const signature = state.close ? 'options: { close: () => void }' : '';
-  const returned = ret.map((r) => (r.endsWith(',') ? `${I}${r}` : `${I}${r},`)).join('\n');
+  const returned = ret.map((r) => `${I}${literalEntry(r)}`).join('\n');
   let visibleHook = '';
   const sectionFlag = featureCode(section);
   if (conditional(section.visible) || sectionFlag) {
@@ -2374,7 +2406,7 @@ function pagesTest(model) {
     let rowCheck = '';
     if (read && read.read.collection.row) {
       const column = read.section.columns.find((c) => (!c.format || c.format === 'text') && typeof read.read.collection.row[c.field] === 'string');
-      if (column) rowCheck = `\n    expect(await screen.findByText(${str(read.read.collection.row[column.field])})).toBeTruthy();`;
+      if (column) rowCheck = `\n    expect(await screen.findAllByText(${str(read.read.collection.row[column.field])})).not.toHaveLength(0);`;
     }
     return `  it('renders ${page.id} at ${page.path}', async () => {
     renderAt(${str(page.path)});

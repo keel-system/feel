@@ -770,10 +770,10 @@ export function FileInput({ size, invalid, className, ...props }: InputProps) {
   return <input type="file" className={cn(fileInputVariants({ size, invalid }), className)} aria-invalid={invalid || undefined} {...props} />;
 }
 
-/** Radios of one field; \`props\` (register(name) of React Hook Form) go to every radio. */
-export function RadioGroup({ size, invalid, options, ...props }: InputProps & { options: readonly Option[] }) {
+/** Radios of one field, named by its label (role radiogroup, like Rating); \`props\` (register(name) of React Hook Form) go to every radio. */
+export function RadioGroup({ size, invalid, options, label, ...props }: InputProps & { options: readonly Option[]; label: string }) {
   return (
-    <div className="flex flex-wrap gap-4">
+    <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={label}>
       {options.map((option) => (
         <label key={option.value} className="flex items-center gap-2">
           <input type="radio" value={option.value} className={radioVariants({ size, invalid })} {...props} />

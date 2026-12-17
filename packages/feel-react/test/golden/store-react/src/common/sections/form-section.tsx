@@ -119,7 +119,7 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
       control = <Toggle {...state} {...form.register(name)} />;
       break;
     case 'radio':
-      control = <RadioGroup {...form.register(name)} invalid={invalid} options={field.options ?? []} />;
+      control = <RadioGroup {...form.register(name)} invalid={invalid} options={field.options ?? []} label={field.label} />;
       break;
     case 'rating':
       control = <Rating {...form.register(name)} label={field.label} />;

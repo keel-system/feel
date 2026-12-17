@@ -146,7 +146,7 @@ test('páginas: lógica generada por sección, vista sembrada, loader con las mi
   assert.match(view, /<Button size="sm" variant="error" loading=\{section\.rowActions\.deleteProduct\.pending\}/);
   assert.match(view, /className=\{buttonVariants\(\{ variant: 'primary' \}\)\}/, 'style del DSL → variante de Button');
   assert.match(read(ws, 'src/modules/catalog/messages.gen.ts'), /confirm: '¿Borrar el producto\?',/);
-  assert.match(read(ws, 'src/test/pages.test.tsx'), /findByText\('Desk lamp'\)/);
+  assert.match(read(ws, 'src/test/pages.test.tsx'), /findAllByText\('Desk lamp'\)/);
 });
 
 test('un segundo build sin --refresh se niega; check no escribe', () => {

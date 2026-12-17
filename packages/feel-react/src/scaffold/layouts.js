@@ -28,7 +28,7 @@ function navigationFile(model) {
     visible.map((n) => {
       const item = `{ module: ${str(n.module)}, label: ${str(navigationLabel(model, n, texts))}, to: ${str(n.path)}, icon: ${n.icon ? str(n.icon) : 'null'}, authenticated: ${n.access === 'authenticated'}, roles: [${n.roles.map(str).join(', ')}], permissions: [${n.permissions.map(str).join(', ')}] }`;
       const flag = flagOf(n);
-      return flag ? `${pad}...(${flag} ? [${item}] : []),` : `${pad}${item},`;
+      return flag ? `${pad}...(${flag} ? [${item} satisfies NavigationItem] : []),` : `${pad}${item},`;
     });
   const multi = multiLocale(model);
   const navigation = multi

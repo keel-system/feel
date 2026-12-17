@@ -31,6 +31,7 @@ const SAMPLES = {
   'page-no-param': '// TODO(feel): catalog.listProducts takes no page param: it loads one page until the contract has one.',
   'page-no-count': '// TODO(feel): the contract returns no page count: next stays enabled while the page has rows.',
   'chart-fields': '// TODO(feel): a chart needs two fields (label, value).',
+  'body-required': '// TODO(feel): the contract requires vatId and the form does not always send it: make the field required in the spec or send a value here.',
   'form-no-submit': '// TODO(feel): catalog.getProduct is a read, not a submit: send the values when its contract arrives.',
   'button-style': '{/* TODO(feel): style "btn-wide" is no variant of Button: add one in button.variants.ts or drop it. */}',
   'custom-section': '  // TODO(feel): build it from common components and variants (src/common/components/catalog.json).',

@@ -40,7 +40,7 @@ export function routerFiles(model) {
   const imports = [
     `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${gatesPages ? ', notFound' : ''}${model.pages.some((p) => p.path === '/') && !model.routing.redirects.length ? '' : ', redirect'} } from '@tanstack/react-router';`,
     `import { z } from 'zod';`,
-    `import { ${[model.routing.error ? null : 'ErrorView', 'NotFoundView', 'PendingView'].filter(Boolean).join(', ')} } from '../common/components/route-fallbacks';`,
+    `import { ${[model.routing.error ? null : 'ErrorView', model.routing.notFound ? null : 'NotFoundView', 'PendingView'].filter(Boolean).join(', ')} } from '../common/components/route-fallbacks';`,
     `import { useSessionStore } from '../common/stores/session.store';`,
     ...appLayouts.map((l) => `import { ${layoutComponent(l)} } from ${str(importFrom(layoutFile(l)))};`),
     model.errors ? `import { routeErrorsWith } from '../common/lib/errors.gen';` : null,
