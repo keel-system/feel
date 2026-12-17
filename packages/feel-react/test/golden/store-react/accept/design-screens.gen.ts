@@ -68,6 +68,14 @@ test.describe('design-screens', () => {
     await page.screenshot({ path: "accept/design-screens/catalog/product-list--quick-create.png", fullPage: true, animations: 'disabled' });
   });
 
+  test("catalog/product-list#preview", async ({ page }) => {
+    await page.goto("/catalog/preview/p-1");
+    await ready(page);
+    await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
+    await page.getByRole('dialog', { name: "Vista rápida" }).getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
+    await page.screenshot({ path: "accept/design-screens/catalog/product-list--preview.png", fullPage: true, animations: 'disabled' });
+  });
+
   test("storefront/cart", async ({ page }) => {
     await page.goto("/cart");
     await ready(page);

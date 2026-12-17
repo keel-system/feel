@@ -70,6 +70,14 @@
       "state": "modal «Alta rápida» open"
     },
     {
+      "unit": "page catalog/product-list",
+      "module": "catalog",
+      "screen": "accept/design-screens/catalog/product-list--preview.png",
+      "figma": null,
+      "image": null,
+      "state": "modal «Vista rápida» open"
+    },
+    {
       "unit": "page storefront/cart",
       "module": "storefront",
       "screen": "accept/design-screens/storefront/cart.png",

@@ -30,7 +30,8 @@ interface Run { size: number | null; weight: number | null; color: string | null
 /** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
 interface Text extends Run { text: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
 interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: number | null; texts: Text[] }
-interface Modal { kind: 'modal'; id: string; press: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
+/** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
+interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
 interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; frame: string | null; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab)[] }
 interface Thresholds {
@@ -354,8 +355,11 @@ test.describe('design-fidelity', () => {
         fs.mkdirSync(dir, { recursive: true });
         const frame = readPng(state.frame);
         if (state.kind === 'modal') {
-          // The modal, opened as the acceptance opens it, against its own node.
-          await action(page, state.press).click();
+          // The modal, opened as the acceptance opens it (or by its address), against its own node.
+          if (state.goto) {
+            await page.goto(state.goto);
+            await ready(page);
+          } else await action(page, state.press!).click();
           const dialog = state.dialog ? page.getByRole('dialog', { name: state.dialog }) : page.getByRole('dialog');
           await expect(dialog.first()).toBeVisible();
           await ready(page);

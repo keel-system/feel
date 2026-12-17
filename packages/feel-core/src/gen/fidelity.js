@@ -121,7 +121,8 @@ function pageStates(model, page, screens, files) {
     states.push({
       kind: 'modal',
       id: modal.id,
-      press: screen.open.press,
+      // Con la acción que lo abre o, si no lo abre ninguna, por su dirección.
+      ...(screen.open.goto ? { goto: screen.open.goto } : { press: screen.open.press }),
       dialog: screen.open.dialog,
       frame: frameFile(files, `${base}--${modal.id}.png`, node),
       width: Math.round(node.box.w),

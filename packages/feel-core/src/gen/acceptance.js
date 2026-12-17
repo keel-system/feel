@@ -1715,8 +1715,47 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
         });
       }
     }, { tabs: 'first' });
+    // Un modal con dirección que no abre ninguna acción (lo abre un enlace de la vista, descrito en sus notes): por
+    // su dirección.
+    for (const child of childRoutes({ path: page.path, spec: page.spec })) {
+      if (child.kind !== 'modal' || screens.some((s) => s.id === `${plan.page}#${child.id}`)) continue;
+      screens.push({
+        id: `${plan.page}#${child.id}`,
+        module: plan.module,
+        unit: `page ${plan.page}`,
+        url: plan.url,
+        signIn,
+        open: { goto: modalAddress(model, page, child), dialog: child.modal.title ?? null },
+        figma: child.modal.reference?.figma ?? null,
+        image: child.modal.reference?.image ?? null,
+        file: `${SCREENS_DIR}/${plan.module}/${plan.name}--${child.id}.png`
+      });
+    }
   }
   return screens;
+}
+
+/**
+ * La dirección de un modal abierto sin acción: los parámetros de la página, como en su plan, y los del modal del primer
+ * registro de la colección que lee su sección (`GET /coverages/{code}` → la primera fila de `/coverages`); si no hay
+ * colección, uno de muestra, que el servidor de mocks resuelve con su ejemplo.
+ */
+function modalAddress(model, page, child) {
+  const state = createMockState(mockData(model));
+  const values = routeValues(model, state, page);
+  for (const section of child.modal.sections ?? []) {
+    const op = section.operation ? model.operations.get(section.operation) : null;
+    if (!op) continue;
+    const parts = op.path.split('/').filter(Boolean);
+    const collection = state.collections.get(`/${parts.slice(0, -1).join('/')}`);
+    const row = collection?.rows?.[0];
+    for (const [name, expr] of Object.entries(section.params ?? {})) {
+      const p = parseParam(expr);
+      if (p.source !== 'route' || !child.params.includes(p.name) || values[p.name] !== undefined) continue;
+      if (row && parts.at(-1) === `{${name}}` && row[collection.key] != null) values[p.name] = String(row[collection.key]);
+    }
+  }
+  return fill(child.path, values);
 }
 
 /** Índice para el agente de verificación: qué frame y qué captura corresponden a cada unidad (`module` null: el shell). */
@@ -1733,7 +1772,7 @@ function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
     width: { env: 'FEEL_SCREEN_WIDTH', default: width },
     design: model.design.figma,
     screens: [
-      ...screens.map((s) => ({ unit: s.unit, module: s.module, screen: s.file, figma: s.figma, image: s.image ?? (s.open ? null : frameOf(s.id)), state: s.open ? `modal «${s.open.dialog ?? s.open.press}» open` : 'loaded' })),
+      ...screens.map((s) => ({ unit: s.unit, module: s.module, screen: s.file, figma: s.figma, image: s.image ?? (s.open ? null : frameOf(s.id)), state: s.open ? `modal «${s.open.dialog ?? s.open.press ?? s.open.goto}» open` : 'loaded' })),
       ...layouts
     ]
   };
@@ -1743,11 +1782,11 @@ function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
   const cases = screens.map((s) => {
     const lines = [
       ...(s.signIn ? [signInCode(s.signIn)] : []),
-      `await page.goto(${q(s.url)});`,
+      `await page.goto(${q(s.open?.goto ?? s.url)});`,
       'await ready(page);',
       ...(s.open
         ? [
-            `await action(page, ${q(s.open.press)}).click();`,
+            ...(s.open.goto ? [] : [`await action(page, ${q(s.open.press)}).click();`]),
             s.open.dialog ? `await expect(page.getByRole('dialog', { name: ${q(s.open.dialog)} })).toBeVisible();` : 'await expect(dialog(page)).toBeVisible();',
             // Su contenido puede seguir cargando (un chunk perezoso, una consulta suspendida): se espera a que acabe.
             `await ${s.open.dialog ? `page.getByRole('dialog', { name: ${q(s.open.dialog)} })` : 'dialog(page)'}.getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);`

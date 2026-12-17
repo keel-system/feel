@@ -91,6 +91,7 @@ function trees() {
     },
     '2:1': { id: '2:1', name: 'Notas', type: 'FRAME', ...B(5000, 0, 1200, 400), children: [] },
     // Un nodo dentro de una instancia: su id lleva la ruta de la instancia (I<instancia>;<nodo>).
+    '4:1': { id: '4:1', name: 'Vista previa', type: 'FRAME', ...B(7000, 0, 500, 600), children: [] },
     'I2:1;7:1': { id: 'I2:1;7:1', name: 'Aviso', type: 'FRAME', ...B(5000, 0, 600, 120), children: [] }
   };
 }
@@ -300,4 +301,61 @@ test('visibleTexts: un texto con estilos por tramos toma el más largo y los da 
     { size: 16, weight: 500, color: '#000000' },
     { size: 16, weight: 700, color: '#0000ff' }
   ]);
+});
+
+test('screensPlan + fidelityFiles: un modal con dirección que no abre ninguna acción se abre por su dirección', async () => {
+  const ws = withFrames();
+  // Una lista con ejemplo y su detalle por id: la dirección del modal toma la primera fila.
+  fs.writeFileSync(
+    path.join(ws, 'contracts', 'catalog', 'openapi.yaml'),
+    `openapi: 3.1.0
+info: { title: catalog, version: 1.0.0 }
+paths:
+  /products:
+    get: { operationId: listProducts, responses: { "200": { description: ok, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Product" } }, example: [{ id: p-7, name: Lamp }] } } } } }
+  /products/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get: { operationId: getProduct, responses: { "200": { description: ok, content: { application/json: { schema: { $ref: "#/components/schemas/Product" } } } } } }
+components:
+  schemas:
+    Product: { type: object, properties: { id: { type: string }, name: { type: string } } }
+`
+  );
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.modals.push({
+      id: 'preview',
+      title: 'Vista previa',
+      route: 'preview/:productId',
+      reference: { figma: url('4-1') },
+      notes: 'Lo abre el nombre de cada producto.',
+      sections: [{ id: 'product', type: 'detail', operation: 'catalog.getProduct', params: { id: 'route.productId' }, fields: [{ name: 'name', label: 'Nombre', widget: 'text' }] }]
+    });
+  });
+  const saved = process.env.FIGMA_TOKEN;
+  process.env.FIGMA_TOKEN = 'secreto';
+  try {
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    const screens = screensPlan(model);
+    const shot = screens.find((s) => s.id === 'catalog/product-list#preview');
+    // El parámetro, del primer registro de la colección que lee su sección (GET /products/{id} → /products).
+    const id = 'p-7';
+    assert.deepEqual(shot.open, { goto: `/catalog/preview/${id}`, dialog: 'Vista previa' });
+    // El modal que abre una acción sigue abriéndose con ella.
+    assert.equal(screens.find((s) => s.id === 'catalog/product-list#quick').open.press, 'Alta rápida');
+
+    const files = acceptanceFiles(model);
+    const script = files.find((f) => f.path === 'accept/design-screens.gen.ts').content;
+    assert.ok(script.includes(`await page.goto("/catalog/preview/${id}");
+    await ready(page);
+    await expect(page.getByRole('dialog', { name: "Vista previa" })).toBeVisible();`), script);
+
+    model.designFrames = await loadDesignFrames(model, { fetch: fakeFetch([]) });
+    const plan = JSON.parse(fidelityFiles(model, { screens }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+    const state = plan.pages[0].states.find((s) => s.id === 'preview');
+    assert.equal(state.goto, `/catalog/preview/${id}`);
+    assert.equal(state.press, undefined);
+  } finally {
+    if (saved === undefined) delete process.env.FIGMA_TOKEN;
+    else process.env.FIGMA_TOKEN = saved;
+  }
 });
