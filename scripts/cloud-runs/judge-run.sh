@@ -12,6 +12,9 @@ PROJECT="$WORKSPACE/design/apps/$APP-react"
 export TMPDIR="$WORKSPACE/tmp" CI=1
 mkdir -p "$WORKSPACE/gates"
 : > "$WORKSPACE/gates.txt"
+# Un sandbox reanudado tras detenerse pierde /etc/hosts y no resuelve localhost (EAI_AGAIN: los servidores de la
+# aceptación no arrancan; medido el 2026-12-17).
+getent hosts localhost >/dev/null || printf '127.0.0.1 localhost\n::1 localhost\n' | sudo tee /etc/hosts >/dev/null
 # El agente puede dejar vivos servidores de sus pruebas (vite preview, el servidor de mocks): con los puertos 4317 y 4318
 # ocupados, la aceptación y la puerta no arrancan (offering, 2026-12-17). El juez empieza limpio.
 pkill -f 'vite preview|vite.js preview|mock-server|playwright' 2>/dev/null || true
