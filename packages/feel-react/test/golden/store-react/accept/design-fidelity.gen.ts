@@ -382,7 +382,12 @@ test.describe('design-fidelity', () => {
               el = inner.child;
             }
             const r = el.getBoundingClientRect();
-            return r.width > 0 && r.height > 0 ? { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height } : null;
+            // A panel whose content scrolls (the frame draws all of it): how much of it the window does not show.
+            const scrolls = [el, ...Array.from(el.querySelectorAll('*'))].find((node) =>
+              /auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1
+            );
+            const hidden = scrolls ? scrolls.scrollHeight - scrolls.clientHeight : 0;
+            return r.width > 0 && r.height > 0 ? { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height, hidden } : null;
           });
           if (!box) {
             findings.push({ anchor: state.id, metric: 'present', expected: 'the dialog on screen', actual: 'missing' });
@@ -390,17 +395,20 @@ test.describe('design-fidelity', () => {
             const at = { x: box.x, y: box.y, w: box.width, h: box.height };
             const tolerance = (size: number) => Math.max(t.geometry.px, t.geometry.ratio * size);
             if (Math.abs(at.w - state.width) > tolerance(state.width)) findings.push({ anchor: state.id, metric: 'geometry', expected: `width ${px(state.width)}`, actual: px(at.w) });
-            if (Math.abs(at.h - state.height) > tolerance(state.height)) findings.push({ anchor: state.id, metric: 'geometry', expected: `height ${px(state.height)}`, actual: px(at.h) });
+            // Scrolled content counts in its height, and only the part of the frame the window shows is compared.
+            const height = at.h + box.hidden;
+            if (Math.abs(height - state.height) > tolerance(state.height)) findings.push({ anchor: state.id, metric: 'geometry', expected: `height ${px(state.height)}`, actual: box.hidden ? `${px(height)} (${px(at.h)} shown, ${px(box.hidden)} scrolled)` : px(at.h) });
             const appCrop = crop(shot, at);
-            const score = similarity(frame, appCrop);
+            const frameCrop = box.hidden ? crop(frame, { x: 0, y: 0, w: frame.width, h: at.h }) : frame;
+            const score = similarity(frameCrop, appCrop);
             if (score < t.similarity) findings.push({ anchor: state.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
             // A native <dialog> has the role without the attribute.
             const m = await measure(page, 'dialog[open], [role="dialog"]', state.texts);
             if (m.broken > 0) findings.push({ anchor: state.id, metric: 'images', expected: 'every image loads', actual: `${m.broken} broken` });
             if (state.images !== null && m.images < state.images) findings.push({ anchor: state.id, metric: 'images', expected: `≥ ${state.images} images`, actual: String(m.images) });
             const types = typography(state.id, state.texts, m.styles, findings);
-            sideBySide(frame, appCrop, path.join(dir, `${prefix}dialog.png`));
-            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, app: at, similarity: Number(score.toFixed(3)), typography: types });
+            sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
+            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types });
             // Its sections, laid out inside the modal's node.
             await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: at.x, y: at.y }, dir, prefix, findings, report });
           }
