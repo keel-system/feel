@@ -5,7 +5,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { appDir, editYaml, feel, pageFile, readYamlFile, workspace } from './helpers.js';
+import { appDir, editYaml, feel, pageFile, readYamlFile, workspace, writeYamlFile } from './helpers.js';
 
 const ids = (items) => items.map((i) => i.id);
 const contractOf = (ws, service) => YAML.parse(fs.readFileSync(path.join(ws, 'contracts', service, 'openapi.yaml'), 'utf8'));
@@ -79,6 +79,80 @@ test('contract fake: deriva un contrato provisional de las demandas y el spec pa
   assert.ok(ids(report.warnings).includes('CHK-CONTRACT-PROVISIONAL'));
   assert.deepEqual(ids(report.errors).filter((id) => id.startsWith('REF')), []);
   assert.deepEqual([...new Set(ids(report.errors).filter((id) => id === 'OBL-DATA-NEED'))], ['OBL-DATA-NEED']);
+});
+
+test('contract fake: el cuerpo tiene la forma que envía el formulario (prefijo, group, repeater, listas, condiciones)', () => {
+  const ws = workspace();
+  writeYamlFile(path.join(appDir(ws), 'fragments', 'address.fragment.feel.yaml'), {
+    fragment: 'address',
+    description: 'Una dirección',
+    fields: [
+      { name: 'street', label: 'Calle', widget: 'input', required: true },
+      { name: 'city', label: 'Ciudad', widget: 'input' }
+    ]
+  });
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [{
+      id: 'order-form',
+      type: 'form',
+      needs: { service: 'orders', description: 'Crear un pedido' },
+      fields: [
+        { name: 'kind', label: 'Tipo', widget: 'radio', required: true, options: [{ value: 'person', label: 'Particular' }, { value: 'business', label: 'Empresa' }] },
+        { name: 'vatId', label: 'CIF', widget: 'input', required: { when: 'form.kind', eq: 'business' } },
+        { use: 'address', with: { prefix: 'shipping' } },
+        { name: 'size', label: 'Medidas', widget: 'group', fields: [{ name: 'width', label: 'Ancho', widget: 'input', type: 'number', required: true }] },
+        { name: 'lines', label: 'Líneas', widget: 'repeater', fields: [{ name: 'sku', label: 'SKU', widget: 'input', required: true }] },
+        { name: 'tags', label: 'Etiquetas', widget: 'multiselect', options: [{ value: 'a', label: 'A' }] },
+        { name: 'period', label: 'Periodo', widget: 'daterange' }
+      ],
+      actions: [{ label: 'Crear', kind: 'submit' }],
+      on: { success: { toast: 'Creado' }, error: { alert: 'No se pudo crear' } }
+    }];
+  });
+  const result = feel(ws, 'contract', 'fake', 'orders');
+  assert.equal(result.status, 0, result.out);
+
+  const body = contractOf(ws, 'orders').paths['/order'].post.requestBody.content['application/json'].schema;
+  assert.deepEqual(body.required, ['kind'], 'un required condicional no es obligatorio en el contrato');
+  assert.deepEqual(body.properties.shipping, {
+    type: 'object',
+    properties: { street: { type: 'string' }, city: { type: 'string' } },
+    required: ['street']
+  }, 'el prefijo de un fragmento es un objeto, como lo envía el formulario');
+  assert.deepEqual(body.properties.size, { type: 'object', properties: { width: { type: 'number' } }, required: ['width'] });
+  assert.deepEqual(body.properties.lines, { type: 'array', items: { type: 'object', properties: { sku: { type: 'string' } }, required: ['sku'] } });
+  assert.deepEqual(body.properties.tags, { type: 'array', items: { type: 'string' } });
+  assert.deepEqual(Object.keys(body.properties.period.properties), ['from', 'to']);
+
+  // El formulario y su contrato provisional casan: ni un aviso de campos.
+  const report = validateApp(loadApp(appDir(ws)), { root: ws, ready: true });
+  assert.deepEqual(report.warnings.filter((w) => w.id === 'CHK-FORM-FIELD').map((w) => w.message), []);
+});
+
+test('validate avisa de un campo que el contrato exige y el formulario solo envía a veces', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections = [{
+      id: 'profile-form',
+      type: 'form',
+      needs: { service: 'profiles', description: 'Crear un perfil', input: ['vatId'] },
+      fields: [
+        { name: 'kind', label: 'Tipo', widget: 'radio', required: true, options: [{ value: 'person', label: 'Particular' }, { value: 'business', label: 'Empresa' }] },
+        { name: 'vatId', label: 'CIF', widget: 'input', visible: { when: 'form.kind', eq: 'business' } }
+      ],
+      actions: [{ label: 'Crear', kind: 'submit' }],
+      on: { success: { toast: 'Creado' }, error: { alert: 'No se pudo crear' } }
+    }];
+  });
+  assert.equal(feel(ws, 'contract', 'fake', 'profiles').status, 0);
+  // El backend exige vatId: el formulario solo lo enseña (y envía) a las empresas.
+  const file = path.join(ws, 'contracts', 'profiles', 'openapi.yaml');
+  const doc = contractOf(ws, 'profiles');
+  doc.paths['/profile'].post.requestBody.content['application/json'].schema.required = ['kind', 'vatId'];
+  fs.writeFileSync(file, YAML.stringify(doc));
+  const report = validateApp(loadApp(appDir(ws)), { root: ws, ready: true });
+  const messages = report.warnings.filter((w) => w.id === 'CHK-FORM-FIELD').map((w) => w.message);
+  assert.deepEqual(messages, ['sections.profile-form.fields.vatId: es obligatorio en el cuerpo de profiles.createProfile y el formulario solo lo envía a veces (required o visible con condición)']);
 });
 
 test('contract fake: añade demandas nuevas a un provisional y se niega ante un contrato real', () => {

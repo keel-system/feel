@@ -46,6 +46,14 @@ function sectionsWithPath(page) {
 
 /** Schema de una propiedad según cómo la usa la pantalla (formato de columna, tipo de campo, widget). */
 function propertySchema(use) {
+  // Los widgets compuestos envían su forma (dsl-reference, «Formularios avanzados»), no un texto.
+  if (use?.widget === 'group' && Array.isArray(use.fields)) return fieldsSchema(use.fields);
+  if (use?.widget === 'repeater' && Array.isArray(use.fields)) return { type: 'array', items: fieldsSchema(use.fields) };
+  if (use?.widget === 'multiselect') return { type: 'array', items: { type: 'string' } };
+  if (use?.widget === 'daterange') {
+    const day = { type: 'string', format: 'date' };
+    return { type: 'object', properties: { from: day, to: day } };
+  }
   if (use?.widget === 'checkbox' || use?.widget === 'toggle') return { type: 'boolean' };
   if (use?.type === 'number' || use?.widget === 'range' || use?.widget === 'rating' || NUMERIC_FORMATS.has(use?.format)) return { type: 'number' };
   if (use?.format === 'date' || use?.type === 'date') return { type: 'string', format: 'date' };
@@ -55,14 +63,48 @@ function propertySchema(use) {
   return { type: 'string' };
 }
 
-/** Objeto con las propiedades `names` (en orden, sin repetir), tipadas por su uso en la pantalla. */
+/**
+ * Objeto con las propiedades `names` (en orden, sin repetir), tipadas por su uso en la pantalla. Un nombre con
+ * puntos es una ruta, como la envía el formulario (un fragmento con `prefix`: `shipping.street` →
+ * `{ shipping: { street } }`); `required`, también por ruta.
+ */
 function objectSchema(names, uses, required = []) {
-  const properties = {};
-  for (const name of names) if (name && !properties[name]) properties[name] = propertySchema(uses.get(name));
-  const schema = { type: 'object', properties };
-  const req = required.filter((name) => properties[name]);
-  if (req.length) schema.required = req;
-  return schema;
+  const root = { type: 'object', properties: {} };
+  // El objeto que contiene la ruta `segments` (lo crea si `create`); null si un tramo no es un objeto.
+  const parentOf = (segments, create) => {
+    let node = root;
+    for (const segment of segments) {
+      if (!node.properties[segment]) {
+        if (!create) return null;
+        node.properties[segment] = { type: 'object', properties: {} };
+      }
+      node = node.properties[segment];
+      if (node.type !== 'object' || !node.properties) return null;
+    }
+    return node;
+  };
+  for (const name of names) {
+    if (!name) continue;
+    const segments = String(name).split('.');
+    const parent = parentOf(segments.slice(0, -1), true);
+    const leaf = segments.at(-1);
+    if (parent && !parent.properties[leaf]) parent.properties[leaf] = propertySchema(uses.get(name));
+  }
+  for (const name of required) {
+    const segments = String(name).split('.');
+    const parent = parentOf(segments.slice(0, -1), false);
+    const leaf = segments.at(-1);
+    if (parent?.properties[leaf] && !parent.required?.includes(leaf)) (parent.required ??= []).push(leaf);
+  }
+  return root;
+}
+
+/** Lo que envía una lista de campos de un formulario: los visibles, y obligatorios los que lo son siempre. */
+function fieldsSchema(fields) {
+  const named = fields.filter((f) => f?.name);
+  const uses = new Map(named.map((f) => [f.name, f]));
+  // Un `required` condicional ({ when… }) no es siempre: el formulario no lo envía cuando no se cumple.
+  return objectSchema(named.filter((f) => f.widget !== 'hidden').map((f) => f.name), uses, named.filter((f) => f.required === true).map((f) => f.name));
 }
 
 /** Lo que una sección muestra de cada registro (columnas, campos, tarjeta) y cómo lo usa. */
@@ -128,7 +170,7 @@ export function deriveProvisional(model, service, { includeUnassigned = false } 
             };
           } else if (section.type === 'form') {
             const input = [...(need.input ?? []), ...(section.fields ?? []).filter((f) => f.widget !== 'hidden').map((f) => f.name)];
-            const required = (section.fields ?? []).filter((f) => f.required).map((f) => f.name);
+            const required = (section.fields ?? []).filter((f) => f.required === true).map((f) => f.name);
             const update = routeId;
             op = {
               operationId: uniqueId(`${update ? 'update' : 'create'}${pascal(resource)}`),

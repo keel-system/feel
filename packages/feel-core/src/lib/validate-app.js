@@ -757,7 +757,18 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
             }
           }
           for (const name of shape.required) {
-            if (!names.has(name)) add('warnings', 'CHK-FORM-FIELD', file, `${where}: falta el campo obligatorio «${name}» de ${section.operation}`);
+            if (!names.has(name)) {
+              add('warnings', 'CHK-FORM-FIELD', file, `${where}: falta el campo obligatorio «${name}» de ${section.operation}`);
+              continue;
+            }
+            // Obligatorio en el contrato y condicional en el formulario (required o visible con una condición): el envío
+            // no siempre cumple el contrato y el generador deja un TODO(feel). Sin condición, el campo se hace
+            // obligatorio por el contrato (gen/model.js, fieldRules).
+            const field = leaves.find((f) => f.name === name);
+            const conditional = field && ((field.visible !== undefined && field.visible !== true) || (field.required && typeof field.required === 'object'));
+            if (conditional) {
+              add('warnings', 'CHK-FORM-FIELD', file, `${where}.fields.${name}: es obligatorio en el cuerpo de ${section.operation} y el formulario solo lo envía a veces (required o visible con condición)`);
+            }
           }
           const body = deref(resolved.doc, resolved.operation.requestBody)?.content?.[requestBodyMedia(resolved.doc, resolved.operation)]?.schema;
           const nested = leaves.flatMap((f) => [
