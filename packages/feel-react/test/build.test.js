@@ -50,18 +50,24 @@ test('ningún módulo se importa estáticamente fuera de su carpeta', () => {
   }
 });
 
-test('design system: colores y medidas solo en el tema', () => {
+test('design system: colores y medidas solo en el tema', async () => {
   const theme = read(ws, 'src/app/theme/theme.css');
   assert.match(theme, /themes: false;/);
-  assert.match(theme, /name: "shop-light";\n {2}default: true;/);
+  // Con @feel-system/ui compilada, un tema de marca con sus tokens; sin ella (un clon recién hecho, un sandbox), el tema
+  // hereda el base por su nombre (theme.js). Se mide lo que toca, no lo que haya en este equipo.
+  const compiled = await import('@feel-system/ui/theme/object').then(() => true, () => false);
+  const brand = compiled ? 'shop-light' : 'feel-light';
+  assert.match(theme, new RegExp(`name: "${brand}";\\n {2}default: true;`));
   // Sin theme.dark (el diseño no tiene modo oscuro) hay un solo tema, que no cambia con el sistema. Con él, dos:
   // lo vigila el golden de store.
   assert.equal(theme.match(/@plugin "@feel-system\/ui\/theme"/g).length, 1);
-  assert.match(theme, /name: "shop-light";[\s\S]*?prefersdark: false;/);
+  assert.match(theme, new RegExp(`name: "${brand}";[\\s\\S]*?prefersdark: false;`));
   assert.doesNotMatch(theme, /shop-dark/);
   assert.match(theme, /The design has no dark mode/);
   assert.doesNotMatch(read(ws, 'src/common/lib/themes.gen.ts'), /dark/);
-  assert.match(theme, /--color-primary: oklch\(/);
+  // Los tokens sembrados solo si hay de dónde leerlos.
+  if (compiled) assert.match(theme, /--color-primary: oklch\(/);
+  else assert.match(theme, /tokens inherited from the built-in "feel-light" theme/);
   for (const file of sources(projectDir(ws)).filter((f) => f.endsWith('.tsx') || f.endsWith('.ts'))) {
     const text = read(ws, file);
     assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b|rgba?\(|oklch\(/, `${file}: color fuera del tema`);

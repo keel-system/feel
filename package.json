@@ -10,11 +10,12 @@
     "node": ">=20.12"
   },
   "scripts": {
-    "test": "npm test --workspaces --if-present",
+    "test": "npm test --workspaces --if-present && node --test \"scripts/**/*.test.js\"",
     "build": "npm run build -w @feel-system/ui",
     "build:dev": "npm run build:dev -w @feel-system/ui",
     "dev": "npm run build && npm run dev -w playground",
-    "build:playground": "npm run build && npm run build -w playground"
+    "build:playground": "npm run build && npm run build -w playground",
+    "nets": "node scripts/cloud-runs/nets.js"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.3",
