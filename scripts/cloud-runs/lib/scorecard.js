@@ -123,9 +123,8 @@ export function footprintOf(text, projectDir) {
   };
 }
 
-/** El scorecard de una corrida traída a `runDir`. */
-export function scorecard(runDir) {
-  const projectDir = path.join(runDir, 'project');
+/** El scorecard de una corrida traída a `runDir` (el proyecto, en `runDir/project` o donde diga `projectDir`). */
+export function scorecard(runDir, projectDir = path.join(runDir, 'project')) {
   const gates = parseGates(readIf(path.join(runDir, 'gates.txt')));
   const accept = readIf(path.join(runDir, 'gates', 'accept.log'));
   return {

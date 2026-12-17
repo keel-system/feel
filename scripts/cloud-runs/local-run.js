@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Las corridas de /feel-generate-react EN LOCAL, con el MCP de Figma del usuario (PLAN-FEEL-REACT.md, R4). Los sandboxes
+// de la nube son solo para checks y tests (decisión del usuario, 2026-12-17), y sin MCP el agente compone a ojo:
+// offering salió con 0,757 en la nube frente a 0,984 con MCP. Trabaja sobre una COPIA del workspace de diseño, así que
+// nunca escribe en el original. Al terminar el agente, `judge` repite las puertas sin él y escribe el scorecard
+// (lib/scorecard.js), como las corridas de la nube. Gasta la cuota de la suscripción: con visto bueno.
+//
+//   node scripts/cloud-runs/local-run.js launch --workspace <dir> --app <app> [--model <id>] [--dir <carpeta>]
+//   node scripts/cloud-runs/local-run.js status <corrida>
+//   node scripts/cloud-runs/local-run.js judge  <corrida>      cuando el agente terminó: puertas sin él, huella y scorecard
+//
+// Una CORRIDA es una carpeta (<dir>/<app>-<AAAAMMDD-HHMM>/) con run.json, design/ (la copia del workspace, con la app
+// generada en design/apps/<app>-react), agent.jsonl/.err, gates.txt, gates/ y el scorecard.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { REPO_ROOT, createBatchDir, minutesBetween, parseArgs, readJson, resolveBatchDir, timestamp, writeJson } from './lib/sandbox.js';
+import { scorecard, scorecardMarkdown } from './lib/scorecard.js';
+
+const RUN_FILE = 'run.json';
+const DEFAULT_DIR = path.join(fs.existsSync('D:/') ? 'D:/feel-eval' : path.join(process.env.USERPROFILE ?? process.env.HOME, 'feel-eval'), 'local-runs');
+const NOT_COPIED = new Set(['apps', 'node_modules', '.git']);
+const GATES = ['typecheck', 'lint', 'feel:check', 'test', 'build', 'accept', 'design:fidelity'];
+const isWindows = process.platform === 'win32';
+const FEEL_REACT = path.join(REPO_ROOT, 'packages', 'feel-react', 'src', 'cli.js');
+
+const run = (command, args, cwd, extra = {}) => {
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8', shell: isWindows, ...extra });
+  if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} falló (${result.status}):\n${(result.stdout ?? '').slice(-2000)}${(result.stderr ?? '').slice(-2000)}`);
+  return result.stdout;
+};
+const projectOf = (runDir, app) => path.join(runDir, 'design', 'apps', `${app}-react`);
+const resolveRun = (ref, dir = DEFAULT_DIR) => resolveBatchDir(ref, dir, RUN_FILE);
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function launch(options) {
+  const workspace = path.resolve(options.workspace ?? '');
+  const app = options.app;
+  if (!app || !fs.existsSync(path.join(workspace, 'specs', app, 'app.feel.yaml'))) throw new Error(`falta --workspace <dir> --app <app> (${workspace})`);
+  const runDir = createBatchDir(options.dir ?? DEFAULT_DIR, `${app}-${timestamp()}`);
+  const design = path.join(runDir, 'design');
+  console.log(`corrida: ${runDir}`);
+  // La copia lleva .env (FIGMA_TOKEN, para `feel-react figma export`): es local, en la carpeta de la corrida.
+  fs.cpSync(workspace, design, { recursive: true, filter: (from) => !NOT_COPIED.has(path.relative(workspace, from).split(path.sep)[0]) });
+  console.log('▸ feel-react build');
+  run(process.execPath, [FEEL_REACT, 'build', app, '--ui', 'vendor', '--defaults'], design);
+  const project = projectOf(runDir, app);
+  console.log('▸ npm install');
+  run('npm', ['install', '--no-audit', '--no-fund'], project);
+  // La huella del agente: git diff desde aquí.
+  run('git', ['init', '-q'], project);
+  run('git', ['add', '-A'], project);
+  run('git', ['-c', 'user.name=feel', '-c', 'user.email=feel@local', 'commit', '-qm', 'feel-react build'], project);
+
+  const model = options.model ?? 'claude-sonnet-5-5';
+  const out = fs.openSync(path.join(runDir, 'agent.jsonl'), 'w');
+  const err = fs.openSync(path.join(runDir, 'agent.err'), 'w');
+  // Con el MCP de Figma del usuario (plugin de ámbito de usuario: lo ve cualquier carpeta). CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0:
+  // si el orquestador cierra un turno con un subagente en marcha, `claude -p` espera a que termine.
+  const child = spawn('claude', ['-p', '/feel-generate-react', '--dangerously-skip-permissions', '--model', model, '--output-format', 'stream-json', '--verbose'], {
+    cwd: project,
+    detached: true,
+    stdio: ['ignore', out, err],
+    shell: isWindows,
+    windowsHide: true,
+    env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' }
+  });
+  child.unref();
+  const record = {
+    app,
+    workspace,
+    commit: execFileSync('git', ['-C', REPO_ROOT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
+    dirty: Boolean(execFileSync('git', ['-C', REPO_ROOT, 'status', '--porcelain'], { encoding: 'utf8' }).trim()),
+    model,
+    where: 'local (con el MCP de Figma)',
+    pid: child.pid,
+    agentStart: new Date().toISOString(),
+    state: 'running'
+  };
+  writeJson(path.join(runDir, RUN_FILE), record);
+  console.log(`agente en marcha (pid ${child.pid}): ${path.basename(runDir)}`);
+}
+
+function status(options) {
+  const runDir = resolveRun(options._[1], options.dir);
+  const record = readJson(path.join(runDir, RUN_FILE));
+  const events = fs.existsSync(path.join(runDir, 'agent.jsonl')) ? fs.readFileSync(path.join(runDir, 'agent.jsonl'), 'utf8').split('\n').filter(Boolean) : [];
+  const results = events.filter((line) => line.includes('"type":"result"')).length;
+  const running = record.state === 'running' && alive(record.pid);
+  console.log(`[${record.app}] ${running ? 'en marcha' : record.state === 'running' ? 'terminado (falta judge)' : record.state}, ${minutesBetween(record.agentStart, new Date().toISOString())} min, ${events.length} eventos, ${results} resultados`);
+}
+
+/** Cierra lo que escucha en los puertos de la aceptación (4317/4318): el agente puede dejar servidores vivos. */
+function freePorts() {
+  if (!isWindows) return spawnSync('bash', ['-c', 'pkill -f "vite preview|mock-server" || true']);
+  const netstat = spawnSync('netstat', ['-ano'], { encoding: 'utf8' }).stdout ?? '';
+  const pids = new Set(netstat.split('\n').filter((l) => /:(4317|4318)\s/.test(l) && /LISTENING/.test(l)).map((l) => l.trim().split(/\s+/).at(-1)));
+  for (const pid of pids) if (pid && pid !== '0') spawnSync('taskkill', ['/F', '/T', '/PID', pid]);
+  return pids;
+}
+
+function judge(options) {
+  const runDir = resolveRun(options._[1], options.dir);
+  const record = readJson(path.join(runDir, RUN_FILE));
+  if (record.state === 'running' && alive(record.pid)) throw new Error('el agente sigue en marcha: espera a que termine');
+  record.agentMinutes = minutesBetween(record.agentStart, fs.statSync(path.join(runDir, 'agent.jsonl')).mtime.toISOString());
+  const project = projectOf(runDir, record.app);
+  freePorts();
+  fs.mkdirSync(path.join(runDir, 'gates'), { recursive: true });
+  const lines = [];
+  for (const gate of GATES) {
+    process.stdout.write(`▸ ${gate}… `);
+    const result = spawnSync('npm', ['run', gate], { cwd: project, encoding: 'utf8', shell: isWindows, env: { ...process.env, CI: '1' } });
+    fs.writeFileSync(path.join(runDir, 'gates', `${gate.replace(':', '-')}.log`), `${result.stdout ?? ''}${result.stderr ?? ''}`);
+    lines.push(`${gate}=${result.status}`);
+    console.log(result.status === 0 ? 'ok' : `FALLA (${result.status})`);
+  }
+  fs.writeFileSync(path.join(runDir, 'gates.txt'), `${lines.join('\n')}\n`);
+  run('git', ['add', '-A'], project);
+  fs.writeFileSync(path.join(runDir, 'footprint.txt'), run('git', ['diff', '--cached', '--name-status', 'HEAD'], project));
+  record.state = 'done';
+  writeJson(path.join(runDir, RUN_FILE), record);
+  const card = { app: record.app, commit: record.commit, dirty: record.dirty, model: record.model, where: record.where, state: record.state, ...scorecard(runDir, project) };
+  card.agent.minutes = record.agentMinutes;
+  writeJson(path.join(runDir, 'scorecard.json'), card);
+  fs.writeFileSync(path.join(runDir, 'scorecard.md'), scorecardMarkdown(card, `Corrida local ${path.basename(runDir)} (${record.app}, feel-system ${record.commit}${record.dirty ? ' + cambios' : ''}, ${record.model}, con MCP)`));
+  console.log(`scorecard: ${path.join(runDir, 'scorecard.md')}`);
+}
+
+const COMMANDS = { launch, status, judge };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const options = parseArgs(process.argv.slice(2));
+  const command = COMMANDS[options._[0]];
+  if (!command) {
+    const lines = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1);
+    console.log(lines.slice(0, lines.findIndex((line) => !line.startsWith('//'))).map((line) => line.replace(/^\/\/ ?/, '')).join('\n'));
+    process.exit(options._[0] ? 2 : 0);
+  }
+  Promise.resolve(command(options)).catch((error) => {
+    console.error(`error: ${error.message}`);
+    process.exit(1);
+  });
+}
