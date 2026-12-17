@@ -271,6 +271,21 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     byRef.filter((r) => !sameBox(node.box, r.node.box) && contains(node.box, r.node.box)).map((r) => ({ section: section.id, region: r.region.id }))
   );
 
+  // Un estado modelado como sección: en una lista de secciones (la página o una pestaña) con alguna dentro del frame,
+  // una cuyo nodo (conocido) está fuera. Suele ser otro frame del mismo elemento: un menú abierto, un hover.
+  const states = [];
+  const known = (url) => {
+    const k = nodeKey(url);
+    return k && k.startsWith(`${fileKey}/`) ? figma.nodes.get(k)?.box : null;
+  };
+  const siblings = (list) => {
+    if (list.some((s) => inFrame(s.reference?.figma))) {
+      for (const s of list) if (known(s.reference?.figma) && !inFrame(s.reference?.figma)) states.push(s.id);
+    }
+    for (const s of list) for (const tab of s.tabs ?? []) siblings(tab.sections ?? []);
+  };
+  siblings(data.sections ?? []);
+
   // Enlaces del prototipo: a qué página (o modal) llevan y con qué acción del spec casan.
   const modalFrames = new Map((data.modals ?? []).map((m) => [nodeKey(m.reference?.figma), m.id]).filter(([k]) => k));
   const links = [];
@@ -311,6 +326,7 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     layout: shapes,
     missing,
     wraps,
+    states,
     page: pageBox && pct(pageBox),
     sections: sections.map(({ section, node }) => ({ section, name: node.name, box: pct(node.box) })),
     loose: loose.map((l) => ({ name: l.name, box: pct(l.box) })),
@@ -882,7 +898,8 @@ export function pageShots(model, figma) {
 /**
  * CHK-FIGMA-REGION: lo que impide ver y medir el layout sobre los frames. Una región (no outlet) que no tiene
  * capa en el frame de ninguna de sus páginas (el clic en el preview no resalta nada y la puerta de fidelidad no
- * la mide), y una sección que cita un nodo que incluye una región (su ancla mediría también la región).
+ * la mide), y una sección que cita un nodo que incluye una región (su ancla mediría también la región). Y
+ * CHK-FIGMA-STATE: una sección cuyo nodo queda fuera del frame junto a hermanas que están dentro (un estado).
  * @returns [{ id, file, message }] con el archivo absoluto del layout o de la página
  */
 export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma)) {
@@ -902,6 +919,17 @@ export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma))
           id: 'CHK-FIGMA-REGION',
           file: page.file,
           message: `sections.${section}: su reference.figma es un nodo que incluye la región ${region} del layout; cita el nodo interior de la sección`
+        });
+      }
+    }
+  }
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      for (const section of shots.get(page.file)?.states ?? []) {
+        issues.push({
+          id: 'CHK-FIGMA-STATE',
+          file: page.file,
+          message: `sections.${section}: su reference.figma está fuera del frame de la página y sus secciones hermanas, dentro. Si es un estado de otra sección (un menú abierto, un hover, un acordeón desplegado), no es una sección: cita su nodo en las notes de la sección que lo contiene`
         });
       }
     }

@@ -156,7 +156,9 @@ function singleFrame() {
     '4:2': { document: header },
     '4:3': { document: wrapper },
     '4:4': { document: form },
-    '4:5': { document: footer }
+    '4:5': { document: footer },
+    // Otro frame del mismo elemento (un menú abierto): fuera del frame de la página.
+    '4:6': { document: { id: '4:6', name: 'Menú abierto', type: 'FRAME', ...B(3000, 0, 300, 400) } }
   };
 }
 
@@ -334,7 +336,8 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     const { status, out } = await feelAsync(ws, { FIGMA_TOKEN: 'secreto', FIGMA_API_URL: api }, 'preview', '--figma');
     assert.equal(status, 0, out);
     const all = fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8');
-    return { warned: out.split('\n').filter((line) => line.includes('[CHK-FIGMA-REGION]')), html: all.slice(all.indexOf('data-route="#/catalog/product-list"')) };
+    const lines = out.split('\n');
+    return { warned: lines.filter((line) => line.includes('[CHK-FIGMA-REGION]')), states: lines.filter((line) => line.includes('[CHK-FIGMA-STATE]')), html: all.slice(all.indexOf('data-route="#/catalog/product-list"')) };
   };
   try {
     // Sin referencias: «Header» dice su región por el nombre; el pie no se puede adivinar.
@@ -367,6 +370,15 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     const third = await run();
     assert.deepEqual(third.warned, []);
     assert.match(third.html, /data-node="L:footer"><em>REGIÓN<\/em> footer · <b>footer<\/b> <small class="text-success">en el frame/);
+    assert.deepEqual(third.states, []);
+
+    // Una sección cuyo nodo es otro frame (un estado), junto a una hermana dentro del frame: CHK-FIGMA-STATE.
+    editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+      p.sections.push({ id: 'menu-open', type: 'custom', description: 'Menú abierto del select', reference: { figma: url('4-6') } });
+    });
+    const fourth = await run();
+    assert.equal(fourth.states.length, 1, fourth.states.join('\n'));
+    assert.match(fourth.states[0], /product-list\.page\.feel\.yaml: sections\.menu-open: su reference\.figma está fuera del frame de la página.*cita su nodo en las notes de la sección que lo contiene/);
   } finally {
     server.close();
   }

@@ -172,6 +172,8 @@ Por cada página, mirando su captura:
    `hero`, `content`, `tabs`, `custom`). Una sección es un bloque que el usuario reconoce, no cada caja del frame.
    Un bloque **visual sin datos ni texto propio** (tira de logos, mosaico o galería editorial, fotos de redes) es
    `custom` con una `description` precisa y su `reference`: nunca `content` con una nota como contenido.
+   Un **estado** de un elemento dibujado en otro frame (un select con el menú abierto, un hover, un acordeón
+   desplegado) no es una sección: cita su nodo en las `notes` de la sección que lo contiene (`CHK-FIGMA-STATE`).
    `title`, `content` y las `label` son el **texto que se lee en pantalla**, copiado del frame: el front lo pinta y
    la aceptación lo busca. Lo que es para quien construye va en `description` y `notes`. Si el frame trae una
    errata evidente, pregunta al diseñador si se corrige y anótalo en `notes` («Texto corregido con el diseñador:
