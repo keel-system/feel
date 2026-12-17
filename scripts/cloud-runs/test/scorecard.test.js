@@ -11,17 +11,31 @@ test('parseGates lee `<puerta>=<código>` por línea', () => {
   assert.deepEqual(parseGates('typecheck=0\r\nfeel:check=1\ndesign:fidelity=0\nbasura\n'), { typecheck: 0, 'feel:check': 1, 'design:fidelity': 0 });
 });
 
-test('agentUsage: con `result`, sus tokens y su informe; sin él, la suma de los mensajes sin repetir', () => {
+test('agentUsage: sin `result`, la suma de los mensajes sin repetir', () => {
   const assistant = (id, out) => JSON.stringify({ type: 'assistant', message: { id, usage: { input_tokens: 10, output_tokens: out } } });
-  const partial = [assistant('a', 5), assistant('a', 5), assistant('b', 7)].join('\n');
-  assert.deepEqual({ ...agentUsage(partial), report: undefined }, { finished: false, error: null, turns: null, minutes: null, inputTokens: 20, outputTokens: 12, cacheReadTokens: 0, cacheCreationTokens: 0, report: undefined });
-  const result = JSON.stringify({ type: 'result', is_error: false, num_turns: 42, duration_ms: 600000, result: 'Informe', usage: { input_tokens: 1, output_tokens: 900, cache_read_input_tokens: 5000 } });
-  const done = agentUsage(`${partial}\n${result}\n`);
-  assert.equal(done.finished, true);
-  assert.equal(done.outputTokens, 900);
-  assert.equal(done.cacheReadTokens, 5000);
-  assert.equal(done.minutes, 10);
-  assert.equal(done.report, 'Informe');
+  const partial = agentUsage([assistant('a', 5), assistant('a', 5), assistant('b', 7)].join('\n'));
+  assert.equal(partial.finished, false);
+  assert.equal(partial.error, null);
+  assert.equal(partial.inputTokens, 20);
+  assert.equal(partial.outputTokens, 12);
+});
+
+test('agentUsage: un `result` por turno del orquestador; tokens del modelUsage del último; la cuota agotada se nota', () => {
+  // Como offering el 2026-12-17: tres turnos que esperan a un subagente y un cuarto que muere sin cuota.
+  const turn = (n, extra = {}) => JSON.stringify({ type: 'result', is_error: false, num_turns: n, result: `turno ${n}`, usage: { output_tokens: 100 }, ...extra });
+  const modelUsage = { 'claude-sonnet-5-5': { inputTokens: 120, outputTokens: 38087, cacheReadInputTokens: 3003087, cacheCreationInputTokens: 184546 } };
+  const lines = [turn(4), turn(2), turn(3), JSON.stringify({ type: 'result', is_error: true, num_turns: 1, result: "You've hit your 5-hour limit · resets 10:10pm (UTC)", total_cost_usd: 1.18, modelUsage })];
+  const usage = agentUsage(lines.join('\n'));
+  assert.equal(usage.finished, false);
+  assert.equal(usage.quota, true);
+  assert.equal(usage.results, 4);
+  assert.equal(usage.turns, 10);
+  assert.equal(usage.outputTokens, 38087);
+  assert.equal(usage.cacheReadTokens, 3003087);
+  assert.equal(usage.costUsd, 1.18);
+  assert.equal(usage.report, 'turno 3', 'el informe es el último turno sin error');
+  // El mismo final sin cuota agotada: un error, pero no de cuota.
+  assert.equal(agentUsage([turn(4), JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 500' })].join('\n')).quota, false);
 });
 
 test('footprintOf separa los archivos del generador que el agente editó', () => {

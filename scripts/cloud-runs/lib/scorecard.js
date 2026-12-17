@@ -21,19 +21,25 @@ export function parseGates(text) {
   return gates;
 }
 
+// Una cuota agotada, dicha por el CLI («You've hit your 5-hour limit», «usage limit reached»).
+export const QUOTA_PATTERN = /usage limit|limit reached|hit your [^ ]* ?limit|out of (extra )?usage/i;
+
 /**
- * Los tokens, turnos y el informe de un `claude -p --output-format stream-json`: del evento `result` si el agente
- * terminó; si no, la suma de los `usage` de los mensajes del asistente, sin repetir un id.
+ * Los tokens, turnos y el informe de un `claude -p --output-format stream-json`. El orquestador cierra un turno cada vez
+ * que espera a un subagente en segundo plano, y cada turno deja su `result` (offering, 2026-12-17: cuatro). Los turnos se
+ * suman; los tokens, del `modelUsage` del ÚLTIMO, que acumula la sesión entera con sus subagentes (el `usage` de un
+ * `result` es solo el de su turno). Sin `result` (el agente murió), la suma de los `usage` de los mensajes, sin repetir id.
+ * `finished`: el último turno acabó sin error. `quota`: el último dice que se agotó la cuota.
  */
 export function agentUsage(jsonl) {
   const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
   const add = (u = {}) => {
-    usage.inputTokens += u.input_tokens ?? 0;
-    usage.outputTokens += u.output_tokens ?? 0;
-    usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
-    usage.cacheCreationTokens += u.cache_creation_input_tokens ?? 0;
+    usage.inputTokens += u.input_tokens ?? u.inputTokens ?? 0;
+    usage.outputTokens += u.output_tokens ?? u.outputTokens ?? 0;
+    usage.cacheReadTokens += u.cache_read_input_tokens ?? u.cacheReadInputTokens ?? 0;
+    usage.cacheCreationTokens += u.cache_creation_input_tokens ?? u.cacheCreationInputTokens ?? 0;
   };
-  let result = null;
+  const results = [];
   const seen = new Set();
   for (const line of (jsonl ?? '').split('\n')) {
     if (!line.trim()) continue;
@@ -43,24 +49,30 @@ export function agentUsage(jsonl) {
     } catch {
       continue;
     }
-    if (event.type === 'result') result = event;
+    if (event.type === 'result') results.push(event);
     else if (event.type === 'assistant' && event.message?.usage && !seen.has(event.message.id)) {
       seen.add(event.message.id);
       add(event.message.usage);
     }
   }
-  if (result) {
-    const total = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
-    Object.assign(usage, total);
-    add(result.usage);
+  const last = results.at(-1) ?? null;
+  if (last) {
+    Object.assign(usage, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 });
+    if (last.modelUsage) for (const model of Object.values(last.modelUsage)) add(model);
+    else for (const result of results) add(result.usage);
   }
+  const report = [...results].reverse().find((r) => !r.is_error && typeof r.result === 'string')?.result ?? null;
   return {
-    finished: Boolean(result),
-    error: result?.is_error ?? null,
-    turns: result?.num_turns ?? null,
-    minutes: result?.duration_ms ? Math.round(result.duration_ms / 6000) / 10 : null,
+    finished: Boolean(last) && !last.is_error,
+    error: last ? Boolean(last.is_error) : null,
+    quota: Boolean(last?.is_error && QUOTA_PATTERN.test(String(last.result ?? ''))),
+    results: results.length,
+    turns: results.length ? results.reduce((n, r) => n + (r.num_turns ?? 0), 0) : null,
+    // Los minutos de la sesión entera los da quien la vigila (run.json): el duration_ms de un `result` es el de su turno.
+    minutes: null,
+    costUsd: last?.total_cost_usd ?? null,
     ...usage,
-    report: typeof result?.result === 'string' ? result.result : null
+    report
   };
 }
 
@@ -133,7 +145,7 @@ export function scorecardMarkdown(card, title) {
     `- **Excepciones de la puerta de fidelidad:** ${card.fidelity.exceptions.length}`,
     `- **TODO(feel) que quedan:** ${card.todos?.total ?? '—'}${card.todos?.total ? ` (${Object.entries(card.todos.byKind).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`,
     `- **Huella:** ${card.footprint.added} añadidos, ${card.footprint.modified} modificados, ${card.footprint.deleted} borrados; generados editados: ${card.footprint.generatedEdited.length ? card.footprint.generatedEdited.join(', ') : 'ninguno'}`,
-    `- **Agente:** ${card.agent.finished ? 'terminó' : 'NO terminó'}${card.agent.error ? ' con error' : ''}, ${card.agent.turns ?? '—'} turnos, ${card.agent.minutes ?? '—'} min, ${card.agent.outputTokens} tokens de salida, ${card.agent.inputTokens + card.agent.cacheReadTokens + card.agent.cacheCreationTokens} de entrada (con caché)`,
+    `- **Agente:** ${card.agent.finished ? 'terminó' : 'NO terminó'}${card.agent.quota ? ' (CUOTA AGOTADA: la corrida no se clasifica)' : card.agent.error ? ' con error' : ''}, ${card.agent.turns ?? '—'} turnos en ${card.agent.results ?? 0} resultados, ${card.agent.minutes ?? '—'} min, ${card.agent.outputTokens} tokens de salida, ${card.agent.inputTokens + card.agent.cacheReadTokens + card.agent.cacheCreationTokens} de entrada (con caché)${card.agent.costUsd != null ? `, ${card.agent.costUsd.toFixed(2)} USD a precio de lista` : ''}`,
     `- **EVOLUTION.md pendiente:** ${card.evolutionPending ? 'sí' : 'no'}`,
     '',
     '## Fidelidad por pantalla',

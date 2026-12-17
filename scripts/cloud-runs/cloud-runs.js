@@ -121,7 +121,7 @@ echo "endedAt=$(cat $W/agent.end 2>/dev/null)"
 echo "exitCode=$(cat $W/agent.exit 2>/dev/null)"
 echo "judged=$(grep -q 'juicio terminado' $W/judge.log 2>/dev/null && echo yes || echo no)"
 echo "judging=$(pgrep -f '[j]udge-run.sh' >/dev/null && echo yes || echo no)"
-echo "quota=$(tail -c 20000 $W/agent.jsonl 2>/dev/null | grep -ciE 'usage limit|limit reached|out of (extra )?usage')"
+echo "quota=$(tail -c 20000 $W/agent.jsonl 2>/dev/null | grep -ciE 'usage limit|limit reached|hit your [^ ]* ?limit|out of (extra )?usage')"
 echo "events=$(wc -l < $W/agent.jsonl 2>/dev/null)"
 ${RESOURCE_STATUS_LINES}`;
 
@@ -159,6 +159,8 @@ fi`;
 function score(runDir) {
   const run = readRun(runDir);
   const card = { app: run.app, commit: run.commit, dirty: run.dirty, model: run.model, state: run.state, ...scorecard(runDir) };
+  card.agent.minutes = run.agentMinutes ?? null;
+  if (card.agent.quota && run.state !== STATE.quotaExhausted) card.state = STATE.quotaExhausted;
   writeJson(path.join(runDir, 'scorecard.json'), card);
   fs.writeFileSync(path.join(runDir, 'scorecard.md'), scorecardMarkdown(card, `Corrida ${path.basename(runDir)} (${run.app}, feel-system ${run.commit}${run.dirty ? ' + cambios' : ''}, ${run.model})`));
   console.log(`scorecard: ${path.join(runDir, 'scorecard.md')}`);
