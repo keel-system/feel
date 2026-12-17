@@ -26,7 +26,8 @@ const isWindows = process.platform === 'win32';
 const FEEL_REACT = path.join(REPO_ROOT, 'packages', 'feel-react', 'src', 'cli.js');
 
 const run = (command, args, cwd, extra = {}) => {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', shell: isWindows, ...extra });
+  // El shell solo para npm (en Windows es npm.cmd): con él, una ruta con espacios o un argumento con espacios se rompen.
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8', shell: isWindows && command === 'npm', ...extra });
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} falló (${result.status}):\n${(result.stdout ?? '').slice(-2000)}${(result.stderr ?? '').slice(-2000)}`);
   return result.stdout;
 };
