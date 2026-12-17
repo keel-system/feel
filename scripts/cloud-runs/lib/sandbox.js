@@ -148,12 +148,15 @@ export async function createSandbox(name, { size, ttl, onTimeout, template }, { 
   for (let attempt = 1; ; attempt++) {
     const result = await sbxCloud(['create', '--name', name, '--ttl', ttl, '--on-timeout', onTimeout, ...sizing], { quiet: true, allowFailure: true });
     if (result.code === 0) return result;
-    const retriable = /wait budget exceeded|timeout|temporarily unavailable/i.test(result.output);
+    // El CLI guarda su estado en una SQLite local: ocho creaciones a la vez la bloquean («database is locked»,
+    // SQLITE_BUSY; medido el 2026-12-17). No llega a la nube: basta esperar unos segundos.
+    const locked = /database is locked|SQLITE_BUSY/i.test(result.output);
+    const retriable = locked || /wait budget exceeded|timeout|temporarily unavailable/i.test(result.output);
     if (!retriable || attempt >= attempts) {
       throw new Error(`sbx --cloud create falló (${result.code}):\n${result.output.trim().split('\n').slice(-5).join('\n')}`);
     }
-    await sbxCloud(['rm', '--force', name], { quiet: true, allowFailure: true });
-    await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    if (!locked) await sbxCloud(['rm', '--force', name], { quiet: true, allowFailure: true });
+    await new Promise((resolve) => setTimeout(resolve, locked ? 3000 + Math.random() * 7000 : pauseMs));
   }
 }
 

@@ -360,7 +360,7 @@ elegir (coverage) → redes (sin tokens) → corrida (tokens) → scorecard → 
 |---|---|---|
 | R1 — medir | hecho | `scripts/lib/todos.js` (29 tipos, `test/todos.test.js`), `scripts/coverage.js` (`npm run coverage`), `react-check --app/--workspace/--report`, `fixtureWorkspace({ source, app })` en `test/helpers.js`. Línea base sobre `store`: 152 de 242 rasgos con sonda y 1 de 28 tipos de TODO emitidos (`custom-section`) |
 | R2 — sondas sintéticas | hecho | `forms-edge`, `contract-edge` y `shell-edge` en `fixtures/workspace` (scripts de montaje con la CLI). `test/probes.test.js` fija el inventario de TODOs y lo emitido que las hace compilar; `test/probes.accept-known.json` lista los casos de aceptación que dependen de un TODO, y `react-check` falla si aparece otro o si uno de ellos pasa. Cobertura: 197 de 242 rasgos y 19 de 29 tipos de TODO. Los 10 tipos que faltan son de `needs`, que no pasa `--ready`, o de diseños que el validador ya para. Huecos F1–F14, abajo |
-| R3 — redes en la nube | pendiente | |
+| R3 — redes en la nube | hecho | `scripts/cloud-runs/` (port reducido de keel-system): `nets.js` con catálogo derivado del repo (`unit`, `react` por app de la fixture, `expo`), `provision-sandbox.sh` (Node 24, Chromium, EAS CLI) y `run-net.sh`; tests en `scripts/cloud-runs/test/`; guía en `CORRIDAS-EN-LA-NUBE.md`. La tanda completa (8 redes) tarda unos 6 min, frente a más de una hora en serie en local. Destapó un test que suponía `@feel-system/ui` compilada y que `expo-check` pide EAS CLI global |
 | R4 — corrida en la nube | pendiente | |
 | R5 — clasificar y registrar | pendiente | |
 | R6 — skill | pendiente | |
