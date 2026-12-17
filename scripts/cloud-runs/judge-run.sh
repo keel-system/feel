@@ -12,6 +12,10 @@ PROJECT="$WORKSPACE/design/apps/$APP-react"
 export TMPDIR="$WORKSPACE/tmp" CI=1
 mkdir -p "$WORKSPACE/gates"
 : > "$WORKSPACE/gates.txt"
+# El agente puede dejar vivos servidores de sus pruebas (vite preview, el servidor de mocks): con los puertos 4317 y 4318
+# ocupados, la aceptación y la puerta no arrancan (offering, 2026-12-17). El juez empieza limpio.
+pkill -f 'vite preview|vite.js preview|mock-server|playwright' 2>/dev/null || true
+sleep 2
 cd "$PROJECT"
 for gate in typecheck lint feel:check test build accept design:fidelity; do
   log="$WORKSPACE/gates/${gate//:/-}.log"
