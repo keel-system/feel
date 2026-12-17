@@ -45,7 +45,11 @@ function packageJson(model) {
       'feel:check': 'node scripts/feel-check.mjs',
       'feel:catalog': 'node scripts/feel-check.mjs --write-catalog',
       check: 'npm run typecheck && npm run lint && npm run feel:check && npm test && npm run export:web',
+      // El navegador no es un paquete npm: lo descarga la primera ejecución (como en feel-react). Sin esto, en un equipo
+      // sin Chromium en caché la aceptación no arrancaba (lo destapó expo-check en un sandbox limpio).
+      preaccept: 'playwright install chromium',
       accept: 'playwright test --project=acceptance',
+      'predesign:screens': 'playwright install chromium',
       'design:screens': 'playwright test --project=design-screens',
       // Maestro is installed apart (it is not an npm package): see .maestro/README.md.
       'accept:native': 'maestro test .maestro',
