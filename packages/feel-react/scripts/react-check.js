@@ -7,19 +7,33 @@
 // spec (`npm run accept`: Playwright contra la app construida sobre el servidor de mocks con estado).
 //
 //   npm run react-check -w @feel-system/feel-react [-- --keep] [-- --no-browser]
+//        [-- --app <app>] [-- --workspace <dir>] [-- --report <archivo.json>]
+//
+// --app y --workspace generan otra app (por defecto, `store` de fixtures/workspace) sobre una COPIA temporal del
+// workspace. --report escribe en JSON cada paso con su duración, las medidas (shell, páginas, aceptación, capturas)
+// y el inventario de los TODO(feel) emitidos, por tipo (scripts/lib/todos.js): es lo que comparan las corridas.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { feelReact, fixtureWorkspace, storeDir } from '../test/helpers.js';
+import { appDir, feelReact, fixtureWorkspace } from '../test/helpers.js';
+import { todoInventory } from './lib/todos.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uiDir = path.resolve(here, '..', '..', 'feel-ui');
 const keep = process.argv.includes('--keep');
 const browser = !process.argv.includes('--no-browser');
 const isWindows = process.platform === 'win32';
+const option = (name) => {
+  const index = process.argv.indexOf(`--${name}`);
+  return index > 0 ? process.argv[index + 1] : undefined;
+};
+const appName = option('app') ?? 'store';
+const source = option('workspace');
+const reportFile = option('report') ? path.resolve(option('report')) : null;
+const report = { app: appName, workspace: source ? path.resolve(source) : 'fixtures/workspace', platform: process.platform, startedAt: new Date().toISOString(), ok: false, steps: [], measures: {}, todos: null };
 
 // Presupuesto del shell (entrada + sus imports estáticos), gzip. Hoy ronda los 130 kB: React, React DOM,
 // TanStack Router y Query, Zustand y zod. Subirlo es una decisión, no un efecto secundario.
@@ -30,6 +44,7 @@ function step(title, command, args, cwd, env = {}) {
   const started = Date.now();
   const result = spawnSync(command, args, { cwd, encoding: 'utf8', shell: isWindows, env: { ...process.env, ...env } });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  report.steps.push({ title, ok: result.status === 0, seconds: Number(seconds) });
   if (result.status !== 0) {
     console.log(`FALLO (${seconds}s)\n${result.stdout}${result.stderr}`);
     throw new Error(`${title} falló`);
@@ -48,17 +63,20 @@ function staticClosure(manifest, key, seen = new Set()) {
 
 const moduleOf = (key) => /^src\/modules\/([^/]+)\//.exec(key)?.[1] ?? null;
 
-const ws = fixtureWorkspace();
-const app = storeDir(ws);
+const ws = fixtureWorkspace(source ? { source: path.resolve(source), app: appName } : { app: appName });
+const app = appDir(ws, appName);
 try {
   // @feel-system/ui aún no está publicado: el generador lo empaqueta en vendor/ (--ui vendor), el mismo
   // camino que sigue un usuario. Necesita la librería compilada.
   if (!fs.existsSync(path.join(uiDir, 'theme', 'object.js'))) step('compilar @feel-system/ui', 'npm', ['run', 'build'], uiDir);
-  const built = feelReact(ws, 'build', 'store', '--defaults', '--ui', 'vendor');
+  const built = feelReact(ws, 'build', appName, '--defaults', '--ui', 'vendor');
   if (built.status !== 0) throw new Error(`feel-react build falló:\n${built.out}`);
   const dependency = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).dependencies['@feel-system/ui'];
   if (!/^file:vendor\/.+\.tgz$/.test(dependency)) throw new Error(`package.json no apunta a vendor/: ${dependency}`);
   console.log(`✔ @feel-system/ui empaquetado por el generador (${dependency})`);
+  report.todos = todoInventory(app);
+  const kinds = Object.entries(report.todos.byKind).map(([kind, n]) => `${kind} ${n}`).join(', ');
+  console.log(`✔ TODO(feel) emitidos: ${report.todos.total}${kinds ? ` (${kinds})` : ''}`);
 
   step('npm install', 'npm', ['install', '--no-audit', '--no-fund'], app);
   step('typecheck', 'npm', ['run', 'typecheck'], app);
@@ -76,7 +94,13 @@ try {
   if (leaked.length > 0) throw new Error(`código de módulos en el chunk de entrada: ${leaked.join(', ')}`);
   const pages = Object.keys(manifest).filter((key) => /^src\/modules\/[^/]+\/pages\//.test(key) && manifest[key].isDynamicEntry);
   const modules = new Set(pages.map(moduleOf));
-  if (modules.size < 3) throw new Error(`se esperaban páginas perezosas de 3 módulos y hay de ${modules.size}`);
+  // Cada módulo con páginas del proyecto tiene que tener las suyas en chunks perezosos.
+  const modulesDir = path.join(app, 'src', 'modules');
+  const expected = fs.readdirSync(modulesDir).filter((name) => fs.existsSync(path.join(modulesDir, name, 'pages')));
+  const notLazy = expected.filter((name) => !modules.has(name));
+  if (notLazy.length > 0) throw new Error(`módulos sin páginas perezosas: ${notLazy.join(', ')}`);
+  report.measures.lazyPages = pages.length;
+  report.measures.modules = modules.size;
   console.log(`✔ carga perezosa: ${pages.length} páginas de ${modules.size} módulos en chunks propios, ninguna en la entrada`);
 
   // Ningún chunk de un módulo arrastra (estáticamente) código de otro módulo.
@@ -93,6 +117,7 @@ try {
   const shellKb = shellBytes / 1024;
   if (shellKb > SHELL_BUDGET_KB) throw new Error(`el shell pesa ${shellKb.toFixed(1)} kB gz (presupuesto ${SHELL_BUDGET_KB} kB)`);
   console.log(`✔ shell: ${shellKb.toFixed(1)} kB gz (presupuesto ${SHELL_BUDGET_KB} kB)`);
+  report.measures.shellKb = Number(shellKb.toFixed(1));
 
   // Vendors en chunks estables: react y tanstack en el shell por separado; los formularios, solo en las páginas.
   const shellFiles = [...shell].map((key) => path.posix.basename(manifest[key].file));
@@ -100,8 +125,11 @@ try {
     if (!shellFiles.some((file) => file.startsWith(`${vendor}-`))) throw new Error(`sin chunk de vendor "${vendor}" en el shell: ${shellFiles.join(', ')}`);
   }
   if (shellFiles.some((file) => file.startsWith('forms-'))) throw new Error('el chunk de formularios está en el shell');
+  // Solo hay chunk de formularios si alguna página usa react-hook-form.
   const forms = Object.values(manifest).some((chunk) => path.posix.basename(chunk.file).startsWith('forms-'));
-  if (!forms) throw new Error('no hay chunk de vendor "forms"');
+  const usesForms = fs.readdirSync(path.join(app, 'src'), { recursive: true })
+    .some((file) => /\.tsx?$/.test(file) && fs.readFileSync(path.join(app, 'src', file), 'utf8').includes("from 'react-hook-form'"));
+  if (usesForms && !forms) throw new Error('no hay chunk de vendor "forms"');
   console.log('✔ vendors: react, tanstack y zod en chunks propios del shell; forms solo en las páginas');
 
   // Mocks: el worker de MSW viaja en el build y MSW no pesa en el shell (se carga solo con VITE_API_MOCKS).
@@ -116,6 +144,8 @@ try {
     const accept = spawnSync('npm', ['run', 'accept'], { cwd: app, encoding: 'utf8', shell: isWindows, env: { ...process.env, CI: '1' } });
     const lines = accept.stdout.split('\n').filter((line) => /✓|✘|passed|failed|flaky|skipped/.test(line));
     console.log(lines.join('\n'));
+    const count = (word) => Number(new RegExp(`(\\d+) ${word}`).exec(accept.stdout)?.[1] ?? 0);
+    report.measures.acceptance = { passed: count('passed'), failed: count('failed'), flaky: count('flaky'), skipped: count('skipped') };
     if (accept.status !== 0) throw new Error(`aceptación:\n${accept.stdout.slice(-4000)}${accept.stderr.slice(-2000)}`);
 
     // Capturas de la revisión de diseño: el juicio contra Figma es del agente, pero las capturas deben salir.
@@ -125,13 +155,22 @@ try {
     const missing = shots.filter((file) => !fs.existsSync(path.join(app, file)));
     if (missing.length > 0) throw new Error(`capturas que faltan: ${missing.join(', ')}`);
     console.log(`✔ capturas: ${shots.length} pantallas para la revisión de diseño`);
+    report.measures.screens = shots.length;
   }
 
   console.log('✔ react-check en verde');
+  report.ok = true;
 } catch (error) {
   console.error(`✖ ${error.message}`);
+  report.error = error.message.slice(0, 4000);
   process.exitCode = 1;
 } finally {
+  if (reportFile) {
+    report.finishedAt = new Date().toISOString();
+    fs.mkdirSync(path.dirname(reportFile), { recursive: true });
+    fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+    console.log(`  informe: ${reportFile}`);
+  }
   if (keep || process.exitCode) console.log(`  proyecto: ${app}`);
   else fs.rmSync(ws, { recursive: true, force: true });
 }

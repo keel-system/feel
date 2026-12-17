@@ -313,6 +313,59 @@ de la pantalla:
 6. **Un modal que cita la pantalla con él abierto** en lugar de su panel: la puerta comparaba un drawer de 500 px
    con 1440. `CHK-FIGMA-MODAL` en `feel preview --figma` (el preview lee ya el nodo de cada modal).
 
+## Robustez: sondear, medir, clasificar, arreglar y controlar (R1–R7)
+
+Hasta I16, feel-react se robusteció a golpe de diseño real, evaluado a mano. Este ciclo lo convierte en algo medido y
+repetible, siguiendo la skill `harden-generators` de keel-system. Tiene dos tipos de caso. Las **sondas sintéticas**
+son deterministas, no necesitan Figma ni gastan tokens, y corren en la red. La **app real** es una por ciclo, generada
+por el agente en un sandbox de la nube. La métrica es **huecos del generador por corrida** (`F<n>`): una puerta en
+verde puede llevar defectos rodeados.
+
+```
+elegir (coverage) → redes (sin tokens) → corrida (tokens) → scorecard → clasificador → registrar F<n>
+  → arreglar uno a uno desde main (reproducción, arreglo, sabotaje, redes, commit) → control: la misma corrida
+```
+
+- **R1 — medir.** `react-check --app/--workspace/--report` escribe en JSON los pasos, las medidas y los `TODO(feel)`
+  emitidos, por tipo. `scripts/lib/todos.js` tiene una fila por cada sitio del generador que los emite.
+  `npm run coverage` cruza dos cosas:
+  - los rasgos del DSL (enums del JSON Schema y propiedades de nombre único) con las specs de cada app;
+  - los tipos de TODO con lo que emite cada app.
+- **R2 — sondas sintéticas** en `fixtures/workspace`, creadas con la CLI y sin golden completo; un test fija el inventario de TODOs de cada una:
+  - `forms-edge`: widgets, tipos, validaciones y formatos;
+  - `contract-edge`: un contrato sin sort, page, search ni colección, que ejerce los caminos TODO;
+  - `shell-edge`: acceso y layout por página, `sheet`, `link` y `custom`, `notFound`, `errors` y `token.storage`.
+- **R3 — redes en sandboxes de la nube.** `scripts/cloud-runs/nets.js`, un port reducido del de keel-system. Corre `feel-core:test`, `feel-react:test`, `feel-expo:test` y un `react-check --app <a>` por app, en paralelo y sin tokens.
+- **R4 — corrida de agente en la nube.** `cloud-runs.js launch --workspace --app` ejecuta `feel-react build` y `/feel-generate-react`. Después, `scorecard.json` reúne:
+  - gates y aceptación;
+  - fidelidad y excepciones;
+  - TODOs que quedan;
+  - designGaps;
+  - huella del agente;
+  - tokens.
+
+  Figma entra con un secreto personalizado de `sbx` en `api.figma.com` (cabecera `X-Figma-Token`), sin el MCP.
+- **R5 — clasificar y registrar.** El agente `feel-run-classifier` lee la corrida con contexto limpio y pone cada hallazgo en una clase:
+  - TODO legítimo;
+  - hueco del diseño;
+  - hueco del generador;
+  - hueco de la puerta;
+  - decisión del agente.
+
+  Cada corrida se registra en `docs/corridas/`.
+- **R6 — la skill `harden-feel-react`.** Recoge el ciclo y `references/fix-loop.md`.
+- **R7 — primer ciclo.** Control sobre `offering`, cuyas 4 excepciones eran los huecos de I16, y un diseño nuevo con varias páginas: las tres apps reales tienen una sola.
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| R1 — medir | hecho | `scripts/lib/todos.js` (28 tipos, `test/todos.test.js`), `scripts/coverage.js` (`npm run coverage`), `react-check --app/--workspace/--report`, `fixtureWorkspace({ source, app })` en `test/helpers.js`. Línea base sobre `store`: 152 de 242 rasgos con sonda y 1 de 28 tipos de TODO emitidos (`custom-section`) |
+| R2 — sondas sintéticas | pendiente | |
+| R3 — redes en la nube | pendiente | |
+| R4 — corrida en la nube | pendiente | |
+| R5 — clasificar y registrar | pendiente | |
+| R6 — skill | pendiente | |
+| R7 — primer ciclo | pendiente | |
+
 ## Verificación
 
 - `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
@@ -371,11 +424,13 @@ de la pantalla:
   sirve mocks.
 - **`fetch` resuelto en cada llamada** (`createApiClient`): los clientes se crean al cargar el módulo y MSW parchea
   `fetch` después; el timeout se combina con la señal de Query (`AbortSignal.any`).
-- Pendiente (tras I4): `select` de campos por sección y mocks con estado (crear → aparece en la lista).
-- Vendors en chunks separados: pendiente de medir la API de Rolldown en Vite 8 (hoy la entrada pesa ~128 kB gz).
+- Pendiente: `select` de campos por sección. Los mocks con estado (crear → aparece en la lista) llegaron con I8
+  (`gen/mock-server.js`).
+- Vendors en chunks separados (`scaffold/project.js`: react, tanstack, zod y forms); `react-check` comprueba que los
+  tres primeros están en el shell y forms solo en las páginas.
 - **Variantes y vistas de `common` son del agente (sembradas)**; stores, `format.ts`, `record.ts`, `section-types.ts`,
   `AsyncBoundary` y `catalog.json`, del generador. `catalog.json` refleja las variantes iniciales: una vez editados, los
-  `*.variants.ts` mandan. Pendiente en I6: que `feel:check` compare catálogo y variantes reales.
+  `*.variants.ts` mandan (I6: `feel:check` compara catálogo y variantes reales; ver más abajo).
 - **`COMPONENTS` (en `common.js`) es la única fuente** de variantes y catálogo; un test comprueba que toda clase de
   feel-ui usada existe en `packages/feel-ui/src`.
 - Claves de variantes con nombre (`columns: two|three`), no numéricas: cva tiparía `"2"` y el default `2` no casaría.

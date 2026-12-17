@@ -160,18 +160,26 @@ export const read = (ws, relative) => fs.readFileSync(path.join(projectDir(ws), 
 
 const FIXTURE = path.join(here, '..', 'fixtures', 'workspace');
 
+export const FIXTURE_WORKSPACE = FIXTURE;
+
+// Lo que no se copia de un workspace: lo generado y lo instalado.
+const NOT_COPIED = new Set(['apps', 'node_modules', '.git']);
+
 /**
- * Workspace con la app `store` de fixtures/workspace (specs y contrato versionados): tres módulos, todos los
- * tipos de sección, modal, pestañas, paginación, filtros, select con opciones y layout de módulo.
+ * Copia temporal de un workspace de diseño, lista para generar `app`. Por defecto, la app `store` de
+ * fixtures/workspace (specs y contrato versionados): tres módulos, todos los tipos de sección, modal, pestañas,
+ * paginación, filtros, select con opciones y layout de módulo. Con `source`, otro workspace (un diseño real): se
+ * copia sin `apps/`, así la generación nunca escribe en el original.
  */
-export function fixtureWorkspace() {
-  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-react-store-'));
+export function fixtureWorkspace({ source = FIXTURE, app = 'store' } = {}) {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), `feel-react-${app}-`));
   const init = feel(ws, 'init');
   if (init.status !== 0) throw new Error(`feel init falló:\n${init.out}`);
-  fs.cpSync(FIXTURE, ws, { recursive: true });
-  const check = feel(ws, 'validate', 'store', '--ready');
-  if (check.status !== 0) throw new Error(`la fixture no está lista:\n${check.out}`);
+  fs.cpSync(source, ws, { recursive: true, filter: (from) => !NOT_COPIED.has(path.relative(source, from).split(path.sep)[0]) });
+  const check = feel(ws, 'validate', app, '--ready');
+  if (check.status !== 0) throw new Error(`${app} no está lista:\n${check.out}`);
   return ws;
 }
 
-export const storeDir = (ws) => path.join(ws, 'apps', 'store-react');
+export const appDir = (ws, app) => path.join(ws, 'apps', `${app}-react`);
+export const storeDir = (ws) => appDir(ws, 'store');

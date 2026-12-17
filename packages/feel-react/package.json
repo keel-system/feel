@@ -13,7 +13,8 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "react-check": "node scripts/react-check.js"
+    "react-check": "node scripts/react-check.js",
+    "coverage": "node scripts/coverage.js"
   },
   "files": [
     "src",

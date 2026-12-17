@@ -32,6 +32,8 @@ UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react # regenera el golden: revisa
 npm run react-check -w @feel-system/feel-react      # con red, ~6 min: genera store, instala, puertas,
                                                     # aceptación en Chromium y capturas
 npm run react-check -w @feel-system/feel-react -- --keep   # conserva el proyecto temporal para iterar
+npm run react-check -w @feel-system/feel-react -- --app <app> --report out.json   # otra app; informe JSON
+npm run coverage -w @feel-system/feel-react         # rasgos del DSL y tipos de TODO(feel) sin sonda (~20 s)
 npm run expo-check -w @feel-system/feel-expo        # con red, ~30 min en Windows (~20 de npm install): lockfile
                                                     # de npm ci, expo-doctor, puertas, jest, export web,
                                                     # aceptación, capturas y expo prebuild
