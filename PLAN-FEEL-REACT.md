@@ -294,6 +294,23 @@ pero destapó dos huecos:
    abre, así que quedó montado sin abrirse. El modal admite `notes` con su disparador, `feel validate` avisa
    (`CHK-MODAL-OPENER`) y los builders implementan lo que dicen esas notas.
 
+### I16 — La puerta de fidelidad mide lo que antes excusaba
+`feel-test/offering` salió casi idéntica a su frame (página 0,994; header 1; footer 0,998; `products` 0,984), pero el
+agente necesitó cuatro excepciones, y las cuatro eran huecos de la herramienta. Además, la puerta no medía la mitad
+de la pantalla:
+1. **Nodos de instancia**: `gen/fidelity.js` leía el `node-id` con su propia expresión y perdía `I…%3B…`, así que
+   las secciones de pestaña citadas así no se medían. Ahora usa `parseFigmaUrl`.
+2. **Textos con varios tramos**: `visibleTexts` leía el estilo base del nodo, que en una instancia puede no tocar
+   ninguna letra. Ahora toma el del tramo más largo, con `runs` si hay más de uno, y la puerta acepta cualquiera de
+   ellos. La caché de frames sube a v4.
+3. **Modales con dirección que no abre ninguna acción** (los abre un enlace de la vista): no tenían captura ni
+   medida. `screensPlan` los abre por su dirección (`open.goto`), con los parámetros de la primera fila de la
+   colección que leen.
+4. **Un panel que se desplaza**: el frame dibuja todo el contenido. La altura suma lo que queda por desplazar y la
+   similitud compara solo la parte visible.
+5. **Un estado modelado como sección** (el menú abierto de un select): `CHK-FIGMA-STATE` en `feel preview --figma`,
+   y `/feel-design` lo lleva a las `notes` de su sección.
+
 ## Verificación
 
 - `npm test -w @feel-system/feel-core` y `npm test -w @feel-system/feel-react` (node:test): modelo neutral,
@@ -326,6 +343,7 @@ pero destapó dos huecos:
 | I11 — contratos provisionales | hecho | `feel contract fake` (feel-core `src/lib/provisional.js`): contrato derivado de las demandas, marcado `x-feel-provisional`; `CHK-CONTRACT-PROVISIONAL` (aviso, no bloquea `--ready`); `feel needs` lo deja como propuesta en `API-NEEDS.md`; `feel contract add` sobre él compara y guarda `provisional.openapi.yaml`; `/feel-sync-contract` remapea; la foto del diseño sigue los contratos y `EVOLUTION.md` gana "Contracts"; la fixture `store` usa un servicio provisional (`reviews`) |
 | I14 — robustez | hecho | `CHK-FIGMA-TEXT` (`feel-core/src/lib/figma-texts.js`, compartido con la tipografía de la puerta), guía de `custom` en `/feel-design`, regla `hidden-text` y aviso de peso en `feel-check.js`, emparejado por `textCase` y posición y métrica `overflow` (`fidelity.widths`) en `gen/fidelity-runner.ts.txt`, `vite.feel-media.ts` + `mocks/feel-media/`, poda de carpetas vacías en `gen/materialize.js`, `exportChoice` en `commands/figma.js`. Probado sobre una copia de `feel-test`: el preview avisa de las tres notas, `feel:check` marca los tres escondites y los tres recursos pesados, el pie pasa sin la excepción y `overflow` falla a 390 px nombrando la cabecera, «Filter» y «Show All» |
 | I15 — tema único y disparador de modales | hecho | `theme.dark` opcional (`gen/model.js`, plantilla de `feel new`, `/feel-design`), `scaffold/theme.js` con un solo tema, payload del agente condicionado al modo oscuro (también en feel-expo: `tokens.ts`, `ThemeProvider`, `userInterfaceStyle`, splash), `CHK-MODAL-OPENER` y `notes` de modal en `validate-app.js`. Probado sobre una copia de `feel-test/data-client` sin `theme.dark`: un solo tema, typecheck, lint, build y `feel:check` en verde |
+| I16 — la puerta mide lo que excusaba | hecho | `gen/fidelity.js` con `parseFigmaUrl`, tramos de estilo en `lib/figma-texts.js` (`runs`, caché v4) y en la tipografía del runner, `open.goto` en `screensPlan` (capturas y puerta), altura y similitud de un modal desplazable en `gen/fidelity-runner.ts.txt`, `CHK-FIGMA-STATE` en `lib/preview.js`. Probado sobre una copia de `feel-test/offering`: el preview avisa del menú abierto, y el plan mide los tres drawers, el aviso y el formulario con los pesos reales |
 | I13 — fidelidad medida | hecho | `feel contract examples` (`feel-core/src/lib/design-examples.js`), `/feel-media` en `gen/model.js` + `mediaFiles` (react y expo), `feel figma export` (`commands/figma.js`), puerta en `lib/design-frames.js` + `gen/fidelity.js` + `gen/fidelity-runner.ts.txt`, anclas en `pages.js`/`layouts.js`, regla `fidelity` de `feel-check.js`; guía de builder, revisor y skill; tests en `feel-core/test/{design-examples,fidelity}.test.js` y `feel-react/test/fidelity.test.js`. Probada sobre `ecomerce`: suspende hero, cabecera, marcas, banner, Instagram y pie (similitud 0,30–0,56) y aprueba las rejillas con las fotos del diseño (0,74–0,78) |
 | I12 — skills de la pila | hecho | `assets/skills/{feel-ui,feel-react-data,feel-react-routing,feel-react-forms,feel-react-state}`, `STACK_SKILLS`/`stackSkills` y tokens de versión en `src/scaffold/agent.js`; `src/scaffold/ui-classes.js` → `docs/feel/ui-classes.md`; builder y revisores aplican «clase de feel-ui antes que utilidades»; tests en `test/agent.test.js` |
 
@@ -478,3 +496,6 @@ pero destapó dos huecos:
 - **I15: sin `theme.dark`, un solo tema**: un modo oscuro que el diseño no tiene obliga al agente a inventar colores y
   a dibujar lo que nadie ha revisado. Es una decisión de diseño: se declara en `app.feel.yaml` cuando el Figma la trae.
   Cambia el valor por defecto (antes `feel-dark`); los workspaces creados antes lo tienen declarado y no cambian.
+- **I16: una excepción de la puerta es una pista sobre la herramienta**: si el agente excusa una medida porque la
+  puerta lee mal el frame (estilo base, scroll, un estado), se arregla la lectura, no se relaja el umbral. Un modal
+  sin acción se mide por su dirección, en lugar de pedirle al spec una acción que no existe en la pantalla.
