@@ -285,6 +285,15 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     for (const s of list) for (const tab of s.tabs ?? []) siblings(tab.sections ?? []);
   };
   siblings(data.sections ?? []);
+  // Un modal que cita la pantalla con él abierto en lugar de su panel: su nodo mide como el frame de la página. La
+  // puerta compararía el panel de la app con toda la pantalla.
+  const screens = (data.modals ?? [])
+    .filter((m) => {
+      const k = nodeKey(m.reference?.figma);
+      const box = k && k.startsWith(`${fileKey}/`) ? (figma.nodes.get(k) ?? figma.frames.get(k))?.box : null;
+      return box && box.w >= frame.box.w * 0.95 && box.h >= frame.box.h * 0.9;
+    })
+    .map((m) => ({ id: m.id, kind: m.kind ?? 'modal' }));
 
   // Enlaces del prototipo: a qué página (o modal) llevan y con qué acción del spec casan.
   const modalFrames = new Map((data.modals ?? []).map((m) => [nodeKey(m.reference?.figma), m.id]).filter(([k]) => k));
@@ -327,6 +336,7 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
     missing,
     wraps,
     states,
+    screens,
     page: pageBox && pct(pageBox),
     sections: sections.map(({ section, node }) => ({ section, name: node.name, box: pct(node.box) })),
     loose: loose.map((l) => ({ name: l.name, box: pct(l.box) })),
@@ -899,7 +909,8 @@ export function pageShots(model, figma) {
  * CHK-FIGMA-REGION: lo que impide ver y medir el layout sobre los frames. Una región (no outlet) que no tiene
  * capa en el frame de ninguna de sus páginas (el clic en el preview no resalta nada y la puerta de fidelidad no
  * la mide), y una sección que cita un nodo que incluye una región (su ancla mediría también la región). Y
- * CHK-FIGMA-STATE: una sección cuyo nodo queda fuera del frame junto a hermanas que están dentro (un estado).
+ * CHK-FIGMA-STATE: una sección cuyo nodo queda fuera del frame junto a hermanas que están dentro (un estado). Y
+ * CHK-FIGMA-MODAL: un modal cuyo nodo mide como la pantalla (la página con él abierto, no su panel).
  * @returns [{ id, file, message }] con el archivo absoluto del layout o de la página
  */
 export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma)) {
@@ -925,6 +936,13 @@ export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma))
   }
   for (const module of model.modules) {
     for (const page of module.pages) {
+      for (const modal of shots.get(page.file)?.screens ?? []) {
+        issues.push({
+          id: 'CHK-FIGMA-MODAL',
+          file: page.file,
+          message: `modals.${modal.id}: su reference.figma mide como la pantalla entera: es la página con el ${modal.kind} abierto, no el ${modal.kind}. Cita el nodo del panel (selecciónalo dentro de esa pantalla → Copy link to selection) y deja la pantalla en reference.notes`
+        });
+      }
       for (const section of shots.get(page.file)?.states ?? []) {
         issues.push({
           id: 'CHK-FIGMA-STATE',

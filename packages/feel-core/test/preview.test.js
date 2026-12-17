@@ -158,7 +158,10 @@ function singleFrame() {
     '4:4': { document: form },
     '4:5': { document: footer },
     // Otro frame del mismo elemento (un menú abierto): fuera del frame de la página.
-    '4:6': { document: { id: '4:6', name: 'Menú abierto', type: 'FRAME', ...B(3000, 0, 300, 400) } }
+    '4:6': { document: { id: '4:6', name: 'Menú abierto', type: 'FRAME', ...B(3000, 0, 300, 400) } },
+    // La pantalla con un drawer abierto (mide como el frame) y el panel del drawer dentro de ella.
+    '4:7': { document: { id: '4:7', name: 'Datos con drawer', type: 'FRAME', ...B(5000, 1000, 1200, 800), children: [{ id: '4:8', name: 'Drawer', type: 'FRAME', ...B(5700, 1000, 500, 800) }] } },
+    '4:8': { document: { id: '4:8', name: 'Drawer', type: 'FRAME', ...B(5700, 1000, 500, 800) } }
   };
 }
 
@@ -337,7 +340,7 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     assert.equal(status, 0, out);
     const all = fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8');
     const lines = out.split('\n');
-    return { warned: lines.filter((line) => line.includes('[CHK-FIGMA-REGION]')), states: lines.filter((line) => line.includes('[CHK-FIGMA-STATE]')), html: all.slice(all.indexOf('data-route="#/catalog/product-list"')) };
+    return { warned: lines.filter((line) => line.includes('[CHK-FIGMA-REGION]')), states: lines.filter((line) => line.includes('[CHK-FIGMA-STATE]')), modals: lines.filter((line) => line.includes('[CHK-FIGMA-MODAL]')), html: all.slice(all.indexOf('data-route="#/catalog/product-list"')) };
   };
   try {
     // Sin referencias: «Header» dice su región por el nombre; el pie no se puede adivinar.
@@ -379,6 +382,19 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     const fourth = await run();
     assert.equal(fourth.states.length, 1, fourth.states.join('\n'));
     assert.match(fourth.states[0], /product-list\.page\.feel\.yaml: sections\.menu-open: su reference\.figma está fuera del frame de la página.*cita su nodo en las notes de la sección que lo contiene/);
+    assert.deepEqual(fourth.modals, []);
+
+    // Un drawer que cita la pantalla con él abierto: CHK-FIGMA-MODAL; citando su panel, nada.
+    editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+      p.modals = [{ id: 'detail', title: 'Detalle', kind: 'drawer', route: 'detail', reference: { figma: url('4-7') }, sections: [{ id: 'info', type: 'content', content: 'Info' }] }];
+    });
+    const fifth = await run();
+    assert.equal(fifth.modals.length, 1, fifth.modals.join('\n'));
+    assert.match(fifth.modals[0], /product-list\.page\.feel\.yaml: modals\.detail: su reference\.figma mide como la pantalla entera: es la página con el drawer abierto, no el drawer\. Cita el nodo del panel/);
+    editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+      p.modals[0].reference.figma = url('4-8');
+    });
+    assert.deepEqual((await run()).modals, []);
   } finally {
     server.close();
   }

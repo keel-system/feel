@@ -174,6 +174,8 @@ Por cada página, mirando su captura:
    `custom` con una `description` precisa y su `reference`: nunca `content` con una nota como contenido.
    Un **estado** de un elemento dibujado en otro frame (un select con el menú abierto, un hover, un acordeón
    desplegado) no es una sección: cita su nodo en las `notes` de la sección que lo contiene (`CHK-FIGMA-STATE`).
+   Un **modal** cita el nodo de su panel, no la pantalla con él abierto: esa va en su `reference.notes`
+   (`CHK-FIGMA-MODAL`).
    `title`, `content` y las `label` son el **texto que se lee en pantalla**, copiado del frame: el front lo pinta y
    la aceptación lo busca. Lo que es para quien construye va en `description` y `notes`. Si el frame trae una
    errata evidente, pregunta al diseñador si se corrige y anótalo en `notes` («Texto corregido con el diseñador:

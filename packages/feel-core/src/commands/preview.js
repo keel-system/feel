@@ -58,6 +58,8 @@ export function figmaRequests(model) {
         add('nodes', section.reference?.figma);
         for (const { action } of sectionActions(section)) add('nodes', action.reference?.figma);
       });
+      // El nodo de cada modal, para saber si es su panel o la pantalla con él abierto (CHK-FIGMA-MODAL).
+      for (const modal of page.data.modals ?? []) add('nodes', modal.reference?.figma);
     }
   }
   return [...byFile.values()].map((r) => ({ fileKey: r.fileKey, frames: [...r.frames], measure: [...r.measure], nodes: [...r.nodes] }));
