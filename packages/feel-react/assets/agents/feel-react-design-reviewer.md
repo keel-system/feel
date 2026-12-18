@@ -62,7 +62,14 @@ the design's examples (`feel contract examples`): different data or a placeholde
 finding, not noise; with provisional data ("Name 1"), ignore the values but never a broken image. A difference that only a different design would fix is not a finding of the
 view: if the frame and the spec contradict each other, it is a `designGap`.
 
-`minor` is a difference worth fixing that does not change how the screen reads. Be concrete: name the
+`minor` is a difference worth fixing that does not change how the screen reads. **Not `minor`**: a visible
+difference of position, size or shape you can point at in the frame | app crop (a logo moved, a footer taller,
+a control with another shape, a button with another width, a menu narrower than its node). Each one is
+`blocking`, fixed in the view, or, when the app cannot match the frame (data the contract does not have), an
+exception of `accept/design-fidelity.exceptions.json` with its reason. A known difference is never closed by
+calling it minor: that is how a run of `offering` left a section at 0.76 against its frame, with every
+difference listed as minor and none fixed.
+Be concrete: name the
 element, what the frame shows and what the screen shows, and the fix in terms of the conventions (a variant,
 a token, a section's arrangement), never raw values.
 

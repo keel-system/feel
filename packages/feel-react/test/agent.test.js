@@ -90,6 +90,8 @@ test('payload del agente: skill por app, agentes y contexto en cada harness, doc
   assert.match(read(ws, '.claude/agents/feel-react-builder.md'), /Never add dependencies: `package\.json` belongs to the generator/);
   assert.match(read(ws, '.claude/agents/feel-react-code-reviewer.md'), /`package\.json` \(and its lockfile\) unchanged: a new\s+dependency is `blocking`/);
   assert.match(read(ws, 'docs/feel/conventions/styling.md'), /\*\*Loading a font\*\*[\s\S]*never through npm/);
+  // Una diferencia visible de posición, tamaño o forma no se cierra como «minor»: se arregla o es una excepción.
+  assert.match(read(ws, '.claude/agents/feel-react-design-reviewer.md'), /\*\*Not `minor`\*\*: a visible\s+difference of position, size or shape/);
   assert.equal(pkg0().scripts['design:screens'], 'playwright test --project design-screens');
   // Chromium no es un paquete npm: lo descargan los pre-hooks la primera vez, no un paso manual ni postinstall.
   assert.equal(pkg0().scripts.preaccept, 'playwright install chromium');
