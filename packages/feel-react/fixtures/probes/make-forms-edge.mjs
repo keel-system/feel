@@ -122,6 +122,17 @@ edit('modules/people/pages/directory.page.feel.yaml', (p) => {
       loading: 'spinner',
       item: { title: 'fullName', subtitle: 'role', image: 'avatar' },
       empty: 'Sin destacados'
+    },
+    {
+      // Un éxito que no deja nada a la vista (on.success: {}): la aceptación comprueba que la operación llegó al
+      // servidor, no un aviso que nadie emite (F20, offering).
+      id: 'newsletter',
+      type: 'form',
+      title: 'Boletín',
+      needs: { service: 'people', description: 'Apuntarse al boletín', input: ['email'], output: ['id'] },
+      fields: [{ name: 'email', label: 'Email del boletín', widget: 'input', type: 'email', required: true }],
+      actions: [{ label: 'Apuntarme', kind: 'submit', style: 'btn-primary' }],
+      on: { success: {}, error: { alert: 'No pudimos apuntarte' } }
     }
   ];
 });

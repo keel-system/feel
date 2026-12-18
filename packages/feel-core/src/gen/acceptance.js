@@ -719,6 +719,13 @@ function failureSteps(model, status, scope) {
   return [{ alert: null, scope }];
 }
 
+/**
+ * Lo que se comprueba de un éxito que no deja nada a la vista (`on.success: {}`, o un `reload` sin colección que
+ * mirar): que la operación llegó al servidor. Antes se esperaba un aviso genérico que ningún generador emite, y el
+ * diseño no tenía forma de cumplirlo (offering, 2026-12-17).
+ */
+const unseenOutcome = (op) => [{ sent: { method: op.method, path: op.path } }];
+
 function outcomeSteps(model, outcome, { scope, values, rowGone, created }) {
   const steps = [];
   if (!outcome) return steps;
@@ -1038,7 +1045,7 @@ export function acceptancePlan(model) {
           const press = { press: action.label, scope: 'page' };
           const confirm = confirmSteps(action);
           const success = outcomeSteps(model, action.on?.success, { scope: 'page', values });
-          add(`«${action.label}» se ejecuta sobre lo seleccionado`, [...select, press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
+          add(`«${action.label}» se ejecuta sobre lo seleccionado`, [...select, press, ...confirm, ...(success.length ? success : unseenOutcome(op))]);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : failureSteps(model, 500, 'page');
           add(`«${action.label}» sobre lo seleccionado con error del servidor lo avisa`, [...select, press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
         }
@@ -1090,7 +1097,7 @@ export function acceptancePlan(model) {
       // vuelve a ella (?redirect); unas credenciales malas son un 401.
       const signsIn = Boolean(model.auth?.signIn) && section.operation === model.auth.signIn;
       const destination = signsIn && section.on?.success?.navigate ? model.page(section.on.success.navigate) : null;
-      add(`«${section.id}» se envía`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...(success.length ? success : [{ toast: null }])], {
+      add(`«${section.id}» se envía`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...(success.length ? success : unseenOutcome(op))], {
         session: destination ? sessionFor(destination) : null
       });
       if (signsIn && page.login) {
@@ -1203,7 +1210,7 @@ export function acceptancePlan(model) {
           const confirm = confirmSteps(action);
           const sameList = op.method === 'DELETE' && onRow && model.operations.get(section.operation)?.path === op.path.replace(/\/\{[^}]+\}$/, '');
           const success = outcomeSteps(model, action.on?.success, { scope: 'page', values, rowGone: sameList ? label : null });
-          add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : [{ toast: null }])]);
+          add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : unseenOutcome(op))]);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : failureSteps(model, 500, 'page');
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
           // optimistic (D6): la fila se va antes de que responda el servidor (que tarda) y vuelve cuando falla.
@@ -1466,6 +1473,7 @@ function stepCode(step, dialect = null) {
   if (step.path) return `await expect.poll(() => new URL(page.url()).pathname).toBe(${q(step.path)});`;
   if (step.notPath) return `await expect.poll(() => new URL(page.url()).pathname).not.toBe(${q(step.notPath)});`;
   if (step.query) return `await expect.poll(() => new URL(page.url()).searchParams.has(${q(step.query)})).toBe(true);`;
+  if (step.sent) return `await expect.poll(() => mocks.sent(${q(step.sent.method)}, ${q(step.sent.path)})).toBe(true);`;
   if ('toast' in step) return step.toast ? `await expect(toast(page, ${q(step.toast)})).toBeVisible();` : `await expect(toast(page)).toBeVisible();`;
   if ('alert' in step) {
     const where = scopeOf(step);
@@ -1580,6 +1588,12 @@ export const mocks = {
   /** An event on a server-sent event stream: the app hears it when it reconnects (within a second). */
   async emit(path: string, event = 'message') {
     await fetch(\`\${MOCKS_URL}/__feel/emit\`, { method: 'POST', body: JSON.stringify({ path, event }) });
+  },
+  /** Whether the app sent this operation since the last reset ('POST', '/offers/{id}'): an outcome nothing shows. */
+  async sent(method: string, path: string) {
+    const requests: string[] = await (await fetch(\`\${MOCKS_URL}/__feel/requests\`)).json();
+    const pattern = new RegExp(\`^\${method} (?:/[^ ]*)?\${path.replace(/\\{[^}]+\\}/g, '[^/]+')}$\`);
+    return requests.some((request) => pattern.test(request));
   },${session}
 };
 

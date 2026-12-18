@@ -81,6 +81,35 @@ paths:
                           type: string
                 required:
                   - items
+  /newsletter:
+    post:
+      operationId: createNewsletter
+      summary: Apuntarse al boletín
+      x-feel-need:
+        where: people/directory · newsletter
+        description: Apuntarse al boletín
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+              required:
+                - email
+      responses:
+        "201":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
   /profile:
     post:
       operationId: createProfile

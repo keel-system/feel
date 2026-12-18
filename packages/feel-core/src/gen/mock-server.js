@@ -22,6 +22,7 @@
 //                                                          (ms) retrasa la respuesta
 //   POST /__feel/emit { path, event }                    → un evento en el flujo SSE de path
 //   POST /__feel/session { roles, permissions, signedIn } → el usuario de la sesión (y si ya está abierta)
+//   GET  /__feel/requests                               → lo pedido desde el último reset: ["POST /offers", …]
 //
 //   node mock-server.mjs [puerto]       (o FEEL_MOCKS_PORT; por defecto 4318)
 
@@ -85,7 +86,8 @@ export function createMockState(data) {
     const rows = clone(at ? op.success.body[at] : op.success.body);
     collections.set(op.path, { rows, key: recordKey(rows[0]) ?? 'id', created: 0 });
   }
-  return { operations, collections, scenarios: new Map(), auth: data.auth ?? null, session: { signedIn: false, user: {} }, events: new Map((data.events ?? []).map((p) => [p, []])) };
+  // requests: lo que la app pidió desde el último reset (`MÉTODO /ruta`), para comprobar un envío cuyo resultado no se ve.
+  return { operations, collections, scenarios: new Map(), auth: data.auth ?? null, session: { signedIn: false, user: {} }, events: new Map((data.events ?? []).map((p) => [p, []])), requests: [] };
 }
 
 /** Escribe un valor en una ruta con puntos (profile.roles), creando los objetos que falten. */
@@ -299,6 +301,11 @@ ${frames.join('')}`);
       send(res, json(204, null));
       return;
     }
+    if (req.method === 'GET' && pathname === '/__feel/requests') {
+      send(res, json(200, state.requests));
+      return;
+    }
+    state.requests.push(`${req.method} ${pathname}`);
     const answer = mockRespond(state, { method: req.method, pathname, query: Object.fromEntries(searchParams), body });
     const delay = answer.delay ?? 0;
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));

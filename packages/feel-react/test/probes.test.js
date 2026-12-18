@@ -41,6 +41,8 @@ const EMITTED = {
   'forms-edge': (project) => {
     // F12: la aceptación escribe en un input de color un hex, no un texto.
     assert.ok(read(project, 'accept/people/sign-up.accept.gen.ts').includes('field(page, "Color favorito").fill("#336699")'));
+    // F20: un éxito sin nada a la vista (on.success: {}) se comprueba en el servidor, no con un aviso que nadie emite.
+    assert.match(read(project, 'accept/people/directory.accept.gen.ts'), /«newsletter» se envía[\s\S]*?await expect\.poll\(\(\) => mocks\.sent\("POST", "\/[^"]+"\)\)\.toBe\(true\);/);
   },
   'contract-edge': (project) => {
     const items = read(project, 'src/modules/stock/pages/items/use-items.gen.ts');

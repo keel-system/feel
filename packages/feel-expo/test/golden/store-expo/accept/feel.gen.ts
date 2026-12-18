@@ -15,6 +15,12 @@ export const mocks = {
   async emit(path: string, event = 'message') {
     await fetch(`${MOCKS_URL}/__feel/emit`, { method: 'POST', body: JSON.stringify({ path, event }) });
   },
+  /** Whether the app sent this operation since the last reset ('POST', '/offers/{id}'): an outcome nothing shows. */
+  async sent(method: string, path: string) {
+    const requests: string[] = await (await fetch(`${MOCKS_URL}/__feel/requests`)).json();
+    const pattern = new RegExp(`^${method} (?:/[^ ]*)?${path.replace(/\{[^}]+\}/g, '[^/]+')}$`);
+    return requests.some((request) => pattern.test(request));
+  },
   /** The user the mock server answers for the session (sign-in and me), without signing in. */
   async session(user: { roles: string[]; permissions: string[] }) {
     await fetch(`${MOCKS_URL}/__feel/session`, { method: 'POST', body: JSON.stringify(user) });

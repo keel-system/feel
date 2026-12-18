@@ -70,6 +70,24 @@ sections:
       image: avatar
     empty: Sin destacados
     operation: people.listTeam
+  - id: newsletter
+    type: form
+    title: Boletín
+    fields:
+      - name: email
+        label: Email del boletín
+        widget: input
+        type: email
+        required: true
+    actions:
+      - label: Apuntarme
+        kind: submit
+        style: btn-primary
+    on:
+      success: {}
+      error:
+        alert: No pudimos apuntarte
+    operation: people.createNewsletter
 params:
   - name: view
     in: query
