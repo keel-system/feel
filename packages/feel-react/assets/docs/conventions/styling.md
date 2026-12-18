@@ -24,6 +24,13 @@ the theme tokens:
 Write values in `oklch()` when converting; with a dark theme, keep both coherent (the dark theme is not an
 inversion: check contrast of every `-content` pair). Fonts go in `theme.css` too (`@theme { --font-sans: … }`).
 
+**Loading a font** (the design uses one the browser does not have) happens in `theme.css` too, never through npm:
+`package.json` belongs to the generator, so a package added there turns every `feel-react build --refresh` into a
+conflict. Either import the web font at the top of `theme.css`
+(`@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");`) or put
+its files in `src/assets/fonts/` and declare them with `@font-face` in `theme.css`. Load only the weights the
+design uses.
+
 ## In components
 
 - Only semantic tokens: `bg-primary`, `text-primary-content`, `bg-base-200`, `text-base-content/70`,

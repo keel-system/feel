@@ -85,6 +85,11 @@ test('payload del agente: skill por app, agentes y contexto en cada harness, doc
   assert.match(skill, /\| `shell` \| theme \|/);
   assert.match(skill, /\*\*Design review\*\*[\s\S]*`feel-react-design-reviewer`/);
   assert.doesNotMatch(read(ws, '.claude/agents/feel-react-builder.md'), /commonRequests/);
+  // F18: una fuente se carga desde theme.css, nunca con un paquete en package.json (del generador: conflicto en cada
+  // --refresh). Lo dicen las convenciones, el builder y el revisor de código.
+  assert.match(read(ws, '.claude/agents/feel-react-builder.md'), /Never add dependencies: `package\.json` belongs to the generator/);
+  assert.match(read(ws, '.claude/agents/feel-react-code-reviewer.md'), /`package\.json` \(and its lockfile\) unchanged: a new\s+dependency is `blocking`/);
+  assert.match(read(ws, 'docs/feel/conventions/styling.md'), /\*\*Loading a font\*\*[\s\S]*never through npm/);
   assert.equal(pkg0().scripts['design:screens'], 'playwright test --project design-screens');
   // Chromium no es un paquete npm: lo descargan los pre-hooks la primera vez, no un paso manual ni postinstall.
   assert.equal(pkg0().scripts.preaccept, 'playwright install chromium');

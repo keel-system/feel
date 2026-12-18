@@ -43,7 +43,8 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 7. **Accessibility.** Labels, `alt`, `aria-label` on icon-only buttons, headings in order, focus visible,
    interactive elements are buttons or links (not `div onClick`).
    The accessibility contract of `feel-react-builder` holds (the acceptance tests rely on it).
-8. **Generated files untouched**, `EVOLUTION.md` resolved.
+8. **Generated files untouched**, `EVOLUTION.md` resolved. `package.json` (and its lockfile) unchanged: a new
+   dependency is `blocking` (a font loads from `theme.css`, see `{{feel:docs}}/conventions/styling.md`).
 9. **Shared changes.** Each change in `src/common` (`commonChanges`): is it a new variant rather than a changed
    default, and do the other modules that use it (`grep` the component) still get what they had? A change
    that alters another module's screens without saying so is `blocking`.

@@ -79,7 +79,10 @@ variant over changing an existing one; when you must change one, check the other
    that wrap, images that shrink), without horizontal scroll or sections out of the window. Its anchors are
    yours to keep: the element of each such section carries `data-feel-section="<id>"` and the element of each
    such layout region `data-feel-region="<id>"` (the seeded views already do: a `display: contents` wrapper is
-   measured by its children). Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix
+   measured by its children). A section that is the open state of a control (a select's menu drawn open in the
+   frame) carries its anchor on the popup itself, rendered only while open: the gate opens the page's popup
+   controls (`aria-haspopup`, `role="combobox"`) until it appears. Never an empty element with the anchor.
+   Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix
    the view and run it again until it passes. When the app cannot match the frame (data the contract does not
    have, a font without a license), add an exception to `accept/design-fidelity.exceptions.json`
    (`{ "page", "anchor", "metric", "reason" }`) and report it: the design review decides whether it holds.
@@ -99,6 +102,9 @@ variant over changing an existing one; when you must change one, check the other
 - A `@feel-system/ui` class before Tailwind utilities: a structure the library names is written with its class.
 - Only semantic tokens and the Tailwind scale; no raw colors, arbitrary values, inline styles or built
   classes.
+- Never add dependencies: `package.json` belongs to the generator and a package there turns every
+  `feel-react build --refresh` into a conflict. A font the design uses loads from `theme.css` (an `@import` of the
+  web font or `@font-face` with files in `src/assets/fonts/`, `{{feel:docs}}/conventions/styling.md`).
 - Never edit `*.gen.*`, `router.gen.tsx`, `src/api/**`, `accept/**` (but the exceptions of your module), stores or `feel-generated.json`. If the
   generated logic is wrong or something is missing in the spec, report it in `designGaps`: the designer fixes
   the spec.
