@@ -263,6 +263,23 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
   return { compared: styles.filter(Boolean).length, off: off.length };
 }
 
+/**
+ * Opens the popup controls of the page (a select, a combobox, a menu button) one by one until `selector` is on
+ * screen: the frame may draw a control open (CHK-FIGMA-STATE), and its anchor then lives on the popup. Without
+ * scrolling: a scroll may close it. True if it appeared; the page stays with that control open.
+ */
+async function reveal(page: Page, selector: string) {
+  const controls = page.locator('[aria-haspopup]:visible, [role="combobox"]:visible');
+  const count = Math.min(await controls.count(), 12);
+  for (let i = 0; i < count; i++) {
+    await controls.nth(i).click({ timeout: 2000 }).catch(() => undefined);
+    await page.waitForTimeout(150);
+    if (await page.locator(selector).first().isVisible().catch(() => false)) return true;
+    await page.keyboard.press('Escape').catch(() => undefined);
+  }
+  return false;
+}
+
 interface Context { entry: Entry; frame: PNG; shot: PNG; origin: { x: number; y: number }; dir: string; prefix: string; findings: Finding[]; report: Record<string, unknown>[] }
 
 /** Measures anchors laid out inside a frame (their boxes relative to it) against the screen, from `origin`. */
@@ -273,7 +290,13 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
   let previous: { frame: Box; app: Box } | null = null;
   for (const anchor of [...anchors].sort((a, b) => a.box.y - b.box.y)) {
     const name = `${anchor.kind} ${anchor.id}`;
-    const m = await measure(page, `[data-feel-${anchor.kind}="${anchor.id}"]`, anchor.texts);
+    const selector = `[data-feel-${anchor.kind}="${anchor.id}"]`;
+    let m = await measure(page, selector, anchor.texts);
+    // A section that is the state of a control (the open menu of a select) is on screen only while it is open.
+    if (!m.box && (await reveal(page, selector))) {
+      ctx.shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
+      m = await measure(page, selector, anchor.texts);
+    }
     if (!m.box) {
       ctx.findings.push({ anchor: anchor.id, metric: 'present', expected: `[data-feel-${anchor.kind}="${anchor.id}"] on screen`, actual: 'missing' });
       ctx.report.push({ anchor: anchor.id, kind: anchor.kind, present: false });

@@ -359,3 +359,12 @@ components:
     else process.env.FIGMA_TOKEN = saved;
   }
 });
+
+test('runner: un ancla que no está a la vista se busca abriendo los controles desplegables (F19)', () => {
+  // El frame puede dibujar un control abierto (el menú de un select, CHK-FIGMA-STATE): su ancla vive en el menú, que
+  // solo existe abierto. Antes la puerta lo daba por ausente y el agente lo excusaba (offering, dos corridas).
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
+  assert.match(runner, /async function reveal\(page: Page, selector: string\)/);
+  assert.match(runner, /page\.locator\('\[aria-haspopup\]:visible, \[role="combobox"\]:visible'\)/);
+  assert.match(runner, /if \(!m\.box && \(await reveal\(page, selector\)\)\) \{\s+ctx\.shot = PNG\.sync\.read/);
+});
