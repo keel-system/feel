@@ -3,6 +3,9 @@
 export interface Option {
   value: string;
   label: string;
+  /** The record it comes from, when the options come from an operation: what else the view shows of each option
+   * (a price, an icon, a description) is read here, never fetched again. */
+  row?: Readonly<Record<string, unknown>>;
 }
 
 /** Display formats of the design (column.format, field.format). */

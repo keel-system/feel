@@ -69,7 +69,7 @@ export function useNewProductSection() {
     fields: ([
       { name: 'name', label: texts.newProduct.fields.name.label, widget: 'input', required: true },
       { name: 'price', label: texts.newProduct.fields.price.label, widget: 'input', type: 'number', required: true },
-      { name: 'categoryId', label: texts.newProduct.fields.categoryId.label, widget: 'select', options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })) },
+      { name: 'categoryId', label: texts.newProduct.fields.categoryId.label, widget: 'select', options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')), row: option })) },
       { name: 'description', label: texts.newProduct.fields.description.label, widget: 'textarea', required: true },
       { name: 'tags', label: texts.newProduct.fields.tags.label, widget: 'multiselect', options: [{ value: 'new', label: texts.newProduct.fields.tags.options.new }, { value: 'sale', label: texts.newProduct.fields.tags.options.sale }, { value: 'eco', label: texts.newProduct.fields.tags.options.eco }] },
       { name: 'imageId', label: texts.newProduct.fields.imageId.label, widget: 'file', required: true, accept: 'image/*', maxSize: 2097152, upload: (file: File, onProgress: (fraction: number) => void) => uploadFile('POST', '/media', 'file', file, onProgress).then((response) => textOf(fieldValue(response ?? {}, 'id'))) },

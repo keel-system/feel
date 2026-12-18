@@ -52,6 +52,9 @@ describe('common', () => {
     expect(fieldValue({ category: { name: 'Lamps' } }, 'category.name')).toBe('Lamps');
     expect(formatValue(true, 'boolean')).toBe('✓');
     expect(formatValue('not a date', 'date')).toBe('not a date');
+    // A list reads as a list, never as JSON.
+    expect(formatValue(['Call us', 'Send the form'])).toBe('Call us, Send the form');
+    expect(formatValue([1200, 30], 'number')).not.toContain('[');
   });
 
   it('shows the empty state of a collection', () => {

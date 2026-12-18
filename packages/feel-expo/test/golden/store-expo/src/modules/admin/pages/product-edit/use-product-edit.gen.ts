@@ -92,8 +92,8 @@ export function useProductFormSection() {
     fields: [
       { name: 'name', label: texts.productForm.fields.name.label, widget: 'input', required: true },
       { name: 'price', label: texts.productForm.fields.price.label, widget: 'input', type: 'number', required: true },
-      { name: 'categoryId', label: texts.productForm.fields.categoryId.label, widget: 'select', options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })) },
-      { name: 'subcategoryId', label: texts.productForm.fields.subcategoryId.label, widget: 'select', disabled: isEmpty(fieldValue(values, 'categoryId')), options: (subcategoryIdOptions ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })) },
+      { name: 'categoryId', label: texts.productForm.fields.categoryId.label, widget: 'select', options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')), row: option })) },
+      { name: 'subcategoryId', label: texts.productForm.fields.subcategoryId.label, widget: 'select', disabled: isEmpty(fieldValue(values, 'categoryId')), options: (subcategoryIdOptions ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')), row: option })) },
       { name: 'featured', label: texts.productForm.fields.featured.label, widget: 'checkbox' },
       ...(same(fieldValue(values, 'featured'), true) ? ([{ name: 'promoText', label: texts.productForm.fields.promoText.label, widget: 'input', required: true }] as const) : []),
       { name: 'description', label: texts.productForm.fields.description.label, widget: 'textarea', required: same(fieldValue(values, 'featured'), true) },
@@ -101,7 +101,7 @@ export function useProductFormSection() {
       { name: 'dimensions', label: texts.productForm.fields.dimensions.label, widget: 'group', fields: [{ name: 'dimensions.width', label: texts.productForm.fields.dimensions.fields.width.label, widget: 'input', type: 'number' }, { name: 'dimensions.height', label: texts.productForm.fields.dimensions.fields.height.label, widget: 'input', type: 'number' }] },
       { name: 'variants', label: texts.productForm.fields.variants.label, widget: 'repeater', fields: [{ name: 'sku', label: texts.productForm.fields.variants.fields.sku.label, widget: 'input', required: true }, { name: 'stock', label: texts.productForm.fields.variants.fields.stock.label, widget: 'input', type: 'number' }], row: { sku: '', stock: '' }, max: 5 },
       { name: 'availability', label: texts.productForm.fields.availability.label, widget: 'daterange' },
-      { name: 'relatedId', label: texts.productForm.fields.relatedId.label, widget: 'combobox', options: (relatedIdOptions?.items ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })), onSearch: setRelatedIdSearch },
+      { name: 'relatedId', label: texts.productForm.fields.relatedId.label, widget: 'combobox', options: (relatedIdOptions?.items ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')), row: option })), onSearch: setRelatedIdSearch },
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof productFormSchema>) => {

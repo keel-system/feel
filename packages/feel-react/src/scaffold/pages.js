@@ -1195,7 +1195,7 @@ function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.na
   }
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
-  return { options: `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})) }))`, onSearch };
+  return { options: `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})), row: option }))`, onSearch };
 }
 
 function sectionHook(ctx, entry, imports) {

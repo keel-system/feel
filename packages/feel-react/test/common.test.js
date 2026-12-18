@@ -87,3 +87,10 @@ test('vistas, variantes y catálogo son del agente (feel:catalog lo sincroniza);
   assert.equal(owners['src/common/lib/format.ts'], 'generator');
   assert.equal(owners['src/common/components/catalog.json'], 'agent');
 });
+
+test('una lista se pinta como lista, nunca como JSON (F16)', () => {
+  const files = Object.fromEntries(commonFiles({ name: 'shop' }).map((f) => [f.path, f.content]));
+  // format.ts (generado): una lista de valores se lee «a, b, c»; FormattedValue (sembrado): un elemento por línea.
+  assert.match(files['src/common/lib/format.ts'], /if \(Array\.isArray\(value\)\) return value\.map\(\(item\) => formatValue\(item, format\)\)/);
+  assert.match(files['src/common/components/formatted-value/formatted-value.tsx'], /if \(Array\.isArray\(value\)\) \{[\s\S]*?<ul className="list-disc space-y-1 ps-5">/);
+});

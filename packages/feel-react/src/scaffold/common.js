@@ -1482,6 +1482,19 @@ import { Badge } from '../badge/badge';
 /** One value rendered by its format (columns, detail fields). */
 export function FormattedValue({ value, format = 'text' }: { value: unknown; format?: Format | undefined }) {
   if (value === null || value === undefined || value === '') return <span className="text-base-content/50">—</span>;
+  // A list (steps, tags): one item per line, each in the field's format. Numbered or with bullets is the view's call.
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span className="text-base-content/50">—</span>;
+    return (
+      <ul className="list-disc space-y-1 ps-5">
+        {value.map((item, index) => (
+          <li key={index}>
+            <FormattedValue value={item} format={format} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   switch (format) {
     case 'badge':
       return <Badge>{formatValue(value, format)}</Badge>;
@@ -1616,6 +1629,8 @@ export function formatValue(value: unknown, format: Format = 'text'): string {
     case 'boolean':
       return value ? '✓' : '—';
     default:
+      // A list of values reads as a list ("a, b, c"), never as JSON; a record still has no text of its own.
+      if (Array.isArray(value)) return value.map((item) => formatValue(item, format)).filter(Boolean).join(', ');
       return typeof value === 'object' ? JSON.stringify(value) : String(value);
   }
 }
@@ -1631,6 +1646,9 @@ export const CURRENCY = 'USD';
 export interface Option {
   value: string;
   label: string;
+  /** The record it comes from, when the options come from an operation: what else the view shows of each option
+   * (a price, an icon, a description) is read here, never fetched again. */
+  row?: Readonly<Record<string, unknown>>;
 }
 
 /** Display formats of the design (column.format, field.format). */
@@ -1956,6 +1974,9 @@ describe('common', () => {
     expect(fieldValue({ category: { name: 'Lamps' } }, 'category.name')).toBe('Lamps');
     expect(formatValue(true, 'boolean')).toBe('✓');
     expect(formatValue('not a date', 'date')).toBe('not a date');
+    // A list reads as a list, never as JSON.
+    expect(formatValue(['Call us', 'Send the form'])).toBe('Call us, Send the form');
+    expect(formatValue([1200, 30], 'number')).not.toContain('[');
   });
 
   it('shows the empty state of a collection', () => {

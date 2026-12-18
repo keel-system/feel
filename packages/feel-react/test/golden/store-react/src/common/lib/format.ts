@@ -35,6 +35,8 @@ export function formatValue(value: unknown, format: Format = 'text'): string {
     case 'boolean':
       return value ? '✓' : '—';
     default:
+      // A list of values reads as a list ("a, b, c"), never as JSON; a record still has no text of its own.
+      if (Array.isArray(value)) return value.map((item) => formatValue(item, format)).filter(Boolean).join(', ');
       return typeof value === 'object' ? JSON.stringify(value) : String(value);
   }
 }

@@ -207,9 +207,9 @@ export function useQuickFormSection(options: { close: () => void }) {
     fields: [
       { name: 'name', label: texts.quickForm.fields.name.label, widget: 'input', required: true },
       { name: 'price', label: texts.quickForm.fields.price.label, widget: 'input', type: 'number', required: true },
-      { name: 'categoryId', label: texts.quickForm.fields.categoryId.label, widget: 'combobox', required: true, options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })) },
+      { name: 'categoryId', label: texts.quickForm.fields.categoryId.label, widget: 'combobox', required: true, options: categoryIdOptions.map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')), row: option })) },
       { name: 'availability', label: texts.quickForm.fields.availability.label, widget: 'daterange', required: true },
-      { name: 'relatedId', label: texts.quickForm.fields.relatedId.label, widget: 'combobox', required: true, options: (relatedIdOptions?.items ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')) })), onSearch: setRelatedIdSearch },
+      { name: 'relatedId', label: texts.quickForm.fields.relatedId.label, widget: 'combobox', required: true, options: (relatedIdOptions?.items ?? []).map((option) => ({ value: textOf(fieldValue(option, 'id')), label: textOf(fieldValue(option, 'name')), row: option })), onSearch: setRelatedIdSearch },
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof quickFormSchema>) => {
