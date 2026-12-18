@@ -17,6 +17,12 @@ step() { echo; echo "== $(date -u +%H:%M:%S) $*"; }
 # La versión de Node de las redes: nets.js la lee de aquí para nombrar la plantilla.
 NODE_VERSION=v24.23.0
 
+step "localhost"
+# Algunos sandboxes nacen (o se reanudan) sin /etc/hosts y localhost no resuelve (EAI_AGAIN): los servidores de la
+# aceptación no arrancan. Medido el 2026-12-17, también en sandboxes nuevos.
+getent hosts localhost >/dev/null || printf '127.0.0.1 localhost\n::1 localhost\n' | sudo tee /etc/hosts >/dev/null
+getent hosts localhost
+
 step "git"
 git config --global user.name feel
 git config --global user.email feel@sandbox.local

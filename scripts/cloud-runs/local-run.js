@@ -108,11 +108,56 @@ function freePorts() {
   return pids;
 }
 
+/**
+ * En Windows, la salida `stream-json` de `claude -p` no llega al archivo (el lanzador de Chocolatey no la reenvía;
+ * offering, 2026-12-17). La sesión entera está en su transcripción (~/.claude/projects/<carpeta codificada>/): con ella se
+ * escribe un agent.jsonl equivalente, con los mensajes de la sesión y sus subagentes y un `result` final
+ * (tokens sumados, el último texto del orquestador como informe). Devuelve la hora del último mensaje.
+ */
+function agentFromTranscript(runDir, project) {
+  const encoded = project.replace(/[:\\/.]/g, '-');
+  const dir = path.join(process.env.USERPROFILE ?? process.env.HOME, '.claude', 'projects', encoded);
+  if (!fs.existsSync(dir)) return null;
+  const main = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f))
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  if (!main) return null;
+  const subagents = path.join(main.replace(/\.jsonl$/, ''), 'subagents');
+  const files = [main, ...(fs.existsSync(subagents) ? fs.readdirSync(subagents).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(subagents, f)) : [])];
+  const parse = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const events = files.flatMap(parse).filter((e) => e.type === 'assistant' || e.type === 'user');
+  const usage = { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 };
+  const seen = new Set();
+  for (const e of events) {
+    const u = e.message?.usage;
+    if (e.type !== 'assistant' || !u || seen.has(e.message.id)) continue;
+    seen.add(e.message.id);
+    usage.inputTokens += u.input_tokens ?? 0;
+    usage.outputTokens += u.output_tokens ?? 0;
+    usage.cacheReadInputTokens += u.cache_read_input_tokens ?? 0;
+    usage.cacheCreationInputTokens += u.cache_creation_input_tokens ?? 0;
+  }
+  const mainEvents = parse(main);
+  const texts = mainEvents.filter((e) => e.type === 'assistant').flatMap((e) => (e.message?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text));
+  const turns = mainEvents.filter((e) => e.type === 'user' && typeof e.message?.content === 'string').length;
+  const result = { type: 'result', subtype: 'from-transcript', is_error: false, num_turns: turns, result: texts.at(-1) ?? null, modelUsage: { transcript: usage } };
+  fs.writeFileSync(path.join(runDir, 'agent.jsonl'), `${events.map((e) => JSON.stringify(e)).join('\n')}\n${JSON.stringify(result)}\n`);
+  return mainEvents.map((e) => e.timestamp).filter(Boolean).at(-1) ?? null;
+}
+
 function judge(options) {
   const runDir = resolveRun(options._[1], options.dir);
   const record = readJson(path.join(runDir, RUN_FILE));
   if (record.state === 'running' && alive(record.pid)) throw new Error('el agente sigue en marcha: espera a que termine');
-  record.agentMinutes = minutesBetween(record.agentStart, fs.statSync(path.join(runDir, 'agent.jsonl')).mtime.toISOString());
+  const agentFile = path.join(runDir, 'agent.jsonl');
+  let agentEnd = fs.statSync(agentFile).mtime.toISOString();
+  if (!fs.readFileSync(agentFile, 'utf8').includes('"type":"result"')) {
+    const last = agentFromTranscript(runDir, projectOf(runDir, record.app));
+    if (last) {
+      agentEnd = last;
+      record.agentSource = 'transcripción (~/.claude/projects): la salida stream-json no llegó al archivo';
+    }
+  }
+  record.agentMinutes = minutesBetween(record.agentStart, agentEnd);
   const project = projectOf(runDir, record.app);
   freePorts();
   fs.mkdirSync(path.join(runDir, 'gates'), { recursive: true });
