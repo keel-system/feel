@@ -364,7 +364,7 @@ elegir (coverage) → redes (sin tokens) → corrida (tokens) → scorecard → 
 | R4 — corrida en la nube | parado | **Decisión del usuario (2026-12-17): los sandboxes solo para checks y tests; nada de corridas del agente en la nube.** Una corrida real se genera en local con MCP y se clasifica su proyecto. Queda en el repo, sin usar: `scripts/cloud-runs/cloud-runs.js` (launch/status/watch/fetch/score/remove), `provision-run.sh`, `judge-run.sh` (las puertas sin el agente y la huella con git) y `lib/scorecard.js`. Figma por el secreto `api-figma-com` de sbx (`api.figma.com` en la política). Primera corrida: `offering` |
 | R5 — clasificar y registrar | hecho | agente `.claude/agents/feel-run-classifier.md` (contexto limpio, rúbrica de cinco clases) y `docs/corridas/README.md` (etiquetas fijas) |
 | R6 — skill | hecho | `.claude/skills/harden-feel-react/` (el ciclo, sus tres reglas y `references/fix-loop.md`) |
-| R7 — primer ciclo | pendiente | |
+| R7 — primer ciclo | en curso | Ciclo de `offering` cerrado en local con MCP (`docs/corridas/2026-12-17-offering-control.md`): puertas en verde sin el agente, página 0,991, sin huecos nuevos tras F16–F20. Falta un diseño nuevo de varias páginas (navegación, layouts compartidos, rutas con parámetros) |
 
 **Huecos del generador (F<n>)**, con la sonda que los destapó. Todos dejaban un proyecto «listo» que no compilaba, no
 pasaba sus puertas o no pasaba la aceptación con las vistas sembradas, salvo F1. Cada uno tiene su prueba y su sabotaje.
