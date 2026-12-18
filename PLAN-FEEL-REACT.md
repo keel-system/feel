@@ -393,6 +393,7 @@ pasaba sus puertas o no pasaba la aceptación con las vistas sembradas, salvo F1
   - Ahora el plan de cada página lleva sus `features`, y `design:screens` y `design:fidelity` las fijan antes de cargar, como la aceptación.
 - **F14** (`forms-edge`, feel-core): `chooseFirst` y `chooseNext` de la aceptación web solo sabían de `<select>`, y un grupo de radios no se podía elegir. Ahora marcan su radio, como el dialecto de feel-expo.
 - **F15** (red `expo-check` en la nube, feel-expo): el proyecto Expo no tenía `preaccept`. En un equipo sin Chromium en caché, la aceptación no arrancaba: en local pasaba porque feel-react ya lo había descargado. Ahora lleva `preaccept` y `predesign:screens`, como feel-react.
+- **F20** (corrida local de `offering`, feel-core): un éxito sin nada a la vista (`on.success: {}`, o un `reload` sin colección que mirar) pasaba `--ready`, el generador no emitía nada y la aceptación esperaba un aviso genérico que ningún generador emite. Ahora el servidor de mocks registra lo pedido (`GET /__feel/requests`) y la aceptación comprueba que la operación llegó (`mocks.sent`). Lo ejerce la sección `newsletter` de `forms-edge`; con el arreglo, la app real pasa 7 de 7.
 
 ## Verificación
 
