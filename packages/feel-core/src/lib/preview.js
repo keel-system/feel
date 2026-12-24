@@ -2,6 +2,7 @@
 // antes de construirlo. Un solo index.html con rutas hash (#/<módulo>/<página>):
 //
 //   #/                 mapa de la app — módulos, páginas, estado, navegación, pendientes
+//   #/proyecto         cómo queda construido el proyecto (preview-project.js): carpetas, rutas, accesos, datos
 //   #/<m>/<p>          la página como si estuviera en la app: en qué módulo está, qué es la página, qué es
 //                      el layout, sus secciones y sus call to action. Sobre el frame de Figma (--figma) o,
 //                      sin él, sobre una maqueta de bloques generada del spec. Mismas capas y colores:
@@ -16,9 +17,8 @@ import path from 'node:path';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { designFiles } from './coverage.js';
 import { parseFigmaUrl } from './figma.js';
-
-const esc = (value) =>
-  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+import { PROJECT_HASH, esc, pageHash } from './preview-html.js';
+import { PROJECT_CSS, renderPageDecisions, renderProject } from './preview-project.js';
 
 const humanize = (name = '') => {
   const words = String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.]/g, ' ').toLowerCase();
@@ -27,7 +27,6 @@ const humanize = (name = '') => {
 
 const STATUS_BADGE = { ready: 'badge-success', review: 'badge-warning', draft: 'badge-ghost' };
 const statusBadge = (status = 'draft') => `<span class="badge badge-sm ${STATUS_BADGE[status] ?? 'badge-ghost'}">${esc(status)}</span>`;
-const pageHash = (module, page) => `#/${module}/${page}`;
 const domId = (...parts) => parts.join('--');
 const titleOf = (doc, name) => doc?.title ?? humanize(name);
 
@@ -491,6 +490,7 @@ function renderHierarchy(ctx, shot, issues) {
 function renderAppNav(model, current) {
   return `<nav class="fp-side fp-nav">
     <a class="fp-nav-map" href="#/">← Mapa de la app</a>
+    <a class="fp-nav-map" href="${PROJECT_HASH}">Proyecto</a>
     ${model.modules
       .map(
         (m) => `<div class="fp-nav-module${m.name === current.module ? ' fp-nav-current' : ''}">
@@ -524,7 +524,7 @@ function renderContextBar(ctx, shot) {
   </div>`;
 }
 
-function renderPage(model, module, page, { issuesFor, shots, imageUrl }) {
+function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans }) {
   const data = page.data;
   const hash = pageHash(module.name, page.name);
   if (!data) {
@@ -571,6 +571,7 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl }) {
         ${foreign}${layoutGaps}${proto}${gaps}
         ${image ? `<details class="fp-canvas fp-ref"><summary>Captura de referencia</summary><img src="${esc(image)}" alt="Captura de referencia de ${esc(ctx.pageTitle)}" loading="lazy"></details>` : ''}
         ${renderModals(ctx)}
+        ${renderPageDecisions(blueprint, plans, `${module.name}/${page.name}`)}
       </main>
       ${renderHierarchy(ctx, shot, issuesFor(page.file))}
     </div>
@@ -640,6 +641,7 @@ function renderMap(model, { issuesFor, report, shots }) {
         <h1 class="text-3xl font-bold">${esc(app.app?.title ?? model.name)}</h1>
         <p class="fp-muted">${esc(model.name)} · DSL feel ${esc(app.feel ?? '?')}${app.app?.version ? ` · v${esc(app.app.version)}` : ''}</p>
         ${renderDesignFiles(model, app)}
+        <p><a class="btn btn-sm btn-primary" href="${PROJECT_HASH}">Cómo quedará el proyecto →</a></p>
       </div>
       <div class="stats bg-base-100 card-border">
         <div class="stat"><div class="stat-title">Listas</div><div class="stat-value">${percent} %</div><div class="stat-desc">${ready} de ${pages.length} página(s) ready</div></div>
@@ -770,6 +772,7 @@ a.fp-t-cta:hover{text-decoration:underline}
 .fp-details summary{cursor:pointer;font-weight:600}
 .fp-issues{list-style:none;padding:0;display:grid;gap:.3rem}
 .fp-issues li{overflow-wrap:anywhere}
+${PROJECT_CSS}
 .fp-hl{outline:3px solid var(--c-cta)!important;outline-offset:2px}
 ${LAYERS.map(([k]) => `body.fp-hide-${k} .fp-l-${k}${k === 'section' ? ',body.fp-hide-section .fp-l-need' : ''}{display:none!important}`).join('\n')}
 @media (max-width:1200px){.fp-shell{grid-template-columns:minmax(0,1fr) 19rem}.fp-nav{display:none}}
@@ -973,9 +976,11 @@ export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma))
  * @param stylesheets hojas de estilo que enlaza el documento (feel.css, themes.css)
  * @param imageUrl    (archivoYaml, reference.image) → URL publicada de la captura, o null
  * @param figma       lo leído con fetchFigma() ({ frames, nodes }), o null: sin él, cada página es una maqueta
+ * @param blueprint   el plano de appBlueprint(), o null si el diseño aún no se puede modelar (`blueprintProblem`: por qué)
+ * @param plans       los de readPlans(): cómo queda el proyecto de cada generador
  * @param apps        { current, others, project } si el workspace tiene más apps con preview: el selector de la barra
  */
-export function renderPreview(model, { report = { errors: [], warnings: [], pending: [] }, root, stylesheets = [], imageUrl = () => null, figma = null, apps = null, generatedAt = new Date() } = {}) {
+export function renderPreview(model, { report = { errors: [], warnings: [], pending: [] }, root, stylesheets = [], imageUrl = () => null, figma = null, apps = null, blueprint = null, blueprintProblem = null, plans = [], generatedAt = new Date() } = {}) {
   const rel = (file) => path.relative(root, file).split(path.sep).join('/');
   const byFile = new Map();
   for (const bucket of ['errors', 'warnings', 'pending']) {
@@ -992,7 +997,8 @@ export function renderPreview(model, { report = { errors: [], warnings: [], pend
   const themeOptions = [...new Set([themes.light, themes.dark, 'feel-light', 'feel-dark', 'light', 'dark'])];
   const views = [
     renderMap(model, { issuesFor, report, shots }),
-    ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl })))
+    `<article class="fp-view" data-route="${PROJECT_HASH}" hidden>${renderProject(blueprint, plans, blueprintProblem)}</article>`,
+    ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans })))
   ].join('\n');
 
   return `<!doctype html>
@@ -1007,6 +1013,7 @@ ${stylesheets.map((href) => `<link rel="stylesheet" href="${esc(href)}">`).join(
 <body>
 <nav class="fp-top">
   <a class="fp-brand" href="#/">feel preview · ${esc(app.app?.title ?? model.name)}</a>
+  <a href="${PROJECT_HASH}">Proyecto</a>
   ${renderAppSwitcher(apps)}
   <div class="fp-legend">${LAYERS.map(([k, label]) => `<label><input type="checkbox" class="checkbox checkbox-xs" data-layer="${k}" checked><i style="--c:var(--c-${k})"></i>${label}</label>`).join('')}</div>
   <span class="text-xs fp-muted">generado ${esc(generatedAt.toLocaleString('es'))}</span>

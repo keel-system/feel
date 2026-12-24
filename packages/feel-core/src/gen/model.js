@@ -621,7 +621,8 @@ export function buildAppModel({ root, appDir }) {
         permissions: data.permissions ?? [],
         navigation: data.navigation ?? null,
         layouts: moduleLayouts.map((l) => l.name),
-        pages
+        pages,
+        spec: data
       };
     });
 
@@ -712,6 +713,8 @@ export function buildAppModel({ root, appDir }) {
     mobile: { navigation: manifest.mobile?.navigation ?? null, push },
     usage: Object.fromEntries([...usage.entries()].sort().map(([k, set]) => [k, [...set].sort()])),
     shared,
+    // El app.feel.yaml tal cual: el plano (gen/blueprint.js) enseña también lo que nadie interpreta.
+    spec: manifest,
     relative: (file) => path.relative(root, file).split(path.sep).join('/')
   };
 }

@@ -9,7 +9,10 @@ import { fetchFigma, figmaToken } from '../lib/figma-api.js';
 import { figmaTextIssues } from '../lib/figma-texts.js';
 import { parseFigmaUrl } from '../lib/figma.js';
 import { appSummary, figmaLayoutIssues, layoutOf, renderPreview, renderProjectIndex } from '../lib/preview.js';
+import { designFingerprint, readPlans } from '../lib/plans.js';
 import { validateApp } from '../lib/validate-app.js';
+import { appBlueprint } from '../gen/blueprint.js';
+import { buildAppModel } from '../gen/model.js';
 
 export const PREVIEW_DIR = '.preview';
 const STYLESHEETS = ['feel.css', 'themes.css'];
@@ -90,6 +93,20 @@ function thumbOf(model, outDir) {
 }
 
 /**
+ * El plano de la app y los planes de sus generadores. Un diseño a medias puede no poderse modelar: el visor sale
+ * igual, sin plano, y dice por qué.
+ */
+function projectOf(root, model) {
+  try {
+    const app = buildAppModel({ root, appDir: model.dir });
+    const plans = readPlans(model.dir, designFingerprint({ root, appDir: model.dir, services: app.services }));
+    return { blueprint: appBlueprint(app), plans };
+  } catch (error) {
+    return { blueprintProblem: error.message };
+  }
+}
+
+/**
  * Pinta UNA app como sitio estático en specs/<app>/.preview/ (o `out`): el mapa de la app y, por página, su
  * jerarquía sobre el frame de Figma o una maqueta. `apps` son las demás apps del workspace con preview, para
  * el selector de la barra superior. Devuelve el resumen de la app para el índice del proyecto.
@@ -147,9 +164,14 @@ async function buildPreview(root, appDir, { out, token = null, apps = null } = {
     return published;
   };
 
-  const html = renderPreview(model, { report, root, stylesheets: stylesheets ? STYLESHEETS : [], imageUrl, figma, apps });
+  const project = projectOf(root, model);
+  const html = renderPreview(model, { report, root, stylesheets: stylesheets ? STYLESHEETS : [], imageUrl, figma, apps, ...project });
   const index = path.join(outDir, 'index.html');
   fs.writeFileSync(index, html);
+
+  for (const plan of project.plans ?? []) {
+    if (plan.stale) console.log(pc.yellow(`! El plan de ${plan.generator} es de antes de los últimos cambios del diseño: repítelo con ${plan.generator} plan ${model.name}.`));
+  }
 
   const pages = model.modules.reduce((n, m) => n + m.pages.length, 0);
   const relative = path.relative(root, index).split(path.sep).join('/');

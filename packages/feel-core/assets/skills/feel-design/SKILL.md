@@ -229,5 +229,7 @@ Cuando el diseñador revise y apruebe una página, pon `status: ready`.
    sección o un aviso de capas de otro layout es algo del diseño que el spec no recoge: corrígelo antes de cerrar.
    Lo mismo con `CHK-FIGMA-REGION`: una región «sin capa» necesita su `reference.figma`, y una sección cuyo nodo
    envuelve el header o el footer debe citar su nodo interior.
+   Si `feel-react` está instalado, usa `feel-react plan <app>` (admite `--figma`): añade la vista **Proyecto**, con los
+   archivos que se generarán y lo que quedará sin resolver. Pide al desarrollador que la revise antes de generar.
 4. Resume qué páginas quedaron, qué operaciones usan, qué demandas siguen abiertas y qué quedó como `custom`. El
    siguiente paso es `feel-react build specs/<app>` (o, si hay demandas, `/feel-sync-contract` cuando lleguen los contratos).

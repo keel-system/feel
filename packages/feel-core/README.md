@@ -30,7 +30,7 @@ Guía de uso de punta a punta en el [README del repo](../../README.md).
 | `feel validate [app] [--wip \| --ready]` | Schema + referencias cruzadas + obligaciones de cierre, con ids estables (`docs/dsl-reference.md`). |
 | `feel describe [app] [--frames]` | Módulos, páginas, rutas, estado, referencias de diseño y operaciones. Con `--frames`, los frames de Figma que el spec ya cita, por archivo. |
 | `feel design add <url> [--scope …]` | Registra un archivo de Figma de la app (`design.figma` el primero, `design.files` los demás), cuando el diseño llega por entregas. |
-| `feel preview [app] [--all] [--figma] [--open] [--out <dir>]` | La app como HTML estático en `specs/<app>/.preview/`: mapa con el avance y, por página, la jerarquía del diseño (módulo › página, layout, secciones y call to action) dibujada por capas sobre una maqueta del spec. Con `--figma` (y `FIGMA_TOKEN` en el entorno o en `.env`) las capas van sobre el frame real de cada página. Con `--all`, todas las apps y un índice del proyecto en `specs/.preview/`. |
+| `feel preview [app] [--all] [--figma] [--open] [--out <dir>]` | La app como HTML estático en `specs/<app>/.preview/`: mapa con el avance y, por página, la jerarquía del diseño (módulo › página, layout, secciones y call to action) dibujada por capas sobre una maqueta del spec. Con `--figma` (y `FIGMA_TOKEN` en el entorno o en `.env`) las capas van sobre el frame real de cada página. Cada página dice cómo se construye y la vista **Proyecto**, cómo queda la app entera; con `feel-react plan`, también sus archivos. Con `--all`, todas las apps y un índice del proyecto en `specs/.preview/`. |
 | `feel list` | Generadores conocidos. |
 
 ## Skills
@@ -53,6 +53,7 @@ un framework; lo comprueba `test/gen.test.js`.
 | Módulo | Qué da |
 |---|---|
 | `model.js` | `buildAppModel`: rutas completas, guardas (`access`/`roles`), layout efectivo, navegación ordenada, operaciones resueltas contra el contrato (query/mutation, parámetros, cuerpo), reglas de validación de cada campo como datos y qué piezas de interfaz usan varios módulos (`shared`). |
+| `blueprint.js` | `appBlueprint`: el plano que pinta el visor, con cada decisión y de dónde sale (acceso, layout, parámetros del contrato…). |
 | `gate.js` | `gateDesign`: la puerta de `build` (`feel validate --ready`, o `--accept-unready` a sabiendas). |
 | `materialize.js` | `planMaterialize` / `applyMaterialize`: escritura con `feel-generated.json`; archivos del generador (se refrescan si nadie los tocó) y del agente (se siembran una vez). |
 | `acceptance.js` | `acceptancePlan` / `acceptanceFiles`: la aceptación derivada del spec (casos como datos y como pruebas de Playwright de caja negra: rol, etiqueta, texto del spec y URL) y el plan de capturas para la revisión de diseño. |

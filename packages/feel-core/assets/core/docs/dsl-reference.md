@@ -765,6 +765,18 @@ diseño**, como si se navegara por la app.
   - **Jerarquía**: el árbol App → Layout (regiones) → Módulo → Página → Secciones (y pestañas, modales) → CTA,
     las notas del diseño y los hallazgos de `feel validate`. Pulsar un nodo resalta su bloque en el lienzo.
 
+  - **Cómo se construye**, bajo el lienzo: a quién deja entrar la página y a dónde va quien no puede, su layout, sus
+    archivos y, por sección, operación, campos con sus reglas, columnas, condiciones y acciones. Cada decisión dice
+    de dónde sale (la página, el módulo, la app o el contrato).
+- **Proyecto** (`#/proyecto`): cómo quedará el proyecto entero. Rutas y accesos, layouts, operaciones de cada contrato
+  con las páginas que las usan, estado de cliente y decisiones de la app. Con el plan de un generador
+  (`feel-react plan <app>`, que no genera nada), también las carpetas y archivos, de quién es cada uno (generador o
+  agente), en qué orden se componen y lo que el generador deja sin resolver.
+
+Todo sale del mismo modelo con el que se genera, y el plan, de los mismos archivos que escribe `feel-react build`. Una
+clave del spec que el visor no sepa explicar sale tal cual, con su nombre del DSL. Si el diseño cambia después del
+plan, el visor y la CLI avisan de que hay que repetirlo.
+
 Sin Figma, el lienzo es una **maqueta de bloques** generada del spec: las regiones del layout en su orden
 (las `sidebar` a los lados del outlet), la página con sus secciones y los CTA como chips. Si la página tiene
 `reference.image`, la captura va plegada debajo.
