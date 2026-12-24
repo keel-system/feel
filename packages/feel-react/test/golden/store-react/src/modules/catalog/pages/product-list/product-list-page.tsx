@@ -28,24 +28,30 @@ export function ProductListPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.productList.title}</h1>
-      <AsyncBoundary>
-        <ProductsSection open={setModal} />
-      </AsyncBoundary>
+      <div className="contents" data-feel-section="products">
+        <AsyncBoundary>
+          <ProductsSection open={setModal} />
+        </AsyncBoundary>
+      </div>
       <Drawer open={modal === 'quick-create'} onClose={() => setModal(null)} title={messages.pages.productList.modals.quickCreate.title}>
         {modal === 'quick-create' ? (
           <>
-          <AsyncBoundary>
-            <QuickFormSection close={() => setModal(null)} />
-          </AsyncBoundary>
+          <div className="contents" data-feel-section="quick-form">
+            <AsyncBoundary>
+              <QuickFormSection close={() => setModal(null)} />
+            </AsyncBoundary>
+          </div>
           </>
         ) : null}
       </Drawer>
       <Modal open={previewModal.open} onClose={previewModal.close} title={messages.pages.productList.modals.preview.title}>
         {previewModal.open ? (
           <>
-          <AsyncBoundary>
-            <PreviewDetailSection />
-          </AsyncBoundary>
+          <div className="contents" data-feel-section="preview-detail">
+            <AsyncBoundary>
+              <PreviewDetailSection />
+            </AsyncBoundary>
+          </div>
           </>
         ) : null}
       </Modal>

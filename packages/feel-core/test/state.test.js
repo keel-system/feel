@@ -213,7 +213,7 @@ test('aceptación: añadir cuenta en el badge y se recuerda; lo añadido se ve, 
 
   const files = acceptanceFiles(model);
   const code = files.find((f) => f.path.endsWith('cart.accept.gen.ts')).content;
-  assert.match(code, /import \{ action, badged, mocks, toast \} from '\.\.\/feel\.gen';/);
+  assert.match(code, /import \{ action, badged, mocks, pageAsPlanned, toast \} from '\.\.\/feel\.gen';/);
   assert.match(code, /await badged\(page, "Carrito"\)\.click\(\);/);
   assert.match(files.find((f) => f.path.endsWith('product-list.accept.gen.ts')).content, /await expect\(badged\(page, "Carrito", 1\)\)\.toBeVisible\(\);/);
   const support = files.find((f) => f.path.endsWith('feel.gen.ts')).content;

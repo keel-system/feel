@@ -16,6 +16,10 @@
 //   evolution      EVOLUTION.md is resolved and deleted
 //   hidden-text    no element is hidden from everyone (sr-only and aria-hidden at once): text nobody sees or
 //                  hears only serves to pass a test; a spec text the design does not show is a design gap
+//   structure      the project is built as the plan the developer saw (accept/structure.gen.json): every view, layout
+//                  and custom component is where it says; each layout, region and section carries its anchor
+//                  (data-feel-layout / data-feel-region / data-feel-section) and uses its hook; no module, page or
+//                  layout out of the plan. Order and nesting are checked in the browser (npm run accept)
 //   fidelity       every section and layout region the design fidelity gate measures carries its anchor
 //                  (data-feel-section / data-feel-region) in src/, and every exception of the gate gives its reason
 //   assets         (a warning) images of src/assets over 400 KB: an export heavier than what it shows
@@ -255,6 +259,60 @@ for (const file of sources.filter((f) => f.endsWith('.tsx') && !f.startsWith('sr
       fail('hidden-text', `${file}:${lineOf(text, match.index)}`, 'sr-only and aria-hidden on the same element: nobody sees or hears it. If the acceptance asks for a text the design does not show, report it as a design gap (the spec puts it in description or notes).');
     }
   }
+}
+
+// ── structure ───────────────────────────────────────────────────────────────────────────────
+const STRUCTURE = 'accept/structure.gen.json';
+if (exists(STRUCTURE)) {
+  const plan = JSON.parse(read(STRUCTURE));
+  const known = new Set(sources);
+  const texts = new Map(sources.map((file) => [file, stripComments(read(file))]));
+  const resolve = (from, spec) => {
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+    return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((file) => known.has(file));
+  };
+  /** The code of a view: its file and what it imports, without the generated files (they define the hooks). */
+  const codeOf = (file, seen = new Set()) => {
+    if (seen.has(file)) return seen;
+    seen.add(file);
+    for (const match of texts.get(file).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+      const target = resolve(file, match[1]);
+      if (target && !/\.gen\.tsx?$/.test(target)) codeOf(target, seen);
+    }
+    return seen;
+  };
+  const inPlan = (file, id, what) => {
+    if (known.has(file)) return [...codeOf(file)].map((f) => texts.get(f)).join('\n');
+    fail('structure', id, `${what} is missing: the plan puts it in ${file}.`);
+    return null;
+  };
+  const anchored = (code, kind, value) => code.includes(`data-feel-${kind}="${value}"`);
+  for (const layout of plan.layouts) {
+    const code = inPlan(layout.file, `layout ${layout.id}`, 'its view');
+    if (code === null) continue;
+    if (!anchored(code, 'layout', layout.id)) fail('structure', layout.file, `the root element does not carry data-feel-layout="${layout.id}".`);
+    for (const id of layout.regions) {
+      if (!anchored(code, 'region', id)) fail('structure', layout.file, `region "${id}" of the plan has no element with data-feel-region="${id}".`);
+    }
+  }
+  for (const page of plan.pages) {
+    const code = inPlan(page.view, `page ${page.id}`, 'its view');
+    if (code === null) continue;
+    for (const section of page.sections) {
+      if (!anchored(code, 'section', section.id)) fail('structure', page.view, `section "${section.id}" of the plan (${section.where}) has no element with data-feel-section="${section.id}".`);
+      if (section.hook && !new RegExp(`\\b${section.hook}\\b`).test(code)) fail('structure', page.view, `section "${section.id}" does not use its hook ${section.hook}: its data and actions are generated there.`);
+      if (section.file && !known.has(section.file)) fail('structure', `page ${page.id}`, `the component of section "${section.id}" is missing: the plan puts it in ${section.file}.`);
+    }
+  }
+  const outside = new Set();
+  for (const file of sources) {
+    const module = moduleOf(file);
+    const dir = /^src\/modules\/[^/]+\/pages\/[^/]+/.exec(file)?.[0];
+    if (module && !plan.modules.includes(module)) outside.add(`src/modules/${module}`);
+    else if (dir && !plan.pages.some((page) => page.dir === dir)) outside.add(dir);
+    else if (/\/layouts\/[^/]+-layout\.tsx$/.test(file) && !plan.layouts.some((layout) => layout.file === file)) outside.add(file);
+  }
+  for (const file of outside) fail('structure', file, 'not in the plan: delete it if the design dropped it, or add it to the design (specs/) and refresh.');
 }
 
 // ── fidelity ────────────────────────────────────────────────────────────────────────────────

@@ -147,7 +147,7 @@ diseñador.
 ### 6. Verificar
 
 ```bash
-npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build && npm run accept
+npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build && npm run accept   # feel:check y accept comprueban también que está armado como el plano del visor
 npm run design:screens          # capturas de cada pantalla (FEEL_SCREEN_WIDTH=<ancho del frame>)
                                 # accept y design:screens descargan Chromium la primera vez
 ```

@@ -17,6 +17,7 @@ import { HEADER, generated, provisionalNote } from './render.js';
 import { routerFiles } from './router.js';
 import { sectionFiles } from './sections.js';
 import { stateFiles } from './state.js';
+import { structureFile } from './structure.js';
 import { themeFiles } from './theme.js';
 
 function guardsTest(model) {
@@ -105,7 +106,7 @@ A module never imports another module: share code by moving it to \`src/common\`
 
 export async function scaffoldApp(model, { stack, uiDependency = null }) {
   const header = HEADER(model.name);
-  return [
+  const files = [
     ...projectFiles(model, { header, uiDependency }),
     ...appFiles(model, { header }),
     ...(await themeFiles(model, { header })),
@@ -125,4 +126,5 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     readme(model),
     generated('feel-stack.json', stackFileContent(stack))
   ];
+  return [...files, structureFile(model, files)];
 }

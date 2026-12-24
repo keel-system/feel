@@ -17,7 +17,9 @@ export function CartPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.cart.title}</h1>
-      <LinesSection />
+      <div className="contents" data-feel-section="lines">
+        <LinesSection />
+      </div>
     </section>
   );
 }

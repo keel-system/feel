@@ -16,12 +16,16 @@ export function DashboardPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.dashboard.title}</h1>
-      <AsyncBoundary>
-        <KpisSection />
-      </AsyncBoundary>
-      <AsyncBoundary>
-        <SalesSection />
-      </AsyncBoundary>
+      <div className="contents" data-feel-section="kpis">
+        <AsyncBoundary>
+          <KpisSection />
+        </AsyncBoundary>
+      </div>
+      <div className="contents" data-feel-section="sales">
+        <AsyncBoundary>
+          <SalesSection />
+        </AsyncBoundary>
+      </div>
     </section>
   );
 }

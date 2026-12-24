@@ -20,9 +20,11 @@ export function ProductNewPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.productNew.title}</h1>
-      <AsyncBoundary>
-        <NewProductSection />
-      </AsyncBoundary>
+      <div className="contents" data-feel-section="new-product">
+        <AsyncBoundary>
+          <NewProductSection />
+        </AsyncBoundary>
+      </div>
     </section>
   );
 }

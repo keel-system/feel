@@ -2,7 +2,7 @@
 // Acceptance of page "storefront/home", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { chooseLocale, labels, ready } from '../adapter';
-import { action, features, mocks, recordTracking, tracked } from '../feel.gen';
+import { action, features, mocks, pageAsPlanned, recordTracking, tracked } from '../feel.gen';
 
 test.describe("storefront/home", () => {
   test.beforeEach(async () => {
@@ -131,5 +131,11 @@ test.describe("storefront/home", () => {
     await page.goto("/");
     await ready(page);
     await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "featured_seen" }));
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"app/main","outlet":"content","before":["header","notices","navigation"],"after":["footer"],"sections":[{"id":"welcome"},{"id":"highlights"},{"id":"featured","filled":true},{"id":"latest-reviews","optional":true},{"id":"about"}]});
   });
 });

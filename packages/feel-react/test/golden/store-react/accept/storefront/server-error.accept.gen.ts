@@ -2,7 +2,7 @@
 // Acceptance of page "storefront/server-error", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { ready } from '../adapter';
-import { action, mocks } from '../feel.gen';
+import { action, mocks, pageAsPlanned } from '../feel.gen';
 
 test.describe("storefront/server-error", () => {
   test.beforeEach(async () => {
@@ -23,5 +23,11 @@ test.describe("storefront/server-error", () => {
     await ready(page);
     await action(page, "Ir al inicio").click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await page.goto("/error");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"app/main","outlet":"content","before":["header","notices","navigation"],"after":["footer"],"sections":[{"id":"main"}]});
   });
 });

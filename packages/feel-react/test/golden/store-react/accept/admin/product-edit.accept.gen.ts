@@ -2,7 +2,7 @@
 // Acceptance of page "admin/product-edit", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready, signIn } from '../adapter';
-import { action, chooseFirst, chooseNext, dialog, field, group, mocks, toast } from '../feel.gen';
+import { action, chooseFirst, chooseNext, dialog, field, group, mocks, pageAsPlanned, toast } from '../feel.gen';
 
 test.describe("admin/product-edit", () => {
   test.beforeEach(async () => {
@@ -143,5 +143,12 @@ test.describe("admin/product-edit", () => {
     await expect(dialog(page)).toBeVisible();
     await dialog(page).getByRole('button', { name: labels.confirm, exact: true }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"admin/admin-shell","outlet":"content","before":["header","notices","breadcrumbs"],"after":[],"sections":[{"id":"product-form","filled":true}]});
   });
 });

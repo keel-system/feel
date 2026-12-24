@@ -3,35 +3,20 @@
 // (`scaffoldApp`), no de otra descripción de ellos: lo que el visor enseña es lo que se genera.
 
 import path from 'node:path';
-import { designFingerprint, walkSections } from '@feel-system/feel-core';
+import { designFingerprint } from '@feel-system/feel-core';
 import { GENERATOR, packageVersion, projectDirFor } from './assets.js';
 import { byPlace, todosOf } from './todos.js';
 import { workUnits } from '../scaffold/agent.js';
-import { customFile, hookName, pageHookFile } from '../scaffold/pages.js';
-import { layoutFile, pageFile } from '../scaffold/render.js';
+import { layoutFile } from '../scaffold/render.js';
 import { stateStoreFile } from '../scaffold/state.js';
+import { contentOf, pagePlan } from '../scaffold/structure.js';
 
 const layoutId = (layout) => `${layout.scope}/${layout.name}`;
 const stateId = (state) => `${state.module ?? 'app'}/${state.id}`;
 
-/** Dónde queda una página. Solo cita un hook o un archivo que esté de verdad entre los que se escriben. */
-function pagePlan(page, content) {
-  const logic = pageHookFile(page);
-  const sections = {};
-  walkSections(page.spec, (section, where) => {
-    const hook = hookName(section);
-    const file = section.type === 'custom' ? customFile(page, section) : null;
-    sections[where] = {
-      ...(content.get(logic)?.includes(`export function ${hook}(`) ? { hook } : {}),
-      ...(file && content.has(file) ? { file } : {})
-    };
-  });
-  return { view: pageFile(page), logic: content.has(logic) ? logic : null, sections };
-}
-
 /** El plan de los archivos de `scaffoldApp(model)`, listo para `writePlan`. */
 export function projectPlan(model, files, { workspace, stack }) {
-  const content = new Map(files.map((f) => [f.path, typeof f.content === 'string' ? f.content : '']));
+  const content = contentOf(files);
   return {
     generator: GENERATOR,
     generatorVersion: packageVersion(),

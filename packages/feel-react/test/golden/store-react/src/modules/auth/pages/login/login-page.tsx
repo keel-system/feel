@@ -15,7 +15,9 @@ export function LoginPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.login.title}</h1>
-      <SignInSection />
+      <div className="contents" data-feel-section="sign-in">
+        <SignInSection />
+      </div>
     </section>
   );
 }

@@ -15,7 +15,9 @@ export function ForbiddenPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.forbidden.title}</h1>
-      <NoticeSection />
+      <div className="contents" data-feel-section="notice">
+        <NoticeSection />
+      </div>
     </section>
   );
 }

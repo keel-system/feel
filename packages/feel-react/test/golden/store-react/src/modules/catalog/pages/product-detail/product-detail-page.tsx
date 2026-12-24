@@ -20,8 +20,12 @@ export function ProductDetailPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.productDetail.title}</h1>
-      <DetailsTabs />
-      <Viewer />
+      <div className="contents" data-feel-section="details">
+        <DetailsTabs />
+      </div>
+      <div className="contents" data-feel-section="viewer">
+        <Viewer />
+      </div>
     </section>
   );
 }
@@ -38,9 +42,11 @@ function DetailsTabs() {
           label: section.text.tabs.general,
           content: (
             <>
-              <AsyncBoundary>
-                <ProductSection />
-              </AsyncBoundary>
+              <div className="contents" data-feel-section="product">
+                <AsyncBoundary>
+                  <ProductSection />
+                </AsyncBoundary>
+              </div>
             </>
           ),
         },
@@ -49,9 +55,11 @@ function DetailsTabs() {
           label: section.text.tabs.reviews,
           content: (
             <>
-              <AsyncBoundary>
-                <ReviewListSection />
-              </AsyncBoundary>
+              <div className="contents" data-feel-section="review-list">
+                <AsyncBoundary>
+                  <ReviewListSection />
+                </AsyncBoundary>
+              </div>
             </>
           ),
         },

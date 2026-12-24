@@ -33,7 +33,8 @@ los del generador, y `--prune` los borra si el diseño ya no los produce).
 --refresh` la compara con la nueva y, si hay algo que el agente deba revisar, **añade una entrada a
 `EVOLUTION.md`**: secciones nuevas/borradas/cambiadas por página (con el hook generado que la nueva sección usa),
 cambios de ruta, layout o acceso, páginas y layouts borrados, vistas del agente cuya semilla cambió, archivos
-generados tocados a mano y huérfanos editados. `feel-react check` muestra la entrada sin escribirla. El agente
+generados tocados a mano y huérfanos editados. Un proyecto generado antes de la puerta de estructura recibe así las
+anclas que le faltan: hasta que el agente las lleve a sus vistas, `feel:check` y la aceptación fallan. `feel-react check` muestra la entrada sin escribirla. El agente
 resuelve las entradas, pasa las puertas de calidad y borra el archivo.
 
 ## Capa de API

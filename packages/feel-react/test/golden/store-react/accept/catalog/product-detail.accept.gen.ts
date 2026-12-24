@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-detail", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { ready } from '../adapter';
-import { action, mocks, recordTracking, tracked } from '../feel.gen';
+import { action, mocks, pageAsPlanned, recordTracking, tracked } from '../feel.gen';
 
 test.describe("catalog/product-detail", () => {
   test.beforeEach(async () => {
@@ -94,5 +94,11 @@ test.describe("catalog/product-detail", () => {
     await page.goto("/catalog/p-1");
     await ready(page);
     await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "product_viewed", props: expect.objectContaining({"id":"p-1"}) }));
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await page.goto("/catalog/p-1");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"app/main","outlet":"content","before":["header","notices","navigation"],"after":["footer"],"sections":[{"id":"details","filled":true,"tabs":[{"label":"General","sections":[{"id":"product","filled":true}]},{"label":"Opiniones","sections":[{"id":"review-list","filled":true}]}]},{"id":"viewer"}]});
   });
 });

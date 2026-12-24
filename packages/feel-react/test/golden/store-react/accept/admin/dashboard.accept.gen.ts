@@ -2,7 +2,7 @@
 // Acceptance of page "admin/dashboard", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready, signIn } from '../adapter';
-import { mocks, toast } from '../feel.gen';
+import { mocks, pageAsPlanned, toast } from '../feel.gen';
 
 test.describe("admin/dashboard", () => {
   test.beforeEach(async () => {
@@ -87,5 +87,12 @@ test.describe("admin/dashboard", () => {
     const refetched = page.waitForRequest((request) => request.method() === 'GET' && new RegExp("^/stats$").test(new URL(request.url()).pathname));
     await page.clock.fastForward(60000);
     await refetched;
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await signIn(page, ["admin"]);
+    await page.goto("/admin");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"admin/admin-shell","outlet":"content","before":["header","notices","breadcrumbs"],"after":[],"sections":[{"id":"kpis"},{"id":"sales","optional":true}]});
   });
 });

@@ -40,6 +40,7 @@ import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { fidelityFiles, frameImageOf } from './fidelity.js';
+import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.js';
 import { confirmOf, failurePolicy } from './errors.js';
 import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 import { createMockState, mockRespond } from './mock-server.js';
@@ -1520,14 +1521,42 @@ function caseCode(c, dialect = null) {
 /** Los casos de una página que valen en la plataforma del dialecto (`dialect.skipCase`: los que no tienen equivalente). */
 const casesOf = (plan, dialect) => plan.cases.filter((c) => !dialect?.skipCase?.(c));
 
-function pageTest(plan, header, dialect = null) {
-  const cases = casesOf(plan, dialect)
-    .map((c) => caseCode(c, dialect))
-    .join('\n\n');
+/** Cómo se abre un modal desde su página ya cargada (screensPlan) y se espera a que acabe de cargar. */
+const openCode = (open) => {
+  const box = open.dialog ? `page.getByRole('dialog', { name: ${q(open.dialog)} })` : 'dialog(page)';
+  return [
+    ...(open.goto ? [] : [`await action(page, ${q(open.press)}).click();`]),
+    `await expect(${box}).toBeVisible();`,
+    // Su contenido puede seguir cargando (un chunk perezoso, una consulta suspendida): se espera a que acabe.
+    `await ${box}.getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);`
+  ];
+};
+
+/** La puerta de estructura de una página y de cada modal que se sabe abrir: armados como el plano (structure.js). */
+function structureCases(model, page, screens) {
+  const { modals, ...plan } = pageStructure(model, page);
+  const screen = screens.find((s) => s.id === page.id);
+  const enter = (url) => [
+    ...(screen.features ? [`await features(page, ${q(screen.features)});`] : []),
+    ...(screen.signIn ? [signInCode(screen.signIn)] : []),
+    `await page.goto(${q(url)});`,
+    'await ready(page);'
+  ];
+  const code = (title, lines) => `  test(${q(title)}, async ({ page }) => {\n${lines.map((l) => `    ${l}`).join('\n')}\n  });`;
+  return [
+    code('está armada como el plano', [...enter(screen.url), `await pageAsPlanned(page, ${q(plan)});`]),
+    ...structureModals(model, page, screens).map(({ modal, screen: { open } }) =>
+      code(`el modal «${modal.id}» está armado como el plano`, [...enter(open.goto ?? screen.url), ...openCode(open), `await sectionsAsPlanned(page, dialog(page), ${q(modals[modal.id])});`])
+    )
+  ];
+}
+
+function pageTest(plan, header, dialect = null, structure = []) {
+  const cases = [...casesOf(plan, dialect).map((c) => caseCode(c, dialect)), ...structure].join('\n\n');
   // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
-  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'pickOption', 'recordTracking', 'toast', 'tracked'])].sort();
+  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'pageAsPlanned', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -1692,13 +1721,13 @@ export function acceptanceFiles(model, { header = '', dialect = null } = {}) {
         app: model.name,
         features: plans.some((plan) => plan.cases.some((c) => c.features)),
         tracking: plans.some((plan) => plan.cases.some((c) => c.steps.some((s) => s.tracked)))
-      })
+      }) + (dialect ? '' : STRUCTURE_SUPPORT)
     },
     { path: `${ACCEPT_DIR}/mock-server.mjs`, content: `${header}${server}` },
     { path: `${ACCEPT_DIR}/mocks.gen.json`, content: `${JSON.stringify(mockData(model), null, 2)}\n` },
     ...plans
-      .filter((plan) => casesOf(plan, dialect).length > 0)
-      .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect) })),
+      .filter((plan) => !dialect || casesOf(plan, dialect).length > 0)
+      .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect, dialect ? [] : structureCases(model, model.page(plan.page), screens)) })),
     { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },
     { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` },
     // La puerta de fidelidad mide el DOM de la web: una plataforma con otro dialecto no la lleva (aún).
@@ -1817,12 +1846,7 @@ function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
       `await page.goto(${q(s.open?.goto ?? s.url)});`,
       'await ready(page);',
       ...(s.open
-        ? [
-            ...(s.open.goto ? [] : [`await action(page, ${q(s.open.press)}).click();`]),
-            s.open.dialog ? `await expect(page.getByRole('dialog', { name: ${q(s.open.dialog)} })).toBeVisible();` : 'await expect(dialog(page)).toBeVisible();',
-            // Su contenido puede seguir cargando (un chunk perezoso, una consulta suspendida): se espera a que acabe.
-            `await ${s.open.dialog ? `page.getByRole('dialog', { name: ${q(s.open.dialog)} })` : 'dialog(page)'}.getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);`
-          ]
+        ? openCode(s.open)
         : []),
       `await page.screenshot({ path: ${q(s.file)}, fullPage: true, animations: 'disabled' });`
     ];

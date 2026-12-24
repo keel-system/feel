@@ -68,6 +68,14 @@ variant over changing an existing one; when you must change one, check the other
    spec does not say, that is a `designGaps` entry; if it is wrong about the spec, a `blockers` entry. Your own
    tests in `src/test/pages/<module>/<page>.test.tsx` (`renderAt(path, { user })` from
    `src/test/render-route.tsx`) are optional: write them for logic of your own that the acceptance cannot see.
+   **It also checks the structure**: the project is built as the plan the developer reviewed and approved in the
+   design viewer (`accept/structure.gen.json`). Every layout carries `data-feel-layout`, every region
+   `data-feel-region="<id>"` and every section `data-feel-section="<id>"`, also those of tabs and modals, with or without
+   a Figma node. The seeded views already do, on `display: contents` wrappers: you may move an anchor to the element
+   that really holds the section, in the view or in a component it imports, but never drop it, leave it empty or put
+   it on something else. The regions stay on their side of the page and the sections in the order and nesting of the
+   spec, in the DOM; each uses its hook. Place them with grid or flex classes. If the frame asks for another order or
+   another section, that is a `designGaps` entry: never move the plan in the view.
 6. **Pass the fidelity gate of your module**: `npm run design:fidelity -- -g "<module>/"`. It captures each page at
    its frame's width and measures every section and region with a Figma node: present and in order, geometry
    (x, width, height), images (none broken, at least as many as the node), similarity and the typography of
@@ -76,10 +84,8 @@ variant over changing an existing one; when you must change one, check the other
    has a node of its own, and measures them against their node. The thresholds are the designer's (`fidelity`
    in `app.feel.yaml`): never relax them. At the widths of `fidelity.widths` (1280, 768 and 390 by default) the gate
    also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
-   that wrap, images that shrink), without horizontal scroll or sections out of the window. Its anchors are
-   yours to keep: the element of each such section carries `data-feel-section="<id>"` and the element of each
-   such layout region `data-feel-region="<id>"` (the seeded views already do: a `display: contents` wrapper is
-   measured by its children). A section that is the open state of a control (a select's menu drawn open in the
+   that wrap, images that shrink), without horizontal scroll or sections out of the window. It
+   measures the same anchors as the structure check (a `display: contents` wrapper is measured by its children). A section that is the open state of a control (a select's menu drawn open in the
    frame) carries its anchor on the popup itself, rendered only while open: the gate opens the page's popup
    controls (`aria-haspopup`, `role="combobox"`) until it appears. Never an empty element with the anchor.
    Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix

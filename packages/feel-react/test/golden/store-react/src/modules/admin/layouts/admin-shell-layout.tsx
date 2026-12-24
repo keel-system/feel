@@ -18,8 +18,8 @@ export function AdminShellLayout() {
   const crumbs = useBreadcrumbs();
   const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="navbar bg-base-100 shadow-sm">
+    <div className="flex min-h-screen flex-col" data-feel-layout="admin/admin-shell">
+      <header data-feel-region="header" className="navbar bg-base-100 shadow-sm">
         <div className="flex-1">
           <Link to="/" className="btn btn-ghost text-xl">
             {APP_TITLE}
@@ -43,8 +43,10 @@ export function AdminShellLayout() {
           </button>
         ) : null}
       </header>
-      <OfflineBanner />
-      <nav aria-label={messages.breadcrumbs} className="breadcrumbs px-4 text-sm">
+      <div className="contents" data-feel-region="notices">
+        <OfflineBanner />
+      </div>
+      <nav data-feel-region="breadcrumbs" aria-label={messages.breadcrumbs} className="breadcrumbs px-4 text-sm">
         <ul>
           {crumbs.map((crumb) => (
             <li key={crumb.to}>
@@ -60,7 +62,7 @@ export function AdminShellLayout() {
         </ul>
       </nav>
       <div className="flex flex-1">
-        <main className="min-w-0 flex-1 p-4">
+        <main data-feel-region="content" className="min-w-0 flex-1 p-4">
           <Outlet />
         </main>
       </div>

@@ -2,7 +2,7 @@
 // Acceptance of page "auth/login", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { ready } from '../adapter';
-import { action, field, mocks, toast } from '../feel.gen';
+import { action, field, mocks, pageAsPlanned, toast } from '../feel.gen';
 
 test.describe("auth/login", () => {
   test.beforeEach(async () => {
@@ -54,5 +54,11 @@ test.describe("auth/login", () => {
     await ready(page);
     await action(page, "Entrar").click();
     await expect(field(page, "Email")).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await page.goto("/auth/login");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"app/main","outlet":"content","before":["header","notices","navigation"],"after":["footer"],"sections":[{"id":"sign-in","filled":true}]});
   });
 });

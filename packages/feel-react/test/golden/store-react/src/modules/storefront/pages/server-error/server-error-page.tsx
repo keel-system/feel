@@ -16,7 +16,9 @@ export function ServerErrorPage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.serverError.title}</h1>
-      <MainSection />
+      <div className="contents" data-feel-section="main">
+        <MainSection />
+      </div>
     </section>
   );
 }

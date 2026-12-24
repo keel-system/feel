@@ -57,6 +57,7 @@ un framework; lo comprueba `test/gen.test.js`.
 | `blueprint.js` | `appBlueprint`: el plano que pinta el visor, con cada decisión y de dónde sale (acceso, layout, parámetros del contrato…). |
 | `approval.js` | `approvalStatus` / `writeApproval`: lo aprobado frente al plano de hoy, cambio a cambio. |
 | `gate.js` | `gateDesign`: la puerta de `build` (`feel validate --ready` y el plano aprobado sin cambios, o `--accept-unready` / `--accept-unapproved` a sabiendas). |
+| `structure.js` | `pageStructure`: layout, regiones y secciones previstos de cada página, y su comprobación en el navegador por anclas `data-feel-*`. |
 | `materialize.js` | `planMaterialize` / `applyMaterialize`: escritura con `feel-generated.json`; archivos del generador (se refrescan si nadie los tocó) y del agente (se siembran una vez). |
 | `acceptance.js` | `acceptancePlan` / `acceptanceFiles`: la aceptación derivada del spec (casos como datos y como pruebas de Playwright de caja negra: rol, etiqueta, texto del spec y URL) y el plan de capturas para la revisión de diseño. |
 | `mock-server.js` | Servidor HTTP de mocks con estado para la aceptación, autocontenido: los generadores lo copian al proyecto. |

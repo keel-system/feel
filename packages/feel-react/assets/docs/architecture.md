@@ -93,3 +93,8 @@ design and which of your files to update. Resolve every entry, run the gates, th
 npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
 npm run accept
 ```
+
+`accept/structure.gen.json` is the plan the developer saw in the design viewer: the layout and regions of each page, its
+sections in order, its tabs and modals, and the file and hook of each. `feel:check` checks the code against it
+and `npm run accept`, the running app, through the anchors `data-feel-layout`, `data-feel-region` and
+`data-feel-section`. To change the structure, change the design (`specs/`) and refresh.

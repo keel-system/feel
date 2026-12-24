@@ -16,8 +16,8 @@ export function MainLayout() {
   const signOut = useSignOut();
   const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="navbar bg-base-100 shadow-sm">
+    <div className="flex min-h-screen flex-col" data-feel-layout="app/main">
+      <header data-feel-region="header" className="navbar bg-base-100 shadow-sm">
         <div className="flex-1">
           <Link to="/" className="btn btn-ghost text-xl">
             {APP_TITLE}
@@ -30,9 +30,11 @@ export function MainLayout() {
           </button>
         ) : null}
       </header>
-      <OfflineBanner />
+      <div className="contents" data-feel-region="notices">
+        <OfflineBanner />
+      </div>
       <div className="flex flex-1">
-        <aside className="w-64 shrink-0 bg-base-200">
+        <aside data-feel-region="navigation" className="w-64 shrink-0 bg-base-200">
           <nav aria-label="Sections">
             <ul className="menu w-full">
               {items.map((item) => (
@@ -45,11 +47,11 @@ export function MainLayout() {
             </ul>
           </nav>
         </aside>
-        <main className="min-w-0 flex-1 p-4">
+        <main data-feel-region="content" className="min-w-0 flex-1 p-4">
           <Outlet />
         </main>
       </div>
-      <footer className="footer footer-center bg-base-200 p-4 text-base-content">
+      <footer data-feel-region="footer" className="footer footer-center bg-base-200 p-4 text-base-content">
         <p>{APP_TITLE}</p>
       </footer>
     </div>

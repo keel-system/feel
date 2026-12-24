@@ -2289,11 +2289,11 @@ export function pageView(model, page, hooks, { platform = WEB, file = pageFile(p
   // En una pantalla aparte, el modal con route se cierra con \`close\` (lo da la pantalla); en la página, con su hook.
   const screenModals = V.routedModalsInPage ? [] : modals.filter((m) => routed.has(m.id));
 
-  // Ancla de la puerta de fidelidad (design:fidelity): una sección con nodo propio en Figma se mide dentro de su
-  // marca, en la página, en una pestaña o en un modal; `contents` no crea caja, así que no cambia la maqueta. Solo
-  // en la web: la puerta mide el DOM.
+  // Ancla de cada sección, en la página, en una pestaña o en un modal: con ella la puerta de estructura comprueba que
+  // está en su sitio y la de fidelidad mide las que tienen nodo en Figma. `contents` no crea caja, así que no cambia
+  // la maqueta. Solo en la web: las dos miran el DOM.
   const anchored = (section, jsx) =>
-    platform.name === 'web' && /node-id=/.test(section.reference?.figma ?? '')
+    platform.name === 'web'
       ? `<div className="contents" data-feel-section="${section.id}">\n${indentBlock(jsx, '  ')}\n</div>`
       : jsx;
   view.usage = (section) => anchored(section, usageOf(section));

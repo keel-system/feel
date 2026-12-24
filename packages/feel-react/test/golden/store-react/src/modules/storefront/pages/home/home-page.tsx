@@ -21,17 +21,27 @@ export function HomePage() {
   return (
     <section className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{messages.pages.home.title}</h1>
-      <WelcomeSection />
-      <AsyncBoundary>
-        <HighlightsSection />
-      </AsyncBoundary>
-      <AsyncBoundary>
-        <FeaturedSection />
-      </AsyncBoundary>
-      <AsyncBoundary>
-        <LatestReviewsSection />
-      </AsyncBoundary>
-      <AboutSection />
+      <div className="contents" data-feel-section="welcome">
+        <WelcomeSection />
+      </div>
+      <div className="contents" data-feel-section="highlights">
+        <AsyncBoundary>
+          <HighlightsSection />
+        </AsyncBoundary>
+      </div>
+      <div className="contents" data-feel-section="featured">
+        <AsyncBoundary>
+          <FeaturedSection />
+        </AsyncBoundary>
+      </div>
+      <div className="contents" data-feel-section="latest-reviews">
+        <AsyncBoundary>
+          <LatestReviewsSection />
+        </AsyncBoundary>
+      </div>
+      <div className="contents" data-feel-section="about">
+        <AboutSection />
+      </div>
     </section>
   );
 }

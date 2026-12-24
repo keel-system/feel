@@ -64,6 +64,9 @@ uno ya instalado con el mismo `package.json`. `expo-check` necesita libres los p
   `expo-check`.
 - **El visor no calla nada y no inventa nada:** `feel preview` pinta `gen/blueprint.js` y el plan de cada generador
   (`feel-react plan`), que sale de los archivos de `scaffoldApp`. Lo vigila `feel-react/test/plan.test.js`.
+- **Lo generado está armado como el visor lo enseña:** cada layout, región y sección que siembra feel-react lleva su ancla
+  (`data-feel-*`); lo exigen la regla `structure` de `feel:check` y la aceptación (`gen/structure.js`). Lo aprobado con
+  `feel approve` no cambia sin que `build` se detenga (`gen/approval.js`).
 - **Idiomas:** el código, los comentarios y los mensajes de la CLI del repo, en español; el payload del proyecto
   generado (agentes, docs, comentarios del código emitido), en inglés.
 - **`@feel-system/ui` no está publicado:** `feel-react build --ui vendor` lo empaqueta en `<proyecto>/vendor/`

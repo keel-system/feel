@@ -410,7 +410,7 @@ proyecto; nada ligaba lo visto con lo generado.
 | V1 — plano | hecho | `feel-core/src/gen/blueprint.js` (`appBlueprint`: decisiones con su motivo, de `buildAppModel`), `feel-react/src/lib/plan.js` (`projectPlan`, de los archivos de `scaffoldApp`), `feel-core/src/lib/plans.js` (`.preview/plan/<generador>.json` con la huella del diseño), `feel-react plan`; `build` también lo deja |
 | V2 — visor | hecho | `feel-core/src/lib/preview-project.js`: vista **Proyecto** y panel «Cómo se construye» de cada página. `feel-react/test/plan.test.js`, sobre las 4 apps de la fixture: todo valor del spec sale en el visor, y los archivos previstos y sus dueños son los generados |
 | V3 — aprobación | hecho | `feel approve` (`feel-core/src/gen/approval.js`) guarda las decisiones en `specs/<app>/approval.json`; `gateDesign` avisa si nunca se aprobó y se detiene si cambiaron (`--accept-unapproved`), en feel-react y feel-expo; el visor lista los cambios |
-| V4 — puerta de estructura | pendiente | anclas en todas las secciones y regiones, con o sin Figma; presencia, orden, layout, rutas y archivos contra el plano |
+| V4 — puerta de estructura | hecho | Anclas en todos los layouts, regiones y secciones, con o sin Figma. `accept/structure.gen.json` + regla `structure` de `feel:check` (archivos, anclas, hooks, nada fuera del plano) y un caso por página y modal en `npm run accept` (`feel-core/src/gen/structure.js`: layout, lado del outlet, presencia, orden, anidación, pestañas, secciones vacías) |
 | V5 — vuelta al visor | pendiente | cada nodo: cumplido, desviado o pendiente, con su captura y su prueba |
 
 - **El plan no se describe aparte:** sale de los mismos archivos que `build` escribe. Una segunda lista se desviaría.
@@ -419,6 +419,12 @@ proyecto; nada ligaba lo visto con lo generado.
 - **Se aprueban las decisiones, no una huella:** así se dice qué cambió. Se compara el significado (ni comentarios, ni
   orden de claves, ni `status`). Subir `BLUEPRINT_VERSION` si cambia la forma de lo aprobado: la aprobación vieja avisa,
   no bloquea.
+- **Sin excepciones en la puerta de estructura:** si el frame pide otro orden, se corrige el diseño y se aprueba. En
+  las regiones solo se exige su lado del outlet (una barra lateral puede ir antes o después de la cabecera).
+- **Lo que la puerta no ve:** el contenido de una sección `custom` o `content` (puede quedarse vacía: es su `TODO(feel)`),
+  una sección con `visible` o `feature` que no aparece, y los modales que no abre una acción de la página ni tienen
+  `route` (de esos, solo la parte estática).
+- feel-expo comparte la aprobación, pero no la puerta de estructura: sus vistas no llevan anclas.
 - feel-expo aún no tiene `plan`; el visor ya admite varios.
 
 ## Verificación

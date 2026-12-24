@@ -57,13 +57,15 @@ export const NAVIGATION: readonly NavigationItem[] = ${navigation};
 }
 
 /**
- * El marcado de una región y, si tiene nodo propio en Figma, su ancla para la puerta de fidelidad
- * (`data-feel-region`) en el elemento que la contiene.
+ * El marcado de una región con su ancla (`data-feel-region`, para las puertas de estructura y de fidelidad) en el
+ * elemento que la contiene. Lo que no tiene uno propio (el aviso sin conexión, una región por componer) la lleva en un
+ * envoltorio `contents`, que no crea caja.
  */
 function regionMarkup(region, nav) {
   const markup = regionElement(region, nav);
-  if (!/node-id=/.test(region.reference?.figma ?? '')) return markup;
-  return markup.replace(/<(header|aside|footer|nav|main)\b/, (tag) => `${tag} data-feel-region="${region.id}"`);
+  const anchor = `data-feel-region="${region.id}"`;
+  if (/^\s*<(header|aside|footer|nav|main)\b/.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
+  return `      <div className="contents" ${anchor}>\n  ${markup}\n      </div>`;
 }
 
 function regionElement(region, nav) {
@@ -185,7 +187,7 @@ function layoutView(model, layout) {
     hooks.push('  const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));');
   }
 
-  const body = `    <div className="flex min-h-screen flex-col">
+  const body = `    <div className="flex min-h-screen flex-col" data-feel-layout="${layout.scope}/${layout.name}">
 ${before.map((r) => regionMarkup(r, nav)).join('\n')}
       <div className="flex flex-1">
 ${[...leftSidebars.map((r) => regionMarkup(r, nav)), regionMarkup(outlet, nav), ...rightSidebars.map((r) => regionMarkup(r, nav))].join('\n')}

@@ -2,7 +2,7 @@
 // Acceptance of page "storefront/cart", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, badged, dialog, features, mocks } from '../feel.gen';
+import { action, badged, dialog, features, mocks, pageAsPlanned } from '../feel.gen';
 
 test.describe("storefront/cart", () => {
   test.beforeEach(async () => {
@@ -56,5 +56,11 @@ test.describe("storefront/cart", () => {
     await page.goto("/cart");
     await ready(page);
     await expect(page.getByText("Pagar ahora", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await page.goto("/cart");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"app/main","outlet":"content","before":["header","notices","navigation"],"after":["footer"],"sections":[{"id":"lines","filled":true}]});
   });
 });

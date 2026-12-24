@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-list", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, badged, dialog, field, mocks, pickOption, recordTracking, toast, tracked } from '../feel.gen';
+import { action, badged, dialog, field, mocks, pageAsPlanned, pickOption, recordTracking, sectionsAsPlanned, toast, tracked } from '../feel.gen';
 
 test.describe("catalog/product-list", () => {
   test.beforeEach(async () => {
@@ -261,5 +261,28 @@ test.describe("catalog/product-list", () => {
     await ready(page);
     await action(page, "Añadir al carrito").click();
     await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "cart_added", props: expect.objectContaining({"productId":"p-1","from":"list"}) }));
+  });
+
+  test("está armada como el plano", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await pageAsPlanned(page, {"layout":"app/main","outlet":"content","before":["header","notices","navigation"],"after":["footer"],"sections":[{"id":"products","filled":true}]});
+  });
+
+  test("el modal «quick-create» está armado como el plano", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Alta rápida").click();
+    await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
+    await page.getByRole('dialog', { name: "Alta rápida" }).getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
+    await sectionsAsPlanned(page, dialog(page), [{"id":"quick-form","filled":true}]);
+  });
+
+  test("el modal «preview» está armado como el plano", async ({ page }) => {
+    await page.goto("/catalog/preview/p-1");
+    await ready(page);
+    await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
+    await page.getByRole('dialog', { name: "Vista rápida" }).getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
+    await sectionsAsPlanned(page, dialog(page), [{"id":"preview-detail","filled":true}]);
   });
 });
