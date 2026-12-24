@@ -359,7 +359,12 @@ otra ruta (`CHK-MODAL-ROUTE`).
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Texto estático que se lee en pantalla | `content` (el texto tal cual se ve, nunca una nota) |
 | `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
-| `custom` | Lo que el generador no sabe deducir, y los bloques visuales sin datos ni texto propio (tira de logos, mosaico o galería editorial, fotos de redes) | `description`, `notes` |
+| `custom` | Lo que el generador no sabe deducir, y los bloques visuales sin datos ni texto propio (tira de logos, mosaico o galería editorial, fotos de redes) | `description`, `notes`, `operation` (una lectura: sus datos), `params`, `empty` |
+
+Un `custom` con `operation` de lectura conserva lo que sí se puede deducir: el generador escribe su carga, sus textos y
+sus `actions`, y la aceptación comprueba su error, su `empty` y sus acciones. Solo su aspecto queda por escribir. Si lo
+que cambia es la forma y no los datos, mira antes si es una `list`, `cards` o `detail` con una vista propia. Lo que
+escribe (una mutación) va en `actions`, no en `operation`. Su `id` no se repite en otra página del módulo.
 
 Todas admiten `title`, `description`, `reference` (el nodo de Figma de la sección), `component` (componente de
 `@feel-system/ui` sugerido), `actions` y `notes`. `title`, `content` y las `label` son **textos de la pantalla**: el

@@ -203,7 +203,8 @@ Por cada página, mirando su captura:
    ordenan, una caja de búsqueda, filas o tarjetas que se pulsan), lee `references/collections.md` antes de
    declarar `sort`, `search`, `filters`, `pagination`, `rowLink`, `selection`, `bulkActions` o una descarga.
 8. Lo que no se pueda expresar (un gráfico raro, una interacción muy particular) va como sección `custom` con
-   una `description` precisa y `notes`: no fuerces el DSL.
+   una `description` precisa y `notes`: no fuerces el DSL. Si enseña datos, declara también su `operation` (la lectura),
+   `empty` y sus `actions`: su lógica se genera y solo queda por escribir su aspecto.
 9. Si un grupo de campos o un bloque de secciones **se repite** en varias páginas (una dirección, un resumen),
    lee `references/fragments.md` antes de decidir si va a un fragmento (`feel add fragment <nombre>`) o se queda
    en cada página.

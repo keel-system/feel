@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  customReadOf,
   EXPRESSION_ROOTS,
   GENERATED_MANIFEST,
   acceptanceFiles,
@@ -457,6 +458,22 @@ test('evolución de contratos: provisional → real, operaciones cambiadas y pá
   ]);
   assert.deepEqual(diffDesign(after, after).contracts, []);
   assert.equal(diffDesign({ ...after, contracts: undefined }, after).contracts.length, 0, 'una foto anterior sin contratos no compara');
+});
+
+test('customReadOf: qué lee un custom, sin saber quién lo pinta', () => {
+  const op = (kind, body) => ({ kind, success: { body } });
+  const operations = new Map([
+    ['s.list', op('query', { items: [{ id: 1 }], total: 1 })],
+    ['s.record', op('query', { id: 1, tags: ['a'] })],
+    ['s.save', op('mutation', { id: 1 })]
+  ]);
+  const read = (extra) => customReadOf(operations, { id: 'x', type: 'custom', ...extra });
+  assert.equal(read({ operation: 's.list' }).rows, true);
+  assert.equal(read({ operation: 's.record' }).rows, false, 'un registro con una lista dentro es un registro');
+  assert.equal(read({ operation: 's.record', empty: 'Sin etiquetas' }).rows, true, 'con estado vacío, su lista son las filas');
+  assert.equal(read({ operation: 's.save' }), null, 'una escritura no es una lectura');
+  assert.equal(read({}), null);
+  assert.equal(customReadOf(operations, { type: 'table', operation: 's.list' }), null);
 });
 
 test('gen/ es neutral: no nombra frameworks ni librerías de interfaz', () => {

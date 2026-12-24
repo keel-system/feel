@@ -372,7 +372,7 @@ export function pageFiles(model) {
   for (const page of model.pages) {
     const { file, hooks } = pageHook(model, page, { platform: EXPO_PLATFORM });
     files.push(file, pageView(model, page, hooks, { platform: EXPO_PLATFORM, file: screenFile(page), component: screenComponent(page) }));
-    files.push(...customSectionFiles(page));
+    files.push(...customSectionFiles(model, page, hooks, { platform: EXPO_PLATFORM }));
   }
   const uses = pageUses(model);
   files.push(

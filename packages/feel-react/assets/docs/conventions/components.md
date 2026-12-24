@@ -68,6 +68,9 @@ export const buttonVariants = cva('btn', {
 detail, stats, chart, hero, content, tabs) from common components. Page views compose sections; give a
 section a different look with props and variants, not by forking the renderer. A `custom` section has no
 renderer: its stub lives in `src/modules/<module>/components/<id>/` with the spec's description as a TODO.
+When it reads an `operation`, its hook is generated like any other (`use<Section>Section`: `data`, `rows` if the
+response is a collection, `text`, `actions`) and the stub already calls it, with its title, actions and empty state:
+draw the data, keep those, and never fetch in the component.
 
 ## Accessibility
 

@@ -807,6 +807,19 @@ export function collectionOf(body) {
   return { found: false, path: null, row: null, total: null, envelope: false };
 }
 
+/**
+ * Qué lee una sección `custom`, igual para cualquier generador: `{ op, collection, rows }`, o null si no declara
+ * una operación de lectura. Su lógica se genera (datos, textos, acciones); su aspecto, no. Siempre recibe la respuesta
+ * entera; con `rows`, además sus filas: la respuesta es una colección, o el diseño le da un estado vacío.
+ */
+export function customReadOf(operations, section) {
+  if (section?.type !== 'custom' || !section.operation) return null;
+  const op = operations.get(section.operation);
+  if (op?.kind !== 'query') return null;
+  const collection = collectionOf(op.success.body);
+  return { op, collection, rows: collection.envelope || Boolean(section.empty && collection.found) };
+}
+
 /** Campo que identifica un registro de ejemplo (id, uuid, key, …Id), o null. */
 export function recordKey(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;

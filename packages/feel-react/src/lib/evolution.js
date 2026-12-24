@@ -41,7 +41,7 @@ function pageChanges(change, target) {
   for (const s of change.sections.added) {
     const how =
       s.type === 'custom'
-        ? `implement the seeded stub ${code(`src/modules/${page.module}/components/${s.id}/${s.id}.tsx`)}`
+        ? `implement the seeded stub ${code(`src/modules/${page.module}/components/${s.id}/${s.id}.tsx`)} (if it reads an operation, with its hook ${code(hookName(s))} from ${hook})`
         : `compose it with ${code(hookName(s))} from ${hook}`;
     lines.push(`  - New section ${sectionLabel(s)}: ${how}.`);
   }

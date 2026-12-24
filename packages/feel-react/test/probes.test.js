@@ -19,6 +19,8 @@ const EXPECTED = {
     'body-required': 1,
     'button-unwired': 1,
     'chart-fields': 1,
+    // Lo que se ve de un custom es del agente; sus datos y acciones ya están en el hook.
+    'custom-section': 3,
     'form-no-submit': 1,
     optimistic: 1,
     'options-no-collection': 1,
@@ -53,6 +55,22 @@ const EMITTED = {
     assert.doesNotMatch(read(project, 'src/modules/stock/pages/new-item/use-new-item.gen.ts'), /categoryOptions/);
     // F3: el contrato exige `stock`, que el formulario solo enseña a veces: se envía tipado como el contrato.
     assert.match(read(project, 'src/modules/stock/pages/new-item/use-new-item.gen.ts'), /body: values as CreateItemBody/);
+    // F21: un custom que lee una operación tiene su hook (respuesta entera; filas si es una colección) y lo usa.
+    const board = read(project, 'src/modules/stock/pages/board/use-board.gen.ts');
+    const hook = (name) => board.slice(board.indexOf(`export function ${name}(`)).split('\n}\n')[0];
+    assert.match(hook('useStockBoardSection'), /const \{ data \} = useSuspenseQuery\(listItemsQuery\(\)\);[\s\S]*\n {4}data,\n {4}rows: \(data\.data \?\? \[\]\),/);
+    assert.match(hook('useStockGaugeSection'), /\n {4}data,/);
+    assert.doesNotMatch(hook('useStockGaugeSection'), /rows/);
+    const component = (id) => read(project, `src/modules/stock/components/${id}/${id}.tsx`);
+    assert.match(component('stock-board'), /export function StockBoard\(\{ open \}: \{ open: \(modal: 'figures'\) => void \}\)/);
+    assert.match(component('stock-board'), /section\.rows\.length === 0 \? <EmptyState message=\{section\.text\.empty\} \/> : null/);
+    // Con visible, oculta no pide sus datos: decide un componente y carga otro.
+    assert.match(component('stock-gauge'), /return visible \? <StockGaugeContent \/> : null;/);
+    assert.match(component('figures-map'), /const section = useFiguresMapSection\(\{ close \}\);/);
+    const view = read(project, 'src/modules/stock/pages/board/board-page.tsx');
+    assert.match(view, /<AsyncBoundary>\s*<StockBoard open=\{setModal\} \/>\s*<\/AsyncBoundary>/);
+    // La ruta precarga lo que lee, como el resto de secciones.
+    assert.match(read(project, 'src/app/router.gen.tsx'), /prefetchQuery\(getStatsQuery\(\)\)/);
   },
   'shell-edge': (project) => {
     // F7: con routing.notFound, la vista común de «no encontrado» no se importa.
@@ -86,3 +104,16 @@ for (const [app, expected] of Object.entries(EXPECTED)) {
     }
   });
 }
+
+test('dos páginas de un módulo con el mismo id de custom, y una lee datos: se avisa, no se comparte el componente', () => {
+  const ws = fixtureWorkspace({ app: 'contract-edge' });
+  try {
+    const file = path.join(ws, 'specs/contract-edge/modules/stock/pages/overview.page.feel.yaml');
+    fs.appendFileSync(file, '  - id: stock-gauge\n    type: custom\n    description: Otra aguja.\n');
+    const built = feelReact(ws, 'build', 'contract-edge', '--defaults');
+    assert.notEqual(built.status, 0);
+    assert.match(built.out, /sección custom "stock-gauge"/);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});

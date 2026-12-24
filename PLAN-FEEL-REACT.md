@@ -398,6 +398,7 @@ pasaba sus puertas o no pasaba la aceptación con las vistas sembradas, salvo F1
 - **F17** (corridas de `offering`): las opciones de un select que vienen de una operación solo conservaban `value` y `label`, y el agente volvía a pedir la prima y el icono. Ahora cada opción lleva su fila (`row`), y la vista lee de ella lo que muestre. El golden lo fija.
 - **F18** (corridas de `offering`): el agente añadía la fuente a `package.json`, que es del generador, y cada `--refresh` daba conflicto. Ahora las convenciones, el builder y el revisor de código dicen que la fuente se carga desde `theme.css` y que una dependencia nueva es `blocking`. Lo prueba `agent.test.js`.
 - **F19** (corridas de `offering`): el menú abierto de un select, con nodo en el frame, nunca estaba en pantalla, y la puerta lo daba por ausente. Ahora, si un ancla no está, la puerta abre uno a uno los controles desplegables de la página (`aria-haspopup`, `role="combobox"`) hasta que aparece, y lo mide. Sobre la copia de `offering` mide el menú y destapa diferencias que la excepción escondía (184 px de ancho frente a 324). El builder pone el ancla en el propio menú.
+- **F21** (`contract-edge`): una sección `custom` con `operation` no tenía hook. El componente sembrado era `null`, y la aceptación ya le pedía el aviso de error, el vacío y sus acciones: no podía pasar. Ahora su hook se genera (`data`, y `rows` si es una colección), la ruta la precarga y el componente sembrado lo usa con su título, acciones, vacío y `visible`. La ejerce la página `stock/board`.
 
 ## El visor como plano (V1–V5)
 
@@ -617,3 +618,6 @@ proyecto; nada ligaba lo visto con lo generado.
 - **I16: una excepción de la puerta es una pista sobre la herramienta**: si el agente excusa una medida porque la
   puerta lee mal el frame (estilo base, scroll, un estado), se arregla la lectura, no se relaja el umbral. Un modal
   sin acción se mide por su dirección, en lugar de pedirle al spec una acción que no existe en la pantalla.
+- **F21: qué lee un `custom` es neutral** (`customReadOf`, en `feel-core/src/gen`): `@feel-system/ui` tiene que servir en
+  cualquier framework, también en Angular, así que sigue siendo solo CSS y cada generador escribe su componente sobre la
+  misma regla. Sin operación de lectura, `custom` sigue siendo un stub vacío: el generador no tiene nada que deducir.

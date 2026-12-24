@@ -127,3 +127,15 @@ test('las dependencias opcionales solo si el diseño las pide', async () => {
   assert.doesNotMatch(upload, /from 'expo-(image|document)-picker'/);
   assert.equal(bareFiles.some((f) => f.path === 'src/common/lib/download.ts'), false);
 });
+
+test('un custom que lee una operación usa su hook generado, con las piezas de React Native', async () => {
+  const probe = fixtureWorkspace({ app: 'contract-edge' });
+  const probeModel = buildAppModel({ root: probe, appDir: path.join(probe, 'specs', 'contract-edge') });
+  const out = await scaffoldApp(probeModel, { stack: { appId: 'com.example.probe' } });
+  const text = (p) => out.find((f) => f.path === p)?.content ?? '';
+  assert.match(text('src/modules/stock/pages/board/use-board.gen.ts'), /export function useStockBoardSection\(\)/);
+  const board = text('src/modules/stock/components/stock-board/stock-board.tsx');
+  assert.match(board, /const section = useStockBoardSection\(\);/);
+  assert.match(board, /onPress=\{\(\) => open\(section\.actions\.openFigures\.modal\)\}/);
+  assert.doesNotMatch(board, /onClick|@tanstack\/react-router/);
+});

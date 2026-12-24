@@ -7,9 +7,10 @@
 //   - <page>-page.tsx (sembrada, del agente): la vista. Compone los renderers de common/sections con
 //     lo que devuelve cada hook; el agente la ajusta al diseño de Figma sin tocar la lógica.
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
-//   - custom: un stub en modules/<m>/components/ con la descripción y las notas del spec.
+//   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee
+//     una operación, su hook se genera como el de las demás secciones y el componente ya lo usa.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, confirmOf, downloadName, emptyValue, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, readState, sectionTexts, stateChange, templateParts, valueType, words } from '@feel-system/feel-core/gen';
+import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, confirmOf, customReadOf, downloadName, emptyValue, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, readState, sectionTexts, stateChange, templateParts, valueType, words } from '@feel-system/feel-core/gen';
 import { keysVar, mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
 import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
@@ -428,8 +429,12 @@ function readOf(ctx, section) {
     const op = section.defaults?.operation ? ctx.model.operations.get(section.defaults.operation) : null;
     return op?.kind === 'query' ? { op, params: section.defaults.params, collection: collectionOf(op.success.body) } : null;
   }
+  if (section.type === 'custom') {
+    const read = customReadOf(ctx.model.operations, section);
+    return read ? { ...read, params: section.params } : null;
+  }
   const op = section.operation ? ctx.model.operations.get(section.operation) : null;
-  if (!op || op.kind !== 'query' || ['hero', 'content', 'tabs', 'custom'].includes(section.type)) return null;
+  if (!op || op.kind !== 'query' || ['hero', 'content', 'tabs'].includes(section.type)) return null;
   return { op, params: section.params, collection: collectionOf(op.success.body) };
 }
 
@@ -1259,6 +1264,11 @@ function sectionHook(ctx, entry, imports) {
         body.push(`  // TODO(feel): ${section.operation} returns no collection in its example: point rows at it.`);
         body.push('  const rows: readonly Record<string, unknown>[] = [];');
       }
+    } else if (section.type === 'custom') {
+      // Lo pinta un componente propio: recibe la respuesta entera y, si es una colección, sus filas.
+      body.push(`${todoComment(todo, '  ')}  const { data } = useSuspenseQuery(${call});`);
+      ret.push('data');
+      if (read.rows) ret.push(`rows: ${collectionRows('data', collection, read.op)}`);
     } else {
       // Un registro con listas dentro (tags, variants) sigue siendo un registro: solo un sobre de colección no lo es.
       const isRecord = collection.envelope ? false : read.op.success.body && typeof read.op.success.body === 'object';
@@ -1787,7 +1797,7 @@ export function pageHook(model, page, { platform = WEB } = {}) {
   const imports = new Imports(file);
   const search = pageSearch(page);
   const ctx = { model, page, platform, search: new Map(search), needsReload: false, needsRoute: false, uses: {}, childApis: new Map() };
-  const entries = pageSections(page).filter(({ section }) => section.type !== 'custom');
+  const entries = pageSections(page).filter(({ section }) => section.type !== 'custom' || readOf(ctx, section));
   const hooks = entries.map((entry) => ({ entry, ...sectionHook(ctx, entry, imports) }));
   imports.add(messagesFile(page.module), 'messages');
   const head = needsHead(model, page) ? headHook(ctx, imports) : '';
@@ -2213,15 +2223,33 @@ function sectionView(ctx, entry, info, view) {
       break;
   }
   if (toolbar) p.push(`actions={\n${toolbar}\n      }`);
-  const args = [info.close ? 'close' : null, view.opensIn(section) ? 'open' : null].filter(Boolean);
-  const propsType = [info.close ? 'close: () => void' : null, view.opensIn(section) ? 'open: (modal: ModalId) => void' : null].filter(Boolean);
-  const signature = args.length ? `{ ${args.join(', ')} }: { ${propsType.join('; ')} }` : '';
   const call = `${hookName(section)}(${info.close ? '{ close }' : ''})`;
   const attrs = p.map((x) => `      ${x}`).join('\n');
+  return sectionComponent(ctx, section, info, view, {
+    name: viewName(section),
+    body: `  const section = ${call};
+  return (
+    <${renderer}
+${attrs}
+    />
+  );`
+  });
+}
+
+/**
+ * El componente que pinta una sección: `body` llama a su hook y devuelve su JSX. Recibe `close` y `open` si los usa.
+ * `exported`: vive en su propio archivo (custom).
+ */
+function sectionComponent(ctx, section, info, view, { name: component, body, exported = false }) {
+  const modalType = exported ? view.modalType : 'ModalId';
+  const args = [info.close ? 'close' : null, view.opensIn(section) ? 'open' : null].filter(Boolean);
+  const propsType = [info.close ? 'close: () => void' : null, view.opensIn(section) ? `open: (modal: ${modalType}) => void` : null].filter(Boolean);
+  const signature = args.length ? `{ ${args.join(', ')} }: { ${propsType.join('; ')} }` : '';
   // Con visible, un componente decide si se ve y otro carga y pinta: oculta, la sección no pide sus datos.
-  const name = info.visibleHook ? `${viewName(section)}Content` : viewName(section);
+  const name = info.visibleHook ? `${component}Content` : component;
+  const exports = exported ? 'export ' : '';
   const gate = info.visibleHook
-    ? `function ${viewName(section)}(${signature}) {
+    ? `${exports}function ${component}(${signature}) {
   const visible = ${info.visibleHook}();
   return visible ? <${name}${args.map((a) => ` ${a}={${a}}`).join('')} /> : null;
 }
@@ -2229,13 +2257,8 @@ function sectionView(ctx, entry, info, view) {
 `
     : '';
   if (info.visibleHook) view.imports.add(pageHookFile(ctx.page), info.visibleHook);
-  return `${gate}function ${name}(${signature}) {
-  const section = ${call};
-  return (
-    <${renderer}
-${attrs}
-    />
-  );
+  return `${gate}${info.visibleHook ? '' : exports}function ${name}(${signature}) {
+${body}
 }
 `;
 }
@@ -2246,26 +2269,81 @@ export function customFile(page, section) {
   return `src/modules/${page.module}/components/${section.id}/${section.id}.tsx`;
 }
 
-function customStub(page, section) {
-  const notes = [section.description, section.notes].filter(Boolean).map((t) => t.replace(/\*\//g, '* /'));
-  return seed(
-    customFile(page, section),
-    `/**
- * Section "${section.id}" of ${page.id} (custom): the generator cannot derive it from the spec.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
+/** Lo que la vista de una página sabe de sus hooks, por sección. */
+const hooksInfo = (hooks) =>
+  new Map(
+    hooks.map(({ entry, suspense, close, alert, rowArgs, actionFlags, visibleHook }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs, actionFlags, visibleHook }])
+  );
+/** ¿Abre la sección un modal de la vista? Solo los que no tienen dirección: los que la tienen se abren con un enlace. */
+const opensModal = (page) => (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open' && !childOf(page, 'modal', a.to));
+/** Los modales que se abren con estado de la vista. */
+const localModals = (page) => (page.spec.modals ?? []).filter((m) => !childOf(page, 'modal', m.id));
+
+/**
+ * El componente sembrado de una sección custom. Con hook (`info`: lee una operación), ya lo usa y cumple lo que el
+ * spec declara (título, acciones, estado vacío, visible): al agente solo le queda pintar los datos.
  */
-export function ${pascalCase(section.id)}() {
+function customStub(ctx, section, info) {
+  const { page } = ctx;
+  const file = customFile(page, section);
+  const notes = [section.description, section.notes].filter(Boolean).map((t) => t.replace(/\*\//g, '* /'));
+  let imports = '';
+  let component = `export function ${pascalCase(section.id)}() {
   // TODO(feel): build it from common components and variants (src/common/components/catalog.json).
   return null;
 }
-`
+`;
+  if (info) {
+    const view = { imports: new Imports(file), opensIn: opensModal(page), modalType: localModals(page).map((m) => str(m.id)).join(' | ') };
+    view.imports.add(pageHookFile(page), hookName(section));
+    view.imports.add('src/common/sections/section.tsx', 'Section');
+    const attrs = [];
+    if (section.title) attrs.push('      title={section.text.title}');
+    const toolbar = actionsJsx(ctx, section, 'actions', { sectionVar: 'section', view, info, list: 'actions' }, '        ');
+    if (toolbar) attrs.push(`      actions={\n${toolbar}\n      }`);
+    const { rows } = customReadOf(ctx.model.operations, section);
+    const empty = section.empty && rows;
+    if (empty) view.imports.add('src/common/components/empty-state/empty-state.tsx', 'EmptyState');
+    const call = `${hookName(section)}(${info.close ? '{ close }' : ''})`;
+    // Sin título, acciones ni vacío, nada del hook se usa aún: una variable sin leer no pasaría el lint.
+    const used = attrs.length > 0 || empty;
+    component = sectionComponent(ctx, section, info, view, {
+      name: pascalCase(section.id),
+      exported: true,
+      body: `  ${used ? 'const section = ' : ''}${call};
+  return (
+    <Section${attrs.length ? `\n${attrs.join('\n')}\n    ` : ''}>
+      {/* TODO(feel): build it from common components and variants (src/common/components/catalog.json) with the ${rows ? 'rows (and data)' : 'data'} of ${hookName(section)}. */}${empty ? '\n      {section.rows.length === 0 ? <EmptyState message={section.text.empty} /> : null}' : ''}
+    </Section>
+  );`
+    });
+    imports = `${view.imports.render()}\n\n`;
+  }
+  return seed(
+    file,
+    `${imports}/**
+ * Section "${section.id}" of ${page.id} (custom): ${info ? `its look is yours; its data, texts and actions are generated in ${hookName(section)}` : 'the generator cannot derive it from the spec'}.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
+ */
+${component}`
   );
 }
 
-/** Los stubs de las secciones custom de una página (del agente: el generador no puede derivarlas). */
-export const customSectionFiles = (page) =>
-  pageSections(page)
+/**
+ * Los componentes de las secciones custom de una página (del agente). `hooks`: los de `pageHook`. El archivo sale del
+ * módulo y del id: dos páginas con el mismo id compartirían un componente que lee la ruta de una sola, así que se avisa.
+ */
+export function customSectionFiles(model, page, hooks, { platform = WEB } = {}) {
+  const ctx = { model, page, platform, uses: {} };
+  const infoOf = hooksInfo(hooks);
+  return pageSections(page)
     .filter(({ section }) => section.type === 'custom')
-    .map(({ section }) => customStub(page, section));
+    .map(({ section }) => {
+      const info = infoOf.get(section);
+      const twin = info && model.pages.find((p) => p !== page && p.module === page.module && pageSections(p).some((e) => e.section.type === 'custom' && e.section.id === section.id));
+      if (twin) throw new Error(`${page.id} y ${twin.id} tienen una sección custom "${section.id}" y al menos una lee datos: las dos irían a ${customFile(page, section)}. Cambia el id de una.`);
+      return customStub(ctx, section, info);
+    });
+}
 
 /**
  * La vista sembrada de una página (\`<página>-page.tsx\` en la web). Con \`platform\` (feel-react/shared), sus
@@ -2276,16 +2354,13 @@ export function pageView(model, page, hooks, { platform = WEB, file = pageFile(p
   const imports = new Imports(file);
   const ctx = { model, page, platform, search: new Map(pageSearch(page)), uses: {} };
   const V = viewOf(ctx);
-  const infoOf = new Map(
-    hooks.map(({ entry, suspense, close, alert, rowArgs, actionFlags, visibleHook }) => [entry.section, { suspense, close, hasAlert: alert, rowArgs, actionFlags, visibleHook }])
-  );
-  // Solo los modales sin dirección se abren con estado de la vista; los que la tienen, con un enlace.
-  const opensIn = (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open' && !childOf(page, 'modal', a.to));
+  const infoOf = hooksInfo(hooks);
+  const opensIn = opensModal(page);
   const view = { imports, opensIn };
   const sections = pageSections(page);
   const modals = page.spec.modals ?? [];
   const routed = new Map(childRoutes(page).filter((c) => c.kind === 'modal').map((c) => [c.id, `${camelCase(c.id)}Modal`]));
-  const local = modals.filter((m) => !routed.has(m.id));
+  const local = localModals(page);
   // En una pantalla aparte, el modal con route se cierra con \`close\` (lo da la pantalla); en la página, con su hook.
   const screenModals = V.routedModalsInPage ? [] : modals.filter((m) => routed.has(m.id));
 
@@ -2298,16 +2373,15 @@ export function pageView(model, page, hooks, { platform = WEB, file = pageFile(p
       : jsx;
   view.usage = (section) => anchored(section, usageOf(section));
   const usageOf = (section) => {
-    if (section.type === 'custom') {
-      imports.add(customFile(page, section), pascalCase(section.id));
-      return `<${pascalCase(section.id)} />`;
-    }
+    const custom = section.type === 'custom';
     const info = infoOf.get(section);
+    if (custom) imports.add(customFile(page, section), pascalCase(section.id));
+    if (custom && !info) return `<${pascalCase(section.id)} />`;
     const entry = sections.find((e) => e.section === section);
     const inScreen = entry?.modal && screenModals.some((m) => m.id === entry.modal);
     const closer = inScreen ? 'close' : entry?.modal && routed.has(entry.modal) ? `${routed.get(entry.modal)}.close` : '() => setModal(null)';
     const props = [entry?.modal && info?.close ? `close={${closer}}` : null, opensIn(section) ? 'open={setModal}' : null].filter(Boolean);
-    const element = `<${viewName(section)}${props.length ? ` ${props.join(' ')}` : ''} />`;
+    const element = `<${custom ? pascalCase(section.id) : viewName(section)}${props.length ? ` ${props.join(' ')}` : ''} />`;
     if (!info?.suspense) return element;
     imports.add('src/common/components/async-boundary/async-boundary.tsx', 'AsyncBoundary');
     return `<AsyncBoundary${section.loading ? ` loading="${section.loading}"` : ''}>\n  ${element}\n</AsyncBoundary>`;
@@ -2579,7 +2653,7 @@ export function pageFiles(model) {
   for (const page of model.pages) {
     const { file, hooks } = pageHook(model, page);
     files.push(file, pageView(model, page, hooks));
-    for (const { section } of pageSections(page)) if (section.type === 'custom') files.push(customStub(page, section));
+    files.push(...customSectionFiles(model, page, hooks));
   }
   if (usesConditions(model)) files.push(conditionsFile(model));
   files.push(...headFiles(model, pageRouteId));

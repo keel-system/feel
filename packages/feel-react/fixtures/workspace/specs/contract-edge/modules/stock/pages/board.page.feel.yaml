@@ -1,0 +1,49 @@
+page: board
+title: Tablero
+description: ""
+status: ready
+route: /board
+reference:
+  figma: https://www.figma.com/design/probe/contract-edge?node-id=4-1
+sections:
+  - id: stock-board
+    type: custom
+    title: Existencias por categoría
+    description: Tablero con una columna por categoría y una tarjeta por artículo.
+    operation: inventory.listItems
+    empty: El tablero está vacío
+    actions:
+      - label: Ver cifras
+        kind: open
+        to: figures
+      - label: Nuevo artículo
+        kind: navigate
+        to: stock/new-item
+  - id: stock-gauge
+    type: custom
+    description: Aguja con el total de existencias.
+    operation: inventory.getStats
+    visible:
+      when: query.compact
+      empty: true
+params:
+  - name: compact
+    in: query
+modals:
+  - id: figures
+    title: Cifras
+    sections:
+      - id: figures-map
+        type: custom
+        description: Mapa de calor de las existencias.
+        operation: inventory.getStats
+        actions:
+          - label: Marcar revisado
+            kind: operation
+            operation: inventory.touchItem
+            params:
+              id: i1
+            on:
+              success:
+                close: true
+                toast: Revisado

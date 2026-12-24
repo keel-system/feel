@@ -41,6 +41,7 @@ feel('add', 'module', 'stock', '--app', APP);
 feel('add', 'page', 'stock/items', '--app', APP, '--route', '/', '--title', 'Artículos', '--figma', FIGMA('1-1'));
 feel('add', 'page', 'stock/new-item', '--app', APP, '--route', '/new', '--title', 'Nuevo artículo', '--figma', FIGMA('2-1'));
 feel('add', 'page', 'stock/overview', '--app', APP, '--route', '/overview', '--title', 'Resumen', '--figma', FIGMA('3-1'));
+feel('add', 'page', 'stock/board', '--app', APP, '--route', '/board', '--title', 'Tablero', '--figma', FIGMA('4-1'));
 
 edit('app.feel.yaml', (a) => {
   a.app.description = 'Sonda: un contrato pobre (sin sort, page, search ni recuento; lecturas sin colección; subida con path params).';
@@ -128,6 +129,39 @@ edit('modules/stock/pages/overview.page.feel.yaml', (p) => {
       on: { success: { toast: 'Aplicado' }, error: { alert: 'No se pudo aplicar' } }
     }
   ];
+});
+
+// custom con operation: el hook se genera y el componente ya lo usa (colección con vacío y acciones, respuesta suelta,
+// con visible y dentro de un modal).
+edit('modules/stock/pages/board.page.feel.yaml', (p) => {
+  p.status = 'ready';
+  p.params = [{ name: 'compact', in: 'query' }];
+  p.sections = [
+    {
+      id: 'stock-board',
+      type: 'custom',
+      title: 'Existencias por categoría',
+      description: 'Tablero con una columna por categoría y una tarjeta por artículo.',
+      operation: 'inventory.listItems',
+      empty: 'El tablero está vacío',
+      actions: [
+        { label: 'Ver cifras', kind: 'open', to: 'figures' },
+        { label: 'Nuevo artículo', kind: 'navigate', to: 'stock/new-item' }
+      ]
+    },
+    { id: 'stock-gauge', type: 'custom', description: 'Aguja con el total de existencias.', operation: 'inventory.getStats', visible: { when: 'query.compact', empty: true } }
+  ];
+  p.modals = [{
+    id: 'figures',
+    title: 'Cifras',
+    sections: [{
+      id: 'figures-map',
+      type: 'custom',
+      description: 'Mapa de calor de las existencias.',
+      operation: 'inventory.getStats',
+      actions: [{ label: 'Marcar revisado', kind: 'operation', operation: 'inventory.touchItem', params: { id: 'i1' }, on: { success: { close: true, toast: 'Revisado' } } }]
+    }]
+  }];
 });
 
 console.log(feel('validate', APP, '--ready', '--soft'));
