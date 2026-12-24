@@ -12,9 +12,10 @@ import {
   readStackConfig,
   resolveStack
 } from '@feel-system/feel-core/gen';
-import { loadDesignFrames } from '@feel-system/feel-core';
+import { loadDesignFrames, writePlan } from '@feel-system/feel-core';
 import { GENERATOR, SKILL, SUPPORTED_DSL, packageVersion, projectDirFor } from '../lib/assets.js';
 import { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from '../lib/evolution.js';
+import { projectPlan } from '../lib/plan.js';
 import { STACK_QUESTIONS } from '../lib/stack.js';
 import { UI_MODES, VENDOR_DIR, assertCompiled, locateUi, uiDependency, vendorUi } from '../lib/ui-source.js';
 import { scaffoldApp } from '../scaffold/index.js';
@@ -92,6 +93,8 @@ export async function build(inputPath, { check = false, refresh = false, prune =
     }
   });
   const vendored = stack.ui === 'vendor' ? vendorUi(uiLib, projectDir) : null;
+  // El plan de lo que se acaba de escribir: `feel preview` enseña el proyecto que hay, no el de un plan anterior.
+  writePlan(gate.appDir, projectPlan(model, files, { workspace, stack }));
   if (evolution) {
     const file = path.join(projectDir, EVOLUTION_FILE);
     const previous = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : evolutionHeader(model.name);

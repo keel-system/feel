@@ -1,10 +1,10 @@
-// El inventario de TODO(feel) (scripts/lib/todos.js): cada tipo reconoce el texto que emite su sitio del generador.
+// El inventario de TODO(feel) (src/lib/todos.js): cada tipo reconoce el texto que emite su sitio del generador.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { KINDS, todoInventory, todoKind } from '../scripts/lib/todos.js';
+import { KINDS, todoInventory, todoKind } from '../src/lib/todos.js';
 
 // Un ejemplo por tipo, con la línea tal como la emite el generador.
 const SAMPLES = {

@@ -62,6 +62,8 @@ uno ya instalado con el mismo `package.json`. `expo-check` necesita libres los p
   `feel init`, copiando después lo que cambie), no editando a ciegas; lo que no tiene comando (el bloque `mobile`)
   se edita allí y pasa `feel validate store --ready`. Después, regenera los dos goldens y pasa `react-check` y
   `expo-check`.
+- **El visor no calla nada y no inventa nada:** `feel preview` pinta `gen/blueprint.js` y el plan de cada generador
+  (`feel-react plan`), que sale de los archivos de `scaffoldApp`. Lo vigila `feel-react/test/plan.test.js`.
 - **Idiomas:** el código, los comentarios y los mensajes de la CLI del repo, en español; el payload del proyecto
   generado (agentes, docs, comentarios del código emitido), en inglés.
 - **`@feel-system/ui` no está publicado:** `feel-react build --ui vendor` lo empaqueta en `<proyecto>/vendor/`

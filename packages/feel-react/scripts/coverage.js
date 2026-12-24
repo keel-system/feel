@@ -8,14 +8,14 @@
 // Rasgos: cada valor de un enum o const del JSON Schema del DSL (`section.type=table`, `field.widget=radio`) y cada
 // propiedad cuyo nombre es único en el esquema (`placeholder`). Una propiedad que se llama igual en varios sitios
 // (`label`, `type`) solo cuenta por sus valores: sin el contexto no se sabe de cuál es. TODOs: los tipos de
-// scripts/lib/todos.js, sobre lo que genera `feel-react build` para cada app (sin instalar nada).
+// src/lib/todos.js, sobre lo que genera `feel-react build` para cada app (sin instalar nada).
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { FIXTURE_WORKSPACE, appDir, feelReact, fixtureWorkspace } from '../test/helpers.js';
-import { KINDS, todoInventory } from './lib/todos.js';
+import { KINDS, todoInventory } from '../src/lib/todos.js';
 
 const require = createRequire(import.meta.url);
 const SCHEMA_DIR = path.join(path.dirname(require.resolve('@feel-system/feel-core/package.json')), 'assets', 'core', 'schema');
@@ -102,7 +102,7 @@ export function coverage(workspace = FIXTURE_WORKSPACE, { build = true } = {}) {
   features.sort((a, b) => a.id.localeCompare(b.id));
 
   const todos = Object.fromEntries(KINDS.map((kind) => [kind.id, { where: kind.where, apps: [] }]));
-  todos.other = { where: '(sin tipo: añadirlo a scripts/lib/todos.js)', apps: [] };
+  todos.other = { where: '(sin tipo: añadirlo a src/lib/todos.js)', apps: [] };
   const failed = [];
   if (build) {
     for (const app of apps) {

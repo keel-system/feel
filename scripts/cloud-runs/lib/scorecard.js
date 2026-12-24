@@ -6,7 +6,7 @@
 //   project/                  el proyecto: informes de la puerta de fidelidad, sus excepciones y los TODO(feel)
 import fs from 'node:fs';
 import path from 'node:path';
-import { todoInventory } from '../../../packages/feel-react/scripts/lib/todos.js';
+import { todoInventory } from '../../../packages/feel-react/src/lib/todos.js';
 
 const readIf = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 const count = (text, word) => Number(new RegExp(`(\\d+) ${word}`).exec(text ?? '')?.[1] ?? 0);

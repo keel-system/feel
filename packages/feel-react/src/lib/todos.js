@@ -1,7 +1,7 @@
 // Inventario de los `TODO(feel)` de un proyecto generado: dónde el generador no pudo deducir algo del spec y se lo
 // deja al agente. Cada TODO cae en un TIPO estable (la tabla KINDS, una fila por cada sitio del generador que los
 // emite), así una sonda puede fijar qué tipos espera y la matriz de cobertura dice qué sitios no ejercita nadie.
-// Lo usan scripts/react-check.js (--report), scripts/coverage.js y test/probes.test.js.
+// Lo usan el plan del proyecto (lib/plan.js), scripts/react-check.js (--report), scripts/coverage.js y test/probes.test.js.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -64,6 +64,18 @@ function* files(dir) {
   }
 }
 
+/** Los `TODO(feel)` de un archivo: `[{ file, line, kind, text }]`. */
+export function todosOf(file, content) {
+  return content.split(/\r?\n/).flatMap((line, index) => {
+    if (!line.includes('TODO(feel)')) return [];
+    const text = TODO.exec(line)?.[1] ?? '';
+    return [{ file, line: index + 1, kind: todoKind(text, line), text }];
+  });
+}
+
+/** El orden estable de un inventario. */
+export const byPlace = (a, b) => a.file.localeCompare(b.file) || a.line - b.line;
+
 /**
  * Los `TODO(feel)` de `src/` de un proyecto: `{ total, byKind: { <tipo>: n }, items: [{ file, line, kind, text }] }`,
  * con rutas relativas al proyecto y en orden estable.
@@ -73,15 +85,10 @@ export function todoInventory(projectDir) {
   const items = [];
   if (fs.existsSync(src)) {
     for (const file of files(src)) {
-      const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-      lines.forEach((line, index) => {
-        if (!line.includes('TODO(feel)')) return;
-        const text = TODO.exec(line)?.[1] ?? '';
-        items.push({ file: path.relative(projectDir, file).split(path.sep).join('/'), line: index + 1, kind: todoKind(text, line), text });
-      });
+      items.push(...todosOf(path.relative(projectDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')));
     }
   }
-  items.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  items.sort(byPlace);
   const byKind = {};
   for (const item of items) byKind[item.kind] = (byKind[item.kind] ?? 0) + 1;
   return { total: items.length, byKind: Object.fromEntries(Object.entries(byKind).sort(([a], [b]) => a.localeCompare(b))), items };

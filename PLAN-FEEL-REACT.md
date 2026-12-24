@@ -327,7 +327,7 @@ elegir (coverage) → redes (sin tokens) → corrida (tokens) → scorecard → 
 ```
 
 - **R1 — medir.** `react-check --app/--workspace/--report` escribe en JSON los pasos, las medidas y los `TODO(feel)`
-  emitidos, por tipo. `scripts/lib/todos.js` tiene una fila por cada sitio del generador que los emite.
+  emitidos, por tipo. `src/lib/todos.js` tiene una fila por cada sitio del generador que los emite.
   `npm run coverage` cruza dos cosas:
   - los rasgos del DSL (enums del JSON Schema y propiedades de nombre único) con las specs de cada app;
   - los tipos de TODO con lo que emite cada app.
@@ -358,7 +358,7 @@ elegir (coverage) → redes (sin tokens) → corrida (tokens) → scorecard → 
 
 | Incremento | Estado | Notas |
 |---|---|---|
-| R1 — medir | hecho | `scripts/lib/todos.js` (29 tipos, `test/todos.test.js`), `scripts/coverage.js` (`npm run coverage`), `react-check --app/--workspace/--report`, `fixtureWorkspace({ source, app })` en `test/helpers.js`. Línea base sobre `store`: 152 de 242 rasgos con sonda y 1 de 28 tipos de TODO emitidos (`custom-section`) |
+| R1 — medir | hecho | `src/lib/todos.js` (29 tipos, `test/todos.test.js`), `scripts/coverage.js` (`npm run coverage`), `react-check --app/--workspace/--report`, `fixtureWorkspace({ source, app })` en `test/helpers.js`. Línea base sobre `store`: 152 de 242 rasgos con sonda y 1 de 28 tipos de TODO emitidos (`custom-section`) |
 | R2 — sondas sintéticas | hecho | `forms-edge`, `contract-edge` y `shell-edge` en `fixtures/workspace` (scripts de montaje con la CLI). `test/probes.test.js` fija el inventario de TODOs y lo emitido que las hace compilar; `test/probes.accept-known.json` lista los casos de aceptación que dependen de un TODO, y `react-check` falla si aparece otro o si uno de ellos pasa. Cobertura: 197 de 242 rasgos y 19 de 29 tipos de TODO. Los 10 tipos que faltan son de `needs`, que no pasa `--ready`, o de diseños que el validador ya para. Huecos F1–F14, abajo |
 | R3 — redes en la nube | hecho | `scripts/cloud-runs/` (port reducido de keel-system): `nets.js` con catálogo derivado del repo (`unit`, `react` por app de la fixture, `expo`), `provision-sandbox.sh` (Node 24, Chromium, EAS CLI) y `run-net.sh`; tests en `scripts/cloud-runs/test/`; guía en `CORRIDAS-EN-LA-NUBE.md`. La tanda completa (8 redes) tarda unos 6 min, frente a más de una hora en serie en local. Destapó un test que suponía `@feel-system/ui` compilada, que `expo-check` pide EAS CLI global y la API de Expo (dominios añadidos a la política), y F15 |
 | R4 — corrida en la nube | parado | **Decisión del usuario (2026-12-17): los sandboxes solo para checks y tests; nada de corridas del agente en la nube.** Una corrida real se genera en local con MCP y se clasifica su proyecto. Queda en el repo, sin usar: `scripts/cloud-runs/cloud-runs.js` (launch/status/watch/fetch/score/remove), `provision-run.sh`, `judge-run.sh` (las puertas sin el agente y la huella con git) y `lib/scorecard.js`. Figma por el secreto `api-figma-com` de sbx (`api.figma.com` en la política). Primera corrida: `offering` |
@@ -398,6 +398,25 @@ pasaba sus puertas o no pasaba la aceptación con las vistas sembradas, salvo F1
 - **F17** (corridas de `offering`): las opciones de un select que vienen de una operación solo conservaban `value` y `label`, y el agente volvía a pedir la prima y el icono. Ahora cada opción lleva su fila (`row`), y la vista lee de ella lo que muestre. El golden lo fija.
 - **F18** (corridas de `offering`): el agente añadía la fuente a `package.json`, que es del generador, y cada `--refresh` daba conflicto. Ahora las convenciones, el builder y el revisor de código dicen que la fuente se carga desde `theme.css` y que una dependencia nueva es `blocking`. Lo prueba `agent.test.js`.
 - **F19** (corridas de `offering`): el menú abierto de un select, con nodo en el frame, nunca estaba en pantalla, y la puerta lo daba por ausente. Ahora, si un ancla no está, la puerta abre uno a uno los controles desplegables de la página (`aria-haspopup`, `role="combobox"`) hasta que aparece, y lo mide. Sobre la copia de `offering` mide el menú y destapa diferencias que la excepción escondía (184 px de ancho frente a 324). El builder pone el ancla en el propio menú.
+
+## El visor como plano (V1–V5)
+
+El desarrollador tiene que ver en el visor las decisiones con las que quedará el proyecto, y la implementación tiene
+que reflejarlas. El visor leía el YAML por su cuenta y callaba campos, reglas, condiciones, accesos y todo lo del
+proyecto; nada ligaba lo visto con lo generado.
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| V1 — plano | hecho | `feel-core/src/gen/blueprint.js` (`appBlueprint`: decisiones con su motivo, de `buildAppModel`), `feel-react/src/lib/plan.js` (`projectPlan`, de los archivos de `scaffoldApp`), `feel-core/src/lib/plans.js` (`.preview/plan/<generador>.json` con la huella del diseño), `feel-react plan`; `build` también lo deja |
+| V2 — visor | hecho | `feel-core/src/lib/preview-project.js`: vista **Proyecto** y panel «Cómo se construye» de cada página. `feel-react/test/plan.test.js`, sobre las 4 apps de la fixture: todo valor del spec sale en el visor, y los archivos previstos y sus dueños son los generados |
+| V3 — aprobación | pendiente | `feel approve` guarda la huella del plano; `build` avisa si nunca se aprobó y se detiene si cambió después. Se decide tras probar V2 |
+| V4 — puerta de estructura | pendiente | anclas en todas las secciones y regiones, con o sin Figma; presencia, orden, layout, rutas y archivos contra el plano |
+| V5 — vuelta al visor | pendiente | cada nodo: cumplido, desviado o pendiente, con su captura y su prueba |
+
+- **El plan no se describe aparte:** sale de los mismos archivos que `build` escribe. Una segunda lista se desviaría.
+- **Una clave que el visor no conoce sale en crudo**, con su nombre del DSL. Así el visor no puede callar una novedad.
+- **La huella es del texto del diseño** (YAML y contratos): un comentario también caduca el plan. Repetirlo cuesta segundos.
+- feel-expo aún no tiene `plan`; el visor ya admite varios.
 
 ## Verificación
 

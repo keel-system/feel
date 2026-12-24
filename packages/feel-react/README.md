@@ -5,6 +5,7 @@ proyecto es una SPA que arranca: React 19, TanStack Router y Query, Zustand, Rea
 `@feel-system/ui` sobre Tailwind CSS 4. Plan e incrementos: [`PLAN-FEEL-REACT.md`](../../PLAN-FEEL-REACT.md).
 
 ```bash
+feel-react plan specs/<app> --open    # no genera: enseña en el visor cómo quedará el proyecto
 feel-react check specs/<app>          # no escribe: ¿es generable? ¿qué cambiaría?
 feel-react build specs/<app> --ui vendor   # desde el workspace (vendor: mientras @feel-system/ui no esté en npm)
 feel-react build specs/<app> --refresh [--prune]

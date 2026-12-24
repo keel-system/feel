@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { todoInventory } from '../scripts/lib/todos.js';
+import { todoInventory } from '../src/lib/todos.js';
 import { appDir, feelReact, fixtureWorkspace } from './helpers.js';
 
 const EXPECTED = {

@@ -2242,7 +2242,7 @@ ${attrs}
 
 const indentBlock = (text, pad) => text.split('\n').map((l) => (l ? pad + l : l)).join('\n');
 
-function customFile(page, section) {
+export function customFile(page, section) {
   return `src/modules/${page.module}/components/${section.id}/${section.id}.tsx`;
 }
 

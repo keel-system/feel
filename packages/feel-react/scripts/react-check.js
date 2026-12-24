@@ -11,7 +11,7 @@
 //
 // --app y --workspace generan otra app (por defecto, `store` de fixtures/workspace) sobre una COPIA temporal del
 // workspace. --report escribe en JSON cada paso con su duración, las medidas (shell, páginas, aceptación, capturas)
-// y el inventario de los TODO(feel) emitidos, por tipo (scripts/lib/todos.js): es lo que comparan las corridas.
+// y el inventario de los TODO(feel) emitidos, por tipo (src/lib/todos.js): es lo que comparan las corridas.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,7 @@ import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { appDir, feelReact, fixtureWorkspace } from '../test/helpers.js';
-import { todoInventory } from './lib/todos.js';
+import { todoInventory } from '../src/lib/todos.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uiDir = path.resolve(here, '..', '..', 'feel-ui');
