@@ -524,7 +524,7 @@ function renderContextBar(ctx, shot) {
   </div>`;
 }
 
-function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans }) {
+function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval }) {
   const data = page.data;
   const hash = pageHash(module.name, page.name);
   if (!data) {
@@ -571,7 +571,7 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
         ${foreign}${layoutGaps}${proto}${gaps}
         ${image ? `<details class="fp-canvas fp-ref"><summary>Captura de referencia</summary><img src="${esc(image)}" alt="Captura de referencia de ${esc(ctx.pageTitle)}" loading="lazy"></details>` : ''}
         ${renderModals(ctx)}
-        ${renderPageDecisions(blueprint, plans, `${module.name}/${page.name}`)}
+        ${renderPageDecisions(blueprint, plans, `${module.name}/${page.name}`, approval)}
       </main>
       ${renderHierarchy(ctx, shot, issuesFor(page.file))}
     </div>
@@ -978,9 +978,10 @@ export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma))
  * @param figma       lo leído con fetchFigma() ({ frames, nodes }), o null: sin él, cada página es una maqueta
  * @param blueprint   el plano de appBlueprint(), o null si el diseño aún no se puede modelar (`blueprintProblem`: por qué)
  * @param plans       los de readPlans(): cómo queda el proyecto de cada generador
+ * @param approval    el de approvalStatus(): si el plano está aprobado y qué cambió desde entonces
  * @param apps        { current, others, project } si el workspace tiene más apps con preview: el selector de la barra
  */
-export function renderPreview(model, { report = { errors: [], warnings: [], pending: [] }, root, stylesheets = [], imageUrl = () => null, figma = null, apps = null, blueprint = null, blueprintProblem = null, plans = [], generatedAt = new Date() } = {}) {
+export function renderPreview(model, { report = { errors: [], warnings: [], pending: [] }, root, stylesheets = [], imageUrl = () => null, figma = null, apps = null, blueprint = null, blueprintProblem = null, plans = [], approval = null, generatedAt = new Date() } = {}) {
   const rel = (file) => path.relative(root, file).split(path.sep).join('/');
   const byFile = new Map();
   for (const bucket of ['errors', 'warnings', 'pending']) {
@@ -997,8 +998,8 @@ export function renderPreview(model, { report = { errors: [], warnings: [], pend
   const themeOptions = [...new Set([themes.light, themes.dark, 'feel-light', 'feel-dark', 'light', 'dark'])];
   const views = [
     renderMap(model, { issuesFor, report, shots }),
-    `<article class="fp-view" data-route="${PROJECT_HASH}" hidden>${renderProject(blueprint, plans, blueprintProblem)}</article>`,
-    ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans })))
+    `<article class="fp-view" data-route="${PROJECT_HASH}" hidden>${renderProject(blueprint, plans, { problem: blueprintProblem, approval })}</article>`,
+    ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval })))
   ].join('\n');
 
   return `<!doctype html>

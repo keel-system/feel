@@ -230,6 +230,8 @@ Cuando el diseñador revise y apruebe una página, pon `status: ready`.
    Lo mismo con `CHK-FIGMA-REGION`: una región «sin capa» necesita su `reference.figma`, y una sección cuyo nodo
    envuelve el header o el footer debe citar su nodo interior.
    Si `feel-react` está instalado, usa `feel-react plan <app>` (admite `--figma`): añade la vista **Proyecto**, con los
-   archivos que se generarán y lo que quedará sin resolver. Pide al desarrollador que la revise antes de generar.
+   archivos que se generarán y lo que quedará sin resolver. Pide al desarrollador que la revise antes de generar y que,
+   si está de acuerdo, ejecute `feel approve <app>`. **Nunca lo ejecutes tú**, ni uses `--accept-unapproved`: la
+   aprobación dice que una persona lo revisó.
 4. Resume qué páginas quedaron, qué operaciones usan, qué demandas siguen abiertas y qué quedó como `custom`. El
    siguiente paso es `feel-react build specs/<app>` (o, si hay demandas, `/feel-sync-contract` cuando lleguen los contratos).

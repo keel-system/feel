@@ -32,17 +32,18 @@ function printList(title, items, color) {
  * `feel-react build specs/<app>`: puerta del diseño → stack → archivos → disco.
  * `check` no escribe nada: dice si el diseño es generable y qué cambiaría.
  */
-export async function build(inputPath, { check = false, refresh = false, prune = false, force = false, defaults = false, acceptUnready = false, ui = null } = {}) {
+export async function build(inputPath, { check = false, refresh = false, prune = false, force = false, defaults = false, acceptUnready = false, acceptUnapproved = false, ui = null } = {}) {
   const workspace = process.cwd();
   if (prune && !refresh) throw new Error('--prune solo se admite junto a --refresh.');
   if (ui && !UI_MODES.includes(ui)) throw new Error(`--ui ${ui}: usa ${UI_MODES.join(', ')}.`);
 
-  const gate = gateDesign({ inputPath, workspace, generator: { name: GENERATOR, supportedDsl: SUPPORTED_DSL }, acceptUnready });
+  const gate = gateDesign({ inputPath, workspace, generator: { name: GENERATOR, supportedDsl: SUPPORTED_DSL }, acceptUnready, acceptUnapproved });
   if (!gate.ok) {
     for (const line of gate.problems) console.error(pc.red(line));
     process.exitCode = 1;
     return;
   }
+  for (const notice of gate.notices) console.log(pc.yellow(`! ${notice}`));
 
   const model = buildAppModel({ root: workspace, appDir: gate.appDir });
   // Los frames de Figma para la puerta de fidelidad: con token, de Figma (check no sale a la red); si no, lo guardado.
@@ -88,7 +89,7 @@ export async function build(inputPath, { check = false, refresh = false, prune =
       version: packageVersion(),
       dsl: model.dsl,
       app: model.name,
-      design: { ready: gate.ready, acceptedUnready: gate.accepted },
+      design: { ready: gate.ready, acceptedUnready: gate.accepted, approval: gate.approval.state },
       snapshot
     }
   });

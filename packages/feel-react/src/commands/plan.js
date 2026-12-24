@@ -14,7 +14,7 @@ import { scaffoldApp } from '../scaffold/index.js';
  */
 export async function plan(inputPath, { figma = false, open = false } = {}) {
   const workspace = process.cwd();
-  const gate = gateDesign({ inputPath, workspace, generator: { name: GENERATOR, supportedDsl: SUPPORTED_DSL }, acceptUnready: true });
+  const gate = gateDesign({ inputPath, workspace, generator: { name: GENERATOR, supportedDsl: SUPPORTED_DSL }, acceptUnready: true, acceptUnapproved: true });
   if (!gate.ok) {
     for (const line of gate.problems) console.error(pc.red(line));
     process.exitCode = 1;

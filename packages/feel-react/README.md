@@ -19,6 +19,7 @@ cd apps/<app>-react && npm install && npm run dev
 | `--force` | Reescribe también los archivos del generador tocados a mano. |
 | `--defaults` | No pregunta el stack (`feel-stack.json`). |
 | `--accept-unready` | Genera un diseño que no pasa `--ready`; queda estampado en `feel-generated.json`. |
+| `--accept-unapproved` | Genera un diseño que cambió después de `feel approve`; también queda estampado. |
 | `--ui <modo>` | De dónde sale `@feel-system/ui` (se guarda en `feel-stack.json`): `vendor` lo empaqueta en `vendor/` del proyecto (`file:vendor/…tgz`, mientras no esté en npm); `link`, `file:` a la carpeta local de feel-ui; `registry` (por defecto), `^versión`. |
 
 Cada archivo tiene dueño (`feel-generated.json`): los del **generador** llevan la cabecera `@generated` y se

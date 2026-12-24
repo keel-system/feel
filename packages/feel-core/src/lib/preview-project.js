@@ -6,6 +6,7 @@
 // resto tal cual, con su nombre del DSL: una clave nueva del DSL sale en el visor desde el primer día. Lo vigila
 // feel-react/test/plan.test.js.
 
+import { changeText } from '../gen/approval.js';
 import { KNOWN_GENERATORS } from './assets.js';
 import { esc, pageHash } from './preview-html.js';
 
@@ -156,11 +157,27 @@ const planOf = (plan) => `<span class="badge badge-sm">${esc(plan.generator)}</s
 
 const contextOf = (blueprint) => ({ operations: new Map(blueprint.services.flatMap((s) => s.operations.map((op) => [op.ref, op]))) });
 
+const changeList = (changes) => `<ul class="fp-todos fp-changes">${changes.map((c) => `<li>${esc(changeText(c))}</li>`).join('')}</ul>`;
+
+/** Si el plano está aprobado y, si cambió después, qué cambió. */
+function approvalCard(approval, app) {
+  if (!approval) return '';
+  const command = `<code>feel approve ${esc(app)}</code>`;
+  const body = {
+    none: `<p><span class="badge badge-warning">sin aprobar</span> Cuando estés de acuerdo con lo que enseña el visor, ejecuta ${command}: a partir de ahí, si el diseño cambia, <code>build</code> se detiene hasta que lo revises.</p>`,
+    current: `<p><span class="badge badge-success">aprobado</span> el ${esc(approval.approvedAt)}, sin cambios desde entonces.</p>`,
+    outdated: `<p><span class="badge badge-warning">por repetir</span> La aprobación es de otra versión de feel y no se puede comparar. Revisa el plano y ejecuta ${command}.</p>`,
+    changed: `<p><span class="badge badge-error">cambió después de aprobarse</span> el ${esc(approval.approvedAt)}: ${approval.changes.length} cambio(s). <code>build</code> no genera hasta que ejecutes ${command}.</p>${changeList(approval.changes)}`
+  }[approval.state];
+  return card('Aprobación', body);
+}
+
 /** El panel «Cómo se construye» de una página: sus decisiones, con su motivo, y dónde queda su código. */
-export function renderPageDecisions(blueprint, plans, id) {
+export function renderPageDecisions(blueprint, plans, id, approval = null) {
   const page = blueprint?.pages.find((p) => p.id === id);
   if (!page) return '';
   const ctx = contextOf(blueprint);
+  const changed = (approval?.changes ?? []).filter((c) => c.page === id);
   const places = plans.map((plan) => plan.pages?.[id]);
   const files = plans.flatMap((plan) => {
     const place = plan.pages?.[id];
@@ -175,6 +192,7 @@ export function renderPageDecisions(blueprint, plans, id) {
   const modals = page.modals.map((m) => `<b>${esc(m.spec.title ?? m.id)}</b> ${code(m.id)} ${inline(facts(m.spec, ['id', 'title', 'reference'], ctx))}`);
   return `<section class="fp-build">
     <h3>Cómo se construye</h3>
+    ${changed.length ? `<p class="fp-warn">Cambió después de aprobarse:</p>${changeList(changed)}` : ''}
     ${definition([
       ['ruta', code(page.path)],
       ...accessRows(page.access),
@@ -231,7 +249,7 @@ function planCards(plan, blueprint) {
 }
 
 /** La vista «Proyecto»: lo que vale para toda la app y, por cada plan, cómo queda su proyecto. */
-export function renderProject(blueprint, plans, problem = null) {
+export function renderProject(blueprint, plans, { problem = null, approval = null } = {}) {
   if (!blueprint) return `<div class="fp-pad fp-project"><a href="#/">← Mapa de la app</a><h1 class="text-3xl font-bold">Proyecto</h1><p class="fp-warn">El diseño aún no se puede modelar${problem ? `: ${esc(problem)}` : ''}. Corrige lo que dice <code>feel validate</code>.</p></div>`;
   const ctx = contextOf(blueprint);
   const { spec, routing } = blueprint;
@@ -245,6 +263,7 @@ export function renderProject(blueprint, plans, problem = null) {
     <a href="#/">← Mapa de la app</a>
     <h1 class="text-3xl font-bold">Proyecto de ${esc(blueprint.app.title)}</h1>
     <p class="fp-muted">Cómo quedará construida la app, según el mismo modelo con el que se genera.</p>
+    ${approvalCard(approval, blueprint.app.name)}
     ${plans.length ? '' : `<p class="fp-warn">Aún no hay plan de carpetas y archivos: ejecuta <code>${esc(KNOWN_GENERATORS.react.split('/')[1])} plan ${esc(blueprint.app.name)}</code>. Lo demás ya es definitivo.</p>`}
     ${plans.map((plan) => planCards(plan, blueprint)).join('')}
     ${card('Rutas y accesos', table(['Ruta', 'Página', 'Layout', 'Quién entra', 'Si no puede'], blueprint.pages.map((p) => {

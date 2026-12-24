@@ -11,6 +11,7 @@ import { parseFigmaUrl } from '../lib/figma.js';
 import { appSummary, figmaLayoutIssues, layoutOf, renderPreview, renderProjectIndex } from '../lib/preview.js';
 import { designFingerprint, readPlans } from '../lib/plans.js';
 import { validateApp } from '../lib/validate-app.js';
+import { approvalStatus } from '../gen/approval.js';
 import { appBlueprint } from '../gen/blueprint.js';
 import { buildAppModel } from '../gen/model.js';
 
@@ -100,7 +101,8 @@ function projectOf(root, model) {
   try {
     const app = buildAppModel({ root, appDir: model.dir });
     const plans = readPlans(model.dir, designFingerprint({ root, appDir: model.dir, services: app.services }));
-    return { blueprint: appBlueprint(app), plans };
+    const blueprint = appBlueprint(app);
+    return { blueprint, plans, approval: approvalStatus(model.dir, blueprint) };
   } catch (error) {
     return { blueprintProblem: error.message };
   }

@@ -99,6 +99,7 @@ El diseño está listo cuando `feel validate tienda --ready` pasa.
 
 ```bash
 feel-react plan specs/tienda --open         # sin generar: el visor con carpetas, dueños, rutas, accesos y lo que queda por resolver
+feel approve tienda                         # de acuerdo con el visor: si el diseño cambia después, build se detiene y dice qué cambió
 feel-react build specs/tienda --ui vendor   # crea apps/tienda-react/ (pregunta el stack; --defaults no pregunta)
 cd apps/tienda-react
 npm install                                 # ~4 min la primera vez
@@ -198,6 +199,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | workspace | `feel contract add\|list\|fake` · `feel needs` | Contratos y demandas al backend |
 | workspace | `/feel-sync-contract <servicio> <origen>` | Sincronizar el diseño con un contrato |
 | workspace | `feel-react plan <app> [--figma] [--open]` | Ver en el visor cómo quedará el proyecto, sin generarlo |
+| workspace | `feel approve [app] [--check]` | Aprobar el plano del visor |
 | workspace | `feel-react check\|build specs/<app> [--refresh] [--prune]` | Generar o actualizar el proyecto |
 | proyecto | `/feel-generate-react` | Completar la interfaz (o resolver `EVOLUTION.md`) |
 | proyecto | `npm run dev\|typecheck\|lint\|feel:check\|test\|build\|accept\|design:screens` | Ejecutar y verificar |

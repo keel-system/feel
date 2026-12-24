@@ -30,6 +30,7 @@ program
   .option('-f, --force', 'reescribe también los archivos del generador tocados a mano', false)
   .option('--defaults', 'no pregunta el stack: toma las opciones por defecto', false)
   .option('--accept-unready', 'genera aunque `feel validate --ready` falle (queda estampado)', false)
+  .option('--accept-unapproved', 'genera aunque el diseño haya cambiado después de `feel approve` (queda estampado)', false)
   .option('--app-id <id>', 'identificador de la app en las tiendas (com.empresa.app); se guarda en feel-stack.json')
   .action(run((app, options) => build(app, options)));
 
@@ -38,6 +39,7 @@ program
   .description('No escribe nada: dice si el diseño es generable y qué cambiaría en el proyecto')
   .argument('[app]', 'specs/<app> o el nombre de la app')
   .option('--accept-unready', 'evalúa como lo haría build --accept-unready', false)
+  .option('--accept-unapproved', 'evalúa como lo haría build --accept-unapproved', false)
   .option('--app-id <id>', 'evalúa con ese identificador de la app')
   .action(run((app, options) => build(app, { ...options, check: true })));
 

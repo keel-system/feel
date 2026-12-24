@@ -777,6 +777,23 @@ Todo sale del mismo modelo con el que se genera, y el plan, de los mismos archiv
 clave del spec que el visor no sepa explicar sale tal cual, con su nombre del DSL. Si el diseño cambia después del
 plan, el visor y la CLI avisan de que hay que repetirlo.
 
+### Aprobar el plano (`feel approve`)
+
+`feel approve [app]` guarda en `specs/<app>/approval.json` las decisiones que enseña el visor. Solo admite un diseño que
+pasa `--ready`. El archivo se versiona con el diseño y no se edita a mano. A partir de ahí, `build` compara:
+
+| Estado | Qué hace `build` |
+|---|---|
+| Nunca aprobado | Avisa y genera |
+| Aprobado, sin cambios | Genera |
+| Cambió después de aprobarse | Se detiene y lista los cambios. Se aprueba de nuevo o se genera a sabiendas con `--accept-unapproved`, que queda estampado en `feel-generated.json` |
+| Aprobado con otra versión del plano | Avisa y genera: no se puede comparar |
+
+El visor enseña el estado y los cambios, en **Proyecto** y en cada página. Cuentan las decisiones, no el texto: un
+comentario, el orden de las claves o el `status` no cambian nada; el orden de las secciones, sí. `feel approve --check`
+no escribe y sale con código 1 si lo aprobado no es lo que hay, para CI. Aprobar es del desarrollador: un agente no lo
+ejecuta por su cuenta.
+
 Sin Figma, el lienzo es una **maqueta de bloques** generada del spec: las regiones del layout en su orden
 (las `sidebar` a los lados del outlet), la página con sus secciones y los CTA como chips. Si la página tiene
 `reference.image`, la captura va plegada debajo.

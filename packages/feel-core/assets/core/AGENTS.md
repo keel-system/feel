@@ -24,6 +24,7 @@ Es el gemelo frontend de **keel**: keel diseña y genera los servicios de backen
 | `specs/<app>/` | El diseño de cada app: **la fuente de verdad** (ver `specs/README.md`). |
 | `specs/<app>/API-NEEDS.md` | Derivado: los datos que la app necesita y ningún contrato ofrece aún (`feel needs`). |
 | `specs/<app>/.preview/` | Derivado y sin versionar: la app pintada en HTML para ver cómo va el diseño (`feel preview`). |
+| `specs/<app>/approval.json` | Las decisiones que el desarrollador aprobó en el visor (`feel approve`). Se versiona; no se edita a mano. |
 | `contracts/<servicio>/` | El `openapi.yaml` de cada backend que consumen las apps (`feel contract add`). |
 | `schema/` | Un JSON Schema por tipo de archivo del DSL. |
 | `templates/` | Plantillas de app, módulo, layout y página. |
@@ -76,5 +77,6 @@ feel describe [app] [--frames]                   # --frames: lo que ya cita el s
 feel design add <url-del-archivo> [--scope …]    # otro archivo de Figma (entregas)
 feel preview [app] [--figma] [--open]            # jerarquía por página (sobre Figma) → specs/<app>/.preview/
 feel-react plan <app> [--figma] [--open]         # el visor con el plano del proyecto: archivos, dueños, por resolver
+feel approve [app] [--check]                     # lo ejecuta el desarrollador: da por bueno el plano del visor
 feel preview --all                               # todas las apps + índice → specs/.preview/index.html
 ```

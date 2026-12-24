@@ -6,6 +6,7 @@ export { GENERATED_MANIFEST, sha256, readGeneratedManifest, planMaterialize, app
 export { STACK_FILE, readStackConfig, stackFileContent, resolveStack } from './stack.js';
 export { placeholderImage, sampleFromSchema, successResponse } from './samples.js';
 export { designSnapshot, diffDesign } from './evolution.js';
+export { APPROVAL_FILE, approvalStatus, changeText, diffDecisions, writeApproval } from './approval.js';
 export { BLUEPRINT_VERSION, appBlueprint } from './blueprint.js';
 export { isProvisional } from '../lib/provisional.js';
 export { ACCEPT_DIR, MOCKS_PORT, SCREENS_DIR, acceptanceFiles, acceptanceLabels, acceptancePlan, mockData, screensPlan } from './acceptance.js';

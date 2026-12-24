@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import pc from 'picocolors';
 import { packageVersion } from './lib/assets.js';
+import { approve } from './commands/approve.js';
 import { init } from './commands/init.js';
 import { createApp } from './commands/new.js';
 import { addFragment, addLayout, addModule, addPage } from './commands/add.js';
@@ -47,6 +48,13 @@ program
   .option('--title <título>', 'nombre visible')
   .option('--figma <url>', 'URL del ARCHIVO de Figma de la app (design.figma)')
   .action(run((app, options) => createApp(app, options)));
+
+program
+  .command('approve')
+  .description('Da por bueno el plano que enseña el visor (specs/<app>/approval.json): si el diseño cambia después, build se detiene y dice qué cambió')
+  .argument('[app]', 'specs/<app> o el nombre de la app (por defecto, la única)')
+  .option('--check', 'no escribe: exit code 1 si lo aprobado no es lo que hay', false)
+  .action(run((app, options) => approve(app, options)));
 
 const add = program.command('add').description('Añade un módulo, una página, un layout o un fragmento a una app');
 

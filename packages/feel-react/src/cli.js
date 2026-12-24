@@ -32,6 +32,7 @@ program
   .option('-f, --force', 'reescribe también los archivos del generador tocados a mano', false)
   .option('--defaults', 'no pregunta el stack: toma las opciones por defecto', false)
   .option('--accept-unready', 'genera aunque `feel validate --ready` falle (queda estampado)', false)
+  .option('--accept-unapproved', 'genera aunque el diseño haya cambiado después de `feel approve` (queda estampado)', false)
   .option('--ui <modo>', 'de dónde sale @feel-system/ui: registry (npm), vendor (empaquetado en vendor/) o link (carpeta local); se guarda en feel-stack.json')
   .action(run((app, options) => build(app, options)));
 
@@ -40,6 +41,7 @@ program
   .description('No escribe nada: dice si el diseño es generable y qué cambiaría en el proyecto')
   .argument('[app]', 'specs/<app> o el nombre de la app')
   .option('--accept-unready', 'evalúa como lo haría build --accept-unready', false)
+  .option('--accept-unapproved', 'evalúa como lo haría build --accept-unapproved', false)
   .option('--ui <modo>', 'evalúa con ese origen de @feel-system/ui (registry, vendor o link)')
   .action(run((app, options) => build(app, { ...options, check: true })));
 
