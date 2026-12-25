@@ -174,6 +174,11 @@ ${unitsTable(model)}
       step c again (a design fix must not break the acceptance), then review the design again. At most **2 design
       cycles**: it is a judgment, not a measurement. \`minor\` findings, \`designGaps\` and \`unverifiable\` go to the
       report.
+   e. **Nothing closes unreviewed.** If the builder changed files after the last code review (the fixes of the last
+      design cycle, an exception you asked it to restore, anything later), send exactly those files to one
+      \`feel-expo-code-reviewer\` and run step c again before closing the unit. Its \`blocking\` findings get one
+      builder round; after it, what remains goes to the report. A change in shared files (\`src/common\`, the theme)
+      is always re-reviewed: every later unit builds on it.
 
 2. **Final gates** (you, without agents), once every unit is done:
 
@@ -189,7 +194,9 @@ ${unitsTable(model)}
 ## Report
 
 A table: unit → status, design verdict (\`matches\` / \`differs\` / \`unverifiable\`, from \`feel-expo-design-reviewer\`),
-acceptance (passed / failed tests), files, open findings. Then the **design gaps** of all units grouped by page (for
+acceptance (passed / failed tests), files, open findings. Then, under **unverified**, whatever changed after
+the last review of its kind (code or design) and what no reviewer looked at (a tab, a width, a state): say it
+plainly, never as verified. Then the **design gaps** of all units grouped by page (for
 the designer: they are fixed in \`specs/\`, never here), the generator bugs, what remains open and the gates' result.
 The work is done only when the final gates are green and \`EVOLUTION.md\` does not exist.
 

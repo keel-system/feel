@@ -70,7 +70,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | Previos (generador) | hecho (2026-12-25, `dc75be1`) | Puerta de fidelidad: diálogos medidos donde se pintan y render recortado a su nodo; botón de cerrar en modal y drawer sembrados; comando de aceptación por módulo de los constructores |
 | D15 — mocks por parámetros | hecho (2026-12-25) | Ejemplos con `x-feel-params`, servidor de mocks, mocks del navegador y `CHK-EXAMPLE-PARAMS`. `options.default` (primera clave de 0.3, con `CHK-OPTIONS-DEFAULT`). La aceptación comprueba lo que ofrece cada select y con qué opción empieza; la sonda `forms-edge` (ya en 0.3) lo ejercita en React y Angular, iguales en `parity-check` |
 | D14 — frame de un modal | hecho (2026-12-25) | `CHK-FIGMA-MODAL` ya existía (con `feel preview --figma`). La puerta compara un modal cuyo nodo es la pantalla entera donde la app lo pinta, y no mide por la altura de su frame un panel a toda la altura de la ventana. En `offering`: de 6 excepciones a 1 (la del contenido que el ejemplo no trae) |
-| D17 — proceso del agente | pendiente | |
+| D17 — proceso del agente | hecho (2026-12-25) | Los tres orquestadores: lo que el constructor cambia tras la última revisión pasa por revisión de código y por las puertas antes de cerrar la unidad; el informe lo separa en «unverified». Las guías de estilos piden alojar las fuentes en el proyecto (el `@import` de un CDN rompía el build de Angular sin red). Sin medir todavía en una corrida real |
 | D12 — frames por ancho | pendiente | |
 | D13 — estados con frame | pendiente | |
 | D16 — textos y confirmaciones | pendiente | |

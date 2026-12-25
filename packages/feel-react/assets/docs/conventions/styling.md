@@ -26,10 +26,10 @@ inversion: check contrast of every `-content` pair). Fonts go in `theme.css` too
 
 **Loading a font** (the design uses one the browser does not have) happens in `theme.css` too, never through npm:
 `package.json` belongs to the generator, so a package added there turns every `feel-react build --refresh` into a
-conflict. Either import the web font at the top of `theme.css`
-(`@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");`) or put
-its files in `src/assets/fonts/` and declare them with `@font-face` in `theme.css`. Load only the weights the
-design uses.
+conflict. Put its files in `src/assets/fonts/` and declare them with `@font-face` in `theme.css`. Do not import
+it from a CDN (`@import url("https://fonts.googleapis.com/…")`): the app, its acceptance and the fidelity gate
+must look the same without network. Load only the weights the design uses, and every weight the shared
+components use (`font-semibold` is 600).
 
 ## In components
 
