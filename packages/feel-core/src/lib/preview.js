@@ -354,11 +354,12 @@ export function pageShot(model, module, page, figma, { layoutKeys = new Map(), f
 const at = (b) => `left:${b.x.toFixed(2)}%;top:${b.y.toFixed(2)}%;width:${b.w.toFixed(2)}%;height:${b.h.toFixed(2)}%`;
 
 /** Un enlace del prototipo que el spec no declara: hotspot discontinuo, que navega si sabe a dónde. */
-function renderProtoLink(link) {
+function renderProtoLink(link, { quiet = false } = {}) {
   const text = linkTarget(link);
   const href = link.dest ? pageHash(...link.dest.split('/')) : link.url ?? null;
   const attrs = `class="fp-l fp-l-cta fp-l-proto" style="${at(link.box)}" title="Solo en el prototipo de Figma: «${esc(link.label)}» → ${esc(text)}"`;
-  const label = `<b>${esc(link.label)} → ${esc(text)} · solo en Figma</b>`;
+  // El mismo enlace repetido (seis casillas iguales) lleva su rótulo una vez: los demás se pisarían entre sí.
+  const label = quiet ? '' : `<b>${esc(link.label)} → ${esc(text)} · solo en Figma</b>`;
   return href ? `<a ${attrs} href="${esc(href)}"${link.url ? ' target="_blank" rel="noopener"' : ''}>${label}</a>` : `<span ${attrs}>${label}</span>`;
 }
 
@@ -381,7 +382,16 @@ function renderCanvas(shot, ctx) {
     // Una región anidada en la capa de una sección va encima de ella.
     ...shot.layout.filter((l) => l.nested).map(layoutLayer),
     ...shot.ctas.map(({ action, id, box }) => renderCta(action, id, 'fp-l fp-l-cta', at(box))),
-    ...shot.links.map((link) => (link.match ? renderCta(link.match.action, link.match.id, 'fp-l fp-l-cta', at(link.box)) : renderProtoLink(link)))
+    ...(() => {
+      const said = new Set();
+      return shot.links.map((link) => {
+        if (link.match) return renderCta(link.match.action, link.match.id, 'fp-l fp-l-cta', at(link.box));
+        const key = `${link.label}→${linkTarget(link)}`;
+        const quiet = said.has(key);
+        said.add(key);
+        return renderProtoLink(link, { quiet });
+      });
+    })()
   ];
   return `<div class="fp-shot" style="aspect-ratio:${shot.ratio.toFixed(4)}"><img src="${esc(shot.src)}" alt="Frame de Figma ${esc(shot.name)}" loading="lazy">${layers.join('')}</div>`;
 }

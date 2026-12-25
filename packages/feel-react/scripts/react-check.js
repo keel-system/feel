@@ -168,6 +168,11 @@ try {
     if (missing.length > 0) throw new Error(`capturas que faltan: ${missing.join(', ')}`);
     console.log(`✔ capturas: ${shots.length} pantallas para la revisión de diseño`);
     report.measures.screens = shots.length;
+
+    // El visor del plan, abierto en un navegador: es lo que el desarrollador mira antes de generar.
+    const planned = feelReact(ws, 'plan', appName);
+    if (planned.status !== 0) throw new Error(`feel-react plan falló:\n${planned.out}`);
+    step('visor (feel-react plan, en Chromium)', 'node', [path.join(import.meta.dirname, 'viewer-check.cjs'), path.join(app, 'node_modules'), path.join(ws, 'specs', appName, '.preview', 'index.html')], app);
   }
 
   console.log('✔ react-check en verde');
