@@ -38,8 +38,10 @@ npm run nets -- remove <lote>                 # si algo quedó vivo
 
 | Grupo | Redes | Tamaño |
 |---|---|---|
-| `unit` | `test` de feel-core, feel-react y feel-expo | medium |
+| `unit` | `test` de feel-core, feel-react, feel-angular y feel-expo | medium |
 | `react` | `react-check --app <app>`, una por app de `packages/feel-react/fixtures/workspace/specs` | medium |
+| `angular` | `angular-check --app <app>`, una por cada una de esas apps | medium |
+| `parity` | `parity-check --app <app>`: la misma app en React y en Angular, comparadas | medium |
 | `expo` | `expo-check` | large |
 
 ## Qué ocurre

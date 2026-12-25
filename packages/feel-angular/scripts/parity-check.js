@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { feelReact } from '../../feel-react/test/helpers.js';
 import { appDir, feelAngular, fixtureWorkspace } from '../test/helpers.js';
 import { runShards } from './lib/shards.js';
@@ -168,6 +169,10 @@ function sabotage(project) {
   if (changed === text) throw new Error('el sabotaje no cambia nada');
   fs.writeFileSync(file, changed);
 }
+
+// @feel-system/ui aún no está publicada: --ui vendor la empaqueta compilada, y un clon recién hecho no la trae.
+const uiDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'feel-ui');
+if (!fs.existsSync(path.join(uiDir, 'theme', 'object.js'))) await run('npm', ['run', 'build'], uiDir);
 
 const report = { startedAt: new Date().toISOString(), ok: true, apps: {} };
 const ws = fs.realpathSync.native(fixtureWorkspace(source ? { source: path.resolve(source), app: apps[0] } : { app: apps[0] }));
