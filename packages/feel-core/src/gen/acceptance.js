@@ -384,13 +384,13 @@ function optionRows(model, state, field) {
   return { rows: rows ?? [], answered };
 }
 
-/** El valor con el que empieza un select cuyas opciones marcan la elegida (`options.default`), o null. */
+/** La opción con la que empieza un select cuyas opciones marcan la elegida (`options.default`): `{ value, label }`, o null. */
 function markedOption(model, state, field, prefilled) {
   const flag = optionDefaultOf(field);
   if (!flag || prefilled) return null;
   const row = optionRows(model, state, field)?.rows.find((option) => get(option, flag) === true);
   const value = row ? get(row, field.options.value) : undefined;
-  return value === undefined || value === null ? null : String(value);
+  return value === undefined || value === null ? null : { value: String(value), label: plain(get(row, field.options.label)) };
 }
 
 /** Lo que una sección muestra al cargar. */
@@ -440,11 +440,11 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
       for (const field of formFields(section.fields)) {
         if (field.widget === 'hidden' || !shown(field) || !shows(field.visible, form)) continue;
         steps.push(field.widget === 'repeater' ? { group: field.label ?? field.name, scope } : { field: field.label ?? field.name, scope });
+        // Lo que ofrece un select con parámetros fijos y, con options.default, la opción con la que llega (la que los
+        // datos marcan, salvo que algo prellene el formulario). Un solo paso: el control se abre una vez.
         const offered = field.widget === 'select' ? fixedOptions(model, state, field) : null;
-        if (offered) steps.push({ offers: field.label ?? field.name, options: offered, scope });
-        // options.default: llega con la opción que los datos marcan, salvo que algo prellene el formulario.
         const marked = field.widget === 'select' ? markedOption(model, state, field, Boolean(section.defaults)) : null;
-        if (marked !== null) steps.push({ selected: field.label ?? field.name, value: marked, scope });
+        if (offered || marked) steps.push({ offers: field.label ?? field.name, options: offered ?? [], chosen: marked, scope });
       }
       break;
     }
@@ -1441,10 +1441,7 @@ function stepCode(step, dialect = null) {
   if (step.columnheader) return `await expect(page.getByRole('columnheader', { name: ${q(step.columnheader)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.cell) return `await expect(page.getByRole('cell', { name: ${q(step.cell)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.field) return `await expect(field(${scopeOf(step)}, ${q(step.field)})).toBeVisible();`;
-  if (step.selected) return `await expect(field(${scopeOf(step)}, ${q(step.selected)})).toHaveValue(${q(step.value)});`;
-  if (step.offers) {
-    return step.options.map((label) => `await expect(field(${scopeOf(step)}, ${q(step.offers)}).getByRole('option', { name: ${q(label)}, exact: true })).toBeAttached();`).join('\n    ');
-  }
+  if (step.offers) return `await offers(field(${scopeOf(step)}, ${q(step.offers)}), ${q(step.options)}${step.chosen ? `, ${q(step.chosen)}` : ''});`;
   if (step.tab) return `await expect(page.getByRole('tab', { name: ${q(step.tab)}, exact: true })).toBeVisible();`;
   if (step.selectTab) {
     return `await page.getByRole('tab', { name: ${q(step.selectTab)}, exact: true }).click();
@@ -1607,7 +1604,7 @@ function pageTest(plan, header, dialect = null, structure = []) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
-  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'pageAsPlanned', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
+  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'offers', 'pageAsPlanned', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -1730,6 +1727,23 @@ async function realOptions(select: Locator, count: number) {
 
 /** A radio group (role radiogroup, named by its label) instead of a select box. */
 const isRadioGroup = async (control: Locator) => (await control.getAttribute('role')) === 'radiogroup';
+
+/**
+ * A select offers these options and, with \`chosen\`, starts with that one. A native select holds its options and
+ * its value; any other control (a combobox with its own list) shows them when it is opened, the chosen one selected.
+ */
+export async function offers(control: Locator, names: string[], chosen?: { value: string; label: string | null }) {
+  if (await control.evaluate((el) => el.tagName === 'SELECT')) {
+    for (const name of names) await expect(control.getByRole('option', { name, exact: true })).toBeAttached();
+    if (chosen) await expect(control).toHaveValue(chosen.value);
+    return;
+  }
+  const page = control.page();
+  await control.click();
+  for (const name of names) await expect(page.getByRole('option').filter({ hasText: name, visible: true }).first()).toBeVisible();
+  if (chosen?.label) await expect(page.getByRole('option', { selected: true }).filter({ hasText: chosen.label, visible: true }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+}
 
 /** Picks the first real option of a select (or radio group), waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {

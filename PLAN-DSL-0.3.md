@@ -67,7 +67,8 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 
 | Incremento | Estado | Notas |
 |---|---|---|
-| Redes en la nube | 17 de 17 (lote `20261225-0930`, `63fc214`) | Con D15, D14 y D17; D12 aún no ha pasado por la nube |
+| Redes en la nube | 17 de 17 (lote `20261225-1107`, `676ff36`) | Con los seis incrementos. Los tres arreglos posteriores (abajo) aún no han pasado por la nube |
+| Aplicado a `offering` | hecho (2026-12-25) | Diseño en 0.3 con las claves nuevas y proyecto Angular regenerado: aceptación 11 de 11, fidelidad 15 de 16 con 1 excepción (antes 8 de 8 con 6). Falla el detalle de cobertura a 393 px, una diferencia real. Queda el `EVOLUTION.md` para el agente |
 | Previos (generador) | hecho (2026-12-25, `dc75be1`) | Puerta de fidelidad: diálogos medidos donde se pintan y render recortado a su nodo; botón de cerrar en modal y drawer sembrados; comando de aceptación por módulo de los constructores |
 | D15 — mocks por parámetros | hecho (2026-12-25) | Ejemplos con `x-feel-params`, servidor de mocks, mocks del navegador y `CHK-EXAMPLE-PARAMS`. `options.default` (primera clave de 0.3, con `CHK-OPTIONS-DEFAULT`). La aceptación comprueba lo que ofrece cada select y con qué opción empieza; la sonda `forms-edge` (ya en 0.3) lo ejercita en React y Angular, iguales en `parity-check` |
 | D14 — frame de un modal | hecho (2026-12-25) | `CHK-FIGMA-MODAL` ya existía (con `feel preview --figma`). La puerta compara un modal cuyo nodo es la pantalla entera donde la app lo pinta, y no mide por la altura de su frame un panel a toda la altura de la ventana. En `offering`: de 6 excepciones a 1 (la del contenido que el ejemplo no trae) |
@@ -99,5 +100,8 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
   (en `offering` el precio de cada pestaña es fijo). La pestaña se llama como su `label`; el detalle la describe.
 - **`texts` no se comprueba en pantalla:** un texto suelto puede ser condicional (un aviso que aparece después), así que la
   aceptación no lo busca al cargar. Su sitio es el catálogo de textos; la vista decide cuándo enseñarlo.
+- **Hallado al aplicarlo a `offering`** (tres arreglos generales): `feel:check` pedía un ancla propia a cada estado declarado;
+  la aceptación comprobaba las opciones de un select como si fuera siempre nativo (ahora, con cualquier control: lo abre y
+  mira la opción elegida por `aria-selected`); y la puerta leía el color de un texto sin la opacidad de lo que lo contiene.
 - **La puerta de fidelidad no usa los límites de render de Figma** (`absoluteRenderBounds`): no coinciden con la imagen exportada.
   El runner localiza el nodo donde la imagen se vuelve opaca.

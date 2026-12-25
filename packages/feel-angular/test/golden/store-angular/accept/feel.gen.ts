@@ -81,6 +81,23 @@ async function realOptions(select: Locator, count: number) {
 /** A radio group (role radiogroup, named by its label) instead of a select box. */
 const isRadioGroup = async (control: Locator) => (await control.getAttribute('role')) === 'radiogroup';
 
+/**
+ * A select offers these options and, with `chosen`, starts with that one. A native select holds its options and
+ * its value; any other control (a combobox with its own list) shows them when it is opened, the chosen one selected.
+ */
+export async function offers(control: Locator, names: string[], chosen?: { value: string; label: string | null }) {
+  if (await control.evaluate((el) => el.tagName === 'SELECT')) {
+    for (const name of names) await expect(control.getByRole('option', { name, exact: true })).toBeAttached();
+    if (chosen) await expect(control).toHaveValue(chosen.value);
+    return;
+  }
+  const page = control.page();
+  await control.click();
+  for (const name of names) await expect(page.getByRole('option').filter({ hasText: name, visible: true }).first()).toBeVisible();
+  if (chosen?.label) await expect(page.getByRole('option', { selected: true }).filter({ hasText: chosen.label, visible: true }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
 /** Picks the first real option of a select (or radio group), waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {
   if (await isRadioGroup(select)) return select.getByRole('radio').first().check();

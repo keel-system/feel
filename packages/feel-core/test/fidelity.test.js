@@ -253,6 +253,9 @@ test('runner: recorta el render al nodo (Figma exporta su sombra) y mide un diá
   assert.match(runner, /const screen = entry\.width !== null && state\.width >= entry\.width \* 0\.95 && at\.w < state\.width \* 0\.95;/);
   assert.match(runner, /const frameCrop = screen \? crop\(frame, at\) : box\.hidden \|\| windowTall \?/);
   assert.match(runner, /if \(!screen && !windowTall && Math\.abs\(height - state\.height\)/);
+  // El color de un texto cuenta la opacidad de lo que lo contiene: el frame lo dibuja ya atenuado.
+  assert.match(runner, /opacity \*= Number\(getComputedStyle\(up\)\.opacity\) \|\| 1;/);
+  assert.match(runner, /color: hexOf\(cs\.color, opacity\)/);
   assert.match(runner, /scrollbar-gutter: auto !important[^\n]+\n\s+const shot = PNG\.sync\.read\(await page\.screenshot/);
 });
 

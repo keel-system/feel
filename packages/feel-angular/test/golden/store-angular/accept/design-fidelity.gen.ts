@@ -214,12 +214,14 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
       const paint = canvas.getContext('2d', { willReadFrequently: true });
-      const hexOf = (color: string) => {
+      const hexOf = (color: string, opacity = 1) => {
         if (!paint) return color;
+        paint.globalAlpha = 1;
         paint.fillStyle = 'white';
         paint.fillRect(0, 0, 1, 1);
         paint.fillStyle = 'black';
         paint.fillStyle = color;
+        paint.globalAlpha = opacity;
         paint.fillRect(0, 0, 1, 1);
         const [r = 0, g = 0, b = 0] = paint.getImageData(0, 0, 1, 1).data;
         return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
@@ -245,7 +247,11 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         const hit = candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best));
         const cs = getComputedStyle(hit.node);
         const lh = parseFloat(cs.lineHeight);
-        return { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color) };
+        // A text dimmed by the opacity of what holds it (a disabled card) is seen with that opacity: the frame draws
+        // the color already dimmed.
+        let opacity = 1;
+        for (let up: Element | null = hit.node; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity) || 1;
+        return { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity) };
       });
       if (!box) return { box: null, images: 0, broken: 0, styles };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles };
