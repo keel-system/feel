@@ -96,7 +96,20 @@ export function frameTargets(model) {
       }
     };
     walk(page.spec.sections);
-    targets.push({ page: page.id, fileKey, frame: nodeId, inside: [...new Set(inside)], modals, tabs });
+    // reference.variants (DSL 0.3): la página a otros anchos, cada uno con su frame y con lo que tiene nodo a ese ancho.
+    const at = (reference, width) => nodeOf((reference?.variants ?? []).find((v) => v.width === width)?.figma);
+    const variants = (page.spec.reference?.variants ?? [])
+      .map(({ width }) => ({
+        width,
+        frame: at(page.spec.reference, width),
+        inside: [...new Set([...(layoutOf(page)?.regions ?? []).map((r) => at(r.reference, width)), ...(page.spec.sections ?? []).map((s) => at(s.reference, width))].filter(Boolean))],
+        modals: (page.spec.modals ?? [])
+          .map((m) => ({ id: m.id, node: at(m.reference, width), inside: (m.sections ?? []).map((s) => at(s.reference, width)).filter(Boolean) }))
+          .filter((m) => m.node)
+      }))
+      .filter((v) => v.frame)
+      .map((v) => ({ ...v, inside: v.inside.filter((n) => n !== v.frame) }));
+    targets.push({ page: page.id, fileKey, frame: nodeId, inside: [...new Set(inside)], modals, tabs, ...(variants.length ? { variants } : {}) });
   }
   return targets;
 }
@@ -147,6 +160,10 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
           roots.set(t.frame, t.inside);
           for (const m of t.modals) roots.set(m.node, m.inside);
           for (const tab of t.tabs) roots.set(tab.node, []);
+          for (const v of t.variants ?? []) {
+            roots.set(v.frame, v.inside);
+            for (const m of v.modals) roots.set(m.node, m.inside);
+          }
         }
         const ids = [...roots.keys()];
         const trees = await fetchNodeTrees(fileKey, ids, options);

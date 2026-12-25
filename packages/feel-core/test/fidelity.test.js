@@ -92,6 +92,9 @@ function trees() {
     '2:1': { id: '2:1', name: 'Notas', type: 'FRAME', ...B(5000, 0, 1200, 400), children: [] },
     // Un nodo dentro de una instancia: su id lleva la ruta de la instancia (I<instancia>;<nodo>).
     '4:1': { id: '4:1', name: 'Vista previa', type: 'FRAME', ...B(7000, 0, 500, 600), children: [] },
+    // La página a 390 (5-1), con su tabla (5-2), y el modal a ese ancho (5-3).
+    '5:1': { id: '5:1', name: 'Productos móvil', type: 'FRAME', ...B(9000, 0, 390, 1200), children: [{ id: '5:2', name: 'Tabla', type: 'FRAME', ...B(9016, 100, 358, 700), children: [] }] },
+    '5:3': { id: '5:3', name: 'Modal móvil', type: 'FRAME', ...B(9500, 0, 390, 844), children: [] },
     'I2:1;7:1': { id: 'I2:1;7:1', name: 'Aviso', type: 'FRAME', ...B(5000, 0, 600, 120), children: [] }
   };
 }
@@ -250,6 +253,47 @@ test('runner: recorta el render al nodo (Figma exporta su sombra) y mide un diá
   assert.match(runner, /scrollbar-gutter: auto !important[^\n]+\n\s+const shot = PNG\.sync\.read\(await page\.screenshot/);
 });
 
+test('reference.variants (DSL 0.3): la página a otro ancho se mide contra su frame, con lo que tiene nodo a ese ancho', async () => {
+  const ws = withFrames();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.variants = [{ width: 390, figma: url('5-1') }];
+    p.sections[0].reference.variants = [{ width: 390, figma: url('5-2') }];
+    p.modals[0].reference.variants = [{ width: 390, figma: url('5-3') }];
+  });
+  const saved = process.env.FIGMA_TOKEN;
+  process.env.FIGMA_TOKEN = 'secreto';
+  try {
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    const [target] = frameTargets(model);
+    assert.deepEqual(target.variants, [{ width: 390, frame: '5-1', inside: ['5-2'], modals: [{ id: 'quick', node: '5-3', inside: [] }] }]);
+    model.designFrames = await loadDesignFrames(model, { fetch: fakeFetch([]) });
+    assert.deepEqual(model.designFrames.warnings, []);
+    const files = fidelityFiles(model, { screens: screensPlan(model) });
+    const [page] = JSON.parse(files.find((f) => f.path === 'accept/design-fidelity.gen.json').content).pages;
+    assert.equal(page.width, 1440, 'el frame principal no cambia');
+    const [mobile] = page.variants;
+    assert.deepEqual([mobile.variant, mobile.width, mobile.height, mobile.frame], [390, 390, 1200, 'accept/design-frames/catalog/product-list@390.png']);
+    // Solo lo que tiene nodo a ese ancho: la tabla (relativa a su frame), no la cabecera ni la pestaña.
+    assert.deepEqual(mobile.anchors.map((a) => [a.kind, a.id, a.box]), [['section', 'products', { x: 16, y: 100, w: 358, h: 700 }]]);
+    assert.deepEqual(mobile.states.map((s) => [s.kind, s.id, s.width, s.frame]), [['modal', 'quick', 390, 'accept/design-frames/catalog/product-list--quick@390.png']]);
+    assert.ok(files.some((f) => f.path === 'accept/design-frames/catalog/product-list@390.png'));
+    // El runner mide cada ancho con su frame, y una excepción vale para el ancho que nombra.
+    const runner = files.find((f) => f.path === 'accept/design-fidelity.gen.ts').content;
+    assert.match(runner, /const views: Entry\[\] = \[base, \.\.\.\(base\.variants \?\? \[\]\)/);
+    assert.match(runner, /\(e\.width \?\? null\) === \(entry\.variant \?\? null\)/);
+    // Un modal que llena la ventana (en un teléfono) es el panel: es opaco, y un fondo oscurecido no.
+    assert.match(runner, /if \(el !== root && alpha >= 0\.99\) break;/);
+    // Las capturas para la revisión de diseño, también a ese ancho.
+    const shots = acceptanceFiles(model).find((f) => f.path === 'accept/design-screens.gen.ts').content;
+    assert.ok(shots.includes(`await page.setViewportSize({ width: 390, height: 900 });\n    await page.screenshot({ path: "accept/design-screens/catalog/product-list@390.png"`), shots);
+    const index = JSON.parse(acceptanceFiles(model).find((f) => f.path === 'accept/design-screens.gen.json').content);
+    assert.deepEqual(index.screens.find((s) => s.unit === 'page catalog/product-list' && s.state === 'loaded').variants, [{ width: 390, screen: 'accept/design-screens/catalog/product-list@390.png', figma: url('5-1') }]);
+  } finally {
+    if (saved === undefined) delete process.env.FIGMA_TOKEN;
+    else process.env.FIGMA_TOKEN = saved;
+  }
+});
+
 test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las salta) y sin Figma no hay puerta', async () => {
   const ws = withFrames();
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
@@ -390,4 +434,30 @@ test('runner: un ancla que no está a la vista se busca abriendo los controles d
   assert.match(runner, /async function reveal\(page: Page, selector: string\)/);
   assert.match(runner, /page\.locator\('\[aria-haspopup\]:visible, \[role="combobox"\]:visible'\)/);
   assert.match(runner, /if \(!m\.box && \(await reveal\(page, selector\)\)\) \{\s+ctx\.shot = PNG\.sync\.read/);
+});
+
+test('CHK-FIGMA-VARIANT y CHK-DSL-VERSION: anchos repetidos, el mismo frame, y una pieza a un ancho que su página no dibuja', async () => {
+  const { loadApp } = await import('../src/lib/app.js');
+  const { validateApp } = await import('../src/lib/validate-app.js');
+  const ws = withFrames();
+  const check = (id) => validateApp(loadApp(appDir(ws)), { root: ws }).warnings.filter((w) => w.id === id).map((w) => w.message);
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.variants = [{ width: 390, figma: url('5-1') }];
+    p.sections[0].reference.variants = [{ width: 390, figma: url('5-2') }];
+  });
+  assert.deepEqual(check('CHK-FIGMA-VARIANT'), []);
+  assert.deepEqual(check('CHK-DSL-VERSION'), []);
+
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.variants.push({ width: 390, figma: url('1-2') });
+    p.sections[0].reference.variants = [{ width: 834, figma: url('5-2') }];
+  });
+  const found = check('CHK-FIGMA-VARIANT');
+  assert.ok(found.some((m) => /^reference\.variants: el ancho 390 está dos veces/.test(m)), found.join('\n'));
+  assert.ok(found.some((m) => /el frame de 390 px es el mismo que reference\.figma/.test(m)), found.join('\n'));
+  assert.ok(found.some((m) => /sections\.products\.reference\.variants: la página no declara un frame a 834 px/.test(m)), found.join('\n'));
+
+  const manifest = path.join(appDir(ws), 'app.feel.yaml');
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));
+  assert.ok(check('CHK-DSL-VERSION').some((m) => /usa reference\.variants, del DSL 0\.3/.test(m)));
 });

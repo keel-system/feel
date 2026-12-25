@@ -84,19 +84,23 @@ function nodeOf(model, url) {
 const anchorOf = (kind, id, node, origin) => ({ kind, id, box: relative(node.box, origin), images: node.images ?? null, texts: node.texts ?? [] });
 
 /** Las anclas de una página que su vista debe marcar: secciones de primer nivel y regiones con nodo en el frame. */
-export function fidelityAnchors(model, page) {
-  const frame = nodeOf(model, page.spec.reference?.figma);
+export function fidelityAnchors(model, page, urlOf = (reference) => reference?.figma) {
+  const own = urlOf(page.spec.reference);
+  const frame = nodeOf(model, own);
   if (!frame?.png) return [];
   const anchors = [];
   const layout = model.layouts.find((l) => page.layout && l.name === page.layout.name && l.scope === page.layout.scope);
   const add = (kind, id, url) => {
     const node = nodeOf(model, url);
-    if (node?.box && nodeIdOf(url) !== nodeIdOf(page.spec.reference?.figma)) anchors.push(anchorOf(kind, id, node, frame.box));
+    if (node?.box && nodeIdOf(url) !== nodeIdOf(own)) anchors.push(anchorOf(kind, id, node, frame.box));
   };
-  for (const region of layout?.regions ?? []) add('region', region.id, region.reference?.figma);
-  for (const section of page.spec.sections ?? []) add('section', section.id, section.reference?.figma);
+  for (const region of layout?.regions ?? []) add('region', region.id, urlOf(region.reference));
+  for (const section of page.spec.sections ?? []) add('section', section.id, urlOf(section.reference));
   return anchors;
 }
+
+/** El nodo de una pieza a otro ancho (`reference.variants`, DSL 0.3), o undefined. */
+const variantUrl = (width) => (reference) => (reference?.variants ?? []).find((v) => v.width === width)?.figma;
 
 /** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */
 function frameFile(files, file, node) {
@@ -108,16 +112,16 @@ function frameFile(files, file, node) {
  * Los estados de una página que se miden aparte: cada modal con nodo propio (abierto como lo abre la aceptación)
  * y cada sección de una pestaña con nodo propio (con su pestaña activa), comparada con su propio render.
  */
-function pageStates(model, page, screens, files) {
+function pageStates(model, page, screens, files, { urlOf = (reference) => reference?.figma, suffix = '', tabs = true } = {}) {
   const states = [];
   const base = `${FRAMES_DIR}/${page.module}/${page.name}`;
   for (const modal of page.spec.modals ?? []) {
-    const node = nodeOf(model, modal.reference?.figma);
+    const node = nodeOf(model, urlOf(modal.reference));
     const screen = screens.find((s) => s.id === `${page.id}#${modal.id}`);
     if (!node?.png || !screen?.open) continue;
     const anchors = (modal.sections ?? [])
-      .map((section) => ({ section, inner: nodeOf(model, section.reference?.figma) }))
-      .filter(({ section, inner }) => inner?.box && nodeIdOf(section.reference?.figma) !== nodeIdOf(modal.reference?.figma))
+      .map((section) => ({ section, inner: nodeOf(model, urlOf(section.reference)) }))
+      .filter(({ section, inner }) => inner?.box && nodeIdOf(urlOf(section.reference)) !== nodeIdOf(urlOf(modal.reference)))
       .map(({ section, inner }) => anchorOf('section', section.id, inner, node.box));
     states.push({
       kind: 'modal',
@@ -125,7 +129,7 @@ function pageStates(model, page, screens, files) {
       // Con la acción que lo abre o, si no lo abre ninguna, por su dirección.
       ...(screen.open.goto ? { goto: screen.open.goto } : { press: screen.open.press }),
       dialog: screen.open.dialog,
-      frame: frameFile(files, `${base}--${modal.id}.png`, node),
+      frame: frameFile(files, `${base}--${modal.id}${suffix}.png`, node),
       width: Math.round(node.box.w),
       height: Math.round(node.box.h),
       images: node.images ?? null,
@@ -151,7 +155,8 @@ function pageStates(model, page, screens, files) {
       }
     }
   };
-  walk(page.spec.sections);
+  // Las secciones de las pestañas se miden al ancho del frame de la página: a otro ancho solo lo que declara su variante.
+  if (tabs) walk(page.spec.sections);
   return states;
 }
 
@@ -163,6 +168,26 @@ export function fidelityFiles(model, { header = '', screens = [] } = {}) {
   const pages = model.pages.filter((page) => nodeIdOf(page.spec.reference?.figma));
   if (pages.length === 0) return [];
   const files = [];
+  // reference.variants: la página a cada otro ancho que el diseño dibuja, contra su propio frame.
+  const variantsOf = (page) => {
+    const variants = (page.spec.reference?.variants ?? [])
+      .map(({ width }) => {
+        const urlOf = variantUrl(width);
+        const node = nodeOf(model, urlOf(page.spec.reference));
+        if (!node?.png) return null;
+        const suffix = `@${width}`;
+        return {
+          variant: width,
+          frame: frameFile(files, `${FRAMES_DIR}/${page.module}/${page.name}${suffix}.png`, node),
+          width: Math.round(node.box.w),
+          height: Math.round(node.box.h),
+          anchors: fidelityAnchors(model, page, urlOf),
+          states: pageStates(model, page, screens, files, { urlOf, suffix, tabs: false })
+        };
+      })
+      .filter(Boolean);
+    return variants.length ? { variants } : {};
+  };
   const entries = pages.map((page) => {
     const frame = nodeOf(model, page.spec.reference?.figma);
     const file = frame?.png ? frameFile(files, `${FRAMES_DIR}/${page.module}/${page.name}.png`, frame) : null;
@@ -179,7 +204,8 @@ export function fidelityFiles(model, { header = '', screens = [] } = {}) {
       width: file ? Math.round(frame.box.w) : null,
       height: file ? Math.round(frame.box.h) : null,
       anchors: fidelityAnchors(model, page),
-      states: pageStates(model, page, screens, files)
+      states: pageStates(model, page, screens, files),
+      ...variantsOf(page)
     };
   });
   const plan = { thresholds: fidelityThresholds(model.fidelity), pages: entries };

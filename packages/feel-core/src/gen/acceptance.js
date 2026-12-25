@@ -1842,6 +1842,14 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
       });
     }
   }
+  // reference.variants (DSL 0.3): la misma pantalla a los otros anchos que el diseño dibuja, cada una con su frame.
+  for (const screen of screens) {
+    const [pageId, modalId] = screen.id.split('#');
+    const spec = model.page(pageId)?.spec;
+    const reference = modalId ? (spec?.modals ?? []).find((m) => m.id === modalId)?.reference : spec?.reference;
+    const variants = (reference?.variants ?? []).map((v) => ({ width: v.width, figma: v.figma, file: screen.file.replace(/\.png$/, `@${v.width}.png`) }));
+    if (variants.length) screen.variants = variants;
+  }
   return screens;
 }
 
@@ -1882,7 +1890,16 @@ function screensIndex(model, screens, width = DEFAULT_SCREEN_WIDTH) {
     width: { env: 'FEEL_SCREEN_WIDTH', default: width },
     design: model.design.figma,
     screens: [
-      ...screens.map((s) => ({ unit: s.unit, module: s.module, screen: s.file, figma: s.figma, image: s.image ?? (s.open ? null : frameOf(s.id)), state: s.open ? `modal «${s.open.dialog ?? s.open.press ?? s.open.goto}» open` : 'loaded' })),
+      ...screens.map((s) => ({
+        unit: s.unit,
+        module: s.module,
+        screen: s.file,
+        figma: s.figma,
+        image: s.image ?? (s.open ? null : frameOf(s.id)),
+        state: s.open ? `modal «${s.open.dialog ?? s.open.press ?? s.open.goto}» open` : 'loaded',
+        // La misma pantalla a otros anchos: su captura y el frame con el que se compara.
+        ...(s.variants ? { variants: s.variants.map((v) => ({ width: v.width, screen: v.file, figma: v.figma })) } : {})
+      })),
       ...layouts
     ]
   };
@@ -1898,7 +1915,12 @@ function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
       ...(s.open
         ? openCode(s.open)
         : []),
-      `await page.screenshot({ path: ${q(s.file)}, fullPage: true, animations: 'disabled' });`
+      `await page.screenshot({ path: ${q(s.file)}, fullPage: true, animations: 'disabled' });`,
+      // The same screen at the other widths the design draws (reference.variants), as it is: a modal stays open.
+      ...(s.variants ?? []).flatMap((v) => [
+        `await page.setViewportSize({ width: ${v.width}, height: 900 });`,
+        `await page.screenshot({ path: ${q(v.file)}, fullPage: true, animations: 'disabled' });`
+      ])
     ];
     return `  test(${q(s.id)}, async ({ page }) => {\n${lines.map((l) => `    ${l}`).join('\n')}\n  });`;
   });

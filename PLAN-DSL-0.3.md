@@ -67,11 +67,12 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 
 | Incremento | Estado | Notas |
 |---|---|---|
+| Redes en la nube | 17 de 17 (lote `20261225-0930`, `63fc214`) | Con D15, D14 y D17; D12 aún no ha pasado por la nube |
 | Previos (generador) | hecho (2026-12-25, `dc75be1`) | Puerta de fidelidad: diálogos medidos donde se pintan y render recortado a su nodo; botón de cerrar en modal y drawer sembrados; comando de aceptación por módulo de los constructores |
 | D15 — mocks por parámetros | hecho (2026-12-25) | Ejemplos con `x-feel-params`, servidor de mocks, mocks del navegador y `CHK-EXAMPLE-PARAMS`. `options.default` (primera clave de 0.3, con `CHK-OPTIONS-DEFAULT`). La aceptación comprueba lo que ofrece cada select y con qué opción empieza; la sonda `forms-edge` (ya en 0.3) lo ejercita en React y Angular, iguales en `parity-check` |
 | D14 — frame de un modal | hecho (2026-12-25) | `CHK-FIGMA-MODAL` ya existía (con `feel preview --figma`). La puerta compara un modal cuyo nodo es la pantalla entera donde la app lo pinta, y no mide por la altura de su frame un panel a toda la altura de la ventana. En `offering`: de 6 excepciones a 1 (la del contenido que el ejemplo no trae) |
 | D17 — proceso del agente | hecho (2026-12-25) | Los tres orquestadores: lo que el constructor cambia tras la última revisión pasa por revisión de código y por las puertas antes de cerrar la unidad; el informe lo separa en «unverified». Las guías de estilos piden alojar las fuentes en el proyecto (el `@import` de un CDN rompía el build de Angular sin red). Sin medir todavía en una corrida real |
-| D12 — frames por ancho | pendiente | |
+| D12 — frames por ancho | hecho (2026-12-25) | `reference.variants` en páginas, layouts, secciones y modales; la puerta mide cada ancho contra su frame (`<página> @<ancho>`), `design:screens` deja una captura por ancho y las excepciones llevan `width`. `CHK-FIGMA-VARIANT`. Medido con los frames reales de tablet y móvil de `offering` (copia): las páginas pasan a 834 y 393, y el detalle de cobertura a 393 falla por una diferencia real de márgenes que antes nadie medía |
 | D13 — estados con frame | pendiente | |
 | D16 — textos y confirmaciones | pendiente | |
 
@@ -89,5 +90,8 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
   Con parámetros que dependen de otro campo no vale: esas opciones llegan después.
 - **Un modal con la pantalla por referencia no necesita otro nodo:** la pantalla comparte los píxeles de la ventana, así que
   el panel se recorta en el frame donde la app lo dibuja y solo cuentan los textos que caen dentro. Su tamaño no se mide.
+- **Una variante mide lo que tiene nodo a ese ancho:** la página entera siempre; secciones, regiones y modales solo si declaran
+  su variante. Las secciones de las pestañas no se repiten por ancho. Un modal que llena la ventana (en un teléfono) se mide
+  entero: es opaco, a diferencia de un fondo oscurecido.
 - **La puerta de fidelidad no usa los límites de render de Figma** (`absoluteRenderBounds`): no coinciden con la imagen exportada.
   El runner localiza el nodo donde la imagen se vuelve opaca.

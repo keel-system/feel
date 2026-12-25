@@ -153,6 +153,34 @@
         },
         "notes": {
           "type": "string"
+        },
+        "variants": {
+          "type": "array",
+          "description": "DSL 0.3: la misma pieza a otros anchos (tablet, móvil), cada uno con su frame. La puerta de fidelidad compara la app a ese ancho con él; sin variante, a ese ancho solo comprueba que nada se desborde.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["width", "figma"],
+            "additionalProperties": false,
+            "properties": {
+              "width": {
+                "type": "integer",
+                "minimum": 240,
+                "description": "El ancho de la ventana al que corresponde el frame, en píxeles (834, 393…)."
+              },
+              "figma": {
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/figmaUrl"
+                  }
+                ],
+                "description": "URL del NODO de esta pieza a ese ancho."
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },

@@ -483,6 +483,35 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     for (const page of module.pages.filter((p) => valid.has(p))) pages.set(`${module.name}/${page.name}`, { doc: page, module });
   }
 
+  // reference.variants (DSL 0.3): la misma pieza a otros anchos. Un ancho se mide si la página lo dibuja: la variante
+  // de una sección o de un modal a un ancho que su página no declara no la compara nadie.
+  {
+    const variantsIn = (node, at, found = []) => {
+      if (Array.isArray(node)) node.forEach((item, i) => variantsIn(item, `${at}.${item?.id ?? item?.name ?? i}`, found));
+      else if (node && typeof node === 'object') {
+        if (Array.isArray(node.reference?.variants)) found.push({ at, variants: node.reference.variants, main: node.reference.figma });
+        for (const [key, value] of Object.entries(node)) if (key !== 'reference' && value && typeof value === 'object') variantsIn(value, Array.isArray(value) ? `${at ? `${at}.` : ''}${key}` : at, found);
+      }
+      return found;
+    };
+    const check = (doc, own) => {
+      const found = variantsIn(doc.data, '');
+      if (found.length && ['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', doc.file, `usa reference.variants, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+      for (const { at, variants, main } of found) {
+        const where = at ? `${at}.` : '';
+        const widths = variants.map((v) => v.width);
+        const repeated = widths.filter((w, i) => widths.indexOf(w) !== i);
+        if (repeated.length) add('warnings', 'CHK-FIGMA-VARIANT', doc.file, `${where}reference.variants: el ancho ${[...new Set(repeated)].join(', ')} está dos veces`);
+        for (const v of variants) {
+          if (main && parseFigmaUrl(v.figma).nodeId === parseFigmaUrl(main).nodeId) add('warnings', 'CHK-FIGMA-VARIANT', doc.file, `${where}reference.variants: el frame de ${v.width} px es el mismo que reference.figma: cita el dibujado a ese ancho`);
+          if (own && at && !own.has(v.width)) add('warnings', 'CHK-FIGMA-VARIANT', doc.file, `${where}reference.variants: la página no declara un frame a ${v.width} px (reference.variants), así que nadie mide esta pieza a ese ancho`);
+        }
+      }
+    };
+    for (const { doc: page } of pages.values()) check(page, new Set((page.data.reference?.variants ?? []).map((v) => v.width)));
+    for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) check(layout, null);
+  }
+
   // Ejemplos por parámetros (x-feel-params): los mocks responden según lo que pide cada lectura. Dos lecturas de la
   // misma operación con valores fijos distintos, sin un ejemplo para alguno de ellos, reciben la misma respuesta.
   {

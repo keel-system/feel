@@ -32,7 +32,7 @@ interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: num
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
 interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab)[] }
+interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -41,8 +41,10 @@ interface Thresholds {
   typography: { size: { ratio: number; px: number }; weight: number; color: number };
   widths: number[];
 }
+/** The page at another width the design draws: its own frame, and what has a node at that width. */
+interface Variant { variant: number; frame: string; width: number; height: number; anchors: Anchor[]; states: Entry['states'] }
 interface Plan { thresholds: Thresholds; pages: Entry[] }
-interface Exception { page: string; anchor?: string; metric: string; reason: string }
+interface Exception { page: string; width?: number; anchor?: string; metric: string; reason: string }
 interface Finding { anchor: string; metric: string; expected: string; actual: string }
 
 const ACCEPT = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -342,7 +344,7 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
 }
 
 const excused = (entry: Entry, finding: Finding) =>
-  exceptions.some((e) => e.page === entry.id && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
+  exceptions.some((e) => e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
 
 /** The feature flags the page exists with, set before the app loads (as in the acceptance). */
 async function withFeatures(page: Page, entry: Entry) {
@@ -370,17 +372,23 @@ test.describe('design-fidelity', () => {
     await mocks.reset();
   });
 
-  for (const entry of plan.pages) {
-    const dir = path.join(OUT, ...entry.id.split('/'));
+  for (const base of plan.pages) {
+    const dir = path.join(OUT, ...base.id.split('/'));
+    // The page at its frame's width and at every other width the design draws (reference.variants): each against its
+    // own frame, with the sections, regions and modals that have a node at that width.
+    const views: Entry[] = [base, ...(base.variants ?? []).map((variant) => ({ ...base, ...variant }))];
+    for (const entry of views) {
+    const at = entry.variant ? `w${entry.variant}-` : '';
+    const title = entry.variant ? `${entry.id} @${entry.variant}` : entry.id;
 
-    test(entry.id, async ({ page }) => {
+    test(title, async ({ page }) => {
       test.skip(!entry.frame, `${entry.id}: no Figma frame (FIGMA_TOKEN or feel preview --figma, then build --refresh)`);
       await open(page, entry);
       await settle(page);
       const frame = readPng(entry.frame!, { w: entry.width, h: entry.height });
       const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'app.png'), PNG.sync.write(shot));
+      fs.writeFileSync(path.join(dir, `${at}app.png`), PNG.sync.write(shot));
       const findings: Finding[] = [];
       const report: Record<string, unknown>[] = [];
       // The page as a whole.
@@ -388,16 +396,16 @@ test.describe('design-fidelity', () => {
       const pageScore = similarity(frame, shot);
       if (pageScore < t.pageSimilarity) findings.push({ anchor: 'page', metric: 'similarity', expected: `≥ ${t.pageSimilarity}`, actual: pageScore.toFixed(2) });
       report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)) });
-      await checkAnchors(page, entry.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix: '', findings, report });
-      conclude(entry, '', dir, findings, report);
+      await checkAnchors(page, entry.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix: at, findings, report });
+      conclude(entry, at, dir, findings, report);
     });
 
     for (const state of entry.states) {
-      test(`${entry.id} · ${state.kind} ${state.id}`, async ({ page }) => {
+      test(`${title} · ${state.kind} ${state.id}`, async ({ page }) => {
         await open(page, entry);
         const findings: Finding[] = [];
         const report: Record<string, unknown>[] = [];
-        const prefix = `${state.kind}-${state.id.replace(/\//g, '-')}-`;
+        const prefix = `${at}${state.kind}-${state.id.replace(/\//g, '-')}-`;
         fs.mkdirSync(dir, { recursive: true });
         const node = state.kind === 'modal' ? { w: state.width, h: state.height } : { w: state.anchors[0]?.box.w ?? null, h: state.anchors[0]?.box.h ?? null };
         const frame = readPng(state.frame, node);
@@ -419,12 +427,17 @@ test.describe('design-fidelity', () => {
           await page.addStyleTag({ content: ':root { scrollbar-gutter: auto !important; }' });
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
           // The visible box of the modal: a dialog that covers the whole window (backdrop included) is measured by
-          // its largest child that does not; a side drawer, narrower than the window, by itself.
+          // its largest child that does not; a side drawer, narrower than the window, by itself. A sheet that fills
+          // the window (a modal on a phone) is the panel itself: it is opaque, and a backdrop is not.
           const box = await dialog.first().evaluate((root) => {
             const covers = (r: DOMRect) => r.width >= window.innerWidth * 0.95 && r.height >= window.innerHeight * 0.95;
             let el: Element = root;
             for (;;) {
               if (!covers(el.getBoundingClientRect())) break;
+              const color = getComputedStyle(el).backgroundColor;
+              const parts = color.slice(color.indexOf('(') + 1, color.lastIndexOf(')'));
+              const alpha = color === 'transparent' ? 0 : parts.includes('/') ? Number.parseFloat(parts.split('/')[1]) * (parts.trim().endsWith('%') ? 0.01 : 1) : /^rgba|^hsla/.test(color) ? Number(parts.split(',')[3] ?? 1) : 1;
+              if (el !== root && alpha >= 0.99) break;
               const inner = Array.from(el.children)
                 .map((child) => ({ child, r: child.getBoundingClientRect() }))
                 .filter(({ r }) => r.width > 0 && r.height > 0)
@@ -483,6 +496,9 @@ test.describe('design-fidelity', () => {
         conclude(entry, prefix, dir, findings, report);
       });
     }
+
+    }
+    const entry = base;
 
     // The page at narrower widths: not compared with the frame (usually a desktop one), only that nothing
     // overflows — no horizontal scroll and no anchor out of the window. With or without a frame.

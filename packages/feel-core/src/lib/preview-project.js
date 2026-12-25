@@ -67,9 +67,15 @@ const operationText = (ref, ctx) => {
 
 /** Las claves de una pieza que no se pintan de otra manera (`done`), una por línea: `[etiqueta, valor]`. */
 function facts(spec, done, ctx) {
-  return Object.entries(spec ?? {})
+  const rows = Object.entries(spec ?? {})
     .filter(([key, value]) => !done.includes(key) && value !== undefined)
     .map(([key, value]) => [LABELS[key] ?? key, key === 'operation' ? operationText(value, ctx) : valueText(value)]);
+  // reference.variants: los otros anchos a los que el diseño dibuja la pieza. Cada uno se mide contra su frame.
+  const variants = spec?.reference?.variants ?? [];
+  if (variants.length) {
+    rows.push(['otros anchos', variants.map((v) => `<a href="${esc(v.figma)}" target="_blank" rel="noopener">${esc(v.width)} px</a>${v.notes ? ` ${muted(esc(v.notes))}` : ''}`).join(' · ')]);
+  }
+  return rows;
 }
 
 const inline = (rows) => rows.map(([k, v]) => `<span class="fp-fact"><em>${esc(k)}</em> ${v}</span>`).join(' ');

@@ -176,6 +176,10 @@ Por cada página, mirando su captura:
    desplegado) no es una sección: cita su nodo en las `notes` de la sección que lo contiene (`CHK-FIGMA-STATE`).
    Un **modal** cita el nodo de su panel, no la pantalla con él abierto: esa va en su `reference.notes`
    (`CHK-FIGMA-MODAL`).
+   Si el diseño dibuja la pantalla **a otros anchos** (tablet, móvil), no los dejes en una nota: cada frame va en
+   `reference.variants` con su ancho (`{ width: 393, figma: … }`), en la página y en cada sección, región y modal
+   que tenga nodo propio a ese ancho. Es lo que hace que el front se mida también ahí (`docs/dsl-reference.md`,
+   «Otros anchos»).
    `title`, `content` y las `label` son el **texto que se lee en pantalla**, copiado del frame: el front lo pinta y
    la aceptación lo busca. Lo que es para quien construye va en `description` y `notes`. Si el frame trae una
    errata evidente, pregunta al diseñador si se corrige y anótalo en `notes` («Texto corregido con el diseñador:

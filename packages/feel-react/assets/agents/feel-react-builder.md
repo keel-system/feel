@@ -82,8 +82,11 @@ variant over changing an existing one; when you must change one, check the other
    each text of the node the screen shows (size, weight, color: take them from the frame's text styles into
    `theme.css` tokens and variants, not by eye). It also opens each modal and activates each tab whose section
    has a node of its own, and measures them against their node. The thresholds are the designer's (`fidelity`
-   in `app.feel.yaml`): never relax them. At the widths of `fidelity.widths` (1280, 768 and 390 by default) the gate
-   also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
+   in `app.feel.yaml`): never relax them. A page the design also draws at other widths (`reference.variants` in
+   its spec: tablet, mobile) is measured at each of them against that frame, with the sections, regions and
+   modals that have a node at that width (`<page> @<width>` in the gate; an exception for one of them carries its
+   `"width"`): build the view from all its frames, not from the desktop one alone. At the widths of
+   `fidelity.widths` (1280, 768 and 390 by default) the gate also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
    that wrap, images that shrink), without horizontal scroll or sections out of the window. It
    measures the same anchors as the structure check (a `display: contents` wrapper is measured by its children). A section that is the open state of a control (a select's menu drawn open in the
    frame) carries its anchor on the popup itself, rendered only while open: the gate opens the page's popup

@@ -5,6 +5,9 @@ status: ready
 route: /sign-up
 reference:
   figma: https://www.figma.com/design/probe/forms-edge?node-id=2-1
+  variants:
+    - width: 390
+      figma: https://www.figma.com/design/probe/forms-edge?node-id=2-9
 sections:
   - id: profile-form
     type: form

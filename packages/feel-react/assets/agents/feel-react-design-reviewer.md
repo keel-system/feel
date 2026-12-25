@@ -16,7 +16,9 @@ with the classes of `{{feel:docs}}/ui-classes.md` when the library names the str
 The orchestrator gives you one unit: `shell` or `module <name>`. In `accept/design-screens.gen.json`, its screens are
 the entries whose `module` is that name (`null` for the shell: the app layouts). Each entry gives the piece
 (`unit`: a page or a layout), the screenshot path (`screen`), the Figma frame (`figma`, or `image` when there is
-no frame) and the state (`loaded`, `modal «…» open`). Verify them all in one pass: capture the whole module at
+no frame) and the state (`loaded`, `modal «…» open`). A screen the design also draws at other widths lists them
+in `variants` (`width`, its own `screen` and `figma`): each one is a screen of yours too, compared with its own
+frame, and the same capture run takes them all. Verify them all in one pass: capture the whole module at
 once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
 
 ## Process

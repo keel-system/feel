@@ -191,6 +191,22 @@ compara con el frame (suele ser de escritorio), solo se comprueba que no hay scr
 la ventana. La build lee los frames de Figma con
 `FIGMA_TOKEN` (o los de `feel preview --figma`): sin ellos, la página no se mide y la build lo avisa.
 
+**Otros anchos (`reference.variants`, DSL 0.3).** Si el diseño dibuja la página también en tablet o en móvil, cada
+frame se declara con su ancho, en la página y en las piezas que tienen nodo propio a ese ancho (secciones de primer
+nivel, regiones del layout, modales y sus secciones):
+
+```yaml
+reference:
+  figma: https://www.figma.com/design/…?node-id=12286-177211        # el de escritorio
+  variants:
+    - { width: 834, figma: "https://www.figma.com/design/…?node-id=12286-177348" }
+    - { width: 393, figma: "https://www.figma.com/design/…?node-id=12286-177644" }
+```
+
+La puerta compara la app a cada uno de esos anchos con su frame, igual que al principal, y `design:screens` deja una
+captura por ancho para la revisión de diseño. Lo que solo se cuenta en `notes` («en móvil el botón va debajo») no lo
+mide nadie. Una variante en una sección o un modal cuya página no declara ese ancho es `CHK-FIGMA-VARIANT`.
+
 ## `modules/<módulo>/module.feel.yaml`
 
 ```yaml
@@ -931,6 +947,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FIGMA-MODAL` | aviso | Con `feel preview --figma`: un modal cuyo `reference.figma` mide como el frame de su página: cita la pantalla con el modal abierto, no su panel. La puerta de fidelidad compararía el panel de la app con toda la pantalla. Cita el nodo del panel (dentro de esa pantalla) y deja la pantalla en `reference.notes`. |
 | `CHK-MODAL-OPENER` | aviso | Un modal que ninguna acción `kind: open` abre, sin `route` y sin `notes`: nada lo dispara. Declara la acción que lo abre o, si lo abre otra cosa (un temporizador de inactividad, un evento), descríbelo en su `notes`. |
 | `CHK-EXAMPLE-PARAMS` | aviso | El diseño lee una operación con valores fijos distintos y el contrato da un solo ejemplo (todas las lecturas enseñarían lo mismo), o un ejemplo con `x-feel-params` nombra un parámetro que la operación no tiene. Añade un ejemplo con nombre por caso. |
+| `CHK-FIGMA-VARIANT` | aviso | `reference.variants` con un ancho repetido, con el mismo frame que `reference.figma`, o en una sección o un modal a un ancho que su página no declara (nadie mediría esa pieza a ese ancho). |
 | `CHK-CONTRACT-PROVISIONAL` | aviso | El contrato del servicio es provisional (`feel contract fake`): falta sustituirlo por el del backend (`/feel-sync-contract`). |
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |
