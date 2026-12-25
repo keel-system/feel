@@ -280,6 +280,36 @@ function folder(files, todos, prefix = '') {
 
 const card = (title, body, note = '') => (body ? `<section class="fp-card"><h2>${title}</h2>${note ? `<p class="fp-muted">${note}</p>` : ''}${body}</section>` : '');
 
+/**
+ * El trabajo que le queda al agente, por unidad: lo que el generador deja resuelto (secciones con su lógica y su
+ * vista sembrada) frente a lo que hay que dibujar (secciones `custom`, lo marcado por resolver) y comparar con Figma
+ * (los frames que medirá la puerta). Recuentos, no minutos: sirven para ver dónde se irá la corrida antes de lanzarla.
+ */
+function workRows(plan, blueprint) {
+  const cover = plan.checks?.fidelity ?? {};
+  return (plan.units ?? []).map((unit) => {
+    const pages = unit.pages.map((id) => blueprint.pages.find((p) => p.id === id)).filter(Boolean);
+    const module = unit.id.startsWith('module ') ? unit.id.slice('module '.length) : null;
+    const inUnit = (file) => (module ? file.startsWith(`src/modules/${module}/`) : !file.startsWith('src/modules/'));
+    const sections = pages.flatMap((p) => p.sections);
+    const custom = sections.filter((s) => s.type === 'custom');
+    const frames = pages.reduce((sum, p) => {
+      const c = cover[p.id];
+      return sum + (c?.frame ? c.widths.length + c.pieces.reduce((n, piece) => n + (piece.kind === 'region' ? 0 : piece.widths.length), 0) : 0);
+    }, 0);
+    const blind = pages.filter((p) => cover[p.id] && !cover[p.id].frame).length;
+    return [
+      `<b>${esc(unit.id)}</b>`,
+      module ? `${pages.length} página(s), ${pages.reduce((n, p) => n + p.modals.length, 0)} modal(es)` : `${unit.layouts.length} layout(s), tema y componentes comunes`,
+      module ? `${sections.length - custom.length} de ${sections.length}` : '—',
+      custom.length ? `<span class="fp-need">${custom.length}</span> ${muted(esc(custom.map((s) => s.id).join(', ')))}` : module ? '0' : '—',
+      module ? `${frames || '0'}${blind ? ` <span class="fp-need">${blind} página(s) sin frame</span>` : ''}` : '—',
+      String(plan.todos.filter((t) => inUnit(t.file)).length || '0'),
+      String(plan.files.filter((f) => f.owner === 'agent' && f.path.startsWith('src/') && inUnit(f.path)).length)
+    ];
+  });
+}
+
 function planCards(plan, blueprint) {
   const agent = plan.files.filter((f) => f.owner === 'agent').length;
   const stale = plan.stale ? `<p class="fp-warn">El diseño ha cambiado desde este plan (o desde la última generación): repítelo con <code>${esc(plan.generator)} plan ${esc(blueprint.app.name)}</code>.</p>` : '';
@@ -291,6 +321,11 @@ function planCards(plan, blueprint) {
       `${plan.files.length} archivos: <span class="fp-owner fp-owner-generator"></span> ${plan.files.length - agent} del generador (se reescriben al actualizar) y <span class="fp-owner fp-owner-agent"></span> ${agent} del agente (se siembran una vez). Pila: ${valueText(plan.stack)}.`
     ),
     card(`Queda por resolver ${planOf(plan)}`, plan.todos.length ? todoList(plan.todos) : '<p>Nada: el generador resuelve todo lo que pide el spec.</p>', 'Lo que el generador no puede deducir del spec y deja marcado como <code>TODO(feel)</code>.'),
+    card(
+      `Trabajo del agente ${planOf(plan)}`,
+      table(['Unidad', 'Qué lleva', 'Secciones que salen resueltas', 'Secciones a dibujar (custom)', 'Frames a comparar', 'Por resolver', 'Vistas y componentes sembrados'], workRows(plan, blueprint)),
+      'Dónde se irá la corrida del agente. Una sección resuelta sale con su lógica y una vista que ya pasa la aceptación: el agente la ajusta al frame. Una <code>custom</code> la dibuja entera. Cada frame a comparar es una medida de la puerta de fidelidad.'
+    ),
     card(`Orden de composición ${planOf(plan)}`, units && `<ol class="fp-units">${units}</ol>`, 'Una unidad de trabajo del agente cada vez; cada una hereda los componentes de las anteriores.')
   ].join('');
 }

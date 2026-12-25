@@ -6,6 +6,7 @@ import pc from 'picocolors';
 import { requireWorkspace } from '../lib/assets.js';
 import { listApps, loadApp, resolveAppDir, sectionActions, walkSections } from '../lib/app.js';
 import { fetchFigma, figmaToken } from '../lib/figma-api.js';
+import { figmaDataIssues } from '../lib/figma-data.js';
 import { figmaTextIssues } from '../lib/figma-texts.js';
 import { parseFigmaUrl } from '../lib/figma.js';
 import { extraFrameRequests } from '../lib/preview-frames.js';
@@ -150,7 +151,18 @@ async function buildPreview(root, appDir, { out, token = null, apps = null } = {
       // Los textos del spec contra los de su nodo: una nota puesta como contenido o una errata corregida sin decirlo.
       const texts = figmaTextIssues(model, (fileKey, nodeId) => figma.nodes.get(`${fileKey}/${nodeId}`)?.texts ?? null);
       // Y el layout sobre los frames: regiones sin capa, secciones que envuelven una región.
-      for (const issue of [...texts, ...figmaLayoutIssues(model, figma)]) {
+      // Y los datos de ejemplo contra lo que el frame dibuja. Un diseño a medias puede no poderse modelar aún: sin ellos.
+      let data = [];
+      try {
+        data = figmaDataIssues(buildAppModel({ root, appDir: model.dir }), (fileKey, nodeId) => figma.nodes.get(`${fileKey}/${nodeId}`)?.texts ?? null);
+      } catch {
+        data = [];
+      }
+      const layout = figmaLayoutIssues(model, figma);
+      // Un modal que cita la pantalla entera ya tiene su aviso: sus «textos de más» son los de la página de detrás.
+      const screens = new Set(layout.filter((issue) => issue.id === 'CHK-FIGMA-MODAL').map((issue) => `${issue.file}|${issue.message.split(':')[0]}`));
+      data = data.filter((issue) => !screens.has(`${issue.file}|${issue.message.split(':')[0]}`));
+      for (const issue of [...texts, ...data, ...layout]) {
         report.warnings.push({ ...issue, file: path.relative(root, issue.file).split(path.sep).join('/') });
         console.log(pc.yellow(`! [${issue.id}] ${path.relative(root, issue.file).split(path.sep).join('/')}: ${issue.message}`));
       }
