@@ -1,6 +1,6 @@
 // Formularios: el schema Zod de cada campo (reglas del spec y tipo del contrato) y common/lib/form-schema.ts.
 
-import { allFields, camelCase, formFields, remoteParam } from '../index.js';
+import { allFields, formFields, remoteParam } from '../index.js';
 import { nest, objKey } from './imports.js';
 import { pageSections, usesWidget } from './page.js';
 import { HEADER, generated, literal, str } from './render.js';
@@ -97,9 +97,8 @@ export function fieldSchema(field, rules, kind, state) {
     // validation.remote (D3): el servidor dice si vale (2xx) o no (4xx); se pregunta con el valor ya válido aquí.
     // Con el cliente tipado, sin caché: la respuesta de ayer no dice si el nombre está libre hoy.
     state.helpers.add('remoteValid');
-    const client = state.imports.add(`src/api/${remote.service}/client.gen.ts`, `${camelCase(remote.service)}Api`);
-    state.imports.add('src/common/lib/http.ts', 'request');
-    schema += `.refine((value) => remoteValid(() => request(${client}.GET(${str(remote.path)}, { params: { query: { ${objKey(param)}: String(value) } } }))), ${str(rules.remote.message)})`;
+    const check = state.ctx.platform.logic.remoteCheck(remote, `{ query: { ${objKey(param)}: String(value) } }`, state.imports);
+    schema += `.refine((value) => remoteValid(() => ${check}), ${str(rules.remote.message)})`;
   }
   if (optionalWrap) {
     state.helpers.add('optional');

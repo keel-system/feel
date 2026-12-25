@@ -88,6 +88,12 @@ export const REACT_LOGIC = {
     state.queries.push(`${todoComment(todo, indent)}${indent}const { data: ${name} } = ${hook}(${enabled ? `{ ...${call}, enabled: ${enabled} }` : call});`);
   },
 
+  /** validation.remote: la petición que dice si el valor vale, con el cliente tipado y sin caché. */
+  remoteCheck(op, params, imports) {
+    const client = imports.add(`src/api/${op.service}/client.gen.ts`, `${camelCase(op.service)}Api`);
+    return `${imports.add('src/common/lib/http.ts', 'request')}(${client}.GET(${str(op.path)}, { params: ${params} }))`;
+  },
+
   schemaRoots: (ctx, imports) => ({
     session: 'useSessionStore.getState().user',
     state: (id) => {

@@ -10,7 +10,7 @@ export const COLLECTIONS = new Set(['table', 'list', 'cards']);
 
 export const RECORDS = new Set(['detail', 'stats']);
 
-export const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back', 'selected', 'setSelected', 'allColumns', 'chosenColumns', 'setColumns']);
+export const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back', 'selected', 'setSelected', 'allColumns', 'chosenColumns', 'setColumns', 'view', 'query', 'linkTo', 'toasts', 'session', 'preferences', 'downloadFile', 'uploadFile', 'reportError', 'track']);
 
 /** Una condición declarada que no es un `true` fijo (`visible: true` es lo mismo que no ponerla). */
 export const conditional = (raw) => raw !== undefined && raw !== true;

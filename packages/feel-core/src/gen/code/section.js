@@ -685,7 +685,7 @@ export function sectionLogic(ctx, entry, imports) {
       .map((e) => [e.field.name, defaultValue(e.field, e.rules)])
       .filter(([, v]) => v !== null)
       .map(([name, value]) => [name, prefill ? `valueOr(${prefill}, ${str(name)}, ${value})` : value]);
-    D.form(ctx, state, body, imports, { schemaName, defaults: nestedLiteral(defaults), prefill });
+    D.form(ctx, state, body, imports, { schemaName, defaults: nestedLiteral(defaults), prefill, entries: entries.map(({ field, rules }) => ({ field, value: defaultValue(field, rules) })) });
     // Los valores mientras se editan, si alguna condición o alguna opción los lee (se decide al final).
     body.push(WATCH_MARK);
     const resets = entries.filter((e) => e.field.reset?.length);
@@ -822,7 +822,7 @@ export function sectionLogic(ctx, entry, imports) {
       } else {
         submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
       }
-      if (unsaved) submit.push(D.resetForm, D.sent(false));
+      if (unsaved) submit.push(...[D.resetForm, D.sent(false)].filter(Boolean));
       ret.push(`pending: ${D.pending('mutation')}`);
       const usesValues = submit.some((l) => /\bvalues\b/.test(l));
       ret.push(`submit: async (${usesValues ? `values: ${D.outputType(schemaName)}` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
