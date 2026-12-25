@@ -55,6 +55,10 @@ A module never imports another module: share code by moving it to \`src/common\`
   );
 }
 
+/** esbuild no poda `import { z }` (medio MB, con todos los idiomas de zod en el arranque); el espacio de nombres, sí. */
+const treeShakenZod = (file) =>
+  file.path.endsWith('.ts') && typeof file.content === 'string' ? { ...file, content: file.content.replace("import { z } from 'zod';", "import * as z from 'zod';") } : file;
+
 export async function scaffoldApp(model, { stack, uiDependency = null }) {
   const header = HEADER(model.name);
   const files = [
@@ -80,5 +84,5 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     generated('feel-stack.json', stackFileContent(stack))
   ];
   // Los renderizadores compartidos (feel-core, gen/code) llevan la cabecera neutral: aquí, la de este generador.
-  return rebrand([...files, structureFile(model, files)], model.name, GENERATOR);
+  return rebrand([...files, structureFile(model, files)], model.name, GENERATOR).map(treeShakenZod);
 }

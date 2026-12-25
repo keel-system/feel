@@ -2,7 +2,7 @@
 import { computed, inject, signal } from '@angular/core';
 import { getState } from '@ngrx/signals';
 import { injectMutation, injectQuery, keepPreviousData, QueryClient } from '@tanstack/angular-query';
-import { z } from 'zod';
+import * as z from 'zod';
 import { catalogKeys } from '../../../../api/catalog/keys.gen';
 import { CatalogMutations } from '../../../../api/catalog/mutations.gen';
 import { CatalogQueries } from '../../../../api/catalog/queries.gen';

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { screen } from '@testing-library/dom';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
+import * as z from 'zod';
 import { ConfirmDialog } from '../common/components/confirm-dialog/confirm-dialog';
 import { DataTable } from '../common/components/data-table/data-table';
 import { injectForm } from '../common/lib/form';
