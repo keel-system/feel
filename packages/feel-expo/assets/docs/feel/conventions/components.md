@@ -64,7 +64,8 @@ columns and selects open a sheet. A `custom` section has no renderer: its stub l
 `src/modules/<module>/components/<id>/` with the spec's description as a TODO.
 When it reads an `operation`, its hook is generated like any other (`use<Section>Section`: `data`, `rows` if the
 response is a collection, `text`, `actions`) and the stub already calls it, with its title, actions and empty state:
-draw the data, keep those, and never fetch in the component.
+draw the data, keep those, and never fetch in the component. Remove the TODO when it is drawn:
+`npm run feel:check -- --complete` fails while a stub is left.
 
 ## Native building blocks
 

@@ -91,6 +91,7 @@ design and which of your files to update. Resolve every entry, run the gates, th
 
 ```bash
 npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
+npm run feel:check -- --complete   # the finished app: no custom section is still its stub
 npm run accept
 ```
 

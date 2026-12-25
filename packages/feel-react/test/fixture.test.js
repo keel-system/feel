@@ -77,3 +77,30 @@ test('store: feel:check en verde', () => {
   const result = spawnSync(process.execPath, ['scripts/feel-check.js'], { cwd: app, encoding: 'utf8' });
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
 });
+
+test('feel:check: un custom sin dibujar avisa; con --complete, falla hasta que se dibuja', () => {
+  const file = path.join(app, 'src/modules/catalog/components/viewer/viewer.tsx');
+  const seeded = fs.readFileSync(file, 'utf8');
+  const check = (...args) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/feel-check.js', ...args], { cwd: app, encoding: 'utf8' });
+    return { status, out: `${stdout}${stderr}` };
+  };
+  const undrawn = /\[custom\] src\/modules\/catalog\/components\/viewer\/viewer\.tsx: custom section not drawn yet/;
+  try {
+    const plain = check();
+    assert.equal(plain.status, 0, plain.out);
+    assert.match(plain.out, /! custom sections not drawn yet \(1\): src\/modules\/catalog/);
+    assert.equal(check('--complete').status, 1);
+    assert.match(check('--complete', 'catalog').out, undrawn);
+    assert.equal(check('--complete', 'admin').status, 0, 'el módulo que se cierra no responde por los demás');
+    assert.match(check('--complete', 'catalogo').out, /there is no such module/);
+    fs.writeFileSync(file, seeded.replace(/^.*TODO\(feel\).*\n/m, ''));
+    assert.match(check('--complete').out, undrawn, 'quitar el TODO no lo dibuja');
+    fs.writeFileSync(file, 'export function Viewer() {\n  return <div className="bg-base-200" />;\n}\n');
+    const drawn = check('--complete');
+    assert.equal(drawn.status, 0, drawn.out);
+    assert.doesNotMatch(drawn.out, /custom sections/);
+  } finally {
+    fs.writeFileSync(file, seeded);
+  }
+});

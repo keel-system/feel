@@ -151,10 +151,12 @@ ${unitsTable(model)}
    c. **Unit gates** (you, without agents):
 
       \`\`\`bash
-      npm run lint && npm run feel:check && npm run accept -- accept/<module>/
+      npm run lint && npm run feel:check -- --complete <module> && npm run accept -- accept/<module>/
       \`\`\`
 
-      (the shell has no pages: lint and feel:check only). The acceptance is the oracle of the functionality: it is
+      (the shell has no pages: lint and plain \`feel:check\` only; a module split into batches takes \`--complete\` in its
+      last one). \`--complete\` fails while a \`custom\` section of the module is still its stub.
+      The acceptance is the oracle of the functionality: it is
       generated from the spec, never written by the builder, and runs on the web export in a phone-sized Chromium.
       Arbitrate each failure:
 
@@ -176,7 +178,7 @@ ${unitsTable(model)}
 2. **Final gates** (you, without agents), once every unit is done:
 
    \`\`\`bash
-   npm run check && npm run accept && npm run doctor
+   npm run check && npm run feel:check -- --complete && npm run accept && npm run doctor
    \`\`\`
 
    (\`check\` is typecheck, lint, feel:check, the Jest tests and the web export.) A unit may have changed
@@ -251,6 +253,7 @@ agents review the code and verify the screens; the acceptance and the gates deci
 
 \`\`\`bash
 npm run check      # typecheck, lint, feel:check, tests and the web export
+npm run feel:check -- --complete   # the finished app: no custom section is still its stub
 npm run accept     # the acceptance derived from the spec, on a phone-sized Chromium (the first run downloads it)
 npm run doctor     # EAS CLI installed, then expo-doctor
 \`\`\`

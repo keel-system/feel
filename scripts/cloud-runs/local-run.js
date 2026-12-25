@@ -164,7 +164,7 @@ function judge(options) {
   const lines = [];
   for (const gate of GATES) {
     process.stdout.write(`▸ ${gate}… `);
-    const result = spawnSync('npm', ['run', gate], { cwd: project, encoding: 'utf8', shell: isWindows, env: { ...process.env, CI: '1' } });
+    const result = spawnSync('npm', ['run', gate, ...(gate === 'feel:check' ? ['--', '--complete'] : [])], { cwd: project, encoding: 'utf8', shell: isWindows, env: { ...process.env, CI: '1' } });
     fs.writeFileSync(path.join(runDir, 'gates', `${gate.replace(':', '-')}.log`), `${result.stdout ?? ''}${result.stderr ?? ''}`);
     lines.push(`${gate}=${result.status}`);
     console.log(result.status === 0 ? 'ok' : `FALLA (${result.status})`);

@@ -153,7 +153,8 @@ npm run design:screens          # capturas de cada pantalla (FEEL_SCREEN_WIDTH=<
 ```
 
 `feel:check` vigila lo que ESLint no ve: imports entre módulos, colores fuera del tema y archivos generados
-editados a mano, entre otras cosas. Los archivos con cabecera `@generated` no se editan: se cambia el diseño.
+editados a mano, entre otras cosas. Avisa de las secciones `custom` que siguen sin dibujar, y con la app terminada
+`npm run feel:check -- --complete` falla si queda alguna. Los archivos con cabecera `@generated` no se editan: se cambia el diseño.
 
 ### 7. Cuando cambia el diseño
 

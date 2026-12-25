@@ -2,6 +2,7 @@
 // feel:check — the architecture rules ESLint cannot see. Exit code 1 on any error.
 //
 //   npm run feel:check                 check everything
+//   npm run feel:check -- --complete [module]   also fail on what is still to be drawn, in the project or in a module
 //   npm run feel:catalog               rewrite the variants of catalog.json from the *.variants.ts files
 //
 // Rules:
@@ -15,6 +16,8 @@
 //   catalog        src/common/components/catalog.json lists every component and its real variants
 //   generated      files with the @generated header are not edited by hand (feel-generated.json)
 //   evolution      EVOLUTION.md is resolved and deleted
+//   custom         a custom section is drawn, not the seeded stub: a warning, because a project starts with its stubs;
+//                  an error with --complete, the gate of a finished module and of the finished app
 //   texts          (a warning) no literal text in JSX: texts come from the catalogs (messages), so they can be
 //                  translated and the spec stays their only source
 
@@ -24,6 +27,9 @@ import path from 'node:path';
 
 const root = process.cwd();
 const writeCatalog = process.argv.includes('--write-catalog');
+const completeAt = process.argv.indexOf('--complete');
+const complete = completeAt > 0;
+const completeModule = (complete && process.argv[completeAt + 1]) || null;
 const errors = [];
 const fail = (rule, file, message) => errors.push({ rule, file, message });
 
@@ -262,6 +268,24 @@ if (exists('feel-generated.json')) {
 
 // ── evolution ───────────────────────────────────────────────────────────────────────────────
 if (exists('EVOLUTION.md')) fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
+
+// ── custom (a warning; an error with --complete) ────────────────────────────────────────────
+if (completeModule && !sources.some((file) => moduleOf(file) === completeModule)) fail('custom', `src/modules/${completeModule}`, 'there is no such module: --complete takes the name of a module, or nothing.');
+if (exists('feel-generated.json')) {
+  const { files = {} } = JSON.parse(read('feel-generated.json'));
+  // The only components the generator seeds in a module are its custom sections.
+  const undrawn = Object.keys(files).filter((file) => {
+    if (!/^src\/modules\/[^/]+\/components\/.+\.tsx$/.test(file) || files[file].owner !== 'agent' || !exists(file)) return false;
+    const text = read(file);
+    const code = stripComments(text);
+    // Its TODO is still there, or it went away and the component draws nothing.
+    return /TODO\(feel\): build it from common components/.test(text) || (/\breturn null;/.test(code) && !/<[A-Za-z>]/.test(code));
+  });
+  const due = undrawn.filter((file) => complete && (!completeModule || moduleOf(file) === completeModule));
+  for (const file of due) fail('custom', file, 'custom section not drawn yet: build it from its description, notes and design, then remove its TODO(feel). If the design does not say how it looks, report it as a design gap.');
+  const pending = undrawn.filter((file) => !due.includes(file));
+  if (pending.length) console.warn(`! custom sections not drawn yet (${pending.length}): ${pending.join(', ')} — \`npm run feel:check -- --complete\` fails while they are.`);
+}
 
 // ── texts (a warning, never a failure) ──────────────────────────────────────────────────────
 // Text written between a tag and its closing tag (<h2>Orders</h2>). Attributes and symbols (·, —) pass.

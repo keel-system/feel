@@ -77,7 +77,7 @@ test('payload del agente: skill por app, agentes, skills y contexto en cada harn
   assert.match(skill, /\| `shell` \| `layout app\/main` \(drawer\) \| .* \| `src\/common\/navigation\/navigation-menu\.tsx` \| `src\/app\/\(main\)\/_layout\.tsx` \|/);
   assert.match(skill, /\| `module admin` \| `layout admin\/admin-shell` \(stack\) \| .* \| — \(generated navigator: theme only\) \|/);
   assert.match(skill, /npm run accept -- accept\/<module>\//);
-  assert.match(skill, /npm run check && npm run accept && npm run doctor/);
+  assert.match(skill, /npm run check && npm run feel:check -- --complete && npm run accept && npm run doctor/);
   assert.match(read('.opencode/skills/feel-generate-expo/SKILL.md'), /live in `\.opencode\/agent`/);
 
   const builder = read('.claude/agents/feel-expo-builder.md');
@@ -201,6 +201,24 @@ test('feel:check: generados intactos y EVOLUTION.md resuelto', () => {
   assert.match(edited.out, /\[generated\] src\/common\/stores\/toast\.store\.ts: generated file edited by hand/);
   const pending = violating(['EVOLUTION.md'], () => write('EVOLUTION.md', '# Evolution of store\n'));
   assert.match(pending.out, /\[evolution\] EVOLUTION\.md: pending design changes/);
+});
+
+test('feel:check: un custom sin dibujar avisa; con --complete, falla hasta que se dibuja', () => {
+  const viewer = 'src/modules/catalog/components/viewer/viewer.tsx';
+  const plain = feelCheck();
+  assert.equal(plain.status, 0, plain.out);
+  assert.match(plain.out, /! custom sections not drawn yet \(1\)/);
+  const pending = feelCheck('--complete', 'catalog');
+  assert.equal(pending.status, 1);
+  assert.match(pending.out, /\[custom\] src\/modules\/catalog\/components\/viewer\/viewer\.tsx/);
+  const seeded = read(viewer);
+  try {
+    write(viewer, "import { View } from 'react-native';\n\nexport function Viewer() {\n  return <View className=\"bg-base-200\" />;\n}\n");
+    const drawn = feelCheck('--complete');
+    assert.equal(drawn.status, 0, drawn.out);
+  } finally {
+    write(viewer, seeded);
+  }
 });
 
 test('las vistas sembradas pasan feel:check con cualquier navegación (semillas sin colores ni clases construidas)', async () => {

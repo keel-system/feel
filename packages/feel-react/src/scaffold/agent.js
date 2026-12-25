@@ -178,10 +178,12 @@ ${unitsTable(model)}
    c. **Unit gates** (you, without agents):
 
       \`\`\`bash
-      npm run lint && npm run feel:check && npm run accept -- -g "<module>/"
+      npm run lint && npm run feel:check -- --complete <module> && npm run accept -- -g "<module>/"
       \`\`\`
 
-      (the shell has no pages: lint and feel:check only). The acceptance is the oracle of the functionality:
+      (the shell has no pages: lint and plain \`feel:check\` only; a module split into batches takes \`--complete\` in its
+      last one). \`--complete\` fails while a \`custom\` section of the module is still its stub.
+      The acceptance is the oracle of the functionality:
       it is generated from the spec, never written by the builder. Arbitrate each failure:
 
       | Evidence | Owner | Action |
@@ -216,7 +218,7 @@ ${unitsTable(model)}
 2. **Final gates** (you, without agents), once every unit is done:
 
    \`\`\`bash
-   npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build && npm run accept
+   npm run typecheck && npm run lint && npm run feel:check -- --complete && npm test && npm run build && npm run accept
    npm run design:fidelity   # every page with a Figma frame
    \`\`\`
 
@@ -264,6 +266,7 @@ agents review the code and verify the screens; the acceptance and the gates deci
 
 \`\`\`bash
 npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
+npm run feel:check -- --complete   # the finished app: no custom section is still its stub
 npm run accept     # acceptance derived from the spec (the first run downloads Chromium)
 npm run design:fidelity   # each page against its Figma frame, section by section (accept/design-fidelity/)
 \`\`\`

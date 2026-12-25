@@ -22,7 +22,10 @@ sleep 2
 cd "$PROJECT"
 for gate in typecheck lint feel:check test build accept design:fidelity; do
   log="$WORKSPACE/gates/${gate//:/-}.log"
-  npm run "$gate" > "$log" 2>&1
+  # La app terminada: sin secciones custom por dibujar.
+  extra=()
+  [ "$gate" = feel:check ] && extra=(-- --complete)
+  npm run "$gate" ${extra[@]+"${extra[@]}"} > "$log" 2>&1
   echo "$gate=$?" >> "$WORKSPACE/gates.txt"
 done
 # La huella del agente: qué tocó desde el build (git, iniciado por provision-run.sh).

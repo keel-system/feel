@@ -94,7 +94,8 @@ variant over changing an existing one; when you must change one, check the other
    (`{ "page", "anchor", "metric", "reason" }`) and report it: the design review decides whether it holds.
    Then `FEEL_SCREEN_WIDTH=<frame width> npm run design:screens -- -g "<module>/"` to look at the screens
    yourself; the verdict is `feel-react-design-reviewer`'s.
-7. **Gates** for what you touched: `npm run typecheck`, `npm run lint`, `npm run feel:check`, the acceptance of
+7. **Gates** for what you touched: `npm run typecheck`, `npm run lint`, `npm run feel:check`
+   (`-- --complete <module>` when your unit finishes its module: no `custom` section is left as its stub), the acceptance of
    your module, its fidelity gate and your own tests if any. If you changed `src/common`, also the acceptance of the modules that
    use what you changed. Fix your own failures; a failure you cannot fix goes to `blockers`.
 
