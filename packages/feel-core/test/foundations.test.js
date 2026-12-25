@@ -103,12 +103,12 @@ test('SCHEMA: un use mal escrito en la página; la página se valida tal como es
   assert.ok(schema.some((m) => /sections\.1.*\(extra\)/.test(m)), schema.join('\n'));
 });
 
-test('CHK-DSL-VERSION y feel migrate: fragmentos en una app 0.1; migrate la sube a 0.2 sin tocar lo demás', () => {
+test('CHK-DSL-VERSION y feel migrate: fragmentos en una app 0.1; migrate la sube a la última sin tocar lo demás', () => {
   const ws = workspace();
   const manifest = path.join(appDir(ws), 'app.feel.yaml');
   const before = fs.readFileSync(manifest, 'utf8');
-  assert.match(before, /^feel: "0\.2"$/m, 'feel new crea apps 0.2');
-  fs.writeFileSync(manifest, before.replace('feel: "0.2"', 'feel: "0.1"'));
+  assert.match(before, /^feel: "0\.3"$/m, 'feel new crea apps con la última versión');
+  fs.writeFileSync(manifest, before.replace('feel: "0.3"', 'feel: "0.1"'));
   writeYamlFile(fragmentFile(ws, 'promo'), PROMO);
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
     p.sections = [{ use: 'promo' }];
@@ -117,12 +117,12 @@ test('CHK-DSL-VERSION y feel migrate: fragmentos en una app 0.1; migrate la sube
 
   const migrated = feel(ws, 'migrate');
   assert.equal(migrated.status, 0, migrated.out);
-  assert.match(migrated.out, /DSL feel 0\.1 → 0\.2/);
+  assert.match(migrated.out, /DSL feel 0\.1 → 0\.3/);
   assert.equal(fs.readFileSync(manifest, 'utf8'), before, 'solo cambia la versión: comentarios y orden intactos');
   assert.ok(!ids(run(ws).warnings).includes('CHK-DSL-VERSION'));
-  assert.match(feel(ws, 'migrate').out, /ya está en el DSL feel 0\.2/);
+  assert.match(feel(ws, 'migrate').out, /ya está en el DSL feel 0\.3/);
 
-  fs.writeFileSync(manifest, before.replace('feel: "0.2"', 'feel: "0.9"'));
+  fs.writeFileSync(manifest, before.replace('feel: "0.3"', 'feel: "0.9"'));
   assert.ok(run(ws).errors.some((e) => e.id === 'SCHEMA' && /feel/.test(e.message)));
 });
 

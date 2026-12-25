@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
-import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { fidelityFiles, frameImageOf } from './fidelity.js';
 import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.js';
 import { confirmOf, failurePolicy } from './errors.js';
@@ -358,20 +358,39 @@ const dependsOn = (field) =>
  * parámetros distintos enseñan cada uno lo suyo.
  */
 function fixedOptions(model, state, field) {
+  const read = optionRows(model, state, field);
+  if (!read?.answered || !field.options.label) return null;
+  const labels = read.rows.map((row) => plain(get(row, field.options.label))).filter(Boolean);
+  return labels.length ? [...new Set(labels)].slice(0, 3) : null;
+}
+
+/**
+ * Las filas que los mocks dan como opciones de un campo que las lee con parámetros fijos (o sin ninguno), o null si
+ * dependen de algo que solo se sabe al usar la app. `answered`: el contrato da un ejemplo para esos parámetros.
+ */
+function optionRows(model, state, field) {
   const source = field.options;
   const op = source?.operation ? model.operations.get(source.operation) : null;
-  if (!op || op.kind !== 'query' || !op.success.variants?.length || !source.label) return null;
+  if (!op || op.kind !== 'query') return null;
   const fixed = Object.entries(source.params ?? {}).map(([name, value]) => [name, parseParam(value)]);
-  if (!fixed.length || fixed.some(([, p]) => p.source !== 'literal')) return null;
+  if (fixed.some(([, p]) => p.source !== 'literal')) return null;
   const at = Object.fromEntries(fixed.map(([name, p]) => [name, String(p.value)]));
-  if (!op.success.variants.some((v) => Object.entries(v.params).every(([name, value]) => at[name] === value))) return null;
+  const answered = fixed.length > 0 && (op.success.variants ?? []).some((v) => Object.entries(v.params).every(([name, value]) => at[name] === value));
   const params = Object.fromEntries(op.pathParams.map((name) => [name, at[name] ?? '1']));
   const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params), query: at });
   if (response.status >= 400) return null;
   const collection = collectionOf(response.body);
   const rows = collection.found ? (collection.path ? get(response.body, collection.path) : response.body) : [];
-  const labels = (rows ?? []).map((row) => plain(get(row, source.label))).filter(Boolean);
-  return labels.length ? [...new Set(labels)].slice(0, 3) : null;
+  return { rows: rows ?? [], answered };
+}
+
+/** El valor con el que empieza un select cuyas opciones marcan la elegida (`options.default`), o null. */
+function markedOption(model, state, field, prefilled) {
+  const flag = optionDefaultOf(field);
+  if (!flag || prefilled) return null;
+  const row = optionRows(model, state, field)?.rows.find((option) => get(option, flag) === true);
+  const value = row ? get(row, field.options.value) : undefined;
+  return value === undefined || value === null ? null : String(value);
 }
 
 /** Lo que una sección muestra al cargar. */
@@ -423,6 +442,9 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
         steps.push(field.widget === 'repeater' ? { group: field.label ?? field.name, scope } : { field: field.label ?? field.name, scope });
         const offered = field.widget === 'select' ? fixedOptions(model, state, field) : null;
         if (offered) steps.push({ offers: field.label ?? field.name, options: offered, scope });
+        // options.default: llega con la opción que los datos marcan, salvo que algo prellene el formulario.
+        const marked = field.widget === 'select' ? markedOption(model, state, field, Boolean(section.defaults)) : null;
+        if (marked !== null) steps.push({ selected: field.label ?? field.name, value: marked, scope });
       }
       break;
     }
@@ -1418,6 +1440,7 @@ function stepCode(step, dialect = null) {
   if (step.columnheader) return `await expect(page.getByRole('columnheader', { name: ${q(step.columnheader)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.cell) return `await expect(page.getByRole('cell', { name: ${q(step.cell)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.field) return `await expect(field(${scopeOf(step)}, ${q(step.field)})).toBeVisible();`;
+  if (step.selected) return `await expect(field(${scopeOf(step)}, ${q(step.selected)})).toHaveValue(${q(step.value)});`;
   if (step.offers) {
     return step.options.map((label) => `await expect(field(${scopeOf(step)}, ${q(step.offers)}).getByRole('option', { name: ${q(label)}, exact: true })).toBeAttached();`).join('\n    ');
   }

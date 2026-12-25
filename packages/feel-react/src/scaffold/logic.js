@@ -82,10 +82,11 @@ export const REACT_LOGIC = {
     state.queries.push(`${indent}const ${term} = useDebouncedValue(${typed});`);
   },
   /** Las opciones de un campo; `enabled`: su condición, o null si se necesitan para pintar el formulario. */
-  optionsQuery(state, imports, { name, call, enabled, todo, indent }) {
+  optionsQuery(state, imports, { name, call, enabled, todo, indent, early = false }) {
     const hook = enabled ? 'useQuery' : 'useSuspenseQuery';
     imports.add('@tanstack/react-query', hook);
-    state.queries.push(`${todoComment(todo, indent)}${indent}const { data: ${name} } = ${hook}(${enabled ? `{ ...${call}, enabled: ${enabled} }` : call});`);
+    // early: el formulario toma de estas opciones su valor inicial; se leen antes de crearlo (form las coloca).
+    (early ? (state.early ??= []) : state.queries).push(`${todoComment(todo, indent)}${indent}const { data: ${name} } = ${hook}(${enabled ? `{ ...${call}, enabled: ${enabled} }` : call});`);
   },
 
   /** validation.remote: la petición que dice si el valor vale, con el cliente tipado y sin caché. */
@@ -109,7 +110,7 @@ export const REACT_LOGIC = {
   form(ctx, state, body, imports, { schemaName, defaults }) {
     imports.add('react-hook-form', 'useForm');
     imports.add('@hookform/resolvers/zod', 'zodResolver');
-    body.push(`  const form = useForm({\n    resolver: zodResolver(${schemaName}),\n    defaultValues: ${defaults},\n  });`);
+    body.push(...(state.early ?? []), `  const form = useForm({\n    resolver: zodResolver(${schemaName}),\n    defaultValues: ${defaults},\n  });`);
   },
   watch(imports) {
     imports.add('react-hook-form', 'useWatch');

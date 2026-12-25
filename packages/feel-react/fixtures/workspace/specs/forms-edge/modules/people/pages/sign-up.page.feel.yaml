@@ -145,6 +145,7 @@ sections:
             audience: person
           value: code
           label: name
+          default: recommended
       - name: businessPlan
         label: Plan de empresa
         widget: select

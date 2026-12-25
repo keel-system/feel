@@ -1,4 +1,4 @@
-# Referencia del DSL feel 0.2
+# Referencia del DSL feel 0.3
 
 Un archivo por pieza. Los JSON Schema completos están en `schema/`; con la extensión YAML de VS Code
 (`.vscode/settings.json` ya los asocia) hay autocompletado y validación al escribir.
@@ -17,13 +17,15 @@ Los prototipos (`figma.com/proto/…`) y FigJam (`figma.com/board/…`) no son r
 
 `feel` en `app.feel.yaml` dice con qué versión se escribió la app. 0.2 acepta los specs de 0.1 tal cual y añade
 los fragmentos, la gramática completa de expresiones y la autenticación (`auth`). `feel migrate [app]` sube el manifiesto a la última versión
-que entiende la CLI y reescribe lo que cambie de forma (de 0.1 a 0.2, nada más que la versión). Usar algo de 0.2
-con `feel: "0.1"` es el aviso `CHK-DSL-VERSION`.
+que entiende la CLI y reescribe lo que cambie de forma (hasta 0.3, nada más que la versión). 0.3 acepta los specs de
+0.2 tal cual y añade lo que una app real necesitó declarar y no podía (`options.default`; lo marcado «DSL 0.3» en
+esta referencia). Usar algo de una versión posterior a la que la app declara es el aviso `CHK-DSL-VERSION`, y un
+generador anterior a esa versión se niega a generar el diseño en vez de ignorar lo que no entiende.
 
 ## `app.feel.yaml`
 
 ```yaml
-feel: "0.2"
+feel: "0.3"
 app:
   name: backoffice            # = carpeta specs/backoffice
   title: Backoffice
@@ -531,6 +533,17 @@ actions:
 campo espera desactivado mientras falte. `reset: [campos]` vacía esos campos cuando este cambia (el select
 dependiente no se queda con una opción que ya no existe). Un campo obligatorio que está oculto no bloquea el envío.
 
+**La opción que llega elegida (DSL 0.3).** Cuando son los datos quienes dicen cuál es la opción de entrada (el valor
+asegurado por defecto, el plan recomendado), `options.default` nombra el campo booleano de cada opción que la marca:
+
+```yaml
+- { name: plan, widget: select, options: { operation: plans.listPlans, params: { audience: person }, value: code, label: name, default: recommended } }
+```
+
+El campo empieza con esa opción y ese es su valor inicial: no cuenta como un cambio sin guardar. Si algo prellena
+el formulario (`defaults`), manda lo prellenado. Solo vale con opciones de una operación cuyos parámetros no
+dependen de otro campo (`CHK-OPTIONS-DEFAULT`): las que esperan a otro campo llegan después que el formulario.
+
 ### Formularios avanzados
 
 DSL 0.2: campos compuestos, búsqueda y el prellenado de una edición.
@@ -898,6 +911,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-LIVE-DATA` | aviso | DSL 0.2: `refresh`, `cache` o `realtime` en una sección sin operación o cuya operación no es una lectura; `refresh` sin `every` ni `onFocus`; una operación de `realtime.invalidates` que no es una lectura. |
 | `CHK-OPTIMISTIC` | aviso | DSL 0.2: `optimistic` fuera de las `rowActions` de una colección que lee filas, en una acción que no es `operation`, o con `true` en una operación que ni borra ni envía campos de la fila (declara `remove` o `set`). |
 | `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |
+| `CHK-OPTIONS-DEFAULT` | aviso | `options.default` donde no puede dar el valor inicial: opciones fijas o de una búsqueda, con parámetros que dependen de otro campo (`form.*`), o en un `multiselect`. |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |
@@ -907,7 +921,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-STATE` | error / aviso | DSL 0.2: dos estados con el mismo id a la vista de una página (error); un `badge` que no es un número o un literal de `value` que no es del tipo de su campo (aviso). |
 | `CHK-STATE-SERVER` | aviso | DSL 0.2: un objeto del `shape` de un estado tiene los campos de la respuesta de una lectura del contrato: eso es de la caché de esa lectura, no del estado de cliente. |
-| `CHK-DSL-VERSION` | aviso | La app usa algo del DSL 0.2 (fragmentos, `state`) y declara `feel: "0.1"`: `feel migrate`. |
+| `CHK-DSL-VERSION` | aviso | La app usa algo de una versión del DSL posterior a la que declara (fragmentos o `state`, de 0.2, con `feel: "0.1"`; `options.default`, de 0.3, con `feel: "0.2"`): `feel migrate`. |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |

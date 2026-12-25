@@ -63,6 +63,16 @@ export function parseExpression(value) {
   return { source: 'literal', value };
 }
 
+/**
+ * El campo de cada opción que la marca como la elegida de entrada (`options.default`, DSL 0.3), o null. Solo con
+ * opciones de una operación que no dependen de otro campo ni de lo que se escribe: esas llegan después que el formulario.
+ */
+export function optionDefaultOf(field) {
+  const source = field?.options;
+  if (!source || Array.isArray(source) || typeof source.default !== 'string' || !source.operation) return null;
+  return Object.values(source.params ?? {}).some((value) => parseExpression(value).source === 'form') ? null : source.default;
+}
+
 /** Lo que `session.*` puede leer: los campos del usuario de la sesión (auth.user). */
 export const SESSION_FIELDS = Object.freeze(['id', 'name', 'roles', 'permissions']);
 

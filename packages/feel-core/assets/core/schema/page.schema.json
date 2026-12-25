@@ -1059,6 +1059,10 @@
                 },
                 "label": {
                   "$ref": "./common.schema.json#/definitions/fieldName"
+                },
+                "default": {
+                  "$ref": "./common.schema.json#/definitions/fieldName",
+                  "description": "DSL 0.3, con operation: el campo (booleano) de cada opción que la marca como la elegida de entrada. El campo empieza con ella, sin contar como un cambio sin guardar; lo que prellena el formulario (defaults) manda."
                 }
               }
             }

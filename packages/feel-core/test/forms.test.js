@@ -386,3 +386,32 @@ test('CHK-EXAMPLE-PARAMS: dos lecturas con parámetros fijos distintos y un solo
   const unknown = messages(run(ws).warnings, 'CHK-EXAMPLE-PARAMS');
   assert.ok(unknown.some((m) => /listCategories: un ejemplo responde a «shelf»/.test(m)), unknown.join('\n'));
 });
+
+test('options.default (DSL 0.3): la opción que marcan los datos da el valor inicial; avisos de versión y de dónde no vale', async () => {
+  const { optionDefaultOf } = await import('../src/gen/model.js');
+  const page = structuredClone(EDIT);
+  const fields = page.sections[0].fields;
+  const from = (more) => ({ operation: 'catalog.listCategories', value: 'id', label: 'name', default: 'main', ...more });
+  fields.push(
+    { name: 'category', label: 'Categoría', widget: 'select', options: from() },
+    { name: 'sub', label: 'Subcategoría', widget: 'select', options: from({ params: { kind: 'form.category' } }) },
+    { name: 'labels', label: 'Etiquetas extra', widget: 'multiselect', options: from() }
+  );
+  assert.equal(optionDefaultOf(fields.at(-3)), 'main');
+  assert.equal(optionDefaultOf(fields.at(-2)), null, 'con parámetros que dependen de otro campo no hay valor inicial');
+  assert.equal(optionDefaultOf({ options: [{ value: 'a', label: 'A' }] }), null);
+
+  const ws = formsWorkspace(page);
+  const report = run(ws);
+  assert.deepEqual(messages(report.errors, 'SCHEMA'), []);
+  const where = messages(report.warnings, 'CHK-OPTIONS-DEFAULT');
+  assert.ok(where.some((m) => /fields\.sub\.options\.default: solo vale con opciones de una operación/.test(m)), where.join('\n'));
+  assert.ok(where.some((m) => /fields\.labels\.options\.default: marca una sola opción/.test(m)), where.join('\n'));
+  assert.ok(!where.some((m) => /fields\.category\./.test(m)));
+  assert.deepEqual(messages(report.warnings, 'CHK-DSL-VERSION'), [], 'una app nueva ya es 0.3');
+
+  const manifest = path.join(appDir(ws), 'app.feel.yaml');
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));
+  const version = messages(run(ws).warnings, 'CHK-DSL-VERSION');
+  assert.ok(version.some((m) => /fields\.category: usa options\.default, del DSL 0\.3, y la app declara feel 0\.2/.test(m)), version.join('\n'));
+});

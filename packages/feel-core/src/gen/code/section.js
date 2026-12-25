@@ -13,7 +13,7 @@
 // El código emitido lee siempre las mismas constantes (`params`, `search`, `user`, `values`, `<estado>State`, `navigate`,
 // `navigateSearch`, `queryClient`, `confirm`, `setAlert`, `setSelected`): declararlas es cosa del dialecto.
 
-import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, paginationOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
+import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, paginationOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
 import { AUTH_FILE, authOf } from './auth.js';
 import { styleToVariants } from './components.js';
 import { conditionCode, conditionUses, dependsOn, importConditionHelpers } from './conditions.js';
@@ -340,7 +340,7 @@ export function fileConfig(ctx, upload, imports) {
  * Opciones de un campo: `{ options, onSearch }`. `textRef` son sus textos (las opciones fijas) y `key` lo nombra
  * en el hook (su nombre completo). Un combobox con `options.search` busca lo que se escribe (`onSearch`).
  */
-export function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.name) {
+export function optionsFrom(ctx, state, field, imports, indent, textRef, key = field.name, { early = false } = {}) {
   if (Array.isArray(field.options)) {
     return { options: `[${field.options.map((o) => `{ value: ${str(String(o.value))}, label: ${textRef}.options${prop(String(o.value))} }`).join(', ')}]`, onSearch: null };
   }
@@ -377,13 +377,16 @@ export function optionsFrom(ctx, state, field, imports, indent, textRef, key = f
     rows = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
   } else {
     const args = operationArgs(ctx, op, source.params, {});
-    D.optionsQuery(state, imports, { name: dataVar, call: `${query}(${args.params ?? ''})`, enabled: null, todo: args.todo, indent });
+    // early: sus opciones se leen antes de crear el formulario, que toma de ellas su valor inicial (options.default).
+    D.optionsQuery(state, imports, { name: dataVar, call: `${query}(${args.params ?? ''})`, enabled: null, todo: args.todo, indent, early });
     state.suspense = true;
     rows = collectionRows(dataVar, collection, op);
   }
+  // Las filas cuando la lectura aún puede no haber llegado (un formulario que calcula sus valores iniciales antes).
+  const loose = collection.path ? `(${dataVar}?${prop(collection.path)} ?? [])` : `(${dataVar} ?? [])`;
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
-  return { options: `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})), row: option }))`, onSearch };
+  return { options: `${rows}.map((option) => ({ value: textOf(fieldValue(option, ${str(source.value)})), label: textOf(fieldValue(option, ${str(source.label)})), row: option }))`, onSearch, dataVar, rows, loose };
 }
 
 /**
@@ -681,11 +684,26 @@ export function sectionLogic(ctx, entry, imports) {
       prefill = 'initial';
       summary += ` (prefilled from ${section.defaults.operation})`;
     }
+    // options.default (DSL 0.3): la opción que los datos marcan llega elegida. Sus opciones se leen antes de crear el
+    // formulario, y ese valor es el inicial: no cuenta como un cambio sin guardar. Lo que prellena (defaults) manda.
+    const chosen = new Map();
+    for (const e of entries) {
+      if (!optionDefaultOf(e.field)) continue;
+      const read = optionsFrom(ctx, state, { ...e.field }, imports, '  ', null, e.field.name, { early: true });
+      if (read.rows) chosen.set(e.field.name, read);
+    }
+    if (chosen.size) imports.add('src/common/lib/record.ts', 'defaultOption');
+    const marked = (name, value) => {
+      const read = chosen.get(name);
+      if (!read) return value;
+      const source = entries.find((e) => e.field.name === name).field.options;
+      return `(defaultOption(${D.lazyDefaults ? read.loose : read.rows}, ${str(source.value)}, ${str(source.default)}) ?? ${value})`;
+    };
     const defaults = entries
       .map((e) => [e.field.name, defaultValue(e.field, e.rules)])
       .filter(([, v]) => v !== null)
-      .map(([name, value]) => [name, prefill ? `valueOr(${prefill}, ${str(name)}, ${value})` : value]);
-    D.form(ctx, state, body, imports, { schemaName, defaults: nestedLiteral(defaults), prefill, entries: entries.map(({ field, rules }) => ({ field, value: defaultValue(field, rules) })) });
+      .map(([name, value]) => [name, prefill ? `valueOr(${prefill}, ${str(name)}, ${marked(name, value)})` : marked(name, value)]);
+    D.form(ctx, state, body, imports, { schemaName, defaults: nestedLiteral(defaults), prefill, sources: [...chosen.values()].map((read) => read.dataVar), entries: entries.map(({ field, rules }) => ({ field, value: defaultValue(field, rules) })) });
     // Los valores mientras se editan, si alguna condición o alguna opción los lee (se decide al final).
     body.push(WATCH_MARK);
     const resets = entries.filter((e) => e.field.reset?.length);
@@ -722,7 +740,7 @@ export function sectionLogic(ctx, entry, imports) {
       if (disabled.length) parts.push(`disabled: ${disabled.join(' || ')}`);
       const readOnly = code(own(field.readonly));
       if (readOnly && readOnly !== 'false') parts.push(`readOnly: ${readOnly}`);
-      const { options, onSearch } = optionsFrom(ctx, state, { ...field }, imports, '  ', textRef, name);
+      const { options, onSearch } = (!row && chosen.get(name)) || optionsFrom(ctx, state, { ...field }, imports, '  ', textRef, name);
       if (options) parts.push(`options: ${options}`);
       if (onSearch) parts.push(`onSearch: ${onSearch}`);
       if (field.widget === 'file') parts.push(...fileConfig(ctx, rules.upload ?? fieldRules(field).upload, imports));

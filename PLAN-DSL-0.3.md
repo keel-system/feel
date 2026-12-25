@@ -58,7 +58,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 ## Decisiones
 
 - **Versión 0.3** (2026-12-25): todo es aditivo, pero un generador anterior debe poder decir «este diseño pide feel 0.3».
-  `feel migrate` solo cambia el número. Se sube al cerrar el primer incremento que añade una clave al DSL (D12, D13 o D16).
+  `feel migrate` solo cambia el número. Subida con `options.default` (D15): `feel new` crea apps 0.3 y los tres generadores la declaran.
 - **Los estados con frame conviven con las secciones `custom`:** no hay migración automática; `feel validate` avisa de una
   `custom` que parece solo un estado y sugiere `reference.states`.
 - **Orden:** D15, D14, D17, D12, D13, D16.
@@ -68,7 +68,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | Incremento | Estado | Notas |
 |---|---|---|
 | Previos (generador) | hecho (2026-12-25, `dc75be1`) | Puerta de fidelidad: diálogos medidos donde se pintan y render recortado a su nodo; botón de cerrar en modal y drawer sembrados; comando de aceptación por módulo de los constructores |
-| D15 — mocks por parámetros | a medias | Hecho: ejemplos con `x-feel-params`, servidor de mocks, mocks del navegador, `CHK-EXAMPLE-PARAMS` y la aceptación de las opciones de un select con parámetros fijos (sonda `forms-edge`). Falta `options.default` |
+| D15 — mocks por parámetros | hecho (2026-12-25) | Ejemplos con `x-feel-params`, servidor de mocks, mocks del navegador y `CHK-EXAMPLE-PARAMS`. `options.default` (primera clave de 0.3, con `CHK-OPTIONS-DEFAULT`). La aceptación comprueba lo que ofrece cada select y con qué opción empieza; la sonda `forms-edge` (ya en 0.3) lo ejercita en React y Angular, iguales en `parity-check` |
 | D14 — frame de un modal | pendiente | `CHK-FIGMA-MODAL` ya existía (con `feel preview --figma`): queda que la puerta localice el panel |
 | D17 — proceso del agente | pendiente | |
 | D12 — frames por ancho | pendiente | |
@@ -84,5 +84,8 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **No hay comando que los escriba:** `feel contract fake` deriva esquemas, no contenido. `feel validate` detecta el caso
   (`CHK-EXAMPLE-PARAMS`) y la skill `/feel-design` dice qué escribir.
 - **Una colección con ejemplo para sus parámetros responde con él;** sin él, con sus filas con estado (altas y borrados), como antes.
+- **`options.default` da el valor inicial, no un cambio:** sus opciones se leen antes de crear el formulario (React: la
+  lectura va delante de `useForm`; Angular: entra en `defaults` y `ready` de `injectForm`), así que no ensucia el formulario.
+  Con parámetros que dependen de otro campo no vale: esas opciones llegan después.
 - **La puerta de fidelidad no usa los límites de render de Figma** (`absoluteRenderBounds`): no coinciden con la imagen exportada.
   El runner localiza el nodo donde la imagen se vuelve opaca.

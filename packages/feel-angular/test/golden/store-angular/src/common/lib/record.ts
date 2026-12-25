@@ -13,6 +13,12 @@ export function fieldValue(record: object, path: string): unknown {
 export const textOf = (value: unknown): string =>
   value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
 
+/** The value of the option the data marks as chosen (its `flag` field is true): what a field starts with. */
+export function defaultOption(rows: readonly unknown[], value: string, flag: string): string | undefined {
+  const row = rows.find((option) => typeof option === 'object' && option !== null && fieldValue(option, flag) === true);
+  return row === undefined || row === null ? undefined : textOf(fieldValue(row, value));
+}
+
 /**
  * The value at a field path of a record, to prefill a form field whose empty value is `fallback`: a list for a
  * list, text for text (an input holds numbers as text), the same type otherwise; if not, the fallback.

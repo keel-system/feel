@@ -5,8 +5,11 @@ import { resolveAppDir } from '../lib/app.js';
 import { readDocument, writeDocument } from '../lib/yaml.js';
 
 // Saltos de versión del DSL, en orden. `rewrite(appDir)` reescribe lo que cambia de forma en los specs y
-// devuelve los archivos que tocó; de 0.1 a 0.2 no cambia nada (0.2 acepta los specs 0.1 tal cual).
-const MIGRATIONS = [{ from: '0.1', to: '0.2', rewrite: () => [] }];
+// devuelve los archivos que tocó; hasta 0.3 no cambia nada (cada versión acepta los specs de la anterior tal cual).
+const MIGRATIONS = [
+  { from: '0.1', to: '0.2', rewrite: () => [] },
+  { from: '0.2', to: '0.3', rewrite: () => [] }
+];
 
 /** `feel migrate [app]`: sube el manifiesto a la última versión del DSL que entiende esta CLI. */
 export function migrate(target) {

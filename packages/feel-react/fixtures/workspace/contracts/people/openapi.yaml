@@ -136,6 +136,8 @@ paths:
                       type: string
                     name:
                       type: string
+                    recommended:
+                      type: boolean
               examples:
                 general:
                   value:
@@ -149,6 +151,7 @@ paths:
                       name: Individual
                     - code: family
                       name: Familiar
+                      recommended: true
                 business:
                   x-feel-params:
                     audience: business

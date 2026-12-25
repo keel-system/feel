@@ -101,7 +101,7 @@ export function queryFactory(ctx, call, options = {}) {
   return `() => {\n${[...lines, `return ${call};`].map((line) => `  ${line}`).join('\n')}\n}`;
 }
 
-const outer = (state) => (state.outer ??= { queries: [], mutations: [], after: [], terms: [], required: [], form: null });
+const outer = (state) => (state.outer ??= { queries: [], early: [], mutations: [], after: [], terms: [], required: [], form: null });
 
 export const ANGULAR_LOGIC = {
   queryCall: (op, imports, { infinite }) => `${camelCase(op.service)}Queries.${infinite ? infiniteMember(op) : operationMember(op)}`,
@@ -171,11 +171,12 @@ export const ANGULAR_LOGIC = {
     out.queries.push(`const ${typed} = signal('');`, `const ${term}Value = ${imports.add(DEBOUNCE_FILE, 'debounced')}(${typed});`, `const ${onSearch} = (text: string) => ${typed}.set(text);`);
   },
   /** Las opciones de un campo; `enabled`: su condición, o null si se necesitan para pintar el formulario. */
-  optionsQuery(state, imports, { name, call, enabled, todo }) {
+  optionsQuery(state, imports, { name, call, enabled, todo, early = false }) {
     const out = outer(state);
     imports.add(QUERY, 'injectQuery');
     const options = enabled ? `{ ...${call}, enabled: ${enabled} }` : call;
-    out.queries.push(`${todoComment(todo, '')}const ${name}Query = injectQuery(${queryFactory(state.ctx, options, { terms: out.terms })});`);
+    // early: el formulario toma de estas opciones su valor inicial; van delante de él.
+    (early ? out.early : out.queries).push(`${todoComment(todo, '')}const ${name}Query = injectQuery(${queryFactory(state.ctx, options, { terms: out.terms })});`);
     state.queries.push(`  const ${name} = ${name}Query.data();`);
     if (enabled) return;
     out.required.push(`${name}Query`);
@@ -198,7 +199,9 @@ export const ANGULAR_LOGIC = {
     return `export const ${name} = () => {\n${lines.map((line) => `  ${line}`).join('\n')}\n${indent(`return ${expr};`, '  ')}\n};`;
   },
   outputType: (schemaName) => `z.output<ReturnType<typeof ${schemaName}>>`,
-  form(ctx, state, body, imports, { schemaName, defaults, prefill, entries }) {
+  /** Los valores iniciales se calculan antes de que lleguen las lecturas de las que salen: sus filas pueden faltar. */
+  lazyDefaults: true,
+  form(ctx, state, body, imports, { schemaName, defaults, prefill, sources = [], entries }) {
     const out = outer(state);
     imports.add(FORM_FILE, 'injectForm');
     // Un archivo aún sin elegir es null: el formulario necesita todos sus campos desde el principio.
@@ -206,9 +209,13 @@ export const ANGULAR_LOGIC = {
     const rows = entries
       .filter((e) => e.field.widget === 'repeater')
       .map((e) => `${str(e.field.name)}: [${(e.field.fields ?? []).map((child) => str(child.name)).join(', ')}]`);
+    // Lo que prellena el formulario y las opciones que marcan su valor inicial (options.default): se toman una vez,
+    // cuando todo ha llegado.
+    const reads = [prefill ? `const ${prefill} = query.data();` : null, ...sources.map((name) => `const ${name} = ${name}Query.data();`)].filter(Boolean);
+    const arrived = [prefill ? 'query.data() !== undefined' : null, ...sources.map((name) => `${name}Query.data() !== undefined`)].filter(Boolean);
     const parts = [
       `schema: ${schemaName}(),`,
-      prefill ? `defaults: () => {\n  const ${prefill} = query.data();\n  return ${defaults};\n},\nready: () => query.data() !== undefined,` : `defaults: () => (${defaults}),`,
+      reads.length ? `defaults: () => {\n${reads.map((line) => `  ${line}`).join('\n')}\n  return ${defaults};\n},\nready: () => ${arrived.join(' && ')},` : `defaults: () => (${defaults}),`,
       files.length ? `files: [${files.join(', ')}],` : null,
       rows.length ? `rows: { ${rows.join(', ')} },` : null
     ].filter(Boolean);
@@ -253,7 +260,7 @@ export const ANGULAR_LOGIC = {
     }
     // El formulario va detrás de la lectura que lo prellena y delante de las opciones que leen sus valores.
     const at = out.queries.findIndex((line) => /const query = /.test(line)) + 1;
-    const queries = out.form ? [...out.queries.slice(0, at), out.form, ...out.queries.slice(at)] : out.queries;
+    const queries = out.form ? [...out.queries.slice(0, at), ...out.early, out.form, ...out.queries.slice(at)] : out.queries;
     const after = [...out.after];
     if (out.form) after.unshift('form.describe(() => view()?.fields);');
     if (out.seen) {

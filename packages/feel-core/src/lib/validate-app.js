@@ -14,7 +14,7 @@ import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
-import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
+import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, optionDefaultOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
 import { declaredStates, readState, stateChange, valueType } from '../gen/state.js';
 import { errorPolicy } from '../gen/errors.js';
@@ -683,6 +683,14 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
         if (field.options?.operation) resolveOperation(field.options.operation, file, `${where}.fields.${field.name}.options`);
         if (field.options?.search) checkSearch(field, file, `${where}.fields.${field.name}.options.search`);
+        if (field.options?.default && ['0.1', '0.2'].includes(app.feel)) {
+          add('warnings', 'CHK-DSL-VERSION', file, `${where}.fields.${field.name}: usa options.default, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+        }
+        if (field.options?.default && !optionDefaultOf(field)) {
+          add('warnings', 'CHK-OPTIONS-DEFAULT', file, `${where}.fields.${field.name}.options.default: solo vale con opciones de una operación (operation) cuyos parámetros no dependen de otro campo: esas llegan después que el formulario y no pueden darle su valor inicial`);
+        } else if (field.options?.default && field.widget === 'multiselect') {
+          add('warnings', 'CHK-OPTIONS-DEFAULT', file, `${where}.fields.${field.name}.options.default: marca una sola opción; un multiselect no la toma`);
+        }
       }
       if (resolved) checkResponseFields(section, resolved, file, where);
       if (resolved && ['table', 'list', 'cards'].includes(section.type)) checkCollectionQuery(section, resolved, file, where);
