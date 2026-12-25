@@ -1,24 +1,18 @@
+// Los comandos `build`, `check` y `plan` de un generador de proyectos web. Un generador se describe a sí mismo:
+//
+//   { name, version, supportedDsl, skill,     quién es y qué entiende
+//     stackQuestions, locateUi,               su pila y la librería de interfaz que empaqueta
+//     projectDirFor(workspace, app),          dónde escribe
+//     scaffoldApp(model, { stack, uiDependency }), projectPlan(model, files, { workspace, stack }),
+//     evolutionTarget }                       cómo nombra EVOLUTION.md sus archivos
+
 import fs from 'node:fs';
 import path from 'node:path';
 import pc from 'picocolors';
-import {
-  applyMaterialize,
-  buildAppModel,
-  designSnapshot,
-  diffDesign,
-  gateDesign,
-  planMaterialize,
-  readGeneratedManifest,
-  readStackConfig,
-  resolveStack
-} from '@feel-system/feel-core/gen';
-import { loadDesignFrames, writePlan } from '@feel-system/feel-core';
-import { GENERATOR, SKILL, SUPPORTED_DSL, packageVersion, projectDirFor } from '../lib/assets.js';
-import { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from '../lib/evolution.js';
-import { projectPlan } from '../lib/plan.js';
-import { STACK_QUESTIONS } from '../lib/stack.js';
-import { UI_MODES, VENDOR_DIR, assertCompiled, locateUi, uiDependency, vendorUi } from '../lib/ui-source.js';
-import { scaffoldApp } from '../scaffold/index.js';
+import { applyMaterialize, buildAppModel, designSnapshot, diffDesign, gateDesign, planMaterialize, readGeneratedManifest, readStackConfig, resolveStack } from '../index.js';
+import { loadDesignFrames, preview, writePlan } from '../../index.js';
+import { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from './evolution.js';
+import { UI_MODES, VENDOR_DIR, assertCompiled, uiDependency, vendorUi } from './ui-source.js';
 
 const rel = (from, to) => path.relative(from, to).split(path.sep).join('/') || '.';
 
@@ -29,15 +23,16 @@ function printList(title, items, color) {
 }
 
 /**
- * `feel-react build specs/<app>`: puerta del diseño → stack → archivos → disco.
+ * `<generador> build specs/<app>`: puerta del diseño → stack → archivos → disco.
  * `check` no escribe nada: dice si el diseño es generable y qué cambiaría.
  */
-export async function build(inputPath, { check = false, refresh = false, prune = false, force = false, defaults = false, acceptUnready = false, acceptUnapproved = false, ui = null } = {}) {
+export async function buildProject(generator, inputPath, { check = false, refresh = false, prune = false, force = false, defaults = false, acceptUnready = false, acceptUnapproved = false, ui = null } = {}) {
+  const { name, version, supportedDsl, skill, stackQuestions, locateUi, projectDirFor, scaffoldApp, projectPlan, evolutionTarget } = generator;
   const workspace = process.cwd();
   if (prune && !refresh) throw new Error('--prune solo se admite junto a --refresh.');
   if (ui && !UI_MODES.includes(ui)) throw new Error(`--ui ${ui}: usa ${UI_MODES.join(', ')}.`);
 
-  const gate = gateDesign({ inputPath, workspace, generator: { name: GENERATOR, supportedDsl: SUPPORTED_DSL }, acceptUnready, acceptUnapproved });
+  const gate = gateDesign({ inputPath, workspace, generator: { name, supportedDsl }, acceptUnready, acceptUnapproved });
   if (!gate.ok) {
     for (const line of gate.problems) console.error(pc.red(line));
     process.exitCode = 1;
@@ -57,18 +52,18 @@ export async function build(inputPath, { check = false, refresh = false, prune =
 
   // --ui manda sobre lo guardado y queda en feel-stack.json: un --refresh posterior lo recuerda.
   const existing = { ...(readStackConfig(projectDir) ?? {}), ...(ui ? { ui } : {}) };
-  const { stack, asked } = await resolveStack({ questions: STACK_QUESTIONS, existing, defaults: defaults || check });
+  const { stack, asked } = await resolveStack({ questions: stackQuestions, existing, defaults: defaults || check });
   const uiLib = locateUi();
   if (stack.ui === 'vendor' && !check) assertCompiled(uiLib);
   const files = await scaffoldApp(model, { stack, uiDependency: uiDependency(stack.ui, uiLib, projectDir) });
   const plan = planMaterialize(files, projectDir, { force });
   const snapshot = designSnapshot(model);
   const evolution = exists
-    ? evolutionEntry({ diff: diffDesign(readGeneratedManifest(projectDir)?.snapshot, snapshot), plan, version: packageVersion() })
+    ? evolutionEntry({ diff: diffDesign(readGeneratedManifest(projectDir)?.snapshot, snapshot), plan, version, target: evolutionTarget })
     : null;
 
   if (check) {
-    console.log(pc.green(`✔ ${model.name} es generable con ${GENERATOR}${gate.accepted ? pc.yellow(' (sin --ready: necesitará --accept-unready)') : ''}.`));
+    console.log(pc.green(`✔ ${model.name} es generable con ${name}${gate.accepted ? pc.yellow(' (sin --ready: necesitará --accept-unready)') : ''}.`));
     if (stack.ui === 'vendor') console.log(pc.dim(`  @feel-system/ui: se empaquetaría en ${VENDOR_DIR}/${uiLib.tgz}`));
     if (exists) {
       printList('Se crearían', plan.create, pc.green);
@@ -85,8 +80,8 @@ export async function build(inputPath, { check = false, refresh = false, prune =
   const result = applyMaterialize(plan, files, projectDir, {
     prune,
     stamp: {
-      generator: GENERATOR,
-      version: packageVersion(),
+      generator: name,
+      version,
       dsl: model.dsl,
       app: model.name,
       design: { ready: gate.ready, acceptedUnready: gate.accepted, approval: gate.approval.state },
@@ -98,7 +93,7 @@ export async function build(inputPath, { check = false, refresh = false, prune =
   writePlan(gate.appDir, projectPlan(model, files, { workspace, stack }));
   if (evolution) {
     const file = path.join(projectDir, EVOLUTION_FILE);
-    const previous = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : evolutionHeader(model.name);
+    const previous = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : evolutionHeader(model.name, evolutionTarget);
     fs.writeFileSync(file, `${previous.trimEnd()}\n\n${evolution}`);
   }
 
@@ -112,15 +107,41 @@ export async function build(inputPath, { check = false, refresh = false, prune =
   if (stack.ui === 'link') console.log(pc.dim(`  @feel-system/ui enlazado a ${uiLib.dir}: ruta de esta máquina, no la compartas.`));
   printList('Conflictos: tocados a mano, no se han pisado (--force para reescribirlos)', plan.conflicts, pc.yellow);
   printList('Borrados por --prune', result.removed, pc.dim);
-  if (!prune) printList('Huérfanos del generador (feel-react build --refresh --prune los borra)', plan.prune, pc.dim);
+  if (!prune) printList(`Huérfanos del generador (${name} build --refresh --prune los borra)`, plan.prune, pc.dim);
   printList('Huérfanos tocados a mano (no se borran)', plan.modifiedOrphans, pc.yellow);
   printList('Vistas del agente cuya semilla cambió (a reconciliar)', plan.reseeded, pc.cyan);
   if (evolution) console.log(pc.cyan(`  ${EVOLUTION_FILE}: qué cambió en el diseño y qué archivos del agente revisar.`));
   if (gate.accepted) console.log(pc.yellow('  Generado con un diseño NO listo (--accept-unready): queda estampado en feel-generated.json.'));
   if (!refresh) {
-    console.log(`\nSiguiente:\n  cd ${where}\n  npm install\n  npm run dev\n  /${SKILL}`);
+    console.log(`\nSiguiente:\n  cd ${where}\n  npm install\n  npm run dev\n  /${skill}`);
     if (stack.ui === 'registry') {
       console.log(pc.dim('\n  Si @feel-system/ui aún no está publicado en npm, `npm install` fallará (E404): repite con --ui vendor.'));
     }
   }
+}
+
+/**
+ * `<generador> plan specs/<app>`: calcula lo que escribiría `build`, sin tocar apps/, lo deja junto al visor y lo
+ * repinta. Vale también con el diseño a medias (sin --ready): sirve para decidir antes de cerrarlo.
+ */
+export async function planProject(generator, inputPath, { figma = false, open = false } = {}) {
+  const workspace = process.cwd();
+  const gate = gateDesign({ inputPath, workspace, generator: { name: generator.name, supportedDsl: generator.supportedDsl }, acceptUnready: true, acceptUnapproved: true });
+  if (!gate.ok) {
+    for (const line of gate.problems) console.error(pc.red(line));
+    process.exitCode = 1;
+    return;
+  }
+  const model = buildAppModel({ root: workspace, appDir: gate.appDir });
+  model.designFrames = await loadDesignFrames(model, { online: false });
+  const projectDir = generator.projectDirFor(workspace, model.name);
+  const { stack } = await resolveStack({ questions: generator.stackQuestions, existing: readStackConfig(projectDir) ?? {}, defaults: true });
+  const files = await generator.scaffoldApp(model, { stack, uiDependency: uiDependency(stack.ui, generator.locateUi(), projectDir) });
+  const result = generator.projectPlan(model, files, { workspace, stack });
+  writePlan(gate.appDir, result);
+
+  const agent = result.files.filter((f) => f.owner === 'agent').length;
+  console.log(pc.green(`✔ Plan de ${result.project}: ${result.files.length} archivos (${agent} del agente), ${result.todos.length} sin resolver.`));
+  if (!gate.ready) console.log(pc.yellow('! El diseño aún no pasa feel validate --ready: el plan puede cambiar.'));
+  await preview(path.basename(gate.appDir), { figma, open });
 }

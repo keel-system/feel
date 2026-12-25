@@ -40,9 +40,7 @@
     "@feel-system/feel-core": "^0.1.0",
     "@feel-system/ui": "^0.1.0",
     "commander": "^14.0.0",
-    "openapi-typescript": "7.13.0",
-    "picocolors": "^1.1.1",
-    "typescript": "5.9.3"
+    "picocolors": "^1.1.1"
   },
   "devDependencies": {
     "yaml": "^2.9.1"

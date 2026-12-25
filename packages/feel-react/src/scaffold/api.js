@@ -5,55 +5,17 @@
 //
 // Solo se emiten las operaciones que el diseño usa: el resto del contrato queda en los tipos.
 
-import openapiTS, { astToString } from 'openapi-typescript';
-import ts from 'typescript';
-import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
+import { camelCase } from '@feel-system/feel-core/gen';
 import { authOf } from './auth.js';
 import { expiresSession } from './errors.js';
-import { PAGING_FILE, infiniteOperations, infiniteQueryName } from './paging.js';
-import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
-
-const CLIENT_METHODS = new Set(['GET', 'PUT', 'POST', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']);
+import { infiniteOperations, infiniteQueryName, PAGING_FILE } from './paging.js';
+import { apiFile, generated, HEADER, relativeImport, str } from './render.js';
+import { describe, hasParams, keysFile, keysVar, mocksFile, paramsRequired, schemaFile, typeName, typesFile, usedOperations } from '@feel-system/feel-core/gen/code';
+export { keysVar, probeQuery } from '@feel-system/feel-core/gen/code';
 
 const apiVar = (service) => `${camelCase(service)}Api`;
-export const keysVar = (service) => `${camelCase(service)}Keys`;
 export const queryName = (op) => `${camelCase(op.operationId)}Query`;
 export const mutationName = (op) => `${camelCase(op.operationId)}Mutation`;
-const typeName = (op, suffix) => `${pascalCase(op.operationId)}${suffix}`;
-
-/** /products/{id} → /products/:id (patrón de ruta de MSW). */
-const mockPath = (path) => path.replace(/\{([^}]+)\}/g, ':$1');
-
-const hasParams = (op) => op.pathParams.length > 0 || op.queryParams.length > 0;
-const paramsRequired = (op) => op.pathParams.length > 0 || op.queryParams.some((q) => q.required);
-const describe = (op) => `/** ${op.method} ${op.path}${op.summary ? ` — ${op.summary}` : ''} */`;
-
-/** Operaciones usadas de un servicio, en orden estable. */
-function usedOperations(model, service) {
-  return [...model.operations.values()]
-    .filter((op) => op.service === service && CLIENT_METHODS.has(op.method))
-    .sort((a, b) => a.operationId.localeCompare(b.operationId));
-}
-
-const BLOB = ts.factory.createTypeReferenceNode(ts.factory.createIdentifier('Blob'));
-const NULL = ts.factory.createLiteralTypeNode(ts.factory.createNull());
-
-/** Un archivo (`format: binary`) es un Blob, no un string: un File del formulario viaja tal cual en un multipart. */
-function binaryAsBlob(schema) {
-  if (schema.format !== 'binary') return undefined;
-  return schema.nullable ? ts.factory.createUnionTypeNode([BLOB, NULL]) : BLOB;
-}
-
-async function schemaFile(model, service) {
-  const contract = model.contracts.get(service);
-  const body = contract?.doc
-    ? astToString(await openapiTS(contract.doc, { silent: true, transform: binaryAsBlob }))
-    : 'export type paths = Record<string, never>;\nexport type operations = Record<string, never>;\nexport type components = Record<string, never>;\n';
-  return generated(
-    apiFile(service, 'schema.gen.d.ts'),
-    `${HEADER(model.name)}// Types of contracts/${service}/openapi.yaml (openapi-typescript).\n\n${body}`
-  );
-}
 
 function clientFile(model, service) {
   const file = apiFile(service, 'client.gen.ts');
@@ -64,64 +26,6 @@ import type { paths } from './schema.gen';
 
 /** Typed client of the "${service}" service (contracts/${service}/openapi.yaml). */
 export const ${apiVar(service)} = createApiClient<paths>();
-`
-  );
-}
-
-function typesFile(model, service, ops) {
-  const lines = ops.flatMap((op) => {
-    const out = [describe(op)];
-    if (hasParams(op)) out.push(`export type ${typeName(op, 'Params')} = operations[${str(op.operationId)}]['parameters'];`);
-    if (op.request) {
-      out.push(
-        `export type ${typeName(op, 'Body')} = NonNullable<operations[${str(op.operationId)}]['requestBody']>['content'][${str(op.request.media)}];`
-      );
-    }
-    if (op.kind === 'mutation') {
-      const fields = [
-        hasParams(op) ? `  params${paramsRequired(op) ? '' : '?'}: ${typeName(op, 'Params')};` : null,
-        op.request ? `  body${op.request.required ? '' : '?'}: ${typeName(op, 'Body')};` : null
-      ].filter(Boolean);
-      out.push(
-        fields.length > 0
-          ? `export interface ${typeName(op, 'Variables')} {\n${fields.join('\n')}\n}`
-          : `export type ${typeName(op, 'Variables')} = void;`
-      );
-    }
-    return [...out, ''];
-  });
-  // Operaciones sin parámetros ni cuerpo (un GET sin más) no declaran tipos: ni import muerto ni archivo sin módulo.
-  const typed = lines.some((line) => line.startsWith('export '));
-  return generated(
-    apiFile(service, 'types.gen.ts'),
-    ops.length
-      ? `${HEADER(model.name)}${typed ? "import type { operations } from './schema.gen';\n\n" : ''}${lines.join('\n')}${typed ? '' : 'export {};\n'}`.replace(/\n+$/, '\n')
-      : `${HEADER(model.name)}// The design uses no operation of "${service}".\nexport {};\n`
-  );
-}
-
-function keysFile(model, service, ops) {
-  const queries = ops.filter((op) => op.kind === 'query');
-  const typeImports = queries.filter(hasParams).map((op) => typeName(op, 'Params'));
-  const entries = ops.map((op) =>
-    op.kind === 'query'
-      ? hasParams(op)
-        ? `  ${camelCase(op.operationId)}: (params: ${typeName(op, 'Params')}) => [...all, ${str(op.operationId)}, params] as const,`
-        : `  ${camelCase(op.operationId)}: () => [...all, ${str(op.operationId)}] as const,`
-      : `  ${camelCase(op.operationId)}: [...all, ${str(op.operationId)}] as const,`
-  );
-  return generated(
-    apiFile(service, 'keys.gen.ts'),
-    `${HEADER(model.name)}${typeImports.length ? `import type { ${typeImports.join(', ')} } from './types.gen';\n\n` : ''}const all = [${str(service)}] as const;
-
-/**
- * Cache keys of the "${service}" service. Invalidate a whole service with \`${keysVar(service)}.all\`,
- * or one operation by its prefix: \`[...${keysVar(service)}.all, 'operationId']\`.
- */
-export const ${keysVar(service)} = {
-  all,
-${entries.join('\n')}
-};
 `
   );
 }
@@ -194,47 +98,6 @@ import { ${keysVar(service)} } from './keys.gen';
 ${typeImports.length ? `import type { ${typeImports.join(', ')} } from './types.gen';\n` : ''}
 ${blocks.join('\n\n')}
 ` : `// The design changes nothing in "${service}".\nexport {};\n`}`
-  );
-}
-
-/**
- * MSW responde con el primer handler que casa: /products/search debe ir antes que /products/:id o
- * "search" se toma como id. Un segmento literal precede a un parámetro en la misma posición; el
- * resto conserva el orden de las operaciones (sort es estable).
- */
-function byMatchPrecedence(a, b) {
-  const kinds = (op) => op.path.split('/').filter(Boolean).map((segment) => (segment.startsWith('{') ? 1 : 0));
-  const [ka, kb] = [kinds(a), kinds(b)];
-  for (let i = 0; i < Math.min(ka.length, kb.length); i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
-  return 0;
-}
-
-function mocksFile(model, service, ops) {
-  const file = apiFile(service, 'mocks.gen.ts');
-  const handlers = [...ops].sort(byMatchPrecedence).map((op) => {
-    const { status, body } = op.success;
-    const response =
-      body === null
-        ? `new HttpResponse(null, { status: ${status} })`
-        : `HttpResponse.json(${literal(body, '    ')}, { status: ${status} })`;
-    return `  // ${op.method} ${op.path} (${op.operationId})
-  http.${op.method.toLowerCase()}(apiUrl(${str(mockPath(op.path))}), () =>
-    ${response},
-  ),`;
-  });
-  return generated(
-    file,
-    `${HEADER(model.name)}import { http, HttpResponse } from 'msw/http';
-import { apiUrl } from ${str(relativeImport(file, 'src/common/lib/http.ts'))};
-
-/**
- * Mock of the "${service}" service: answers with the contract examples (or data derived from its
- * schemas). Only the operations the design uses are mocked.
- */
-export const ${camelCase(service)}Handlers = [
-${handlers.join('\n')}
-];
-`
   );
 }
 
@@ -404,13 +267,6 @@ export function formData(body: unknown): FormData {
 }
 `
   );
-}
-
-/** Primera query sin parámetros obligatorios: la que prueba el test de la capa HTTP. */
-export function probeQuery(model) {
-  return model.services
-    .flatMap((service) => usedOperations(model, service))
-    .find((op) => op.kind === 'query' && !paramsRequired(op) && op.success.body !== null) ?? null;
 }
 
 export async function apiFiles(model) {

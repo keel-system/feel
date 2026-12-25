@@ -3,32 +3,15 @@
 // use-<page>.gen.ts) pone el título y el texto de la miga actual; las migas salen de las rutas
 // (`breadcrumbTrail`) y se pintan en el layout con `useBreadcrumbs()`.
 
-import { breadcrumbOf, breadcrumbTrail } from '@feel-system/feel-core/gen';
-import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
-import { HEADER, generated, relativeImport, routerPath, str } from './render.js';
+import { breadcrumbTrail } from '@feel-system/feel-core/gen';
+import { localizedLiteral } from './i18n.js';
+import { generated, HEADER, routerPath } from './render.js';
+import { crumbLabel, localizedImport, needsHead, usesBreadcrumbs } from '@feel-system/feel-core/gen/code';
+export { needsHead, usesBreadcrumbs } from '@feel-system/feel-core/gen/code';
 
 export const HEAD_STORE = 'src/common/stores/head.store.ts';
 export const DOCUMENT_FILE = 'src/common/lib/document.ts';
 export const BREADCRUMBS_FILE = 'src/common/breadcrumbs.gen.ts';
-
-/** `import { localized } …` si la app ofrece varios idiomas (los textos de abajo son `localized({ … })`). */
-const localizedImport = (model, file) => (multiLocale(model) ? `\nimport { localized } from ${str(relativeImport(file, I18N_FILE))};` : '');
-
-/** El texto de la miga de una página en un idioma: su breadcrumb, si no su título (como breadcrumbOf). */
-function crumbLabel(page, texts) {
-  const own = texts.modules[page.module].pages[page.name];
-  const raw = page.spec.breadcrumb;
-  if (typeof raw === 'string' || raw?.label) return own.breadcrumb;
-  return page.spec.title ? own.title : breadcrumbOf(page.spec).label;
-}
-
-/** ¿Lleva la página un hook de cabecera? Si la app tiene plantilla de título, o la página título propio o miga con valor. */
-export const needsHead = (model, page) => Boolean(model.document || page.spec.document?.title || breadcrumbOf(page.spec).from);
-
-/** ¿Pinta migas el layout de alguna página? */
-export function usesBreadcrumbs(model) {
-  return model.layouts.some((layout) => layout.regions.some((r) => r.type === 'breadcrumbs'));
-}
 
 function headStoreFile(model) {
   return generated(

@@ -34,6 +34,7 @@ export { ANALYTICS_FILE, ANALYTICS_GEN_FILE, FEATURES_FILE, analyticsLib, featur
 export { DOCUMENT_FILE, needsHead } from './scaffold/head.js';
 export {
   Imports,
+  customFile,
   customSectionFiles,
   headHookName,
   hookName,
@@ -50,4 +51,4 @@ export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';
 // componen. El orden y el reparto en tandas son del diseño, no de la plataforma.
 export { MAX_PAGES_PER_UNIT, workUnits } from './scaffold/agent.js';
 // EVOLUTION.md tras un --refresh: el otro generador pasa su `target` (rutas de sus vistas y su nombre).
-export { EVOLUTION_FILE, REACT_TARGET, evolutionEntry, evolutionHeader } from './lib/evolution.js';
+export { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from '@feel-system/feel-core/gen/code';

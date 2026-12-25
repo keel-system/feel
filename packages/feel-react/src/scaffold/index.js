@@ -2,6 +2,7 @@
 // (salvo leer los tokens de los temas base de @feel-system/ui), así que check y build ven lo mismo.
 
 import { stackFileContent } from '@feel-system/feel-core/gen';
+import { GENERATOR } from '../lib/assets.js';
 import { acceptFiles } from './accept.js';
 import { agentFiles } from './agent.js';
 import { apiFiles } from './api.js';
@@ -13,7 +14,7 @@ import { layoutFiles } from './layouts.js';
 import { mockFiles } from './mocks.js';
 import { pageFiles } from './pages.js';
 import { projectFiles } from './project.js';
-import { HEADER, generated, provisionalNote } from './render.js';
+import { HEADER, generated, provisionalNote, rebrand } from './render.js';
 import { routerFiles } from './router.js';
 import { sectionFiles } from './sections.js';
 import { stateFiles } from './state.js';
@@ -126,5 +127,6 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     readme(model),
     generated('feel-stack.json', stackFileContent(stack))
   ];
-  return [...files, structureFile(model, files)];
+  // Los renderizadores compartidos (feel-core, gen/code) llevan la cabecera neutral: aquí, la de este generador.
+  return rebrand([...files, structureFile(model, files)], model.name, GENERATOR);
 }

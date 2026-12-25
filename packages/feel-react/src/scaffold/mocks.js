@@ -4,37 +4,10 @@
 // ejemplos del contrato (feel contract examples), fuera de public/: no se publican sin mocks.
 
 import fs from 'node:fs';
-import { camelCase } from '@feel-system/feel-core/gen';
 import { MEDIA_DIR } from './project.js';
-import { HEADER, apiFile, generated, literal, relativeImport, str } from './render.js';
+import { apiFile, generated, HEADER, literal, relativeImport, str } from './render.js';
 import { probeQuery, queryName } from './api.js';
-
-const HANDLERS = 'src/app/mocks.gen.ts';
-
-function handlersFile(model) {
-  const imports = model.services.map(
-    (s) => `import { ${camelCase(s)}Handlers } from ${str(relativeImport(HANDLERS, apiFile(s, 'mocks.gen.ts')))};`
-  );
-  const list = model.services.map((s) => `...${camelCase(s)}Handlers`).join(', ');
-  return generated(
-    HANDLERS,
-    `${HEADER(model.name)}${imports.length ? `${imports.join('\n')}\n\n` : ''}/** Every mocked backend operation, for the browser worker and the test server. */
-export const handlers = [${list}]${list ? '' : ' as const'};
-`
-  );
-}
-
-function serverFile(model) {
-  return generated(
-    'src/test/server.ts',
-    `${HEADER(model.name)}import { setupServer } from 'msw/node';
-import { handlers } from '../app/mocks.gen';
-
-/** Mocked backend of the tests. Override one operation in a test with server.use(...). */
-export const server = setupServer(...handlers);
-`
-  );
-}
+import { handlersFile, serverFile } from '@feel-system/feel-core/gen/code';
 
 function apiTest(model) {
   const op = probeQuery(model);

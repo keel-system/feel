@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { HARNESSES, applyTokens, emitHarnessFiles } from '@feel-system/feel-core';
+import { workUnits, MAX_PAGES_PER_UNIT } from '@feel-system/feel-core/gen/code';
 import { SKILL, assetsDir } from '../lib/assets.js';
 import { DEPENDENCIES, DEV_DEPENDENCIES } from '../lib/stack-catalog.js';
 import { locateUi } from '../lib/ui-source.js';
@@ -27,6 +28,7 @@ import { multiLocale } from './i18n.js';
 import { HEADER, generated, layoutFile, pageFile, provisionalNote } from './render.js';
 import { pageHookFile } from './pages.js';
 
+export { MAX_PAGES_PER_UNIT, workUnits };
 export const DOCS_DIR = 'docs/feel';
 export const CONVENTIONS = ['components.md', 'styling.md', 'state.md', 'data.md', 'forms.md'];
 export const AGENTS = ['feel-react-builder.md', 'feel-react-code-reviewer.md', 'feel-react-design-reviewer.md'];
@@ -69,31 +71,6 @@ const specPath = (model, file) => `../../${model.relative(file)}`;
 const code = (text) => `\`${text}\``;
 const figmaOf = (reference) => reference?.figma ?? (reference?.image ? `image: ${reference.image}` : '—');
 
-/** Páginas por agente: un módulo más grande se reparte en tandas consecutivas (el contexto de un agente crece). */
-export const MAX_PAGES_PER_UNIT = 6;
-
-/**
- * Unidades de trabajo, en el orden en que se componen: el shell (tema, layouts de la app, common) y cada
- * módulo en el orden de la navegación (después, los que no están en ella). Así cada módulo hereda las
- * variantes que crearon los anteriores.
- */
-export function workUnits(model) {
-  const names = [...new Set([...model.navigation.map((n) => n.module), ...model.modules.map((m) => m.name)])];
-  const units = [{ id: 'shell', module: null, layouts: model.layouts.filter((l) => l.scope === 'app'), pages: [] }];
-  for (const module of names.map((name) => model.modules.find((m) => m.name === name)).filter(Boolean)) {
-    const layouts = model.layouts.filter((l) => l.scope === module.name);
-    const batches = Math.max(1, Math.ceil(module.pages.length / MAX_PAGES_PER_UNIT));
-    for (let i = 0; i < batches; i++) {
-      units.push({
-        id: batches > 1 ? `module ${module.name} (${i + 1}/${batches})` : `module ${module.name}`,
-        module: module.name,
-        layouts: i === 0 ? layouts : [],
-        pages: module.pages.slice(i * MAX_PAGES_PER_UNIT, (i + 1) * MAX_PAGES_PER_UNIT)
-      });
-    }
-  }
-  return units;
-}
 
 function unitsTable(model) {
   const rows = [];

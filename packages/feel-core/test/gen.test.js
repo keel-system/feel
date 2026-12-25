@@ -478,10 +478,15 @@ test('customReadOf: qué lee un custom, sin saber quién lo pinta', () => {
 
 test('gen/ es neutral: no nombra frameworks ni librerías de interfaz', () => {
   const dir = path.join(here, '..', 'src', 'gen');
-  const banned = /\b(react|angular|vue|svelte|tailwind|zustand|tanstack|jsx|tsx)\b/i;
-  for (const file of fs.readdirSync(dir)) {
+  const banned = /\b(react|angular|vue|svelte|tailwind|zustand|tanstack|ngrx|jsx|tsx)\b/i;
+  // Los estilos sí son de todos los generadores web: @feel-system/ui es CSS sobre Tailwind (gen/code los explica).
+  const styles = /\btailwind\b/gi;
+  for (const file of fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js'))) {
+    const shared = file.split(path.sep)[0] === 'code';
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
-    const hit = text.split('\n').find((line) => banned.test(line) && !line.includes('Regla: nada de este directorio'));
+    const hit = text
+      .split('\n')
+      .find((line) => banned.test(shared ? line.replace(styles, '') : line) && !line.includes('Regla: nada de este directorio'));
     assert.equal(hit, undefined, `${file}: ${hit}`);
   }
 });

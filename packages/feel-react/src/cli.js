@@ -3,8 +3,8 @@ import { Command } from 'commander';
 import pc from 'picocolors';
 import { packageVersion } from './lib/assets.js';
 import { exportFigma } from '@feel-system/feel-core';
-import { build } from './commands/build.js';
-import { plan } from './commands/plan.js';
+import { buildProject, planProject } from '@feel-system/feel-core/gen/code';
+import { generator } from './lib/generator.js';
 
 /** Los errores esperados (app inexistente, proyecto ya generado…) se dicen en una línea, sin traza. */
 const run = (fn) => async (...args) => {
@@ -34,7 +34,7 @@ program
   .option('--accept-unready', 'genera aunque `feel validate --ready` falle (queda estampado)', false)
   .option('--accept-unapproved', 'genera aunque el diseño haya cambiado después de `feel approve` (queda estampado)', false)
   .option('--ui <modo>', 'de dónde sale @feel-system/ui: registry (npm), vendor (empaquetado en vendor/) o link (carpeta local); se guarda en feel-stack.json')
-  .action(run((app, options) => build(app, options)));
+  .action(run((app, options) => buildProject(generator, app, options)));
 
 program
   .command('check')
@@ -43,7 +43,7 @@ program
   .option('--accept-unready', 'evalúa como lo haría build --accept-unready', false)
   .option('--accept-unapproved', 'evalúa como lo haría build --accept-unapproved', false)
   .option('--ui <modo>', 'evalúa con ese origen de @feel-system/ui (registry, vendor o link)')
-  .action(run((app, options) => build(app, { ...options, check: true })));
+  .action(run((app, options) => buildProject(generator, app, { ...options, check: true })));
 
 program
   .command('plan')
@@ -51,7 +51,7 @@ program
   .argument('[app]', 'specs/<app> o el nombre de la app')
   .option('--figma', 'pinta también cada página sobre su frame de Figma (FIGMA_TOKEN)', false)
   .option('--open', 'abre el visor en el navegador', false)
-  .action(run((app, options) => plan(app, options)));
+  .action(run((app, options) => planProject(generator, app, options)));
 
 program
   .command('figma')

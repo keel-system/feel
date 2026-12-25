@@ -10,31 +10,21 @@
 //   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee
 //     una operación, su hook se genera como el de las demás secciones y el componente ya lo usa.
 
-import { SESSION_FIELDS, allFields, breadcrumbOf, camelCase, childRoutes, collectionKeys, collectionOf, collectionQuery, conditionExpressions, confirmOf, customReadOf, downloadName, emptyValue, liveDataOf, optimisticOf, pageRecord, paginationOf, parseCondition, fieldRules, formFields, parseExpression, pascalCase, recordKey, remoteParam, rowLinkOf, readState, sectionTexts, stateChange, templateParts, valueType, words } from '@feel-system/feel-core/gen';
-import { keysVar, mutationName, queryName } from './api.js';
-import { AUTH_FILE, SIGN_OUT_FILE, authOf } from './auth.js';
-import { conditionCode, conditionUses, conditionsFile, dependsOn, importConditionHelpers, sectionConditions, usesConditions } from './conditions.js';
+import { allFields, breadcrumbOf, camelCase, childRoutes, collectionOf, customReadOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, pageRecord, paginationOf, parseExpression, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange, templateParts, words } from '@feel-system/feel-core/gen';
+import { mutationName, queryName } from './api.js';
+import { AUTH_FILE, authOf, SIGN_OUT_FILE } from './auth.js';
+import { conditionCode, conditionsFile, conditionUses, dependsOn, importConditionHelpers, usesConditions } from './conditions.js';
 import { styleToVariants } from './common.js';
 import { infiniteOf, infiniteQueryName, pagingLibFile, pagingLiteral } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
 import { ERRORS_FILE, reportsErrors } from './errors.js';
-import { ANALYTICS_GEN_FILE, FEATURES_FILE, featureCode, trackCall } from './features.js';
-import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
-import { CLIENT_STATE_FILE, stateHookName, stateIn, stateRead, stateStoreFile, stateVar } from './state.js';
-import { OPTIMISTIC_FILE, REALTIME_FILE, optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
+import { ANALYTICS_GEN_FILE, featureCode, FEATURES_FILE, trackCall } from './features.js';
+import { stateHookName, stateIn, stateRead, stateStoreFile, stateVar } from './state.js';
+import { OPTIMISTIC_FILE, optimisticLibFile, REALTIME_FILE, realtimeLibFile, usesOptimistic, usesRealtime, withLiveOptions } from './live.js';
 import { WEB } from './platform.js';
-import {
-  HEADER,
-  generated,
-  literal,
-  messagesFile,
-  pageComponent,
-  pageDir,
-  pageFile,
-  relativeImport,
-  seed,
-  str
-} from './render.js';
+import { generated, HEADER, literal, messagesFile, pageComponent, pageDir, pageFile, seed, str } from './render.js';
+import { actionKeys, alwaysSent, childOf, collectionOptions, collectionRows, COLLECTIONS, COLUMNS_FILE, columnsLibFile, conditional, confirmTone, defaultValue, fieldSchema, formSchemaFile, Imports, literalEntry, messagesFor, navigateTarget, nestedLiteral, objKey, operationArgs, operationPrefix, optimisticChange, pageKey, pageReads, pageSearch, pageSections, paginated, pickedFile, prop, readOf, RECORDS, routeParamsOf, sectionKey, SORT_FILE, sortArgument, sortKey, sortLibFile, stateUpdate, stepKey, tabKey, todoComment, valueOf, zodObject } from '@feel-system/feel-core/gen/code';
+export { Imports, messagesFor, pageNeeds, pageSearch } from '@feel-system/feel-core/gen/code';
 
 /** Dónde va `const values = useWatch(…)` en un formulario: se resuelve al final, cuando se sabe si algo lo lee. */
 const WATCH_MARK = '  /* feel:watch */';
@@ -44,411 +34,24 @@ const humanize = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-/** `.name` o `['category.name']`: acceso a una clave de un objeto literal generado. */
-const prop = (key) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `.${key}` : `[${str(key)}]`);
-/** Clave de un objeto literal: `name` o `'category.name'`. */
-const objKey = (key) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : str(key));
-
 export const pageHookFile = (page) => `${pageDir(page)}/use-${page.name}.gen.ts`;
 
 /** Id de la ruta de TanStack Router de una página (con el layout sin path delante). */
 export const pageRouteId = (page) => WEB.router.routeId(page);
 
 /** El router de los hooks (plataforma): TanStack Router en la web. */
-const routerOf = (ctx) => ctx.platform?.router ?? WEB.router;
+const routerOf = (ctx) => ctx.platform.router;
 
-/**
- * El archivo elegido en un campo file (plataforma; File en la web): `type()` da su tipo (importándolo si no es
- * global) y `schema(message)` su schema Zod, con sus imports.
- */
-function fileOf(ctx, imports) {
-  const file = ctx.platform?.file ?? WEB.file;
-  return {
-    type: () => (file.from ? imports.add(file.from, file.type, { type: true }) : file.type),
-    schema: (message) => file.schema(message, imports)
-  };
-}
-
-const COLLECTIONS = new Set(['table', 'list', 'cards']);
-const RECORDS = new Set(['detail', 'stats']);
 const RENDERERS = new Set(['Section', 'FormSection', 'TableSection', 'ListSection', 'CardsSection', 'DetailSection', 'StatsSection', 'ChartSection', 'HeroSection', 'ContentSection', 'TabsSection']);
-const RESERVED = new Set(['text', 'texts', 'route', 'params', 'search', 'navigate', 'navigateSearch', 'queryClient', 'data', 'rows', 'alert', 'setAlert', 'form', 'options', 'roles', 'values', 'row', 'mutation', 'submit', 'reload', 'confirm', 'common', 'user', 'signOut', 'back', 'selected', 'setSelected', 'allColumns', 'chosenColumns', 'setColumns']);
 const SESSION_STORE = 'src/common/stores/session.store.ts';
 /** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de useWatch). */
 const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search', state: stateVar };
 const visibleHookName = (section) => `use${pascalCase(section.id)}Visible`;
-/** Una condición declarada que no es un `true` fijo (`visible: true` es lo mismo que no ponerla). */
-const conditional = (raw) => raw !== undefined && raw !== true;
-
-/** Una subruta de la página (D5): el modal con route o la pestaña routed de ese id, o null. */
-const childOf = (page, kind, id) => childRoutes(page).find((c) => c.kind === kind && c.id === id) ?? null;
 const childRouteVar = (child) => camelCase(`${child.id}-${child.kind}-route`);
-/** Los parámetros de ruta que ve una sección: los de la página y, en un modal con route, los suyos. */
-const routeParamsOf = (ctx) => ctx.routeParams ?? ctx.page.routeParams;
-
-/** Todas las secciones de una página, con dónde están (pestaña, modal). */
-function pageSections(page) {
-  const out = [];
-  const walk = (sections, place) => {
-    for (const section of sections ?? []) {
-      out.push({ section, ...place });
-      for (const tab of section.tabs ?? []) walk(tab.sections, { modal: place.modal, tab: `${section.id}/${tab.id}` });
-    }
-  };
-  walk(page.spec.sections, { modal: null, tab: null });
-  for (const modal of page.spec.modals ?? []) walk(modal.sections, { modal: modal.id, tab: null });
-  return out;
-}
-
-const sectionKey = (section) => camelCase(section.id);
-const pageKey = (section) => collectionKeys(section).page;
-/** El search param del orden de una colección (D4): `-price`, como en la URL. */
-const sortKey = (section) => collectionKeys(section).sort;
-/** Una colección por páginas (anterior / siguiente): la página va en la URL. El scroll infinito no la lleva. */
-const paginated = (section) => COLLECTIONS.has(section.type) && paginationOf(section)?.mode === 'pages';
-/** El orden y la búsqueda de una colección (D4), o los dos null si no es una colección. */
-const collectionOptions = (section, op = null) => (COLLECTIONS.has(section.type) ? collectionQuery(section, op) : { sort: null, search: null });
-const tabKey = (section) => `${sectionKey(section)}Tab`;
-/** El search param del paso de un asistente (steps). */
-const stepKey = (section) => `${sectionKey(section)}Step`;
 export const hookName = (section) => `use${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
 function viewName(section) {
   const name = `${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
   return RENDERERS.has(name) ? `Page${name}` : name;
-}
-
-/** Todas las expresiones `query.<x>` que usa una página (params de secciones, acciones, outcomes). */
-function queryReferences(page) {
-  const names = new Set();
-  const scan = (params) => {
-    for (const value of Object.values(params ?? {})) {
-      const parsed = parseExpression(value);
-      if (parsed.source === 'query') names.add(parsed.name);
-    }
-  };
-  for (const { section } of pageSections(page)) {
-    scan(section.params);
-    scan(section.defaults?.params);
-    for (const field of allFields([...(section.fields ?? []), ...(section.filters ?? [])])) scan(field.options?.params);
-    for (const action of [...(section.actions ?? []), ...(section.rowActions ?? [])]) {
-      scan(action.params);
-      scan(action.on?.success?.params);
-      scan(action.on?.error?.params);
-    }
-    scan(section.on?.success?.params);
-    scan(section.on?.error?.params);
-    for (const raw of sectionConditions(section)) {
-      for (const expr of conditionExpressions(parseCondition(raw))) if (expr.source === 'query') names.add(expr.name);
-    }
-  }
-  return names;
-}
-
-/**
- * Search params de una página como [clave, schema Zod]: los `params` con `in: query`, los filtros
- * de sus colecciones, su búsqueda, su orden, la página de cada colección paginada, la pestaña activa de cada
- * `tabs` y, en el login, la página a la que volver (`redirect`).
- * El router los valida (validateSearch) y los hooks los leen: la URL es compartible.
- */
-export function pageSearch(page) {
-  const entries = new Map();
-  for (const name of page.queryParams) entries.set(name, 'z.string().optional()');
-  for (const name of queryReferences(page)) entries.set(name, 'z.string().optional()');
-  for (const { section } of pageSections(page)) {
-    for (const filter of section.filters ?? []) entries.set(filter.name, 'z.string().optional()');
-    const { sort, search } = collectionOptions(section);
-    if (search) entries.set(search.param, 'z.string().optional()');
-    if (sort) entries.set(sortKey(section), 'z.string().optional()');
-    if (paginated(section)) {
-      entries.set(pageKey(section), 'z.number().int().positive().optional().catch(undefined)');
-    }
-    if (section.type === 'tabs' && !(section.routed && page.spec.sections.includes(section))) entries.set(tabKey(section), 'z.string().optional()');
-    if (section.type === 'form' && section.steps?.length) entries.set(stepKey(section), 'z.string().optional()');
-  }
-  if (page.login) entries.set('redirect', 'z.string().optional()');
-  return [...entries.entries()];
-}
-
-// ---------------------------------------------------------------------------------------------
-// Expresiones: de un valor del DSL (route.id, item.id, form.name, literal) a TypeScript. Es el único
-// traductor: params de secciones, acciones, opciones y outcomes pasan todos por valueOf.
-// ---------------------------------------------------------------------------------------------
-
-/** Texto (ruta, query) o valor (fila, formulario) → el tipo que espera el contrato. */
-function coerce(expr, kind, from) {
-  const type = kind?.type;
-  if (from === 'text') {
-    const optional = expr.startsWith('search.');
-    if (type === 'integer' || type === 'number') return optional ? `(${expr} === undefined ? undefined : Number(${expr}))` : `Number(${expr})`;
-    if (type === 'boolean') return optional ? `(${expr} === undefined ? undefined : ${expr} === 'true')` : `${expr} === 'true'`;
-    // Un search param es texto libre de la URL; el contrato solo admite sus valores (enum): fuera de ellos, no se envía.
-    if (optional && kind?.enum?.every((v) => typeof v === 'string')) {
-      return `([${kind.enum.map((v) => str(v)).join(', ')}] as const).find((value) => value === ${expr})`;
-    }
-    return expr;
-  }
-  if (type === 'string' && !kind.enum) return `String(${expr})`;
-  return expr;
-}
-
-/**
- * Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí: el llamante lo deja
- * como TODO(feel). session.* lee el usuario de la sesión y state.* el estado de cliente (D8), suscrito en el hook;
- * env.* es una raíz reservada sin generación.
- */
-function valueOf(raw, kind, scope, ctx) {
-  const parsed = parseExpression(raw);
-  switch (parsed.source) {
-    case 'route':
-      if (!routeParamsOf(ctx).includes(parsed.name)) return null;
-      ctx.uses.params = true;
-      return coerce(`params.${parsed.name}`, kind, 'text');
-    case 'query':
-      ctx.uses.search = true;
-      return coerce(`search.${parsed.name}`, kind, 'text');
-    case 'item':
-      return scope.row ? coerce(`${scope.row}.${parsed.name}`, kind, 'value') : null;
-    case 'form':
-      if (!scope.values) return null;
-      if (scope.watch) {
-        // Un valor del formulario mientras se edita (useWatch): sin tipo, se convierte al del contrato.
-        const raw = `fieldValue(${scope.values}, ${str(parsed.name)})`;
-        if (kind?.type === 'integer' || kind?.type === 'number') return `Number(${raw})`;
-        if (kind?.type === 'boolean') return `${raw} === true`;
-        return kind?.enum ? `String(${raw}) as never` : `String(${raw})`;
-      }
-      return coerce(`${scope.values}.${parsed.name}`, kind, 'value');
-    case 'session':
-      if (!ctx.model.auth || parsed.path.length > 1 || !SESSION_FIELDS.includes(parsed.name)) return null;
-      ctx.uses.session = true;
-      return coerce(`(user?.${parsed.name} ?? ${['roles', 'permissions'].includes(parsed.name) ? '[]' : "''"})`, kind, 'value');
-    case 'selection':
-      // Las filas seleccionadas de la tabla (bulkActions): sus rowKey.
-      return scope.selection && parsed.name === 'ids' ? scope.selection : null;
-    case 'state': {
-      const read = stateRead(ctx.model, ctx.page, parsed, (ctx.uses.state ??= new Set()));
-      return read === null ? null : coerce(read, kind, 'value');
-    }
-    case 'env':
-      return null;
-    default:
-      return kind?.type === 'string' && typeof parsed.value !== 'string' ? str(String(parsed.value)) : literal(parsed.value);
-  }
-}
-
-/**
- * Argumentos de una operación: `{ path, query }` desde los `params` declarados y, si faltan, por
- * nombre (un :id de la ruta, un filtro o search param, el campo de la fila, la página).
- * Devuelve el literal de params, las entradas de cuerpo y lo que no se pudo resolver.
- */
-function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, paging = null, sort = null } = {}) {
-  const path = [];
-  const query = [];
-  const body = [];
-  const todo = [];
-  const rowHas = (name) => scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample;
-  for (const name of op.pathParams) {
-    const kind = op.kinds?.path?.[name] ?? { type: 'string' };
-    let expr = given[name] !== undefined ? valueOf(given[name], kind, scope, ctx) : null;
-    if (expr === null && given[name] === undefined) {
-      if (routeParamsOf(ctx).includes(name)) expr = valueOf(`route.${name}`, kind, scope, ctx);
-      else if (rowHas(name)) expr = valueOf(`item.${name}`, kind, scope, ctx);
-    }
-    if (expr === null) {
-      todo.push(`path param "${name}"`);
-      expr = 'undefined as never';
-    }
-    path.push(`${objKey(name)}: ${expr}`);
-  }
-  for (const param of op.queryParams) {
-    const kind = op.kinds?.query?.[param.name];
-    let expr = null;
-    if (given[param.name] !== undefined) expr = valueOf(given[param.name], kind, scope, ctx);
-    else if (sort && param.name === sort.param) {
-      ctx.uses.search = true;
-      expr = kind?.enum ? `${sort.expr} as never` : sort.expr;
-    } else if (scope.term && param.name === 'q') expr = scope.term;
-    else if (ctx.search.has(param.name)) expr = valueOf(`query.${param.name}`, kind, scope, ctx);
-    else if (paging && param.name === paging.param && pageParam) {
-      ctx.uses.search = true;
-      expr = kind?.type === 'string' ? `String(search.${pageParam} ?? 1)` : `search.${pageParam} ?? 1`;
-    } else if (paging && param.name === paging.sizeParam && paging.pageSize) {
-      expr = kind?.type === 'string' ? str(String(paging.pageSize)) : String(paging.pageSize);
-    }
-    // Página a página (infinite): la página y su tamaño los pone withPage en cada petición.
-    if (paging?.mode === 'infinite' && [paging.param, paging.sizeParam].includes(param.name)) continue;
-    if (expr === null && param.required) {
-      todo.push(`query param "${param.name}"`);
-      expr = 'undefined as never';
-    }
-    if (expr !== null) query.push(`${objKey(param.name)}: ${expr}`);
-  }
-  const known = new Set([...op.pathParams, ...op.queryParams.map((q) => q.name)]);
-  for (const [name, raw] of Object.entries(given)) {
-    if (known.has(name) || !op.body?.properties.includes(name)) continue;
-    const expr = valueOf(raw, op.kinds?.body?.[name], scope, ctx);
-    if (expr !== null) body.push(`${objKey(name)}: ${expr}`);
-    else todo.push(`body field "${name}"`);
-  }
-  const parts = [path.length ? `path: { ${path.join(', ')} }` : null, query.length ? `query: { ${query.join(', ')} }` : null].filter(Boolean);
-  return { params: parts.length ? `{ ${parts.join(', ')} }` : null, body, todo };
-}
-
-/** Navegación a otra página: `{ to, params, search }` con los params de ruta que pide el destino. */
-function navigateTarget(ctx, ref, given = {}, scope = {}) {
-  const target = ctx.model.page(ref);
-  if (!target) return null;
-  const params = [];
-  const todo = [];
-  for (const name of target.routeParams) {
-    let raw = given[name];
-    if (raw === undefined && routeParamsOf(ctx).includes(name)) raw = `route.${name}`;
-    if (raw === undefined && scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample) raw = `item.${name}`;
-    const expr = raw === undefined ? null : valueOf(raw, { type: 'string' }, scope, ctx);
-    if (expr === null) todo.push(`route param "${name}" of ${ref}`);
-    params.push(`${objKey(name)}: ${expr ?? "''"}`);
-  }
-  const searchKeys = new Set(pageSearch(target).map(([key]) => key));
-  const search = Object.entries(given)
-    .filter(([name]) => !target.routeParams.includes(name) && searchKeys.has(name))
-    .map(([name, raw]) => `${objKey(name)}: ${valueOf(raw, { type: 'string' }, scope, ctx) ?? 'undefined'}`);
-  return {
-    to: str(routerOf(ctx).path(target.path)),
-    params: params.length ? `{ ${params.join(', ')} }` : null,
-    search: search.length ? `{ ${search.join(', ')} }` : null,
-    todo
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Importaciones de un archivo generado.
-// ---------------------------------------------------------------------------------------------
-
-export class Imports {
-  constructor(file) {
-    this.file = file;
-    this.map = new Map();
-  }
-
-  add(from, name, { type = false } = {}) {
-    const specifier = from.startsWith('src/') ? relativeImport(this.file, from) : from;
-    if (!this.map.has(specifier)) this.map.set(specifier, new Map());
-    const names = this.map.get(specifier);
-    if (!names.has(name) || !type) names.set(name, type && names.get(name) !== false);
-    return name;
-  }
-
-  render() {
-    const external = [...this.map.keys()].filter((s) => !s.startsWith('.')).sort();
-    const local = [...this.map.keys()].filter((s) => s.startsWith('.')).sort();
-    return [...external, ...local]
-      .map((specifier) => {
-        const entries = [...this.map.get(specifier).entries()].sort(([a], [b]) => a.localeCompare(b));
-        const allTypes = entries.every(([, type]) => type);
-        const names = entries.map(([name, type]) => (type && !allTypes ? `type ${name}` : name)).join(', ');
-        return `import ${allTypes ? 'type ' : ''}{ ${names} } from ${str(specifier)};`;
-      })
-      .join('\n');
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Textos: el catálogo del módulo (messages.gen.ts).
-// ---------------------------------------------------------------------------------------------
-
-function actionKeys(actions) {
-  const used = new Set();
-  return actions.map((action, index) => {
-    let key =
-      (action.id && camelCase(action.id)) ||
-      (action.kind === 'operation' && action.operation && camelCase(action.operation.split('.')[1])) ||
-      (action.kind === 'navigate' && action.to && camelCase(`go-${action.to.split('/').pop()}`)) ||
-      (action.kind === 'open' && action.to && camelCase(`open-${action.to}`)) ||
-      (action.kind === 'submit' && 'submit') ||
-      (action.kind === 'signOut' && 'signOut') ||
-      (action.kind === 'download' && action.operation && camelCase(`download-${action.operation.split('.')[1]}`)) ||
-      (['set', 'add', 'remove'].includes(action.kind) && /^state\./.test(action.to ?? '') && camelCase(`${action.kind}-${action.to.slice(6).replace(/\./g, '-')}`)) ||
-      `${action.kind}${index + 1}`;
-    if (action.kind === 'operation' && RESERVED.has(key)) key = `${key}Action`;
-    while (used.has(key)) key = `${key}${index + 1}`;
-    used.add(key);
-    return key;
-  });
-}
-
-/** Las acciones de una sección con las claves del hook (`actionKeys`) en lugar de las neutrales del árbol de textos. */
-function codeKeys(texts, section) {
-  const out = { ...texts };
-  for (const list of ['actions', 'rowActions', 'bulkActions']) {
-    if (!texts[list]) continue;
-    const keys = actionKeys(section[list]);
-    out[list] = Object.fromEntries(Object.values(texts[list]).map((value, i) => [keys[i], value]));
-  }
-  return out;
-}
-
-/** El catálogo de un módulo con la forma del código a partir del árbol de textos de un idioma (gen/texts.js). */
-function moduleMessages(module, texts) {
-  const own = texts.modules[module.name];
-  const pages = Object.fromEntries(
-    module.pages.map((page) => {
-      const t = own.pages[page.name];
-      const sections = Object.fromEntries(pageSections(page).map(({ section }) => [sectionKey(section), codeKeys(t.sections[section.id], section)]));
-      const modals = Object.fromEntries(Object.entries(t.modals ?? {}).map(([id, modal]) => [camelCase(id), modal]));
-      return [camelCase(page.name), { title: t.title, ...(t.document ? { document: t.document } : {}), sections, ...(Object.keys(modals).length ? { modals } : {}) }];
-    })
-  );
-  return { title: own.title, pages };
-}
-
-export function messagesFor(model, module) {
-  const file = messagesFile(module.name);
-  const value = localizedLiteral(model, (texts) => moduleMessages(module, texts));
-  const content = multiLocale(model)
-    ? `import { localized } from ${str(relativeImport(file, I18N_FILE))};
-
-/** Visible texts of the "${module.name}" module, taken from its spec and its translations (specs/${model.name}/i18n). */
-export const messages = ${value};
-`
-    : `/** Visible texts of the "${module.name}" module, taken from its spec. */
-export const messages = ${value} as const;
-`;
-  return generated(file, `${HEADER(model.name)}${content}`);
-}
-
-// ---------------------------------------------------------------------------------------------
-// Lógica: use-<page>.gen.ts
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Qué carga una sección: su operación de lectura resuelta, sus params, dónde está la colección y una fila. Un
- * formulario carga lo que lo prellena (`defaults`).
- */
-function readOf(ctx, section) {
-  if (section.type === 'form') {
-    const op = section.defaults?.operation ? ctx.model.operations.get(section.defaults.operation) : null;
-    return op?.kind === 'query' ? { op, params: section.defaults.params, collection: collectionOf(op.success.body) } : null;
-  }
-  if (section.type === 'custom') {
-    const read = customReadOf(ctx.model.operations, section);
-    return read ? { ...read, params: section.params } : null;
-  }
-  const op = section.operation ? ctx.model.operations.get(section.operation) : null;
-  if (!op || op.kind !== 'query' || ['hero', 'content', 'tabs'].includes(section.type)) return null;
-  return { op, params: section.params, collection: collectionOf(op.success.body) };
-}
-
-/** Las queries que la página carga al entrar (para el loader y para reload). */
-function pageReads(ctx) {
-  return pageSections(ctx.page)
-    .filter(({ modal }) => modal === null)
-    .map(({ section }) => ({ section, read: readOf(ctx, section) }))
-    .filter(({ read }) => read);
-}
-
-/** La clave de caché de todas las lecturas de una operación (con cualquier params): `[...catalogKeys.all, 'listProducts']`. */
-function operationPrefix(op, imports) {
-  return `[...${imports.add(`src/api/${op.service}/keys.gen.ts`, keysVar(op.service))}.all, ${str(op.operationId)}]`;
 }
 
 /** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
@@ -463,48 +66,6 @@ function readCall(ctx, section, read, imports) {
   }
   const name = imports.add(`src/api/${read.op.service}/queries.gen.ts`, queryName(read.op));
   return { call: `${name}(${args.params ?? ''})`, todo: args.todo, infinite: false };
-}
-
-/** src/common/lib/sort.ts: el orden de la URL (`-price`) como estado de una tabla y como lo espera el contrato. */
-const SORT_FILE = 'src/common/lib/sort.ts';
-
-/**
- * El orden que lleva la lectura de una colección (D4): `{ param, expr }` con el valor de la URL (o el `default`) en
- * el formato del contrato, o null si la sección no ordena o el contrato no tiene dónde recibirlo.
- */
-function sortArgument(section, op, imports) {
-  const { sort } = collectionOptions(section, op);
-  if (!sort?.param) return null;
-  const value = `search.${sortKey(section)}${sort.default ? ` ?? ${str(sort.default)}` : ''}`;
-  if (sort.format === 'signed') return { param: sort.param, expr: value };
-  return { param: sort.param, expr: `${imports.add(SORT_FILE, 'sortParam')}(${value}, ${str(sort.format)})` };
-}
-
-function sortLibFile(model) {
-  return generated(
-    SORT_FILE,
-    `${HEADER(model.name)}import type { SortState } from '../sections/section-types';
-
-/** A sort as the URL keeps it: "price" ascending, "-price" descending. */
-export function parseSort(text: string | undefined): SortState | null {
-  if (!text || text === '-') return null;
-  return text.startsWith('-') ? { field: text.slice(1), direction: 'desc' } : { field: text, direction: 'asc' };
-}
-
-/** The sort of a table as the URL keeps it. */
-export const sortText = (sort: SortState): string => (sort.direction === 'desc' ? \`-\${sort.field}\` : sort.field);
-
-/** A sort of the URL as the contract takes it: "price:desc" (colon) or "price,desc" (comma). */
-export function sortParam(text: string | undefined, format: 'colon' | 'comma'): string | undefined {
-  const sort = parseSort(text);
-  return sort ? \`\${sort.field}\${format === 'colon' ? ':' : ','}\${sort.direction}\` : undefined;
-}
-`
-  );
-}
-
-function todoComment(todo, indent) {
-  return todo.length ? `${indent}// TODO(feel): resolve ${todo.join(', ')} (not derivable from the spec).\n` : '';
 }
 
 /** El `catch` de una llamada y lo que hace al fallar: nombra el error si la política lo necesita (D9). */
@@ -556,63 +117,6 @@ function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
     }
   }
   return lines.map((l) => indent + l);
-}
-
-/**
- * Si un formulario envía siempre la propiedad `name` que su contrato exige: hay un campo con ese nombre, visible
- * siempre y sin `required` condicional (sin condición, el modelo lo hace obligatorio porque el contrato lo exige:
- * `fieldRules`). Un grupo o un prefijo (`name.x`) se da por enviado.
- */
-function alwaysSent(fields, name) {
-  const field = fields.find((f) => f?.name === name);
-  if (!field) return fields.some((f) => String(f?.name ?? '').startsWith(`${name}.`));
-  if (field.visible !== undefined && field.visible !== true) return false;
-  return !field.required || typeof field.required !== 'object';
-}
-
-/**
- * Las filas de una respuesta: `data.items`, con `?? []` si el contrato no garantiza esa propiedad del sobre
- * (`required` de su esquema); sin esquema conocido, como dice el ejemplo.
- */
-function collectionRows(base, collection, op) {
-  if (!collection.path) return base;
-  const required = op?.responseRequired;
-  const optional = Array.isArray(required) && !required.includes(collection.path);
-  return optional ? `(${base}${prop(collection.path)} ?? [])` : `${base}${prop(collection.path)}`;
-}
-
-/** Una entrada de un objeto literal emitido, con su coma; un comentario de una línea (un TODO) va sin ella. */
-const literalEntry = (line) => (line.endsWith(',') || /^\/\/[^\n]*$/.test(line.trimStart()) ? line : `${line},`);
-
-/**
- * Lo que una acción optimista (D6) cambia en la caché de la lectura de su sección: `{ key, items, change }` (la clave
- * de la operación, dónde están las filas y la llamada a withoutRow o patchRow), `{ todo }` si no se puede deducir, o
- * null si no es optimista.
- */
-function optimisticChange(ctx, state, section, action, op, args, imports) {
-  const what = optimisticOf(action, op);
-  if (!what) return null;
-  const read = COLLECTIONS.has(section.type) ? readOf(ctx, section) : null;
-  const field = read ? recordKey(read.collection.row) : null;
-  if (!read || !read.collection.found || !field) return { todo: 'optimistic: no rows of this section to change at once (no read, or rows without an id).' };
-  if (what.undecided) return { todo: `optimistic: ${action.operation} neither deletes nor sends fields of the row: declare optimistic.remove or optimistic.set.` };
-  state.queryClient = true;
-  const id = `String(row${prop(field)})`;
-  let change;
-  if (what.remove) change = `${imports.add(OPTIMISTIC_FILE, 'withoutRow')}(${str(field)}, ${id})`;
-  else {
-    const values = what.set
-      ? Object.entries(what.set).map(([name, value]) => `${objKey(name)}: ${value === null ? 'null' : typeof value === 'string' ? str(value) : String(value)}`)
-      : args.body.filter((entry) => what.body.some((name) => entry.startsWith(`${objKey(name)}:`)));
-    change = `${imports.add(OPTIMISTIC_FILE, 'patchRow')}(${str(field)}, ${id}, { ${values.join(', ')} })`;
-  }
-  return { key: operationPrefix(read.op, imports), items: read.collection.path ?? '', change };
-}
-
-/** El tono del diálogo de confirmar (D9): el de `confirm.tone` o, en un DELETE, error; sin argumento, el normal. */
-function confirmTone(action, op) {
-  const tone = confirmOf(action)?.tone ?? (op?.method === 'DELETE' ? 'error' : null);
-  return tone && tone !== 'default' ? `, ${str(tone)}` : '';
 }
 
 /** Entrada de una acción en lo que devuelve el hook. */
@@ -823,47 +327,6 @@ function storeHooks(ctx, ids, imports) {
   });
 }
 
-/** Un valor del DSL como valor de un tipo del estado de cliente: los objetos campo a campo (lo que falta, vacío). */
-function stateValueCode(ctx, raw, type, scope, todo) {
-  if (raw && typeof raw === 'object' && type.type === 'object') {
-    const fields = Object.entries(type.fields).map(([name, t]) => `${objKey(name)}: ${raw[name] === undefined ? inlineLiteral(emptyValue(t)) : stateValueCode(ctx, raw[name], t, scope, todo)}`);
-    return `{ ${fields.join(', ')} }`;
-  }
-  if (parseExpression(raw).source === 'literal') return inlineLiteral(raw);
-  const code = valueOf(raw, null, scope, ctx);
-  if (code === null) {
-    todo.push(`value "${raw}"`);
-    return 'undefined as never';
-  }
-  return { string: `String(${code})`, number: `Number(${code})`, boolean: `Boolean(${code})` }[type.type] ?? code;
-}
-
-/** Un valor JSON como literal de TS en una línea. */
-function inlineLiteral(value) {
-  if (value === null || typeof value !== 'object') return literal(value);
-  if (Array.isArray(value)) return `[${value.map(inlineLiteral).join(', ')}]`;
-  const entries = Object.entries(value).map(([k, v]) => `${objKey(k)}: ${inlineLiteral(v)}`);
-  return entries.length ? `{ ${entries.join(', ')} }` : '{}';
-}
-
-/**
- * Lo que recibe update del store en una acción set, add o remove (D8): `(state) => ({ items: addTo(…) })`, con los
- * objetos intermedios de un campo anidado copiados.
- */
-function stateUpdate(ctx, change, action, scope, imports, todo) {
-  const { path } = change.target;
-  const current = `state${path.map((segment) => `.${segment}`).join('')}`;
-  const value = () => stateValueCode(ctx, action.value, valueType(change), scope, todo);
-  let next;
-  if (change.kind === 'set') next = action.value === undefined ? inlineLiteral(emptyValue(change.target.type)) : value();
-  else if (change.kind === 'add') next = `${imports.add(CLIENT_STATE_FILE, 'addTo')}(${current}, ${value()}${change.key ? `, ${str(change.key)}` : ''})`;
-  else if (change.key) next = `${imports.add(CLIENT_STATE_FILE, 'removeBy')}(${current}, ${str(change.key)}, ${value()})`;
-  else next = `${imports.add(CLIENT_STATE_FILE, 'removeFrom')}(${current}, ${value()})`;
-  const nest = (i) => (i === path.length - 1 ? `${path[i]}: ${next}` : `${path[i]}: { ...state.${path.slice(0, i + 1).join('.')}, ${nest(i + 1)} }`);
-  const fields = nest(0);
-  return `(${/\bstate\b/.test(fields) ? 'state' : ''}) => ({ ${fields} })`;
-}
-
 function actionsBlock(ctx, state, section, list, { textBase, scope, imports, indent }) {
   const actions = section[list] ?? [];
   if (!actions.length) return null;
@@ -874,164 +337,9 @@ function actionsBlock(ctx, state, section, list, { textBase, scope, imports, ind
   return `${indent}${list}: {\n${entries.join('\n')}\n${indent}},`;
 }
 
-/** Schema Zod de un campo: reglas del spec + tipo del contrato (enum, entero…). */
-function fieldSchema(field, rules, kind, state) {
-  const v = rules;
-  const custom = v.message ? str(v.message) : null;
-  const withMessage = (call, args) => `.${call}(${[args, custom].filter((x) => x !== null && x !== '').join(', ')})`;
-  let schema;
-  let optionalWrap = !v.required;
-  const upload = rules.upload;
-  if (rules.valueType === 'file' && !upload?.operation) {
-    // Un archivo que viaja en el cuerpo multipart del formulario: el File (o los File) tal cual.
-    const picked = fileOf(state.ctx, state.imports);
-    if (upload?.multiple) {
-      state.common = true;
-      return `z.array(${picked.schema(null)})${v.required ? `.min(1, ${custom ?? 'common.required'})` : ''}`;
-    }
-    if (!v.required) return `${picked.schema(null)}.optional()`;
-    state.common = true;
-    return picked.schema(custom ?? 'common.required');
-  }
-  if (rules.valueType === 'file' && upload.multiple) {
-    // Varios archivos subidos aparte: la lista de sus referencias.
-    state.common = true;
-    return `z.array(z.string())${v.required ? `.min(1, ${custom ?? 'common.required'})` : ''}`;
-  }
-  if (rules.valueType === 'list' || rules.valueType === 'rows') {
-    // Una lista (multiselect) o las filas de un repeater: min y max cuentan elementos; obligatoria, al menos uno.
-    const item =
-      rules.valueType === 'rows'
-        ? zodObject(formFields(field.fields).map((child) => [child.name, fieldSchema(child, rules.rows.find((r) => r.name === child.name), undefined, state)]), '  ')
-        : kind?.items?.enum && kind.items.type === 'string'
-          ? `z.enum([${kind.items.enum.map((e) => str(e)).join(', ')}])`
-          : 'z.string()';
-    schema = `z.array(${item})`;
-    if (v.min !== null) schema += withMessage('min', v.min);
-    else if (v.required) {
-      state.common = true;
-      schema += `.min(1, ${custom ?? 'common.required'})`;
-    }
-    if (v.max !== null) schema += withMessage('max', v.max);
-    return schema;
-  }
-  if (rules.valueType === 'daterange') {
-    state.helpers.add('dateRange');
-    return `dateRange(${v.required ? 'true' : ''})`;
-  }
-  if (kind?.enum && kind.type === 'string' && field.widget !== 'text') {
-    state.helpers.add('choice');
-    schema = `choice([${kind.enum.map((e) => str(e)).join(', ')}])`;
-  } else if (kind?.type === 'integer' || kind?.type === 'number' || rules.valueType === 'number') {
-    state.helpers.add('number');
-    let chain = 'n';
-    if (kind?.type === 'integer') chain += withMessage('int', '');
-    if (v.min !== null) chain += withMessage('min', v.min);
-    if (v.max !== null) chain += withMessage('max', v.max);
-    schema = chain === 'n' ? 'number()' : `number((n) => ${chain})`;
-  } else if (kind?.type === 'boolean' || rules.valueType === 'boolean') {
-    if (v.required) {
-      state.common = true;
-      schema = `z.boolean().refine((value) => value, ${custom ?? 'common.required'})`;
-    } else schema = 'z.boolean()';
-    optionalWrap = false;
-  } else {
-    state.helpers.add('text');
-    schema = 'text()';
-    if (v.required) {
-      state.common = true;
-      schema += `.min(1, ${custom ?? 'common.required'})`;
-    }
-    if (v.minLength !== null) schema += withMessage('min', v.minLength);
-    if (v.maxLength !== null) schema += withMessage('max', v.maxLength);
-    if (v.pattern) schema += withMessage('regex', `new RegExp(${str(v.pattern)})`);
-    if (rules.valueType === 'email' || kind?.format === 'email') schema += `.pipe(z.email(${custom ?? ''}))`;
-    else if (rules.valueType === 'url' || kind?.format === 'uri') schema += `.pipe(z.url(${custom ?? ''}))`;
-  }
-  const remote = rules.remote ? state.ctx.model.operations.get(rules.remote.operation) : null;
-  const param = remote ? remoteParam(field, remote) : null;
-  if (remote?.kind === 'query' && param) {
-    // validation.remote (D3): el servidor dice si vale (2xx) o no (4xx); se pregunta con el valor ya válido aquí.
-    // Con el cliente tipado, sin caché: la respuesta de ayer no dice si el nombre está libre hoy.
-    state.helpers.add('remoteValid');
-    const client = state.imports.add(`src/api/${remote.service}/client.gen.ts`, `${camelCase(remote.service)}Api`);
-    state.imports.add('src/common/lib/http.ts', 'request');
-    schema += `.refine((value) => remoteValid(() => request(${client}.GET(${str(remote.path)}, { params: { query: { ${objKey(param)}: String(value) } } }))), ${str(rules.remote.message)})`;
-  }
-  if (optionalWrap) {
-    state.helpers.add('optional');
-    return `optional(${schema})`;
-  }
-  return schema;
-}
-
-function defaultValue(field, rules) {
-  if (field.default !== undefined) return literal(field.default);
-  if (rules.valueType === 'boolean') return 'false';
-  if (rules.valueType === 'file') return rules.upload?.multiple ? '[]' : rules.upload?.operation ? "''" : null;
-  if (rules.valueType === 'list' || rules.valueType === 'rows') return '[]';
-  if (rules.valueType === 'daterange') return "{ from: '', to: '' }";
-  return "''";
-}
-
-/** Árbol de nombres con punto (address.street) → { address: { street } }: el valor anidado que se envía. */
-function nest(entries) {
-  const tree = new Map();
-  for (const [name, value] of entries) {
-    const keys = String(name).split('.');
-    let node = tree;
-    for (const key of keys.slice(0, -1)) {
-      if (!(node.get(key) instanceof Map)) node.set(key, new Map());
-      node = node.get(key);
-    }
-    node.set(keys.at(-1), value);
-  }
-  return tree;
-}
-
-/** z.object({ … }) de [nombre, schema], con los nombres con punto anidados. */
-function zodObject(entries, indent = '') {
-  const render = (tree, pad) =>
-    `z.object({\n${[...tree].map(([key, value]) => `${pad}  ${objKey(key)}: ${value instanceof Map ? render(value, `${pad}  `) : value},`).join('\n')}\n${pad}})`;
-  return render(nest(entries), indent);
-}
-
-/** Objeto literal en una línea de [nombre, expresión], con los nombres con punto anidados. */
-function nestedLiteral(entries) {
-  const render = (tree) => `{ ${[...tree].map(([key, value]) => `${objKey(key)}: ${value instanceof Map ? render(value) : value}`).join(', ')} }`;
-  return render(nest(entries));
-}
-
 const UI_STORE = 'src/common/stores/ui.store.ts';
-/** src/common/lib/columns.ts: qué columnas se ven, con la elección del usuario (columns[].toggleable). */
-const COLUMNS_FILE = 'src/common/lib/columns.ts';
 /** src/common/lib/download.ts: una lectura que se guarda como archivo (kind: download). */
 const DOWNLOAD_FILE = 'src/common/lib/download.ts';
-
-function columnsLibFile(model) {
-  return generated(
-    COLUMNS_FILE,
-    `${HEADER(model.name)}import type { ColumnChoice, ColumnConfig } from '../sections/section-types';
-
-/** The columns shown: a toggleable one if the user chose it (or, without a choice, unless it starts hidden). */
-export function shownColumns(columns: readonly ColumnConfig[], chosen: readonly string[] | undefined): ColumnConfig[] {
-  return columns.filter((column) => (column.toggleable && chosen ? chosen.includes(column.field) : !column.hidden));
-}
-
-/** The toggleable columns and whether each one shows now. */
-export function columnChoices(columns: readonly ColumnConfig[], chosen: readonly string[] | undefined): ColumnChoice[] {
-  const shown = shownColumns(columns, chosen);
-  return columns.filter((column) => column.toggleable).map((column) => ({ field: column.field, label: column.label, visible: shown.includes(column) }));
-}
-
-/** The choice after showing or hiding one column. */
-export function toggleColumn(columns: readonly ColumnConfig[], chosen: readonly string[] | undefined, field: string): string[] {
-  const visible = columnChoices(columns, chosen).filter((column) => column.visible).map((column) => column.field);
-  return visible.includes(field) ? visible.filter((name) => name !== field) : [...visible, field];
-}
-`
-  );
-}
 
 function downloadLibFile(model) {
   return generated(
@@ -1097,7 +405,7 @@ function fileConfig(ctx, upload, imports) {
   imports.add('src/common/lib/record.ts', 'fieldValue');
   imports.add('src/common/lib/record.ts', 'textOf');
   parts.push(
-    `upload: (file: ${fileOf(ctx, imports).type()}, onProgress: (fraction: number) => void) => uploadFile(${str(op.method)}, ${str(op.path)}, ${str(part)}, file, onProgress).then((response) => textOf(fieldValue(response ?? {}, ${str(upload.value)})))`
+    `upload: (file: ${pickedFile(ctx, imports).type()}, onProgress: (fraction: number) => void) => uploadFile(${str(op.method)}, ${str(op.path)}, ${str(part)}, file, onProgress).then((response) => textOf(fieldValue(response ?? {}, ${str(upload.value)})))`
   );
   return parts;
 }
@@ -2452,7 +1760,7 @@ ${screenCode}${components.length ? `\n${components.join('\n')}` : ''}`;
 
 /** Loader de la ruta de una página: las mismas queryOptions que sus hooks (misma clave de caché). */
 export function pageLoader(model, page, imports) {
-  const ctx = { model, page, search: new Map(pageSearch(page)), uses: { params: false, search: false } };
+  const ctx = { model, page, platform: WEB, search: new Map(pageSearch(page)), uses: { params: false, search: false } };
   const calls = pageReads(ctx).map(({ section, read }) => {
     ctx.uses = { params: false, search: false };
     const { call, todo, infinite } = readCall(ctx, section, read, imports);
@@ -2475,7 +1783,7 @@ function pagesTest(model) {
   const pages = model.pages.filter((p) => p.access === 'public' && p.routeParams.length === 0 && p.path !== '/');
   const cases = pages.map((page) => {
     const title = page.title ?? humanize(page.name);
-    const ctx = { model, page, search: new Map(pageSearch(page)), uses: {} };
+    const ctx = { model, page, platform: WEB, search: new Map(pageSearch(page)), uses: {} };
     const read = pageReads(ctx).find(({ section }) => section.type === 'table');
     let rowCheck = '';
     if (read && read.read.collection.row) {
@@ -2500,68 +1808,6 @@ ${cases.join('\n\n')}
 `
   );
 }
-
-/** src/common/lib/form-schema.ts: piezas de los schemas Zod de los formularios generados. */
-function formSchemaFile(model) {
-  const remote = model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.validation?.remote)));
-  return generated(
-    'src/common/lib/form-schema.ts',
-    `${HEADER(model.name)}import { z } from 'zod';
-import { messages } from '../messages';${remote ? "\nimport { ApiError } from './http';" : ''}
-
-const blank = (value: unknown) => value === '' || value === null || value === undefined;
-const required = { error: (issue: { input: unknown }) => (issue.input === undefined ? messages.required : messages.invalid) };
-
-/** Text of an input, trimmed. Chain the rules of the design: text().min(1).max(80). */
-export const text = () => z.string(required).trim();
-
-/** Number of an input: '' is missing, '12' is 12. Its rules go in \`rules\`: number((n) => n.int().min(0)). */
-export const number = (rules: (schema: z.ZodNumber) => z.ZodNumber = (schema) => schema) =>
-  z.preprocess((value) => (blank(value) ? undefined : Number(value)), rules(z.number(required)));
-
-/** One of the values of an enum of the contract; '' (nothing chosen yet) is missing. */
-export const choice = <const T extends readonly [string, ...string[]]>(values: T) =>
-  z.preprocess((value) => (blank(value) ? undefined : value), z.enum(values, required));
-
-/** An optional value: an empty input is sent as undefined, never as ''. */
-export const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (blank(value) ? undefined : value), schema.optional());
-${
-  usesWidget(model, 'daterange')
-    ? `
-const range = (required: boolean) =>
-  z
-    .object({ from: required ? text().min(1, messages.required) : text(), to: required ? text().min(1, messages.required) : text() })
-    .refine((value) => !value.from || !value.to || value.from <= value.to, { path: ['to'], message: messages.invalid });
-
-/** A date range { from, to } (daterange): "to" is not before "from". Required, both; if not, an empty one is sent as undefined. */
-export const dateRange = (required = false) =>
-  required ? range(true) : range(false).transform((value) => (value.from || value.to ? value : undefined));
-`
-    : ''
-}${
-  remote
-    ? `
-/**
- * A check the server answers (validation.remote): a success is valid, a 4xx is not. Without a server (network,
- * 5xx) the value is taken as valid: the submit is checked again there.
- */
-export async function remoteValid(check: () => Promise<unknown>): Promise<boolean> {
-  try {
-    await check();
-    return true;
-  } catch (error) {
-    return !(error instanceof ApiError && error.status >= 400 && error.status < 500);
-  }
-}
-`
-    : ''
-}`
-  );
-}
-
-/** ¿Usa algún formulario de la app este widget (también dentro de un group o un repeater)? */
-const usesWidget = (model, widget) =>
-  model.pages.some((page) => pageSections(page).some(({ section }) => allFields(section.fields).some((f) => f.widget === widget)));
 
 /** src/common/hooks/use-debounced-value.ts: lo que se escribe en una búsqueda llega a la API tras un respiro. */
 function debounceFile(model) {
@@ -2635,17 +1881,6 @@ export function pageSupportFiles(model) {
     sections.some((s) => collectionOptions(s).sort) ? sortLibFile(model) : null,
     fields.some((f) => f.options?.search) ? debounceFile(model) : null
   ].filter(Boolean);
-}
-
-/** Qué piezas de plataforma importan los hooks de página: descargas, subidas y tiempo real. */
-export function pageNeeds(model) {
-  const sections = model.pages.flatMap((page) => pageSections(page).map(({ section }) => section));
-  return {
-    download: sections.some((s) => [...(s.actions ?? []), ...(s.rowActions ?? []), ...(s.bulkActions ?? [])].some((a) => a.kind === 'download' && a.operation)),
-    upload: sections.some((s) => allFields(s.fields).some((f) => f.widget === 'file' && f.upload?.operation)),
-    realtime: usesRealtime(model),
-    columns: sections.some((s) => s.type === 'table' && (s.columns ?? []).some((c) => c.toggleable))
-  };
 }
 
 export function pageFiles(model) {

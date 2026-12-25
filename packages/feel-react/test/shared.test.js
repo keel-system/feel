@@ -55,7 +55,7 @@ test('shared: los stores persistidos importan el almacenamiento de la plataforma
 
 test('shared: con la plataforma web emite lo mismo que feel-react', async () => {
   const react = new Map((await scaffoldApp(model, { stack: {} })).map((f) => [f.path, f.content]));
-  for (const file of await sharedFiles(shared.WEB)) assert.equal(file.content, react.get(file.path), file.path);
+  for (const file of shared.rebrand(await sharedFiles(shared.WEB), model.name, 'feel-react')) assert.equal(file.content, react.get(file.path), file.path);
 });
 
 test('shared: rebrand cambia solo la cabecera @generated', async () => {
@@ -102,5 +102,5 @@ test('shared: sin plataforma, pageHook y pageView emiten lo mismo que feel-react
     const view = shared.pageView(model, page, hooks);
     assert.equal(view.content, react.get(view.path), view.path);
   }
-  for (const file of shared.pageSupportFiles(model)) assert.equal(file.content, react.get(file.path), file.path);
+  for (const file of shared.rebrand(shared.pageSupportFiles(model), model.name, 'feel-react')) assert.equal(file.content, react.get(file.path), file.path);
 });

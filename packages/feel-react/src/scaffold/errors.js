@@ -8,19 +8,10 @@
 
 import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { HEADER, generated, relativeImport, seed, str } from './render.js';
-
-export const ERRORS_FILE = 'src/common/lib/errors.gen.ts';
+import { ERRORS_FILE, offlineBanner } from '@feel-system/feel-core/gen/code';
+export { ERRORS_FILE, expiresSession, notificationsRegion, offlineBanner, reportsErrors } from '@feel-system/feel-core/gen/code';
 export const ONLINE_FILE = 'src/common/hooks/use-online.ts';
 export const OFFLINE_BANNER_FILE = 'src/common/components/offline-banner/offline-banner.tsx';
-
-/** ¿Decide la app qué hacer con un 403 o un 5xx? Entonces las acciones sin on.error llaman a reportError. */
-export const reportsErrors = (model) => Boolean(model.errors?.forbidden || model.errors?.server);
-/** ¿Hay un aviso mientras no hay conexión (errors.offline: banner)? */
-export const offlineBanner = (model) => Boolean(model.errors?.offline && 'banner' in model.errors.offline);
-/** ¿Tiene algún layout la región `source: notifications`? Entonces el aviso va en ella, no en los providers. */
-export const notificationsRegion = (model) => model.layouts.some((l) => l.regions.some((r) => r.source === 'notifications'));
-/** ¿Lleva http.ts el aviso de sesión caducada (errors.401)? */
-export const expiresSession = (model) => Boolean(model.errors?.unauthorized && model.auth?.signIn);
 
 const pathOf = (model, id) => (id ? (model.page(id)?.path ?? null) : null);
 
