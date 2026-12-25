@@ -1,0 +1,54 @@
+# Plan para robustecer el visor (`feel preview` y `plan` de cada generador)
+
+## Qué evalué
+
+Ejecuté `feel-angular plan specs/offering --figma` sobre una copia del diseño de `offering` y abrí las tres vistas (mapa, proyecto, página) en un navegador. Tarda 9 s y no da errores.
+
+## Qué hace bien
+
+- Pinta el frame de Figma de la página con cada layout, sección y acción recuadrada encima, y avisa de lo que el prototipo enlaza y el spec no declara.
+- La vista «Proyecto» enseña carpetas, dueño de cada archivo, lo que queda por resolver y el orden de trabajo del agente, calculado con los mismos archivos que escribe `build`.
+- Avisa cuando el plan es anterior a los últimos cambios del diseño.
+
+## Dónde se queda corto
+
+- **Solo se ve un frame por página.** En `offering` leyó 1 frame; los 3 modales, los anchos 834 y 393, los 3 estados dibujados y las secciones de pestañas salen como texto o enlace. `build` ya descarga esos renders, pero el visor no los usa.
+- **Dice qué archivos habrá, no qué se va a comprobar.** No enseña qué piezas medirá la puerta de fidelidad y a qué ancho, ni qué casos de aceptación saldrán del spec.
+- **No anticipa los desajustes que costaron tokens en `offering`:** el ejemplo del contrato con 3 grupos frente a 7 en el frame, importes de ejemplo distintos de los dibujados, una pestaña sin dibujar.
+- **No separa lo que sale terminado de lo que dibuja el agente.** «3 por resolver» no dice cuánto trabajo es.
+- **`feel-expo plan` no existe**, y el visor sugiere `plan <app>` cuando el comando pide `specs/<app>`.
+- **Etiquetas que se pisan:** seis rótulos «checkbox → frame… solo en Figma» superpuestos sobre el frame.
+
+## Incrementos
+
+- **V1 — Todos los frames a la vista.** Con `--figma`, cada modal, ancho, estado dibujado, sección de pestaña y diálogo de «salir con cambios» se pinta con su render y sus recuadros, reutilizando la caché de la puerta. Hecho: en `offering` se ven todos los renders que hoy descarga `build`.
+- **V2 — Qué se medirá.** Una tarjeta por página con la cobertura de la puerta: cada pieza, a qué anchos tiene frame y cuáles quedan solo con parecido global o sin medir. Sale del mismo plan que emite la puerta. Hecho: coincide con `design-fidelity.gen.json`.
+- **V3 — Qué se comprobará.** La lista de casos de aceptación que el spec genera por página, y lo que no llega a tener caso (un `unsaved` sin salida, una acción pendiente). Hecho: coincide con los `*.accept.gen.ts`.
+- **V4 — Datos frente a diseño.** Con `--figma`, comparar los ejemplos del contrato con los textos del frame de cada sección: número de filas o grupos e importes que el frame dibuja y el ejemplo no trae. Hecho: en `offering` avisa de los 3 grupos frente a 7 y de los importes.
+- **V5 — Trabajo del agente.** Por unidad: secciones que salen terminadas, las `custom` que hay que dibujar, modales y anchos que revisar. Hecho: el recuento coincide con lo que la corrida real tuvo que construir.
+- **V6 — `feel-expo plan`** con el mismo contrato que React y Angular, y corregir el comando que sugiere el visor.
+- **V7 — Legibilidad.** Agrupar rótulos repetidos y evitar que se pisen; avisos de validación junto a la pieza a la que se refieren.
+
+## Orden y verificación
+
+- Orden: V1, V2, V4, V5, V3, V6, V7. V1 y V2 primero porque son lo que evita una generación defectuosa.
+- Cada incremento lleva tests en `feel-core` y mantiene el invariante «el visor no calla nada y no inventa nada».
+- Una prueba nueva abre el visor de `store` y de una sonda en Chromium y comprueba que no hay errores ni rótulos fuera de su frame; entra en las redes de la nube.
+- Al cerrar, repetir sobre `offering` y comparar lo que el visor anticipa con lo que pasó en las dos corridas reales.
+
+## Decisiones
+
+- **`feel preview --figma` descarga todos los renders.** El usuario pidió empezar sin contestar a esta pregunta y dijo que `--figma` es fundamental para el visor: se piden todos en la misma lectura (con caché: solo la primera vez tarda más).
+- **V5 se queda en recuentos.** Dos corridas medidas (80 y 89 min) no dan para estimar minutos.
+
+## Estado
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| V1 — todos los frames a la vista | hecho (2026-12-25) | `lib/preview-frames.js`: cada modal, ancho, sección de pestaña que no es la primera, estado dibujado y diálogo de «salir con cambios» se pide a Figma y se pinta en miniatura con sus piezas recuadradas, su enlace a tamaño real y lo que impide medirlo (un modal que cita la pantalla entera, un nodo que no llegó). En `offering`, de 1 frame a 13; a la vista quedó que los drawers de 834 px también citan la pantalla entera |
+| V2 — qué se medirá | pendiente | |
+| V3 — qué se comprobará | pendiente | |
+| V4 — datos frente a diseño | pendiente | |
+| V5 — trabajo del agente | pendiente | |
+| V6 — `feel-expo plan` | pendiente | |
+| V7 — legibilidad | pendiente | |

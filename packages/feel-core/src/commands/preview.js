@@ -8,6 +8,7 @@ import { listApps, loadApp, resolveAppDir, sectionActions, walkSections } from '
 import { fetchFigma, figmaToken } from '../lib/figma-api.js';
 import { figmaTextIssues } from '../lib/figma-texts.js';
 import { parseFigmaUrl } from '../lib/figma.js';
+import { extraFrameRequests } from '../lib/preview-frames.js';
 import { appSummary, figmaLayoutIssues, layoutOf, renderPreview, renderProjectIndex } from '../lib/preview.js';
 import { designFingerprint, readPlans } from '../lib/plans.js';
 import { validateApp } from '../lib/validate-app.js';
@@ -64,6 +65,11 @@ export function figmaRequests(model) {
       });
       // El nodo de cada modal, para saber si es su panel o la pantalla con él abierto (CHK-FIGMA-MODAL).
       for (const modal of page.data.modals ?? []) add('nodes', modal.reference?.figma);
+      // Y todo lo que el diseño dibuja aparte de ese frame (modales, otros anchos, pestañas, estados): se renderiza.
+      for (const { fileKey, list, nodeId } of extraFrameRequests([{ data: page.data, layout: layout?.data }])) {
+        const entry = byFile.get(fileKey) ?? byFile.set(fileKey, { fileKey, frames: new Set(), measure: new Set(), nodes: new Set() }).get(fileKey);
+        entry[list].add(nodeId);
+      }
     }
   }
   return [...byFile.values()].map((r) => ({ fileKey: r.fileKey, frames: [...r.frames], measure: [...r.measure], nodes: [...r.nodes] }));

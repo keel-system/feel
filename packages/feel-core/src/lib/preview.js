@@ -17,6 +17,7 @@ import path from 'node:path';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { designFiles } from './coverage.js';
 import { parseFigmaUrl } from './figma.js';
+import { extraShots } from './preview-frames.js';
 import { PROJECT_HASH, esc, pageHash } from './preview-html.js';
 import { PROJECT_CSS, renderPageDecisions, renderProject } from './preview-project.js';
 
@@ -418,8 +419,44 @@ function renderSchematic(ctx) {
   return `<div class="fp-schema">${rows}</div>`;
 }
 
-function renderModals(ctx) {
-  const modals = ctx.data.modals ?? [];
+// ── Los demás frames del diseño: modales, otros anchos, pestañas y estados ──────
+
+const EXTRA_GROUPS = [
+  ['modal', 'Modales y drawers'],
+  ['variant', 'La página a otros anchos'],
+  ['tab', 'Secciones de otras pestañas'],
+  ['state', 'Estados dibujados']
+];
+
+/** Un frame con sus piezas recuadradas, a su tamaño (o al ancho disponible, si no cabe). */
+function renderExtra(extra) {
+  const warn = [
+    extra.src ? '' : 'Figma no devolvió este nodo: no se puede pintar ni medir.',
+    extra.screen ? 'Cita la pantalla entera con el modal abierto, no su panel: la puerta lo medirá peor (CHK-FIGMA-MODAL).' : '',
+    extra.missing?.length && extra.src ? `Sin nodo dentro de este frame: ${extra.missing.join(', ')}.` : ''
+  ].filter(Boolean);
+  const layers = extra.layers.map((l) => `<div class="fp-l fp-l-${esc(l.cls)}" style="${at(l.box)}" data-node="${esc(l.node)}"><span>${esc(l.label)}</span></div>`).join('');
+  const shot = extra.src
+    ? `<div class="fp-extra-box"><div class="fp-shot" style="aspect-ratio:${extra.ratio.toFixed(4)}"><img src="${esc(extra.src)}" alt="Frame de Figma ${esc(extra.name ?? extra.title)}" loading="lazy">${layers}</div></div>`
+    : '';
+  // En miniatura (una pantalla entera no cabe junto a las demás): el render a tamaño real se abre aparte.
+  const shown = extra.src ? Math.min(extra.pixels, 400) : 320;
+  return `<figure class="fp-extra" data-node="${esc(extra.node)}" data-extra="${esc(`${extra.kind}:${extra.id}`)}" style="width:min(100%,${shown + 24}px)">
+    <figcaption><b>${esc(extra.title)}</b>${extra.src ? ` <span class="fp-muted">${esc(extra.pixels)} px</span>` : ''} ${extra.src ? `<a href="${esc(extra.src)}" target="_blank" rel="noopener">a tamaño real ↗</a> · ` : ''}<a href="${esc(extra.href)}" target="_blank" rel="noopener">Figma ↗</a>${extra.note ? `<br><span class="fp-muted">${esc(extra.note)}</span>` : ''}${warn.map((w) => `<br><span class="fp-warn">${esc(w)}</span>`).join('')}</figcaption>
+    ${shot}
+  </figure>`;
+}
+
+function renderExtras(extras) {
+  return EXTRA_GROUPS.map(([kind, title]) => {
+    const own = extras.filter((e) => e.kind === kind);
+    return own.length ? `<section class="fp-extras-group"><h3>${esc(title)} <span class="fp-muted">${own.length}</span></h3><div class="fp-extras">${own.map(renderExtra).join('')}</div></section>` : '';
+  }).join('');
+}
+
+function renderModals(ctx, drawn = new Set()) {
+  // Un modal con su frame a la vista ya se enseña con él: la maqueta de bloques es para los que no lo tienen.
+  const modals = (ctx.data.modals ?? []).filter((m) => !drawn.has(m.id));
   if (!modals.length) return '';
   return `<div class="fp-modals">${modals
     .map(
@@ -525,7 +562,7 @@ function renderContextBar(ctx, shot) {
   </div>`;
 }
 
-function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval }) {
+function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval, figma = null }) {
   const data = page.data;
   const hash = pageHash(module.name, page.name);
   if (!data) {
@@ -542,6 +579,7 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
     layoutDoc: layoutOf(model, module, page)
   };
   const shot = shots.get(page.file);
+  const extras = extraShots(data, ctx.layoutDoc?.data, figma);
   const image = shot ? null : imageUrl(page.file, data.reference?.image);
   const canvas = shot ? renderCanvas(shot, ctx) : renderSchematic(ctx);
   const foreign = shot?.foreign.length
@@ -571,7 +609,8 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
         <div class="fp-canvas">${canvas}</div>
         ${foreign}${layoutGaps}${proto}${gaps}
         ${image ? `<details class="fp-canvas fp-ref"><summary>Captura de referencia</summary><img src="${esc(image)}" alt="Captura de referencia de ${esc(ctx.pageTitle)}" loading="lazy"></details>` : ''}
-        ${renderModals(ctx)}
+        ${renderExtras(extras)}
+        ${renderModals(ctx, new Set(extras.filter((e) => e.kind === 'modal' && e.src && e.width === null).map((e) => e.id)))}
         ${renderPageDecisions(blueprint, plans, `${module.name}/${page.name}`, approval)}
       </main>
       ${renderHierarchy(ctx, shot, issuesFor(page.file))}
@@ -723,6 +762,11 @@ em{font-style:normal}
 .fp-warn{color:var(--c-need);opacity:1!important;font-weight:600}
 .fp-gaps{font-size:.8rem;opacity:.75;margin:0}
 .fp-shot{position:relative;width:100%}
+.fp-extras-group{margin-top:1rem}.fp-extras-group>h3{font-weight:700;margin:0 0 .5rem}
+.fp-extras{display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start}
+.fp-extra{flex:none;margin:0;background:var(--color-base-100,#fff);border-radius:.75rem;box-shadow:0 1px 3px rgb(0 0 0/.12);padding:.75rem .75rem 1rem;overflow:hidden}
+.fp-extra figcaption{font-size:.8rem;line-height:1.4;margin-bottom:.5rem}
+.fp-extra-box{max-height:34rem;overflow:auto;padding-top:1.1rem;border:1px solid var(--color-base-300,#ddd);border-radius:.4rem}
 .fp-shot img{position:absolute;inset:0;width:100%;height:100%}
 .fp-l{--c:var(--c-section)}
 .fp-l-layout{--c:var(--c-layout)}.fp-l-page{--c:var(--c-page)}.fp-l-need{--c:var(--c-need)}.fp-l-cta{--c:var(--c-cta)}.fp-l-layer{--c:var(--c-layer)}.fp-l-modal{--c:var(--c-modal)}
@@ -1000,7 +1044,7 @@ export function renderPreview(model, { report = { errors: [], warnings: [], pend
   const views = [
     renderMap(model, { issuesFor, report, shots }),
     `<article class="fp-view" data-route="${PROJECT_HASH}" hidden>${renderProject(blueprint, plans, { problem: blueprintProblem, approval })}</article>`,
-    ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval })))
+    ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval, figma })))
   ].join('\n');
 
   return `<!doctype html>
