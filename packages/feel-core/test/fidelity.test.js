@@ -242,6 +242,11 @@ test('runner: recorta el render al nodo (Figma exporta su sombra) y mide un diá
   // Sin sobrante, la imagen tal cual; sin borde opaco (un nodo sin fondo), centrado.
   assert.equal(cut({ ...png, width: 500, height: 320 }, { w: 500, h: 320 }).width, 500);
   assert.deepEqual(cut({ ...png, data: new Uint8Array(520 * 344 * 4) }, { w: 500, h: 320 }), { x: 10, y: 12, w: 500, h: 320 });
+  // Un modal cuyo nodo es la pantalla entera se compara donde la app lo pinta; un panel a toda la altura de la
+  // ventana no se mide por la altura con la que se dibujó su frame.
+  assert.match(runner, /const screen = entry\.width !== null && state\.width >= entry\.width \* 0\.95 && at\.w < state\.width \* 0\.95;/);
+  assert.match(runner, /const frameCrop = screen \? crop\(frame, at\) : box\.hidden \|\| windowTall \?/);
+  assert.match(runner, /if \(!screen && !windowTall && Math\.abs\(height - state\.height\)/);
   assert.match(runner, /scrollbar-gutter: auto !important[^\n]+\n\s+const shot = PNG\.sync\.read\(await page\.screenshot/);
 });
 

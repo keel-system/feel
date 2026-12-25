@@ -445,23 +445,32 @@ test.describe('design-fidelity', () => {
           } else {
             const at = { x: box.x, y: box.y, w: box.width, h: box.height };
             const tolerance = (size: number) => Math.max(t.geometry.px, t.geometry.ratio * size);
-            if (Math.abs(at.w - state.width) > tolerance(state.width)) findings.push({ anchor: state.id, metric: 'geometry', expected: `width ${px(state.width)}`, actual: px(at.w) });
+            // The node of the modal may be the whole screen with the modal open, not its panel (as wide as the page's
+            // frame): the screen shares the window's pixels, so the panel is compared where the app draws it, with the
+            // texts the frame has there. Its size is then not the node's, and is not measured.
+            const screen = entry.width !== null && state.width >= entry.width * 0.95 && at.w < state.width * 0.95;
+            const inPanel = (b: Box | null) => b !== null && b.x + b.w / 2 >= at.x && b.x + b.w / 2 <= at.x + at.w && b.y + b.h / 2 >= at.y && b.y + b.h / 2 <= at.y + at.h;
+            const texts = screen ? state.texts.filter((text) => inPanel(text.box)) : state.texts;
+            if (!screen && Math.abs(at.w - state.width) > tolerance(state.width)) findings.push({ anchor: state.id, metric: 'geometry', expected: `width ${px(state.width)}`, actual: px(at.w) });
             // Scrolled content counts in its height, and only the part of the frame the window shows is compared.
             const height = at.h + box.hidden;
-            if (Math.abs(height - state.height) > tolerance(state.height)) findings.push({ anchor: state.id, metric: 'geometry', expected: `height ${px(state.height)}`, actual: box.hidden ? `${px(height)} (${px(at.h)} shown, ${px(box.hidden)} scrolled)` : px(at.h) });
+            // A panel as tall as the window (a side sheet) is as tall as the window, whatever height its frame was drawn
+            // with: with nothing scrolled inside, its height is not the node's and the top of the frame is compared.
+            const windowTall = !screen && box.hidden === 0 && at.h >= (page.viewportSize()?.height ?? Infinity) * 0.95 && state.height > at.h;
+            if (!screen && !windowTall && Math.abs(height - state.height) > tolerance(state.height)) findings.push({ anchor: state.id, metric: 'geometry', expected: `height ${px(state.height)}`, actual: box.hidden ? `${px(height)} (${px(at.h)} shown, ${px(box.hidden)} scrolled)` : px(at.h) });
             const appCrop = crop(shot, at);
-            const frameCrop = box.hidden ? crop(frame, { x: 0, y: 0, w: frame.width, h: at.h }) : frame;
+            const frameCrop = screen ? crop(frame, at) : box.hidden || windowTall ? crop(frame, { x: 0, y: 0, w: frame.width, h: at.h }) : frame;
             const score = similarity(frameCrop, appCrop);
             if (score < t.similarity) findings.push({ anchor: state.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
             // A native <dialog> has the role without the attribute.
-            const m = await measure(page, 'dialog[open], [role="dialog"]', state.texts);
+            const m = await measure(page, 'dialog[open], [role="dialog"]', texts);
             if (m.broken > 0) findings.push({ anchor: state.id, metric: 'images', expected: 'every image loads', actual: `${m.broken} broken` });
-            if (state.images !== null && m.images < state.images) findings.push({ anchor: state.id, metric: 'images', expected: `≥ ${state.images} images`, actual: String(m.images) });
-            const types = typography(state.id, state.texts, m.styles, findings);
+            if (!screen && state.images !== null && m.images < state.images) findings.push({ anchor: state.id, metric: 'images', expected: `≥ ${state.images} images`, actual: String(m.images) });
+            const types = typography(state.id, texts, m.styles, findings);
             sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
-            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types });
+            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types });
             // Its sections, laid out inside the modal's node.
-            await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: at.x, y: at.y }, dir, prefix, findings, report });
+            await checkAnchors(page, state.anchors, { entry, frame, shot, origin: screen ? { x: 0, y: 0 } : { x: at.x, y: at.y }, dir, prefix, findings, report });
           }
         } else {
           // The section of a tab, with its tab active, against its own node: its size, not its place.
