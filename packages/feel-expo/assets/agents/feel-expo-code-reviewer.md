@@ -48,7 +48,7 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 9. **Accessibility.** Every pressable has a role and a name; icon-only buttons an `aria-label`; images `alt` or
    hidden; touch targets of at least 44 pt (`h-11`) for primary actions. The accessibility contract of
    `feel-expo-builder` holds (the acceptance and Maestro rely on it).
-10. **Generated files untouched**, `EVOLUTION.md` resolved.
+10. **Generated files untouched**, `EVOLUTION.md` resolved (in an evolution run it is still there until the final gates: not a finding).
 11. **Shared changes.** Each change in `src/common` (`commonChanges`): is it a new variant rather than a changed
     default, and do the other modules that use it (`grep` the component) still get what they had? A change that
     alters another module's screens without saying so is `blocking`.

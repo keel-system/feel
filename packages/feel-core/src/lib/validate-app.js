@@ -496,6 +496,21 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     };
     const check = (doc, own) => {
       const found = variantsIn(doc.data, '');
+      // Un ancho que solo dibuja la página se compara entero, por su parecido global: lo que mide de verdad (la caja,
+      // el orden y los textos de cada pieza) necesita el nodo de cada sección a ese ancho.
+      if (own?.size) {
+        const drawn = (node, inner = false, count = 0) => {
+          if (Array.isArray(node)) return node.reduce((sum, item) => sum + drawn(item, true), count);
+          if (!node || typeof node !== 'object') return count;
+          const here = inner && typeof node.id === 'string' && typeof node.type === 'string' && node.reference?.figma ? 1 : 0;
+          return Object.entries(node).reduce((sum, [key, value]) => (key === 'reference' || key === 'modals' ? sum : sum + drawn(value, true)), count + here);
+        };
+        const sections = drawn(doc.data.sections ?? []);
+        for (const width of own) {
+          const pieces = found.filter(({ at, variants }) => at && !/(^|\.)modals\./.test(at) && variants.some((v) => v.width === width)).length;
+          if (sections > 0 && pieces === 0) add('warnings', 'CHK-FIGMA-VARIANT', doc.file, `reference.variants: a ${width} px solo la página tiene frame, así que a ese ancho se compara el parecido global y no cada sección: cita en reference.variants de las secciones su nodo a ${width} px`);
+        }
+      }
       if (found.length && ['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', doc.file, `usa reference.variants, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
       for (const { at, variants, main } of found) {
         const where = at ? `${at}.` : '';

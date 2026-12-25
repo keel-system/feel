@@ -1,4 +1,4 @@
-import { Tab, TabList, TabPanel, Tabs as TabsRoot } from '@angular/aria/tabs';
+import { Tab, TabContent as TabPanelContent, TabList, TabPanel, Tabs as TabsRoot } from '@angular/aria/tabs';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Directive, TemplateRef, computed, inject, input, output } from '@angular/core';
 import { uniqueId } from '../../lib/id';
@@ -22,12 +22,12 @@ export class TabContent {
 @Component({
   selector: 'app-tabs',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, Tab, TabList, TabPanel, TabsRoot],
+  imports: [NgTemplateOutlet, Tab, TabList, TabPanel, TabPanelContent, TabsRoot],
   host: { class: 'contents' },
   template: `
     <div ngTabs>
       <div ngTabList selectionMode="follow" [attr.aria-label]="label()" [class]="classes()" [selectedTab]="current()" (selectedTabChange)="change($event)">
-        @for (tab of tabs(); track tab.id) {
+        @for (tab of items(); track tab.id) {
           <button
             ngTab
             type="button"
@@ -46,11 +46,12 @@ export class TabContent {
           </button>
         }
       </div>
-      @for (tab of tabs(); track tab.id) {
+      @for (tab of items(); track tab.id) {
         <div ngTabPanel class="pt-4" [value]="tab.id" [hidden]="tab.id !== current()">
-          @if (tab.id === current()) {
-            <ng-container [ngTemplateOutlet]="templateOf(tab.id)" />
-          }
+          <!-- ngTabContent renders the panel only while its tab is the active one. -->
+          <ng-template ngTabContent>
+            <ng-container [ngTemplateOutlet]="tab.template" />
+          </ng-template>
         </div>
       }
     </div>
@@ -74,7 +75,8 @@ export class Tabs {
     if (id !== undefined && id !== this.current()) this.activeChange.emit(id);
   }
 
-  protected templateOf(id: string): TemplateRef<unknown> | null {
-    return this.contents().find((content) => content.appTabContent() === id)?.template ?? null;
-  }
+  /** Each tab with the template of its content. */
+  protected readonly items = computed(() =>
+    this.tabs().map((tab) => ({ ...tab, template: this.contents().find((content) => content.appTabContent() === tab.id)?.template ?? null }))
+  );
 }

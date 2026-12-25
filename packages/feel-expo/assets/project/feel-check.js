@@ -15,7 +15,7 @@
 //   classes        NativeWind only ships the classes it reads: never build one (`bg-${tone}`)
 //   catalog        src/common/components/catalog.json lists every component and its real variants
 //   generated      files with the @generated header are not edited by hand (feel-generated.json)
-//   evolution      EVOLUTION.md is resolved and deleted
+//   evolution      EVOLUTION.md is resolved and deleted (`--evolving`: only a warning, while a run resolves it)
 //   custom         a custom section is drawn, not the seeded stub: a warning, because a project starts with its stubs;
 //                  an error with --complete, the gate of a finished module and of the finished app
 //   texts          (a warning) no literal text in JSX: texts come from the catalogs (messages), so they can be
@@ -164,12 +164,16 @@ function objectKeys(text, start) {
   let i = start + 1;
   while (i < end - 1) {
     const rest = text.slice(i, end - 1);
-    const key = /^[\s,]*(?:'([^']*)'|"([^"]*)"|([A-Za-z_$][\w$]*))\s*:\s*/.exec(rest);
+    // A doc comment above a key is not the end of the object.
+    const key = /^(?:\s|,|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:'([^']*)'|"([^"]*)"|([A-Za-z_$][\w$]*))\s*:\s*/.exec(rest);
     if (!key) break;
     const valueStart = i + key[0].length;
     keys.set(key[1] ?? key[2] ?? key[3], valueStart);
     let j = valueStart;
-    while (j < end - 1 && text[j] !== ',') j = '{[('.includes(text[j]) || '\'"`'.includes(text[j]) ? closing(text, j) : j + 1;
+    while (j < end - 1 && text[j] !== ',') {
+      const comment = /^(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)/.exec(text.slice(j, j + 2) === '//' || text.slice(j, j + 2) === '/*' ? text.slice(j, end - 1) : '');
+      j = comment ? j + comment[0].length : '{[('.includes(text[j]) || '\'"`'.includes(text[j]) ? closing(text, j) : j + 1;
+    }
     i = j + 1;
   }
   return keys;
@@ -267,7 +271,11 @@ if (exists('feel-generated.json')) {
 }
 
 // ── evolution ───────────────────────────────────────────────────────────────────────────────
-if (exists('EVOLUTION.md')) fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
+// While a run is resolving it (`--evolving`) the file is expected: it fails only the check that closes the work.
+if (exists('EVOLUTION.md')) {
+  if (process.argv.includes('--evolving')) console.warn('! EVOLUTION.md: pending design changes — delete it once every entry is resolved; the plain feel:check fails while it exists.');
+  else fail('evolution', 'EVOLUTION.md', 'pending design changes: resolve every entry, then delete the file.');
+}
 
 // ── custom (a warning; an error with --complete) ────────────────────────────────────────────
 if (completeModule && !sources.some((file) => moduleOf(file) === completeModule)) fail('custom', `src/modules/${completeModule}`, 'there is no such module: --complete takes the name of a module, or nothing.');

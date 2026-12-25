@@ -231,7 +231,9 @@ reference:
 
 La puerta compara la app a cada uno de esos anchos con su frame, igual que al principal, y `design:screens` deja una
 captura por ancho para la revisión de diseño. Lo que solo se cuenta en `notes` («en móvil el botón va debajo») no lo
-mide nadie. Una variante en una sección o un modal cuya página no declara ese ancho es `CHK-FIGMA-VARIANT`.
+mide nadie. Una variante en una sección o un modal cuya página no declara ese ancho es `CHK-FIGMA-VARIANT`. También
+lo es un ancho que solo declara la página: a ese ancho se compara su parecido global, que deja pasar márgenes y
+espaciados distintos; cada sección se mide (caja, orden, textos) cuando cita su nodo a ese ancho.
 
 ## `modules/<módulo>/module.feel.yaml`
 

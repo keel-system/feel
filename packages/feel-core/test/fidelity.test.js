@@ -442,6 +442,17 @@ test('runner: un ancla que no está a la vista se busca abriendo los controles d
   assert.match(runner, /if \(!m\.box && !anchor\.selector && \(await reveal\(page, selector\)\)\) \{\s+ctx\.shot = PNG\.sync\.read/);
 });
 
+test('runner: espera el popup que abre un estado, no espera imágenes que no se pintan y limpia lo que ya no está en el plan', () => {
+  // Segunda corrida de offering: el menú de un control se pinta un instante después del clic y la puerta lo buscaba una
+  // sola vez (fallaba a ratos); una imagen perezosa oculta a ese ancho agotaba 15 s en cada prueba; y los recortes de una
+  // sección eliminada seguían en la carpeta como si fueran medidas de hoy.
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
+  assert.match(runner, /\.waitForFunction\(\s+\(\{ popups, id \}\) => \{[\s\S]+?!el\.hasAttribute\('data-feel-before'\)[\s\S]+?\{ timeout: 5_000 \}/);
+  assert.match(runner, /image\.complete \|\| image\.getClientRects\(\)\.length === 0/);
+  assert.match(runner, /if \(!image\.complete && image\.loading === 'lazy'\) image\.loading = 'eager'/);
+  assert.match(runner, /test\.beforeAll\(\(\) => \{[\s\S]+?if \(!exact\.has\(name\) && !starts\.some\(\(start\) => name\.startsWith\(start\)\)\) fs\.rmSync/);
+});
+
 test('CHK-FIGMA-VARIANT y CHK-DSL-VERSION: anchos repetidos, el mismo frame, y una pieza a un ancho que su página no dibuja', async () => {
   const { loadApp } = await import('../src/lib/app.js');
   const { validateApp } = await import('../src/lib/validate-app.js');
@@ -462,6 +473,8 @@ test('CHK-FIGMA-VARIANT y CHK-DSL-VERSION: anchos repetidos, el mismo frame, y u
   assert.ok(found.some((m) => /^reference\.variants: el ancho 390 está dos veces/.test(m)), found.join('\n'));
   assert.ok(found.some((m) => /el frame de 390 px es el mismo que reference\.figma/.test(m)), found.join('\n'));
   assert.ok(found.some((m) => /sections\.products\.reference\.variants: la página no declara un frame a 834 px/.test(m)), found.join('\n'));
+  // A 390 px ya solo la página tiene frame: se avisa de que a ese ancho no se mide cada sección.
+  assert.ok(found.some((m) => /^reference\.variants: a 390 px solo la página tiene frame/.test(m)), found.join('\n'));
 
   const manifest = path.join(appDir(ws), 'app.feel.yaml');
   fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));

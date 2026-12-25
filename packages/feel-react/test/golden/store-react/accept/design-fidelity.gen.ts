@@ -180,7 +180,12 @@ async function settle(page: Page) {
     }
     window.scrollTo(0, 0);
   });
-  await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete), undefined, { timeout: 15_000 }).catch(() => undefined);
+  // A lazy image that never enters the window (hidden at this width, or in a panel parked off screen) never loads:
+  // they are all asked for now, and the ones that are not rendered are not awaited.
+  await page.evaluate(() => {
+    for (const image of Array.from(document.images)) if (!image.complete && image.loading === 'lazy') image.loading = 'eager';
+  });
+  await page.waitForFunction(() => Array.from(document.images).every((image) => image.complete || image.getClientRects().length === 0), undefined, { timeout: 15_000 }).catch(() => undefined);
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -315,6 +320,9 @@ async function reveal(page: Page, selector: string) {
 const control = (page: Page, name: string) =>
   field(page, name).or(page.getByRole('combobox', { name, exact: true })).or(page.getByRole('button', { name, exact: true })).first();
 
+/** What a control can open over the page. */
+const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="tooltip"], [popover]';
+
 /** Takes the page to a state the design draws (reference.states): its steps, in order, as a person would. */
 async function perform(page: Page, steps: Step[]) {
   for (const step of steps) {
@@ -411,6 +419,25 @@ function conclude(entry: Entry, screen: string, dir: string, findings: Finding[]
 test.describe('design-fidelity', () => {
   test.beforeEach(async () => {
     await mocks.reset();
+  });
+
+  // What an earlier run left of a piece the design no longer has (a removed section, a state, a width) would read as
+  // a current measure: only the files of the plan stay.
+  test.beforeAll(() => {
+    for (const base of plan.pages) {
+      const dir = path.join(OUT, ...base.id.split('/'));
+      if (!fs.existsSync(dir)) continue;
+      const exact = new Set<string>();
+      const starts = ['overflow-'];
+      for (const entry of [base, ...(base.variants ?? []).map((variant) => ({ ...base, ...variant }))] as Entry[]) {
+        const at = entry.variant ? `w${entry.variant}-` : '';
+        for (const name of ['app.png', 'report.json', ...entry.anchors.map((anchor) => `${anchor.kind}-${anchor.id}.png`)]) exact.add(`${at}${name}`);
+        for (const state of entry.states) starts.push(`${at}${state.kind}-${state.id.replace(/\//g, '-')}-`);
+      }
+      for (const name of fs.readdirSync(dir)) {
+        if (!exact.has(name) && !starts.some((start) => name.startsWith(start))) fs.rmSync(path.join(dir, name), { force: true });
+      }
+    }
   });
 
   for (const base of plan.pages) {
@@ -536,18 +563,35 @@ test.describe('design-fidelity', () => {
           if (state.tab) await page.getByRole('tab', { name: state.tab, exact: true }).first().click();
           await ready(page);
           await settle(page);
+          // What is already open before the steps (the dialog the state lives in) is not what they open.
+          if (state.part === 'popup') {
+            await page.evaluate((popups) => {
+              for (const el of document.querySelectorAll(popups)) {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden') el.setAttribute('data-feel-before', '');
+              }
+            }, POPUPS);
+          }
           await perform(page, state.steps);
           if (state.part === 'popup') {
             // The node is what the last step opened (a menu, a list of options), not the section: it is marked to be
-            // measured. A native select draws its menu outside the page and cannot be.
-            const opened = await page.evaluate((id) => {
-              const shown = Array.from(document.querySelectorAll('[role="listbox"], [role="menu"], [role="dialog"], [role="tooltip"], [popover]')).filter((el) => {
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-              });
-              shown.at(-1)?.setAttribute('data-feel-state', id);
-              return shown.length > 0;
-            }, state.id);
+            // measured. A control draws it a moment after the click, so it is awaited. A native select draws its menu
+            // outside the page and cannot be.
+            const opened = await page
+              .waitForFunction(
+                ({ popups, id }) => {
+                  const shown = Array.from(document.querySelectorAll(popups)).filter((el) => {
+                    const r = el.getBoundingClientRect();
+                    return !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+                  });
+                  shown.at(-1)?.setAttribute('data-feel-state', id);
+                  return shown.length > 0;
+                },
+                { popups: POPUPS, id: state.id },
+                { timeout: 5_000 }
+              )
+              .then(() => true, () => false);
+            if (opened) await ready(page);
             if (!opened) findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog)', actual: 'nothing opened' });
           }
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));

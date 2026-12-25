@@ -64,5 +64,12 @@ test('cada regla tiene su error', () => {
   // Lo comentado no cuenta, el ancho que dibuja un dato tampoco, y un texto literal solo avisa.
   const fine = changing(dir, html, add('<!-- <p style="color: red"> --><i [style.width.%]="value"></i><h2>Pedidos</h2>'), () => feelCheck(dir));
   assert.equal(fine.status, 0, fine.out);
+  // Mientras una corrida resuelve EVOLUTION.md, `--evolving` lo deja en aviso.
+  const evolving = changing(dir, 'EVOLUTION.md', () => '# pending\n', () => feelCheck(dir, '--evolving'));
+  assert.equal(evolving.status, 0, evolving.out);
+  assert.match(evolving.out, /! EVOLUTION\.md: pending design changes/);
+  // Un comentario sobre una clave (con su coma, su llave y su apóstrofo) no esconde las variantes al catálogo.
+  const commented = changing(dir, 'src/common/components/button/button.variants.ts', (text) => text.replace('    variant: {', "    /** The tone, e.g. { primary }, it's one of them. */\n    variant: {"), () => feelCheck(dir));
+  assert.equal(commented.status, 0, commented.out);
   assert.match(fine.out, /literal text in templates \(1\).*"Pedidos"/);
 });
