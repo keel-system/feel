@@ -222,5 +222,8 @@ Grupos `angular` y `parity` en `scripts/cloud-runs/lib/net-catalog.js`, visor si
 - Lo compartido vive en `feel-core/src/gen/code/` y se exporta como `@feel-system/feel-core/gen/code`. Sus archivos llevan una
   cabecera neutral que cada generador cambia con `rebrand`.
 - También salieron los comandos `build`, `check` y `plan` (`commands.js`): un generador se describe a sí mismo y los comparte.
+- La lógica de una sección (lecturas, acciones, formularios, condiciones) también vive en el núcleo,
+  `gen/code/section.js`. Lo que cambia por framework es un dialecto, `platform.logic`: feel-react pone el suyo en
+  `scaffold/logic.js` y feel-angular pondrá el suyo.
 - `react-check` y `expo-check` no se repiten en A1: lo emitido es idéntico byte a byte, y eso ya lo comprueban los goldens.
 - `feel-check.js` no se parte: cada generador lleva el suyo, como ya hacía feel-expo.

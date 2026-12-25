@@ -30,10 +30,10 @@ import { stateRead, stateVar } from './state.js';
 
 const SESSION_STORE = 'src/common/stores/session.store.ts';
 
-/** Dónde va `const values = useWatch(…)` en un formulario: se resuelve al final, cuando se sabe si algo lo lee. */
+/** Dónde va `const values = <observar el formulario>` en un formulario: se resuelve al final, cuando se sabe si algo lo lee. */
 export const WATCH_MARK = '  /* feel:watch */';
 
-/** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de useWatch). */
+/** Cómo se lee cada raíz de una condición dentro de un hook de sección (el formulario, de lo que diga el dialecto). */
 export const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search', state: stateVar };
 
 /** Llamada a las queryOptions de la lectura de una sección (la misma en el hook y en el loader). */
@@ -870,7 +870,7 @@ export function sectionLogic(ctx, entry, imports) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Vista: <page>-page.tsx (sembrada).
+// Vista: la página (sembrada).
 // ---------------------------------------------------------------------------------------------
 
 export function buttonProps(action, { row, method }) {
