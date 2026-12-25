@@ -40,7 +40,7 @@ const isParam = (segment) => segment.startsWith('{');
 function byMatchPrecedence(a, b) {
   const [ka, kb] = [segments(a.path).map(isParam), segments(b.path).map(isParam)];
   for (let i = 0; i < Math.min(ka.length, kb.length); i++) if (ka[i] !== kb[i]) return ka[i] ? 1 : -1;
-  return 0;
+  return ka.length - kb.length; // sin desempate la comparación no es transitiva
 }
 
 function match(template, pathname) {
@@ -262,7 +262,7 @@ export function startMockServer(data, port) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const raw = Buffer.concat(chunks).toString('utf8');
-    let body = null;
+    let body;
     try {
       body = raw ? JSON.parse(raw) : null;
     } catch {

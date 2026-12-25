@@ -110,13 +110,14 @@ ${entries.join('\n')}
 /**
  * MSW responde con el primer handler que casa: /products/search debe ir antes que /products/:id o
  * "search" se toma como id. Un segmento literal precede a un parámetro en la misma posición; el
- * resto conserva el orden de las operaciones (sort es estable).
+ * resto conserva el orden de las operaciones (sort es estable). A igualdad, la más corta primero: sin ese
+ * desempate la comparación no es transitiva y sort puede dejar el parámetro delante.
  */
 export function byMatchPrecedence(a, b) {
   const kinds = (op) => op.path.split('/').filter(Boolean).map((segment) => (segment.startsWith('{') ? 1 : 0));
   const [ka, kb] = [kinds(a), kinds(b)];
   for (let i = 0; i < Math.min(ka.length, kb.length); i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
-  return 0;
+  return ka.length - kb.length;
 }
 
 export function mocksFile(model, service, ops) {

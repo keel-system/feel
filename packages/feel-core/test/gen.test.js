@@ -528,3 +528,12 @@ test('materialize: la poda borra también las carpetas que deja vacías, sin toc
   assert.equal(fs.existsSync(path.join(dir, 'public/feel-media')), false);
   assert.equal(fs.existsSync(path.join(dir, 'public/robots.txt')), true);
 });
+
+test('byMatchPrecedence deja lo literal antes que el parámetro aunque haya rutas de otra longitud por medio', async () => {
+  const { byMatchPrecedence } = await import('../src/gen/code/api.js');
+  const paths = ['/products/{id}', '/products', '/categories', '/products/{id}/reviews', '/products/search', '/media'];
+  for (let turn = 0; turn < paths.length; turn++) {
+    const sorted = [...paths.slice(turn), ...paths.slice(0, turn)].map((path) => ({ path })).sort(byMatchPrecedence).map((op) => op.path);
+    assert.ok(sorted.indexOf('/products/search') < sorted.indexOf('/products/{id}'), sorted.join(' '));
+  }
+});

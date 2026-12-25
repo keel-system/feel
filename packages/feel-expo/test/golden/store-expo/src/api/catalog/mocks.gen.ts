@@ -7,18 +7,6 @@ import { apiUrl } from '../../common/lib/http';
  * schemas). Only the operations the design uses are mocked.
  */
 export const catalogHandlers = [
-  // POST /products/archive (archiveProducts)
-  http.post(apiUrl('/products/archive'), () =>
-    HttpResponse.json({
-      archived: 1,
-    }, { status: 200 }),
-  ),
-  // GET /products/check-name (checkProductName)
-  http.get(apiUrl('/products/check-name'), () =>
-    HttpResponse.json({
-      available: true,
-    }, { status: 200 }),
-  ),
   // POST /products (createProduct)
   http.post(apiUrl('/products'), () =>
     HttpResponse.json({
@@ -61,14 +49,6 @@ export const catalogHandlers = [
       id: '1',
     }, { status: 201 }),
   ),
-  // GET /products/export (exportProducts)
-  http.get(apiUrl('/products/export'), () =>
-    new HttpResponse(null, { status: 200 }),
-  ),
-  // DELETE /products/{id} (deleteProduct)
-  http.delete(apiUrl('/products/:id'), () =>
-    new HttpResponse(null, { status: 204 }),
-  ),
   // GET /stats (getCatalogStats)
   http.get(apiUrl('/stats'), () =>
     HttpResponse.json({
@@ -76,6 +56,71 @@ export const catalogHandlers = [
       categories: 5,
       revenue: 1234.5,
     }, { status: 200 }),
+  ),
+  // GET /categories (listCategories)
+  http.get(apiUrl('/categories'), () =>
+    HttpResponse.json([
+      {
+        id: 'c-1',
+        name: 'Lighting',
+      },
+      {
+        id: 'c-2',
+        name: 'Stationery',
+      },
+    ], { status: 200 }),
+  ),
+  // GET /products (listProducts)
+  http.get(apiUrl('/products'), () =>
+    HttpResponse.json([
+      {
+        id: 'p-1',
+        name: 'Desk lamp',
+        price: 39.9,
+      },
+      {
+        id: 'p-2',
+        name: 'Notebook',
+        price: 4.5,
+        description: 'A5, dotted',
+      },
+    ], { status: 200 }),
+  ),
+  // GET /subcategories (listSubcategories)
+  http.get(apiUrl('/subcategories'), () =>
+    HttpResponse.json([
+      {
+        id: 's-1',
+        name: 'Desk',
+      },
+      {
+        id: 's-2',
+        name: 'Floor',
+      },
+    ], { status: 200 }),
+  ),
+  // POST /media (uploadImage)
+  http.post(apiUrl('/media'), () =>
+    HttpResponse.json({
+      id: 'm-1',
+      url: 'https://example.com/m-1.png',
+    }, { status: 201 }),
+  ),
+  // POST /products/archive (archiveProducts)
+  http.post(apiUrl('/products/archive'), () =>
+    HttpResponse.json({
+      archived: 1,
+    }, { status: 200 }),
+  ),
+  // GET /products/check-name (checkProductName)
+  http.get(apiUrl('/products/check-name'), () =>
+    HttpResponse.json({
+      available: true,
+    }, { status: 200 }),
+  ),
+  // GET /products/export (exportProducts)
+  http.get(apiUrl('/products/export'), () =>
+    new HttpResponse(null, { status: 200 }),
   ),
   // GET /stats/sales (getSalesByMonth)
   http.get(apiUrl('/stats/sales'), () =>
@@ -93,6 +138,32 @@ export const catalogHandlers = [
         total: 95,
       },
     ], { status: 200 }),
+  ),
+  // GET /products/search (searchProducts)
+  http.get(apiUrl('/products/search'), () =>
+    HttpResponse.json({
+      items: [
+        {
+          id: 'p-1',
+          name: 'Desk lamp',
+          price: 39.9,
+          categoryId: 'c-1',
+          featured: true,
+        },
+        {
+          id: 'p-3',
+          name: 'Fountain pen',
+          price: 25,
+          categoryId: 'c-2',
+          featured: false,
+        },
+      ],
+      totalPages: 3,
+    }, { status: 200 }),
+  ),
+  // DELETE /products/{id} (deleteProduct)
+  http.delete(apiUrl('/products/:id'), () =>
+    new HttpResponse(null, { status: 204 }),
   ),
   // GET /products/{id} (getProduct)
   http.get(apiUrl('/products/:id'), () =>
@@ -136,90 +207,6 @@ export const catalogHandlers = [
       id: '1',
     }, { status: 200 }),
   ),
-  // GET /categories (listCategories)
-  http.get(apiUrl('/categories'), () =>
-    HttpResponse.json([
-      {
-        id: 'c-1',
-        name: 'Lighting',
-      },
-      {
-        id: 'c-2',
-        name: 'Stationery',
-      },
-    ], { status: 200 }),
-  ),
-  // GET /products/search (searchProducts)
-  http.get(apiUrl('/products/search'), () =>
-    HttpResponse.json({
-      items: [
-        {
-          id: 'p-1',
-          name: 'Desk lamp',
-          price: 39.9,
-          categoryId: 'c-1',
-          featured: true,
-        },
-        {
-          id: 'p-3',
-          name: 'Fountain pen',
-          price: 25,
-          categoryId: 'c-2',
-          featured: false,
-        },
-      ],
-      totalPages: 3,
-    }, { status: 200 }),
-  ),
-  // GET /products/{id}/reviews (listProductReviews)
-  http.get(apiUrl('/products/:id/reviews'), () =>
-    HttpResponse.json({
-      items: [
-        {
-          id: 'r-1',
-          author: 'Ada',
-          rating: 5,
-          comment: 'Bright and sturdy',
-        },
-        {
-          id: 'r-2',
-          author: 'Grace',
-          rating: 4,
-          comment: 'Good value',
-        },
-      ],
-      nextCursor: null,
-    }, { status: 200 }),
-  ),
-  // GET /products (listProducts)
-  http.get(apiUrl('/products'), () =>
-    HttpResponse.json([
-      {
-        id: 'p-1',
-        name: 'Desk lamp',
-        price: 39.9,
-      },
-      {
-        id: 'p-2',
-        name: 'Notebook',
-        price: 4.5,
-        description: 'A5, dotted',
-      },
-    ], { status: 200 }),
-  ),
-  // GET /subcategories (listSubcategories)
-  http.get(apiUrl('/subcategories'), () =>
-    HttpResponse.json([
-      {
-        id: 's-1',
-        name: 'Desk',
-      },
-      {
-        id: 's-2',
-        name: 'Floor',
-      },
-    ], { status: 200 }),
-  ),
   // PUT /products/{id} (updateProduct)
   http.put(apiUrl('/products/:id'), () =>
     HttpResponse.json({
@@ -262,11 +249,24 @@ export const catalogHandlers = [
       id: '1',
     }, { status: 200 }),
   ),
-  // POST /media (uploadImage)
-  http.post(apiUrl('/media'), () =>
+  // GET /products/{id}/reviews (listProductReviews)
+  http.get(apiUrl('/products/:id/reviews'), () =>
     HttpResponse.json({
-      id: 'm-1',
-      url: 'https://example.com/m-1.png',
-    }, { status: 201 }),
+      items: [
+        {
+          id: 'r-1',
+          author: 'Ada',
+          rating: 5,
+          comment: 'Bright and sturdy',
+        },
+        {
+          id: 'r-2',
+          author: 'Grace',
+          rating: 4,
+          comment: 'Good value',
+        },
+      ],
+      nextCursor: null,
+    }, { status: 200 }),
   ),
 ];
