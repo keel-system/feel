@@ -191,6 +191,32 @@ compara con el frame (suele ser de escritorio), solo se comprueba que no hay scr
 la ventana. La build lee los frames de Figma con
 `FIGMA_TOKEN` (o los de `feel preview --figma`): sin ellos, la página no se mide y la build lo avisa.
 
+**Estados dibujados (`reference.states`, DSL 0.3).** Lo que el diseño dibuja de una sección en otro estado (el menú
+de un select abierto, tres servicios elegidos, el aviso ya activado) se declara en la sección, con su nodo y los
+pasos que llevan a él, en el orden en que los daría una persona:
+
+```yaml
+- id: offer-form
+  type: form
+  reference:
+    figma: https://www.figma.com/design/…?node-id=7103-135050
+    states:
+      - id: menu-open
+        figma: https://www.figma.com/design/…?node-id=12286-177035      # solo el menú
+        part: popup
+        when: [{ open: Muerte por cualquier causa }]
+      - id: three-chosen
+        figma: https://www.figma.com/design/…?node-id=12286-177271      # la sección entera en ese estado
+        when: [{ check: Educación digital }, { check: Telemedicina }, { check: Contenido digital }]
+```
+
+Un paso es `open: <etiqueta>` (abre un control), `press: <etiqueta>` (pulsa una acción), `check: <etiqueta>` (marca
+una casilla) o `fill: <etiqueta>` (rellena un campo, con `value` o, si es un select, con su primera opción). La
+puerta da los pasos sobre la página (con su pestaña activa o su modal abierto) y compara la sección con el nodo;
+con `part: popup`, lo que abre el último paso. Sustituye a una sección `custom` creada solo para colgar ese frame:
+las que ya existen siguen valiendo. El menú de un `select` nativo lo pinta el sistema y no se puede medir. Avisos:
+`CHK-FIGMA-STATES`.
+
 **Otros anchos (`reference.variants`, DSL 0.3).** Si el diseño dibuja la página también en tablet o en móvil, cada
 frame se declara con su ancho, en la página y en las piezas que tienen nodo propio a ese ancho (secciones de primer
 nivel, regiones del layout, modales y sus secciones):
@@ -943,10 +969,11 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |
 | `CHK-FIGMA-TEXT` | aviso | Con `feel preview --figma`: un `title`, `content` o `label` del spec que no está entre los textos de su nodo de Figma (sin distinguir mayúsculas). Suele ser una nota de autoría puesta como contenido (va a `description` o `notes`; lo visual sin texto es `custom`) o una errata corregida sin decirlo (anótalo en `notes`). |
 | `CHK-FIGMA-REGION` | aviso | Con `feel preview --figma`: una región del layout (no `outlet`) sin capa en el frame de ninguna de sus páginas (añade su `reference.figma`: sin ella ni el preview la resalta ni la puerta de fidelidad la mide), o una sección cuyo nodo incluye una región (cita el nodo interior de la sección, o su ancla mediría también la región). Con un solo frame, una capa de primer nivel que se llama como su región («Header», «Footer») se reconoce sola. |
-| `CHK-FIGMA-STATE` | aviso | Con `feel preview --figma`: una sección cuyo nodo está fuera del frame de su página mientras sus hermanas (las de la página o de la misma pestaña) están dentro. Suele ser un estado de otra sección dibujado en su propio frame (un menú abierto, un hover, un acordeón desplegado): no es una sección (la puerta de fidelidad la buscaría en pantalla y no está); cita su nodo en las `notes` de la sección que lo contiene. |
+| `CHK-FIGMA-STATE` | aviso | Con `feel preview --figma`: una sección cuyo nodo está fuera del frame de su página mientras sus hermanas (las de la página o de la misma pestaña) están dentro. Suele ser un estado de otra sección dibujado en su propio frame (un menú abierto, un hover, un acordeón desplegado): no es una sección (la puerta de fidelidad la buscaría en pantalla y no está); decláralo en `reference.states` de la sección que lo contiene. |
 | `CHK-FIGMA-MODAL` | aviso | Con `feel preview --figma`: un modal cuyo `reference.figma` mide como el frame de su página: cita la pantalla con el modal abierto, no su panel. La puerta de fidelidad compararía el panel de la app con toda la pantalla. Cita el nodo del panel (dentro de esa pantalla) y deja la pantalla en `reference.notes`. |
 | `CHK-MODAL-OPENER` | aviso | Un modal que ninguna acción `kind: open` abre, sin `route` y sin `notes`: nada lo dispara. Declara la acción que lo abre o, si lo abre otra cosa (un temporizador de inactividad, un evento), descríbelo en su `notes`. |
 | `CHK-EXAMPLE-PARAMS` | aviso | El diseño lee una operación con valores fijos distintos y el contrato da un solo ejemplo (todas las lecturas enseñarían lo mismo), o un ejemplo con `x-feel-params` nombra un parámetro que la operación no tiene. Añade un ejemplo con nombre por caso. |
+| `CHK-FIGMA-STATES` | aviso | `reference.states` fuera de una sección, con un id repetido, con un paso (`open`, `press`, `fill`) que no nombra ningún campo ni acción de la página, o con `part: popup` y un último paso que no abre nada. |
 | `CHK-FIGMA-VARIANT` | aviso | `reference.variants` con un ancho repetido, con el mismo frame que `reference.figma`, o en una sección o un modal a un ancho que su página no declara (nadie mediría esa pieza a ese ancho). |
 | `CHK-CONTRACT-PROVISIONAL` | aviso | El contrato del servicio es provisional (`feel contract fake`): falta sustituirlo por el del backend (`/feel-sync-contract`). |
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |

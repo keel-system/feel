@@ -22,17 +22,22 @@ import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { ready, signIn } from './adapter';
-import { action, mocks } from './feel.gen';
+import { action, chooseFirst, field, mocks } from './feel.gen';
 
 interface Box { x: number; y: number; w: number; h: number }
 interface Run { size: number | null; weight: number | null; color: string | null }
 /** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
 interface Text extends Run { text: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
-interface Anchor { kind: 'section' | 'region'; id: string; box: Box; images: number | null; texts: Text[] }
+/** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; box: Box; images: number | null; texts: Text[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
 interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab)[] }
+/** One step towards a state the design draws: open a control, press an action, check a box or fill a field. */
+interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
+/** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
+interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
+interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -299,6 +304,35 @@ async function reveal(page: Page, selector: string) {
   return false;
 }
 
+/** A control by its accessible name: a field by its label or, without one, a combobox or a button. */
+const control = (page: Page, name: string) =>
+  field(page, name).or(page.getByRole('combobox', { name, exact: true })).or(page.getByRole('button', { name, exact: true })).first();
+
+/** Takes the page to a state the design draws (reference.states): its steps, in order, as a person would. */
+async function perform(page: Page, steps: Step[]) {
+  for (const step of steps) {
+    if (step.open !== undefined) await control(page, step.open).click();
+    else if (step.press !== undefined) await action(page, step.press).click();
+    else if (step.check !== undefined) await field(page, step.check).check();
+    else if (step.fill !== undefined) {
+      const target = control(page, step.fill);
+      const kind = await target.evaluate((el) =>
+        el.tagName === 'SELECT' ? 'select' : /^(INPUT|TEXTAREA)$/.test(el.tagName) && !['checkbox', 'radio'].includes((el as HTMLInputElement).type) ? 'text' : 'list'
+      );
+      if (kind === 'text') await target.fill(String(step.value ?? ''));
+      else if (kind === 'select' && step.value === undefined) await chooseFirst(target);
+      else if (kind === 'select') await target.selectOption({ label: String(step.value) });
+      else {
+        // A control that lists its options itself (not a native select): open it and pick one.
+        await target.click();
+        const options = page.getByRole('option').filter({ visible: true });
+        await (step.value === undefined ? options.first() : options.filter({ hasText: String(step.value) }).first()).click();
+      }
+    }
+    await ready(page);
+  }
+}
+
 interface Context { entry: Entry; frame: PNG; shot: PNG; origin: { x: number; y: number }; dir: string; prefix: string; findings: Finding[]; report: Record<string, unknown>[] }
 
 /** Measures anchors laid out inside a frame (their boxes relative to it) against the screen, from `origin`. */
@@ -309,15 +343,15 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
   let previous: { frame: Box; app: Box } | null = null;
   for (const anchor of [...anchors].sort((a, b) => a.box.y - b.box.y)) {
     const name = `${anchor.kind} ${anchor.id}`;
-    const selector = `[data-feel-${anchor.kind}="${anchor.id}"]`;
+    const selector = anchor.selector ?? `[data-feel-${anchor.kind}="${anchor.id}"]`;
     let m = await measure(page, selector, anchor.texts);
     // A section that is the state of a control (the open menu of a select) is on screen only while it is open.
-    if (!m.box && (await reveal(page, selector))) {
+    if (!m.box && !anchor.selector && (await reveal(page, selector))) {
       ctx.shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
       m = await measure(page, selector, anchor.texts);
     }
     if (!m.box) {
-      ctx.findings.push({ anchor: anchor.id, metric: 'present', expected: `[data-feel-${anchor.kind}="${anchor.id}"] on screen`, actual: 'missing' });
+      ctx.findings.push({ anchor: anchor.id, metric: 'present', expected: `${selector} on screen`, actual: 'missing' });
       ctx.report.push({ anchor: anchor.id, kind: anchor.kind, present: false });
       continue;
     }
@@ -485,6 +519,32 @@ test.describe('design-fidelity', () => {
             // Its sections, laid out inside the modal's node.
             await checkAnchors(page, state.anchors, { entry, frame, shot, origin: screen ? { x: 0, y: 0 } : { x: at.x, y: at.y }, dir, prefix, findings, report });
           }
+        } else if (state.kind === 'state') {
+          // A state of a section the design draws apart (reference.states): reached with its steps, against its node.
+          if (state.modal?.goto) {
+            await page.goto(state.modal.goto);
+            await ready(page);
+          } else if (state.modal) await action(page, state.modal.press!).click();
+          if (state.modal) await expect((state.modal.dialog ? page.getByRole('dialog', { name: state.modal.dialog }) : page.getByRole('dialog')).first()).toBeVisible();
+          if (state.tab) await page.getByRole('tab', { name: state.tab, exact: true }).first().click();
+          await ready(page);
+          await settle(page);
+          await perform(page, state.steps);
+          if (state.part === 'popup') {
+            // The node is what the last step opened (a menu, a list of options), not the section: it is marked to be
+            // measured. A native select draws its menu outside the page and cannot be.
+            const opened = await page.evaluate((id) => {
+              const shown = Array.from(document.querySelectorAll('[role="listbox"], [role="menu"], [role="dialog"], [role="tooltip"], [popover]')).filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+              });
+              shown.at(-1)?.setAttribute('data-feel-state', id);
+              return shown.length > 0;
+            }, state.id);
+            if (!opened) findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog)', actual: 'nothing opened' });
+          }
+          const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
+          await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix, findings, report }, { geometryX: false, order: false });
         } else {
           // The section of a tab, with its tab active, against its own node: its size, not its place.
           await page.getByRole('tab', { name: state.tab, exact: true }).first().click();

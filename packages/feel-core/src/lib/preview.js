@@ -950,7 +950,7 @@ export function figmaLayoutIssues(model, figma, shots = pageShots(model, figma))
         issues.push({
           id: 'CHK-FIGMA-STATE',
           file: page.file,
-          message: `sections.${section}: su reference.figma está fuera del frame de la página y sus secciones hermanas, dentro. Si es un estado de otra sección (un menú abierto, un hover, un acordeón desplegado), no es una sección: cita su nodo en las notes de la sección que lo contiene`
+          message: `sections.${section}: su reference.figma está fuera del frame de la página y sus secciones hermanas, dentro. Si es un estado de otra sección (un menú abierto, un hover, un acordeón desplegado), no es una sección: decláralo en reference.states de la sección que lo contiene (su nodo y los pasos que llevan a él) y la puerta de fidelidad lo medirá`
         });
       }
     }

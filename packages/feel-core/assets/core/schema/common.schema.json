@@ -154,6 +154,54 @@
         "notes": {
           "type": "string"
         },
+        "states": {
+          "type": "array",
+          "description": "DSL 0.3, en una sección: los estados que el diseño dibuja aparte (el menú abierto, tres elegidos, el aviso activado), cada uno con su frame y con los pasos que llevan a él. La puerta de fidelidad los da y compara la sección en ese estado con su nodo.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "figma", "when"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/name"
+              },
+              "figma": {
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/figmaUrl"
+                  }
+                ],
+                "description": "URL del NODO de la sección en ese estado (o, con part: popup, de lo que se abre)."
+              },
+              "part": {
+                "enum": ["popup"],
+                "description": "popup: el nodo no es la sección entera sino lo que abre el último paso (el menú de un select, una lista de opciones)."
+              },
+              "when": {
+                "type": "array",
+                "description": "Los pasos que llevan al estado, en orden, como los daría una persona.",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "minProperties": 1,
+                  "properties": {
+                    "open": { "type": "string", "description": "Abre el control con esta etiqueta (un select, un desplegable)." },
+                    "press": { "type": "string", "description": "Pulsa la acción con esta etiqueta." },
+                    "check": { "type": "string", "description": "Marca la casilla (o la opción) con esta etiqueta." },
+                    "fill": { "type": "string", "description": "Rellena el campo con esta etiqueta: con value, o con su primera opción si es un select." },
+                    "value": { "type": ["string", "number"] }
+                  },
+                  "oneOf": [{ "required": ["open"] }, { "required": ["press"] }, { "required": ["check"] }, { "required": ["fill"] }]
+                }
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "variants": {
           "type": "array",
           "description": "DSL 0.3: la misma pieza a otros anchos (tablet, móvil), cada uno con su frame. La puerta de fidelidad compara la app a ese ancho con él; sin variante, a ese ancho solo comprueba que nada se desborde.",

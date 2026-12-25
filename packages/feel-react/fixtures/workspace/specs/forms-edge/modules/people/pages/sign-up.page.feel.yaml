@@ -12,6 +12,15 @@ sections:
   - id: profile-form
     type: form
     title: Tus datos
+    reference:
+      figma: https://www.figma.com/design/probe/forms-edge?node-id=2-2
+      states:
+        - id: newsletter-off
+          figma: https://www.figma.com/design/probe/forms-edge?node-id=2-3
+          when:
+            - fill: Nombre completo
+              value: Ana García
+            - press: Volver
     fields:
       - name: fullName
         label: Nombre completo

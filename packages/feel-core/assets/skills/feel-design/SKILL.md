@@ -172,8 +172,11 @@ Por cada página, mirando su captura:
    `hero`, `content`, `tabs`, `custom`). Una sección es un bloque que el usuario reconoce, no cada caja del frame.
    Un bloque **visual sin datos ni texto propio** (tira de logos, mosaico o galería editorial, fotos de redes) es
    `custom` con una `description` precisa y su `reference`: nunca `content` con una nota como contenido.
-   Un **estado** de un elemento dibujado en otro frame (un select con el menú abierto, un hover, un acordeón
-   desplegado) no es una sección: cita su nodo en las `notes` de la sección que lo contiene (`CHK-FIGMA-STATE`).
+   Un **estado** de un elemento dibujado en otro frame (un select con el menú abierto, tres casillas marcadas, un
+   aviso activado) no es una sección (`CHK-FIGMA-STATE`): decláralo en `reference.states` de la sección que lo
+   contiene, con su nodo y los pasos que llevan a él (`when`: `open`, `press`, `check`, `fill`); si el nodo es solo
+   lo que se abre (el menú), `part: popup`. Así el front se mide también en ese estado (`docs/dsl-reference.md`,
+   «Estados dibujados»). Un estado al que no se llega con esos pasos (un hover) va en las `notes`.
    Un **modal** cita el nodo de su panel, no la pantalla con él abierto: esa va en su `reference.notes`
    (`CHK-FIGMA-MODAL`).
    Si el diseño dibuja la pantalla **a otros anchos** (tablet, móvil), no los dejes en una nota: cada frame va en

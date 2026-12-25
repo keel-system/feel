@@ -109,7 +109,17 @@ export function frameTargets(model) {
       }))
       .filter((v) => v.frame)
       .map((v) => ({ ...v, inside: v.inside.filter((n) => n !== v.frame) }));
-    targets.push({ page: page.id, fileKey, frame: nodeId, inside: [...new Set(inside)], modals, tabs, ...(variants.length ? { variants } : {}) });
+    // reference.states (DSL 0.3): los estados de una sección que el diseño dibuja aparte, cada uno con su nodo.
+    const states = [];
+    const collectStates = (sections) => {
+      for (const section of sections ?? []) {
+        for (const state of section.reference?.states ?? []) if (nodeOf(state.figma)) states.push({ section: section.id, id: state.id, node: nodeOf(state.figma) });
+        for (const tab of section.tabs ?? []) collectStates(tab.sections);
+      }
+    };
+    collectStates(page.spec.sections);
+    for (const modal of page.spec.modals ?? []) collectStates(modal.sections);
+    targets.push({ page: page.id, fileKey, frame: nodeId, inside: [...new Set(inside)], modals, tabs, ...(variants.length ? { variants } : {}), ...(states.length ? { states } : {}) });
   }
   return targets;
 }
@@ -160,6 +170,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
           roots.set(t.frame, t.inside);
           for (const m of t.modals) roots.set(m.node, m.inside);
           for (const tab of t.tabs) roots.set(tab.node, []);
+          for (const state of t.states ?? []) roots.set(state.node, []);
           for (const v of t.variants ?? []) {
             roots.set(v.frame, v.inside);
             for (const m of v.modals) roots.set(m.node, m.inside);

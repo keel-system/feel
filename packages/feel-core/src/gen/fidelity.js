@@ -157,6 +157,47 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
   };
   // Las secciones de las pestañas se miden al ancho del frame de la página: a otro ancho solo lo que declara su variante.
   if (tabs) walk(page.spec.sections);
+  // reference.states (DSL 0.3): un estado de una sección que el diseño dibuja aparte (el menú abierto, tres elegidos).
+  // Se llega con sus pasos y se compara con su nodo: la sección en ese estado o, con `part: popup`, lo que abren.
+  const drawn = (section, { tab = null, modal = null } = {}) => {
+    for (const state of section.reference?.states ?? []) {
+      const node = nodeOf(model, state.figma);
+      if (!node?.png) continue;
+      const id = `${section.id}@${state.id}`;
+      states.push({
+        kind: 'state',
+        id,
+        ...(tab ? { tab } : {}),
+        ...(modal ? { modal } : {}),
+        steps: state.when,
+        ...(state.part ? { part: state.part } : {}),
+        frame: frameFile(files, `${base}--${section.id}--${state.id}.png`, node),
+        anchors: [
+          {
+            kind: 'section',
+            id,
+            selector: state.part === 'popup' ? `[data-feel-state="${id}"]` : `[data-feel-section="${section.id}"]`,
+            box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) },
+            images: node.images ?? null,
+            texts: node.texts ?? []
+          }
+        ]
+      });
+    }
+  };
+  const drawnIn = (sections, tab = null) => {
+    for (const section of sections ?? []) {
+      drawn(section, { tab });
+      for (const inner of section.tabs ?? []) drawnIn(inner.sections, inner.label);
+    }
+  };
+  if (tabs) {
+    drawnIn(page.spec.sections);
+    for (const modal of page.spec.modals ?? []) {
+      const open = screens.find((s) => s.id === `${page.id}#${modal.id}`)?.open;
+      if (open) for (const section of modal.sections ?? []) drawn(section, { modal: { ...(open.goto ? { goto: open.goto } : { press: open.press }), dialog: open.dialog } });
+    }
+  }
   return states;
 }
 

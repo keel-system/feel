@@ -508,6 +508,45 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
       }
     };
+    // reference.states (DSL 0.3): los estados de una sección con frame propio. Van en secciones (el estado de una
+    // página entera es otra página o un modal), con ids únicos, y sus pasos nombran controles que la página tiene.
+    const statesIn = (node, at, found = []) => {
+      if (Array.isArray(node)) node.forEach((item, i) => statesIn(item, `${at}.${item?.id ?? item?.name ?? i}`, found));
+      else if (node && typeof node === 'object') {
+        if (Array.isArray(node.reference?.states)) found.push({ at, states: node.reference.states, section: typeof node.type === 'string' && typeof node.id === 'string' });
+        for (const [key, value] of Object.entries(node)) if (key !== 'reference' && value && typeof value === 'object') statesIn(value, Array.isArray(value) ? `${at ? `${at}.` : ''}${key}` : at, found);
+      }
+      return found;
+    };
+    const labelsIn = (node, out = new Set()) => {
+      if (Array.isArray(node)) node.forEach((item) => labelsIn(item, out));
+      else if (node && typeof node === 'object') for (const [key, value] of Object.entries(node)) typeof value === 'string' && key === 'label' ? out.add(value) : labelsIn(value, out);
+      return out;
+    };
+    const checkStates = (doc) => {
+      const found = statesIn(doc.data, '');
+      if (!found.length) return;
+      if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', doc.file, `usa reference.states, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+      const labels = labelsIn(doc.data);
+      for (const { at, states, section } of found) {
+        const where = at ? `${at}.` : '';
+        if (!section) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states: solo vale en una sección: la puerta compara la sección en ese estado con su nodo`);
+        const ids = states.map((s) => s.id);
+        const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
+        if (repeated.length) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states: el estado «${[...new Set(repeated)].join('», «')}» está dos veces`);
+        for (const state of states) {
+          // Una casilla puede llevar la etiqueta de una opción que viene de los datos: esa no se puede comprobar aquí.
+          for (const step of state.when ?? []) {
+            const named = step.open ?? step.press ?? step.fill;
+            if (named !== undefined && !labels.has(named)) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}: ningún campo ni acción de la página se llama «${named}»: el paso no encontrará qué ${step.press !== undefined ? 'pulsar' : step.open !== undefined ? 'abrir' : 'rellenar'}`);
+          }
+          const last = (state.when ?? []).at(-1);
+          if (state.part === 'popup' && last && last.open === undefined && last.press === undefined) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}: part: popup compara lo que abre el último paso, y ese paso no abre nada (open o press)`);
+        }
+      }
+    };
+    for (const { doc: page } of pages.values()) checkStates(page);
+    for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) checkStates(layout);
     for (const { doc: page } of pages.values()) check(page, new Set((page.data.reference?.variants ?? []).map((v) => v.width)));
     for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) check(layout, null);
   }

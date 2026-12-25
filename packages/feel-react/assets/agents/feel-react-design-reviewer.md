@@ -25,7 +25,8 @@ once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
 
 0. **The measurement.** Run `npm run design:fidelity -- -g "<module>/"` and read
    `accept/design-fidelity/<page>/report.json` and its frame | app crops: they tell you which sections differ
-   and how much (geometry, images, similarity, typography; modals and tab sections too). Every failing metric is a finding of yours unless an
+   and how much (geometry, images, similarity, typography; modals, tab sections and the states the spec declares
+   in `reference.states` too). Every failing metric is a finding of yours unless an
    exception covers it; judge each exception of the unit in `accept/design-fidelity.exceptions.json`: it holds
    only when the app cannot match the frame (data the contract cannot have, a font without a license). One
    that hides a view problem is a `blocking` finding.

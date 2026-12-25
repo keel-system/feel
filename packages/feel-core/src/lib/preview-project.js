@@ -75,6 +75,13 @@ function facts(spec, done, ctx) {
   if (variants.length) {
     rows.push(['otros anchos', variants.map((v) => `<a href="${esc(v.figma)}" target="_blank" rel="noopener">${esc(v.width)} px</a>${v.notes ? ` ${muted(esc(v.notes))}` : ''}`).join(' · ')]);
   }
+  // reference.states: los estados que el diseño dibuja aparte, con los pasos que llevan a cada uno.
+  const stepText = (step) =>
+    step.open !== undefined ? `abrir «${esc(step.open)}»` : step.press !== undefined ? `pulsar «${esc(step.press)}»` : step.check !== undefined ? `marcar «${esc(step.check)}»` : `rellenar «${esc(step.fill)}»${step.value !== undefined ? ` con «${esc(step.value)}»` : ''}`;
+  const states = spec?.reference?.states ?? [];
+  if (states.length) {
+    rows.push(['estados dibujados', states.map((s) => `<a href="${esc(s.figma)}" target="_blank" rel="noopener">${code(s.id)}</a>${s.part ? ` ${muted(esc(s.part))}` : ''}: ${(s.when ?? []).map(stepText).join(', ')}${s.notes ? ` ${muted(esc(s.notes))}` : ''}`).join('<br>')]);
+  }
   return rows;
 }
 

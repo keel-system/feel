@@ -94,6 +94,9 @@ function trees() {
     '4:1': { id: '4:1', name: 'Vista previa', type: 'FRAME', ...B(7000, 0, 500, 600), children: [] },
     // La página a 390 (5-1), con su tabla (5-2), y el modal a ese ancho (5-3).
     '5:1': { id: '5:1', name: 'Productos móvil', type: 'FRAME', ...B(9000, 0, 390, 1200), children: [{ id: '5:2', name: 'Tabla', type: 'FRAME', ...B(9016, 100, 358, 700), children: [] }] },
+    // Estados de la tabla dibujados aparte: con dos filas elegidas (6-1) y su menú de acciones abierto (6-2).
+    '6:1': { id: '6:1', name: 'Tabla con selección', type: 'FRAME', ...B(11000, 0, 1200, 640), children: [text('t6', 'Dos elegidos', B(11000, 0, 200, 24))] },
+    '6:2': { id: '6:2', name: 'Menú', type: 'FRAME', ...B(11500, 0, 240, 180), children: [] },
     '5:3': { id: '5:3', name: 'Modal móvil', type: 'FRAME', ...B(9500, 0, 390, 844), children: [] },
     'I2:1;7:1': { id: 'I2:1;7:1', name: 'Aviso', type: 'FRAME', ...B(5000, 0, 600, 120), children: [] }
   };
@@ -433,7 +436,7 @@ test('runner: un ancla que no está a la vista se busca abriendo los controles d
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
   assert.match(runner, /async function reveal\(page: Page, selector: string\)/);
   assert.match(runner, /page\.locator\('\[aria-haspopup\]:visible, \[role="combobox"\]:visible'\)/);
-  assert.match(runner, /if \(!m\.box && \(await reveal\(page, selector\)\)\) \{\s+ctx\.shot = PNG\.sync\.read/);
+  assert.match(runner, /if \(!m\.box && !anchor\.selector && \(await reveal\(page, selector\)\)\) \{\s+ctx\.shot = PNG\.sync\.read/);
 });
 
 test('CHK-FIGMA-VARIANT y CHK-DSL-VERSION: anchos repetidos, el mismo frame, y una pieza a un ancho que su página no dibuja', async () => {
@@ -460,4 +463,60 @@ test('CHK-FIGMA-VARIANT y CHK-DSL-VERSION: anchos repetidos, el mismo frame, y u
   const manifest = path.join(appDir(ws), 'app.feel.yaml');
   fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));
   assert.ok(check('CHK-DSL-VERSION').some((m) => /usa reference\.variants, del DSL 0\.3/.test(m)));
+});
+
+test('reference.states (DSL 0.3): un estado de una sección se alcanza con sus pasos y se mide contra su nodo', async () => {
+  const { loadApp } = await import('../src/lib/app.js');
+  const { validateApp } = await import('../src/lib/validate-app.js');
+  const ws = withFrames();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections[0].reference.states = [
+      { id: 'two-chosen', figma: url('6-1'), when: [{ check: 'Desk lamp' }, { press: 'Alta rápida' }] },
+      { id: 'menu-open', figma: url('6-2'), part: 'popup', when: [{ open: 'Nombre' }] }
+    ];
+  });
+  const warnings = (id) => validateApp(loadApp(appDir(ws)), { root: ws }).warnings.filter((w) => w.id === id).map((w) => w.message);
+  assert.deepEqual(validateApp(loadApp(appDir(ws)), { root: ws }).errors.filter((e) => e.id === 'SCHEMA'), []);
+  assert.deepEqual(warnings('CHK-FIGMA-STATES'), []);
+
+  const saved = process.env.FIGMA_TOKEN;
+  process.env.FIGMA_TOKEN = 'secreto';
+  try {
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    assert.deepEqual(frameTargets(model)[0].states, [{ section: 'products', id: 'two-chosen', node: '6-1' }, { section: 'products', id: 'menu-open', node: '6-2' }]);
+    model.designFrames = await loadDesignFrames(model, { fetch: fakeFetch([]) });
+    assert.deepEqual(model.designFrames.warnings, []);
+    const files = fidelityFiles(model, { screens: screensPlan(model) });
+    const drawn = JSON.parse(files.find((f) => f.path === 'accept/design-fidelity.gen.json').content).pages[0].states.filter((s) => s.kind === 'state');
+    assert.deepEqual(drawn.map((s) => [s.id, s.part ?? null, s.steps, s.frame]), [
+      ['products@two-chosen', null, [{ check: 'Desk lamp' }, { press: 'Alta rápida' }], 'accept/design-frames/catalog/product-list--products--two-chosen.png'],
+      ['products@menu-open', 'popup', [{ open: 'Nombre' }], 'accept/design-frames/catalog/product-list--products--menu-open.png']
+    ]);
+    // La sección en ese estado se busca por su ancla; lo que se abre, por la marca que le pone el runner.
+    assert.deepEqual(drawn.map((s) => [s.anchors[0].id, s.anchors[0].selector, s.anchors[0].box]), [
+      ['products@two-chosen', '[data-feel-section="products"]', { x: 0, y: 0, w: 1200, h: 640 }],
+      ['products@menu-open', '[data-feel-state="products@menu-open"]', { x: 0, y: 0, w: 240, h: 180 }]
+    ]);
+    assert.equal(drawn[0].anchors[0].texts[0].text, 'Dos elegidos');
+    const runner = files.find((f) => f.path === 'accept/design-fidelity.gen.ts').content;
+    assert.match(runner, /await perform\(page, state\.steps\);/);
+    assert.match(runner, /shown\.at\(-1\)\?\.setAttribute\('data-feel-state', id\);/);
+  } finally {
+    if (saved === undefined) delete process.env.FIGMA_TOKEN;
+    else process.env.FIGMA_TOKEN = saved;
+  }
+
+  // Avisos: fuera de una sección, un id repetido, un paso que no nombra nada de la página y un popup que nada abre.
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.states = [{ id: 'empty', figma: url('6-1'), when: [{ press: 'Alta rápida' }] }];
+    p.sections[0].reference.states.push({ id: 'menu-open', figma: url('6-2'), part: 'popup', when: [{ fill: 'No existe' }] });
+  });
+  const found = warnings('CHK-FIGMA-STATES');
+  assert.ok(found.some((m) => /^reference\.states: solo vale en una sección/.test(m)), found.join('\n'));
+  assert.ok(found.some((m) => /el estado «menu-open» está dos veces/.test(m)), found.join('\n'));
+  assert.ok(found.some((m) => /ningún campo ni acción de la página se llama «No existe»: el paso no encontrará qué rellenar/.test(m)), found.join('\n'));
+  assert.ok(found.some((m) => /part: popup compara lo que abre el último paso/.test(m)), found.join('\n'));
+  const manifest = path.join(appDir(ws), 'app.feel.yaml');
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));
+  assert.ok(warnings('CHK-DSL-VERSION').some((m) => /usa reference\.states, del DSL 0\.3/.test(m)));
 });

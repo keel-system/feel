@@ -91,6 +91,10 @@ variant over changing an existing one; when you must change one, check the other
    measures the same anchors as the structure check (a `display: contents` wrapper is measured by its children). A section that is the open state of a control (a select's menu drawn open in the
    frame) carries its anchor on the popup itself, rendered only while open: the gate opens the page's popup
    controls (`aria-haspopup`, `role="combobox"`) until it appears. Never an empty element with the anchor.
+   A state the spec declares in a section's `reference.states` (the menu open, three boxes checked) needs no
+   anchor of its own: the gate takes the steps of its `when` (by the labels of the spec, so keep the accessible
+   names) and measures the section's anchor in that state or, with `part: popup`, what the last step opened
+   (`role="listbox"`, `menu` or `dialog`). It shows in the gate as `state <section>@<id>`.
    Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix
    the view and run it again until it passes. When the app cannot match the frame (data the contract does not
    have, a font without a license), add an exception to `accept/design-fidelity.exceptions.json`

@@ -381,7 +381,7 @@ test('--figma dibuja las regiones del layout con un solo frame y avisa de lo que
     });
     const fourth = await run();
     assert.equal(fourth.states.length, 1, fourth.states.join('\n'));
-    assert.match(fourth.states[0], /product-list\.page\.feel\.yaml: sections\.menu-open: su reference\.figma está fuera del frame de la página.*cita su nodo en las notes de la sección que lo contiene/);
+    assert.match(fourth.states[0], /product-list\.page\.feel\.yaml: sections\.menu-open: su reference\.figma está fuera del frame de la página.*decláralo en reference\.states de la sección que lo contiene/);
     assert.deepEqual(fourth.modals, []);
 
     // Un drawer que cita la pantalla con él abierto: CHK-FIGMA-MODAL; citando su panel, nada.
