@@ -188,6 +188,37 @@ function approvalCard(approval, app) {
   return card('Aprobación', body);
 }
 
+/**
+ * «Qué se comprobará» de una página, del plan de un generador (`checks`, gen/checks.js): la cobertura de la puerta de
+ * fidelidad, pieza por pieza y ancho por ancho, y los casos de aceptación que salen de su spec. Es lo que dirá si la
+ * app generada está bien: verlo antes evita generar algo que nadie va a medir.
+ */
+function renderChecks(plans, id) {
+  const plan = plans.find((p) => p.checks);
+  if (!plan) return '';
+  const who = plans.filter((p) => p.checks).map((p) => p.generator).join(', ');
+  const cover = plan.checks.fidelity?.[id];
+  const cases = plan.checks.acceptance?.[id] ?? [];
+  let fidelity = '';
+  if (cover && !cover.frame) fidelity = `<p class="fp-warn">La puerta de fidelidad no medirá esta página. ${esc(cover.reason)}</p>`;
+  else if (cover) {
+    const cell = (piece, width) => (piece.widths.includes(width) ? '<span class="fp-ok">✓ medida</span>' : `<span class="fp-need">${piece.declared ? 'sin nodo a este ancho' : 'sin nodo'}</span>`);
+    const rows = [
+      ['<b>la página entera</b>', ...cover.widths.map(() => '<span class="fp-ok">✓ altura y parecido</span>')],
+      ...cover.pieces.map((piece) => [esc(piece.label), ...cover.widths.map((width) => cell(piece, width))])
+    ];
+    const blind = cover.widths.filter((width) => !cover.pieces.some((piece) => piece.widths.includes(width)));
+    const lost = cover.pieces.filter((piece) => piece.declared && piece.widths.length === 0);
+    fidelity = `${table(['Pieza', ...cover.widths.map((w, i) => `${esc(w)} px${i === 0 ? ' <span class="fp-muted">(principal)</span>' : ''}`)], rows)}${
+      blind.length ? `<p class="fp-warn">A ${esc(blind.join(' y '))} px solo se compara el parecido global de la página: ninguna pieza cita su nodo a ese ancho, así que márgenes y espaciados distintos pueden pasar.</p>` : ''
+    }${lost.length ? `<p class="fp-warn">Citan un nodo y aun así no se medirán (no llegó de Figma o queda fuera de su frame): ${esc(lost.map((p) => p.label).join(', '))}.</p>` : ''}`;
+  }
+  const acceptance = cases.length
+    ? `<details><summary><b>${cases.length} caso(s) de aceptación</b> ${muted('salen del spec y se ejecutan en un navegador contra los mocks')}</summary><ol class="fp-cases">${cases.map((c) => `<li>${esc(c.title)}${c.pending ? ' <span class="fp-need">pendiente</span>' : ''}</li>`).join('')}</ol></details>`
+    : '<p class="fp-warn">Ningún caso de aceptación sale del spec de esta página.</p>';
+  return `<section class="fp-build fp-checks"><h3>Qué se comprobará ${muted(esc(who))}</h3><h4>Contra Figma (puerta de fidelidad)</h4>${fidelity}<h4>Funcionamiento</h4>${acceptance}</section>`;
+}
+
 /** El panel «Cómo se construye» de una página: sus decisiones, con su motivo, y dónde queda su código. */
 export function renderPageDecisions(blueprint, plans, id, approval = null) {
   const page = blueprint?.pages.find((p) => p.id === id);
@@ -206,7 +237,7 @@ export function renderPageDecisions(blueprint, plans, id, approval = null) {
     ];
   });
   const modals = page.modals.map((m) => `<b>${esc(m.spec.title ?? m.id)}</b> ${code(m.id)} ${inline(facts(m.spec, ['id', 'title', 'reference'], ctx))}`);
-  return `<section class="fp-build">
+  return `${renderChecks(plans, id)}<section class="fp-build">
     <h3>Cómo se construye</h3>
     ${changed.length ? `<p class="fp-warn">Cambió después de aprobarse:</p>${changeList(changed)}` : ''}
     ${definition([
@@ -315,6 +346,7 @@ export const PROJECT_CSS = `
 .fp-indent{display:inline-block;width:1rem}
 .fp-build-section{border-left:3px solid var(--c-section);padding:.2rem 0 .2rem .8rem;margin-top:.8rem}
 .fp-build-section>summary,.fp-files-tree summary{cursor:pointer}
+.fp-checks{margin-bottom:1rem}.fp-checks h4{font-weight:700;margin:.7rem 0 .3rem}.fp-ok{color:var(--color-success,#15803d);font-weight:600}.fp-cases{margin:.4rem 0 0 1.2rem;list-style:decimal}.fp-checks summary{cursor:pointer}
 .fp-files-tree ul{list-style:none;margin:0;padding-left:1.1rem}.fp-files-tree>ul{padding-left:0}
 .fp-files-tree li{padding:.08rem 0;overflow-wrap:anywhere}
 .fp-owner{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.35rem}

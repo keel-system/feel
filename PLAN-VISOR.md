@@ -46,8 +46,8 @@ Ejecuté `feel-angular plan specs/offering --figma` sobre una copia del diseño 
 | Incremento | Estado | Notas |
 |---|---|---|
 | V1 — todos los frames a la vista | hecho (2026-12-25) | `lib/preview-frames.js`: cada modal, ancho, sección de pestaña que no es la primera, estado dibujado y diálogo de «salir con cambios» se pide a Figma y se pinta en miniatura con sus piezas recuadradas, su enlace a tamaño real y lo que impide medirlo (un modal que cita la pantalla entera, un nodo que no llegó). En `offering`, de 1 frame a 13; a la vista quedó que los drawers de 834 px también citan la pantalla entera |
-| V2 — qué se medirá | pendiente | |
-| V3 — qué se comprobará | pendiente | |
+| V2 — qué se medirá | hecho (2026-12-25) | `gen/checks.js` (`checksPlan`): del plan que emite la puerta sale, por página, a qué anchos tiene frame y qué piezas (regiones, secciones, modales, estados) se miden en cada uno. El plan de React y de Angular lo llevan en `checks` y la página lo enseña en «Qué se comprobará», con aviso del ancho que solo compara el parecido global. Con `--figma`, `plan` baja los renders de la puerta para decirlo de verdad. En `offering` coincide con las 16 pruebas de la puerta |
+| V3 — qué se comprobará | hecho (2026-12-25) | En la misma tarjeta, los casos de aceptación de la página, leídos de los `*.accept.gen.ts` que escribiría `build` (11 en `offering`). Falta decir lo que no llega a tener caso (un `unsaved` sin salida) |
 | V4 — datos frente a diseño | pendiente | |
 | V5 — trabajo del agente | pendiente | |
 | V6 — `feel-expo plan` | pendiente | |

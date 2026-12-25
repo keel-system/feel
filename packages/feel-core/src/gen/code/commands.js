@@ -133,7 +133,9 @@ export async function planProject(generator, inputPath, { figma = false, open = 
     return;
   }
   const model = buildAppModel({ root: workspace, appDir: gate.appDir });
-  model.designFrames = await loadDesignFrames(model, { online: false });
+  // Con --figma el plan baja los renders que medirá la puerta: así dice de verdad qué se medirá. Sin él, lo guardado.
+  model.designFrames = await loadDesignFrames(model, { online: figma });
+  for (const warning of figma ? model.designFrames.warnings : []) console.log(pc.yellow(`! ${warning}`));
   const projectDir = generator.projectDirFor(workspace, model.name);
   const { stack } = await resolveStack({ questions: generator.stackQuestions, existing: readStackConfig(projectDir) ?? {}, defaults: true });
   const files = await generator.scaffoldApp(model, { stack, uiDependency: uiDependency(stack.ui, generator.locateUi(), projectDir) });

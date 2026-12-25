@@ -635,3 +635,38 @@ test('tabs[].detail leído de una operación (DSL 0.3): su texto, su lectura y s
   detail({ operation: 'catalog.listProducts', field: FIELD, text: 'sin hueco' });
   assert.ok(result().errors.some((e) => e.id === 'SCHEMA'), 'text lleva {value}');
 });
+
+test('checksPlan: lo que se comprobará, pieza por pieza y ancho por ancho, sale del plan de la puerta y de los tests', async () => {
+  const { checksPlan } = await import('../src/gen/checks.js');
+  const ws = withFrames();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.variants = [{ width: 390, figma: url('5-1') }];
+    p.sections[0].reference.states = [{ id: 'two-chosen', figma: url('6-1'), when: [{ check: 'Desk lamp' }], variants: [{ width: 390, figma: url('6-3') }] }];
+  });
+  const saved = process.env.FIGMA_TOKEN;
+  process.env.FIGMA_TOKEN = 'secreto';
+  try {
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    // Sin los renders, la puerta no mide: el plan lo dice, con su motivo.
+    const blind = checksPlan(model, fidelityFiles(model, { screens: screensPlan(model) })).fidelity['catalog/product-list'];
+    assert.equal(blind.frame, false);
+    assert.match(blind.reason, /no está descargado/);
+
+    model.designFrames = await loadDesignFrames(model, { fetch: fakeFetch([]) });
+    const accept = { path: 'accept/catalog/product-list.accept.gen.ts', content: 'test.describe("catalog/product-list", () => {\n  test("muestra sus secciones", async () => {});\n  test("«products» vacía muestra su estado vacío", async () => {});\n});\n' };
+    const checks = checksPlan(model, [...fidelityFiles(model, { screens: screensPlan(model) }), accept]);
+    const cover = checks.fidelity['catalog/product-list'];
+    assert.deepEqual(cover.widths, [1440, 390]);
+    const piece = (id) => cover.pieces.find((p) => p.id === id);
+    // La tabla tiene nodo en el frame principal y no a 390 px; su estado dibujado, en los dos.
+    assert.deepEqual(piece('products').widths, [1440]);
+    assert.equal(piece('products').declared, true);
+    assert.deepEqual(piece('products@two-chosen').widths, [1440, 390]);
+    assert.deepEqual(piece('header').widths, [1440]);
+    assert.deepEqual(checks.acceptance['catalog/product-list'].map((c) => c.title), ['muestra sus secciones', '«products» vacía muestra su estado vacío']);
+    assert.ok(checks.thresholds);
+  } finally {
+    if (saved === undefined) delete process.env.FIGMA_TOKEN;
+    else process.env.FIGMA_TOKEN = saved;
+  }
+});

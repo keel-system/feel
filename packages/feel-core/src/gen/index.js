@@ -12,6 +12,7 @@ export { BLUEPRINT_VERSION, appBlueprint } from './blueprint.js';
 export { isProvisional } from '../lib/provisional.js';
 export { ACCEPT_DIR, MOCKS_PORT, SCREENS_DIR, acceptanceFiles, acceptanceLabels, acceptancePlan, mockData, screensPlan } from './acceptance.js';
 export { createMockState, mockRespond } from './mock-server.js';
+export { checksPlan } from './checks.js';
 export { FIDELITY_EXCEPTIONS, FIDELITY_LEVELS, FIDELITY_PLAN, FIDELITY_TEST, FRAMES_DIR, fidelityAnchors, fidelityFiles, fidelityThresholds, frameImageOf } from './fidelity.js';
 export { MAESTRO_DIR, maestroFlows } from './maestro.js';
 export { actionTextKeys, appTexts, humanize, localizeTexts, mergeTranslation, pageTexts, placeholders, sectionTexts, translationGaps } from './texts.js';

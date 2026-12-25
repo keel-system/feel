@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import { designFingerprint } from '@feel-system/feel-core';
+import { checksPlan } from '@feel-system/feel-core/gen';
 import { GENERATOR, packageVersion, projectDirFor } from './assets.js';
 import { byPlace, todosOf } from './todos.js';
 import { workUnits } from '../scaffold/agent.js';
@@ -29,6 +30,8 @@ export function projectPlan(model, files, { workspace, stack }) {
     layouts: Object.fromEntries(model.layouts.map((l) => [layoutId(l), layoutFile(l)])),
     state: Object.fromEntries(model.state.map((s) => [stateId(s), stateStoreFile(s)])),
     units: workUnits(model).map((u) => ({ id: u.id, layouts: u.layouts.map(layoutId), pages: u.pages.map((p) => p.id) })),
+    // Lo que se comprobará una vez generada: la cobertura de la puerta de fidelidad y los casos de aceptación.
+    checks: checksPlan(model, files),
     todos: files
       .filter((f) => f.path.startsWith('src/') && typeof f.content === 'string')
       .flatMap((f) => todosOf(f.path, f.content))
