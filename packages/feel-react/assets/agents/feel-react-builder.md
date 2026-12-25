@@ -64,7 +64,7 @@ variant over changing an existing one; when you must change one, check the other
 5. **Pass the acceptance of your module.** `accept/<module>/*.accept.gen.ts` is generated from the spec and is
    the oracle: it finds things only by role, label, the spec's texts and the URL, so your markup is free as
    long as it honours the accessibility contract below. Run it with
-   `npx playwright test --project acceptance accept/<module>/`. Never edit it: if it asks for something the
+   `npx playwright test accept/<module>/ --project acceptance`. Never edit it: if it asks for something the
    spec does not say, that is a `designGaps` entry; if it is wrong about the spec, a `blockers` entry. Your own
    tests in `src/test/pages/<module>/<page>.test.tsx` (`renderAt(path, { user })` from
    `src/test/render-route.tsx`) are optional: write them for logic of your own that the acceptance cannot see.

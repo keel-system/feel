@@ -56,7 +56,25 @@ const DEFAULT_WIDTH = 1440;
 
 // ── Images ────────────────────────────────────────────────────────────────────────────────────────────────
 const SIDE = 64;
-const readPng = (file: string) => PNG.sync.read(fs.readFileSync(path.join(ACCEPT, '..', file)));
+/**
+ * The render of a node, cut to the node itself. Figma also exports what the node's effects paint around it (a
+ * shadow), so the image can be larger than the node and would not share the app's pixels. The node starts where the
+ * image turns opaque, within the surplus; one with no opaque edge is taken as centered.
+ */
+function readPng(file: string, node?: { w: number | null; h: number | null }): PNG {
+  const png = PNG.sync.read(fs.readFileSync(path.join(ACCEPT, '..', file)));
+  const extra = { x: node?.w ? png.width - Math.round(node.w) : 0, y: node?.h ? png.height - Math.round(node.h) : 0 };
+  if (extra.x <= 0 && extra.y <= 0) return png;
+  const alpha = (x: number, y: number) => png.data[(y * png.width + x) * 4 + 3];
+  const start = (surplus: number, at: (i: number) => number) => {
+    if (surplus <= 0) return 0;
+    for (let i = 0; i <= surplus; i += 1) if (at(i) >= 250) return i;
+    return Math.round(surplus / 2);
+  };
+  const x = start(extra.x, (i) => alpha(i, png.height >> 1));
+  const y = start(extra.y, (i) => alpha(png.width >> 1, i));
+  return crop(png, { x, y, w: png.width - Math.max(0, extra.x), h: png.height - Math.max(0, extra.y) });
+}
 
 function crop(png: PNG, box: Box): PNG {
   const x = Math.max(0, Math.min(png.width - 1, Math.round(box.x)));
@@ -360,7 +378,7 @@ test.describe('design-fidelity', () => {
       test.skip(!entry.frame, `${entry.id}: no Figma frame (FIGMA_TOKEN or feel preview --figma, then build --refresh)`);
       await open(page, entry);
       await settle(page);
-      const frame = readPng(entry.frame!);
+      const frame = readPng(entry.frame!, { w: entry.width, h: entry.height });
       const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'app.png'), PNG.sync.write(shot));
@@ -382,7 +400,8 @@ test.describe('design-fidelity', () => {
         const report: Record<string, unknown>[] = [];
         const prefix = `${state.kind}-${state.id.replace(/\//g, '-')}-`;
         fs.mkdirSync(dir, { recursive: true });
-        const frame = readPng(state.frame);
+        const node = state.kind === 'modal' ? { w: state.width, h: state.height } : { w: state.anchors[0]?.box.w ?? null, h: state.anchors[0]?.box.h ?? null };
+        const frame = readPng(state.frame, node);
         if (state.kind === 'modal') {
           // The modal, opened as the acceptance opens it (or by its address), against its own node.
           if (state.goto) {
@@ -395,6 +414,10 @@ test.describe('design-fidelity', () => {
           // Its content may still be loading (a lazy chunk, a suspended query): wait for its loading state to go.
           await dialog.first().getByRole('status').first().waitFor({ state: 'detached', timeout: 10_000 }).catch(() => undefined);
           await settle(page);
+          // No scrollbar gutter while the dialog is measured: a page that reserves one behind an open dialog (often
+          // with a scroll-driven animation, which the capture below disables) draws the dialog in one place and
+          // measures it in another. The frame draws no scrollbar either.
+          await page.addStyleTag({ content: ':root { scrollbar-gutter: auto !important; }' });
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
           // The visible box of the modal: a dialog that covers the whole window (backdrop included) is measured by
           // its largest child that does not; a side drawer, narrower than the window, by itself.

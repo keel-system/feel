@@ -227,6 +227,24 @@ test('fidelityFiles: una sección citada con un nodo de instancia (I…%3B…) s
   }
 });
 
+test('runner: recorta el render al nodo (Figma exporta su sombra) y mide un diálogo sin hueco de barra de scroll', async () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  // Cada render se lee con el tamaño de su nodo: página, modal y sección de pestaña.
+  assert.match(runner, /readPng\(entry\.frame!, \{ w: entry\.width, h: entry\.height \}\)/);
+  assert.match(runner, /readPng\(state\.frame, node\)/);
+  // La función, sobre una imagen de 520x344 con el nodo de 500x320 a (10, 8): el mismo código, sin tipos.
+  const body = runner.slice(runner.indexOf('function readPng'), runner.indexOf('function crop'));
+  const js = body.replace(/\(file: string, node\?: \{[^)]*\): PNG/, '(png, node)').replace(/\n\s*const png = PNG[^\n]+/, '').replaceAll(': number', '').replace('(i) => number', '').replace(/, at\)/, ', at)').replace('at: ', 'at');
+  const cut = new Function('crop', `${js}; return readPng;`)((png, box) => box);
+  const png = { width: 520, height: 344, data: new Uint8Array(520 * 344 * 4) };
+  for (let y = 8; y < 328; y += 1) for (let x = 10; x < 510; x += 1) png.data[(y * 520 + x) * 4 + 3] = 255;
+  assert.deepEqual(cut(png, { w: 500, h: 320 }), { x: 10, y: 8, w: 500, h: 320 });
+  // Sin sobrante, la imagen tal cual; sin borde opaco (un nodo sin fondo), centrado.
+  assert.equal(cut({ ...png, width: 500, height: 320 }, { w: 500, h: 320 }).width, 500);
+  assert.deepEqual(cut({ ...png, data: new Uint8Array(520 * 344 * 4) }, { w: 500, h: 320 }), { x: 10, y: 12, w: 500, h: 320 });
+  assert.match(runner, /scrollbar-gutter: auto !important[^\n]+\n\s+const shot = PNG\.sync\.read\(await page\.screenshot/);
+});
+
 test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las salta) y sin Figma no hay puerta', async () => {
   const ws = withFrames();
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
