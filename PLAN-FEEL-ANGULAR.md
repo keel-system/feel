@@ -195,7 +195,7 @@ Grupos `angular` y `parity` en `scripts/cloud-runs/lib/net-catalog.js`, visor si
 | A7 — puertas | hecho (2026-12-24) | `angular-check` en verde con `store` y las tres sondas; arranque de `store`: 145 kB gz (tope, 160) |
 | A8 — paridad | hecho (2026-12-24) | Misma aceptación y 75 pantallas iguales en las cuatro apps (la peor, 0,06 % de píxeles); el sabotaje falla |
 | A9 — agente y evolución | hecho (2026-12-24) | `/feel-generate-angular`, tres agentes, cinco skills de la pila y docs. Sin una corrida real todavía |
-| A10 — cierre | a medias | Redes `angular` y `parity`, visor, README y `CLAUDE.md`, hechos. Falta la app real contra su Figma |
+| A10 — cierre | a medias | Redes `angular` y `parity`, visor, README y `CLAUDE.md`, hechos. Las 17 redes, en verde en la nube (lote `20261224-2148`, con instalación desde cero). Falta la app real contra su Figma |
 
 ## Decisiones tomadas durante la implementación
 
