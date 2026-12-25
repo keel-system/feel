@@ -14,6 +14,9 @@ sections:
     title: Tus datos
     reference:
       figma: https://www.figma.com/design/probe/forms-edge?node-id=2-2
+      variants:
+        - width: 390
+          figma: https://www.figma.com/design/probe/forms-edge?node-id=2-13
       states:
         - id: newsletter-off
           figma: https://www.figma.com/design/probe/forms-edge?node-id=2-3
@@ -21,6 +24,9 @@ sections:
             - fill: Nombre completo
               value: Ana García
             - press: Volver
+          variants:
+            - width: 390
+              figma: https://www.figma.com/design/probe/forms-edge?node-id=2-10
     fields:
       - name: fullName
         label: Nombre completo
@@ -184,6 +190,11 @@ sections:
       message: Si sales ahora, se pierde lo que has escrito.
       confirmLabel: Salir
       cancelLabel: Seguir con el alta
+      reference:
+        figma: https://www.figma.com/design/probe/forms-edge?node-id=2-11
+        variants:
+          - width: 390
+            figma: https://www.figma.com/design/probe/forms-edge?node-id=2-12
     texts:
       plansLegend: Puedes cambiar de plan cuando quieras.
       requiredNote: Los campos con asterisco son obligatorios.

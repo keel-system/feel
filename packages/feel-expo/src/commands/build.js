@@ -75,7 +75,7 @@ export async function build(inputPath, { check = false, refresh = false, prune =
       printList('Se crearían', plan.create, pc.green);
       printList('Se actualizarían', plan.update, pc.cyan);
       printList('Conflictos: tocados a mano, no se pisarían sin --force', plan.conflicts, pc.yellow);
-      printList('Huérfanos que --prune borraría', plan.prune, pc.dim);
+      printList('Huérfanos intactos: se borrarían los del generador; las semillas del agente, con --prune', plan.prune, pc.dim);
       if (evolution) console.log(`
 Entrada que se añadiría a ${EVOLUTION_FILE}:
 
@@ -112,8 +112,8 @@ ${evolution}`);
     console.log(pc.yellow(`  appId provisional ${id.appId}: antes del primer build de tienda fija el definitivo con --app-id (no se puede cambiar tras publicar).`));
   }
   printList('Conflictos: tocados a mano, no se han pisado (--force para reescribirlos)', plan.conflicts, pc.yellow);
-  printList('Borrados por --prune', result.removed, pc.dim);
-  if (!prune) printList('Huérfanos del generador (feel-expo build --refresh --prune los borra)', plan.prune, pc.dim);
+  printList('Borrados: el diseño ya no los produce y nadie los tocó', result.removed, pc.dim);
+  printList('Semillas del agente sin tocar que el diseño ya no produce (feel-expo build --refresh --prune las borra)', plan.prune.filter((file) => !result.removed.includes(file)), pc.dim);
   printList('Huérfanos tocados a mano (no se borran)', plan.modifiedOrphans, pc.yellow);
   printList('Vistas del agente cuya semilla cambió (a reconciliar)', plan.reseeded, pc.cyan);
   if (evolution) console.log(pc.cyan(`  ${EVOLUTION_FILE}: qué cambió en el diseño y qué archivos del agente revisar (/${SKILL} lo resuelve).`));

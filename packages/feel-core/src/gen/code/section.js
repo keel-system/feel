@@ -409,6 +409,25 @@ export function sectionLogic(ctx, entry, imports) {
   const read = readOf(ctx, section);
   let summary = `${section.type}${section.operation ? ` ← ${section.operation}` : ''}`;
 
+  // detail de una pestaña que sale de una lectura (DSL 0.3): no retiene las pestañas; mientras llega, la pestaña va
+  // sin su segunda línea. El texto que envuelve al dato está en el catálogo, con `{value}`.
+  if (section.type === 'tabs') {
+    const entries = [];
+    for (const tab of section.tabs.filter((t) => t.detail?.operation)) {
+      const op = ctx.model.operations.get(tab.detail.operation);
+      if (!op || op.kind !== 'query') {
+        entries.push(`${objKey(tab.id)}: undefined /* TODO(feel): detail from ${tab.detail.operation} */`);
+        continue;
+      }
+      const name = `${camelCase(tab.id)}Detail`;
+      const args = operationArgs(ctx, op, tab.detail.params, {});
+      D.optionsQuery(state, imports, { name, call: `${D.queryCall(op, imports, { infinite: false })}(${args.params ?? ''})`, enabled: 'true', todo: args.todo, indent: '  ' });
+      const value = `${imports.add('src/common/lib/format.ts', 'formatValue')}(${imports.add('src/common/lib/record.ts', 'fieldValue')}(${name}, ${str(tab.detail.field)}), ${str(tab.detail.format ?? 'text')})`;
+      entries.push(`${objKey(tab.id)}: ${name} === undefined ? undefined : ${textBase}.tabDetails${prop(tab.id)}.replace('{value}', ${value})`);
+    }
+    if (entries.length) ret.push(`details: { ${entries.join(', ')} }`);
+  }
+
   if (section.type === 'tabs' && section.routed && ctx.page.spec.sections.includes(section)) {
     // routed (D5): cada pestaña salvo la primera es una subruta; la activa es la que coincide.
     const children = childRoutes(ctx.page).filter((c) => c.kind === 'tab' && c.section === section);

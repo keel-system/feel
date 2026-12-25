@@ -572,6 +572,7 @@ export function buildAppModel({ root, appDir }) {
             const op = useOperation(section.operation, id);
             const body = op && operations.get(op).body;
             useOperation(section.defaults?.operation, id);
+            for (const tab of section.tabs ?? []) if (tab.detail?.operation) useOperation(tab.detail.operation, id);
             for (const field of allFields(section.fields)) {
               use(`widget:${field.widget ?? 'input'}`, m.name);
               if (field.options?.operation) useOperation(field.options.operation, id);

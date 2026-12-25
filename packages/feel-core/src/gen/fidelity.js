@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { drawnStates } from '../lib/design-states.js';
 import { parseFigmaUrl } from '../lib/figma.js';
 import { featuresStorageKey } from './features.js';
 
@@ -112,8 +113,9 @@ function frameFile(files, file, node) {
  * Los estados de una página que se miden aparte: cada modal con nodo propio (abierto como lo abre la aceptación)
  * y cada sección de una pestaña con nodo propio (con su pestaña activa), comparada con su propio render.
  */
-function pageStates(model, page, screens, files, { urlOf = (reference) => reference?.figma, suffix = '', tabs = true } = {}) {
+function pageStates(model, page, screens, files, { urlOf = (reference) => reference?.figma, suffix = '', width = null } = {}) {
   const states = [];
+  const stateUrl = (state) => (width === null ? state.figma : (state.variants ?? []).find((v) => v.width === width)?.figma);
   const base = `${FRAMES_DIR}/${page.module}/${page.name}`;
   for (const modal of page.spec.modals ?? []) {
     const node = nodeOf(model, urlOf(modal.reference));
@@ -141,13 +143,13 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
     for (const section of sections ?? []) {
       for (const tab of section.tabs ?? []) {
         for (const inner of tab.sections ?? []) {
-          const node = nodeOf(model, inner.reference?.figma);
+          const node = nodeOf(model, urlOf(inner.reference));
           if (!node?.png) continue;
           states.push({
             kind: 'tab',
             id: `${section.id}/${tab.id}/${inner.id}`,
             tab: tab.label,
-            frame: frameFile(files, `${base}--${section.id}-${tab.id}-${inner.id}.png`, node),
+            frame: frameFile(files, `${base}--${section.id}-${tab.id}-${inner.id}${suffix}.png`, node),
             anchors: [{ kind: 'section', id: inner.id, box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) }, images: node.images ?? null, texts: node.texts ?? [] }]
           });
         }
@@ -155,13 +157,14 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
       }
     }
   };
-  // Las secciones de las pestañas se miden al ancho del frame de la página: a otro ancho solo lo que declara su variante.
-  if (tabs) walk(page.spec.sections);
+  // Las secciones de las pestañas, con su pestaña activa: a otro ancho, solo las que declaran su nodo a ese ancho.
+  walk(page.spec.sections);
   // reference.states (DSL 0.3): un estado de una sección que el diseño dibuja aparte (el menú abierto, tres elegidos).
   // Se llega con sus pasos y se compara con su nodo: la sección en ese estado o, con `part: popup`, lo que abren.
   const drawn = (section, { tab = null, modal = null } = {}) => {
-    for (const state of section.reference?.states ?? []) {
-      const node = nodeOf(model, state.figma);
+    for (const state of drawnStates(section)) {
+      // A otro ancho, el nodo del estado a ese ancho (`variants` del estado): sin él, allí no se mide.
+      const node = nodeOf(model, stateUrl(state));
       if (!node?.png) continue;
       const id = `${section.id}@${state.id}`;
       states.push({
@@ -171,7 +174,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
         ...(modal ? { modal } : {}),
         steps: state.when,
         ...(state.part ? { part: state.part } : {}),
-        frame: frameFile(files, `${base}--${section.id}--${state.id}.png`, node),
+        frame: frameFile(files, `${base}--${section.id}--${state.id}${suffix}.png`, node),
         anchors: [
           {
             kind: 'section',
@@ -191,7 +194,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
       for (const inner of section.tabs ?? []) drawnIn(inner.sections, inner.label);
     }
   };
-  if (tabs) {
+  {
     drawnIn(page.spec.sections);
     for (const modal of page.spec.modals ?? []) {
       const open = screens.find((s) => s.id === `${page.id}#${modal.id}`)?.open;
@@ -223,7 +226,7 @@ export function fidelityFiles(model, { header = '', screens = [] } = {}) {
           width: Math.round(node.box.w),
           height: Math.round(node.box.h),
           anchors: fidelityAnchors(model, page, urlOf),
-          states: pageStates(model, page, screens, files, { urlOf, suffix, tabs: false })
+          states: pageStates(model, page, screens, files, { urlOf, suffix, width })
         };
       })
       .filter(Boolean);

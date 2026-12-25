@@ -24,6 +24,7 @@ import { successResponse } from '../gen/samples.js';
 import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
 import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
+import { unsavedSteps } from './design-states.js';
 
 let validators;
 
@@ -490,7 +491,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       if (Array.isArray(node)) node.forEach((item, i) => variantsIn(item, `${at}.${item?.id ?? item?.name ?? i}`, found));
       else if (node && typeof node === 'object') {
         if (Array.isArray(node.reference?.variants)) found.push({ at, variants: node.reference.variants, main: node.reference.figma });
-        for (const [key, value] of Object.entries(node)) if (key !== 'reference' && value && typeof value === 'object') variantsIn(value, Array.isArray(value) ? `${at ? `${at}.` : ''}${key}` : at, found);
+        for (const [key, value] of Object.entries(node)) if (key !== 'reference' && key !== 'unsaved' && value && typeof value === 'object') variantsIn(value, Array.isArray(value) ? `${at ? `${at}.` : ''}${key}` : at, found);
       }
       return found;
     };
@@ -538,7 +539,34 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       else if (node && typeof node === 'object') for (const [key, value] of Object.entries(node)) typeof value === 'string' && key === 'label' ? out.add(value) : labelsIn(value, out);
       return out;
     };
+    // unsaved.reference (DSL 0.3): el frame de la pregunta de «salir con cambios». La puerta llega a ella con un cambio
+    // y una salida de la sección, o con los pasos que declare `when`.
+    const unsavedIn = (node, at, found = []) => {
+      if (Array.isArray(node)) node.forEach((item, i) => unsavedIn(item, `${at}.${item?.id ?? item?.name ?? i}`, found));
+      else if (node && typeof node === 'object') {
+        if (node.unsaved?.reference) found.push({ at, section: node });
+        for (const [key, value] of Object.entries(node)) if (key !== 'unsaved' && value && typeof value === 'object') unsavedIn(value, Array.isArray(value) ? `${at ? `${at}.` : ''}${key}` : at, found);
+      }
+      return found;
+    };
+    const checkUnsaved = (doc) => {
+      const labels = labelsIn(doc.data);
+      const own = new Set((doc.data.reference?.variants ?? []).map((v) => v.width));
+      for (const { at, section } of unsavedIn(doc.data, '')) {
+        const where = `${at ? `${at}.` : ''}unsaved.reference`;
+        const reference = section.unsaved.reference;
+        if (!reference.when && !unsavedSteps(section)) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}: la sección no tiene un campo que cambiar y una acción que navegue, así que la puerta no sabe llegar a la pregunta: declara los pasos en when (el último, el que sale)`);
+        for (const step of reference.when ?? []) {
+          const named = step.open ?? step.press ?? step.fill;
+          if (named !== undefined && !labels.has(named)) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}.when: ningún campo ni acción de la página se llama «${named}»`);
+        }
+        for (const v of reference.variants ?? []) {
+          if (!own.has(v.width)) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}.variants: la página no declara un frame a ${v.width} px (reference.variants), así que nadie mide la pregunta a ese ancho`);
+        }
+      }
+    };
     const checkStates = (doc) => {
+      checkUnsaved(doc);
       const found = statesIn(doc.data, '');
       if (!found.length) return;
       if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', doc.file, `usa reference.states, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
@@ -554,6 +582,15 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           for (const step of state.when ?? []) {
             const named = step.open ?? step.press ?? step.fill;
             if (named !== undefined && !labels.has(named)) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}: ningún campo ni acción de la página se llama «${named}»: el paso no encontrará qué ${step.press !== undefined ? 'pulsar' : step.open !== undefined ? 'abrir' : 'rellenar'}`);
+          }
+          // El estado a otros anchos: solo se mide a los que la página dibuja, y con un nodo distinto del principal.
+          const own = new Set((doc.data.reference?.variants ?? []).map((v) => v.width));
+          const widths = (state.variants ?? []).map((v) => v.width);
+          const twice = widths.filter((w, i) => widths.indexOf(w) !== i);
+          if (twice.length) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}.variants: el ancho ${[...new Set(twice)].join(', ')} está dos veces`);
+          for (const v of state.variants ?? []) {
+            if (parseFigmaUrl(v.figma).nodeId === parseFigmaUrl(state.figma).nodeId) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}.variants: el nodo de ${v.width} px es el mismo que el del estado: cita el dibujado a ese ancho`);
+            if (!own.has(v.width)) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}.variants: la página no declara un frame a ${v.width} px (reference.variants), así que nadie mide el estado a ese ancho`);
           }
           const last = (state.when ?? []).at(-1);
           if (state.part === 'popup' && last && last.open === undefined && last.press === undefined) add('warnings', 'CHK-FIGMA-STATES', doc.file, `${where}reference.states.${state.id}: part: popup compara lo que abre el último paso, y ese paso no abre nada (open o press)`);
@@ -781,6 +818,18 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
 
       let resolved = null;
       if (section.operation) resolved = resolveOperation(section.operation, file, `${where}.operation`);
+      // La segunda línea de una pestaña que sale de una lectura (DSL 0.3): la operación existe, es una lectura y da ese campo.
+      for (const tab of section.tabs ?? []) {
+        if (!tab?.detail?.operation) continue;
+        const at = `${where}.tabs.${tab.id}.detail`;
+        const read = resolveOperation(tab.detail.operation, file, `${at}.operation`);
+        if (!read) continue;
+        if (read.method !== 'GET') add('warnings', 'CHK-DETAIL-FIELD', file, `${at}: ${tab.detail.operation} no es una lectura (GET), así que la pestaña no puede enseñar su dato`);
+        else {
+          const schema = responseSchema(read.doc, read.operation);
+          if (schema && schemaHasPath(read.doc, schema, String(tab.detail.field).split('.')) === false) add('warnings', 'CHK-DETAIL-FIELD', file, `${at}.field: «${tab.detail.field}» no está en la respuesta de ${tab.detail.operation}`);
+        }
+      }
       for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
         if (field.options?.operation) resolveOperation(field.options.operation, file, `${where}.fields.${field.name}.options`);
         if (field.options?.search) checkSearch(field, file, `${where}.fields.${field.name}.options.search`);

@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fetchNodeTrees, findFigmaToken, renderNodes } from './figma-api.js';
 import { visibleTexts } from './figma-texts.js';
+import { drawnStates } from './design-states.js';
 import { parseFigmaUrl } from './figma.js';
 
 const CACHE_DIR = path.join('.preview', 'fidelity');
@@ -98,6 +99,12 @@ export function frameTargets(model) {
     walk(page.spec.sections);
     // reference.variants (DSL 0.3): la página a otros anchos, cada uno con su frame y con lo que tiene nodo a ese ancho.
     const at = (reference, width) => nodeOf((reference?.variants ?? []).find((v) => v.width === width)?.figma);
+    const apartAt = (sections, width, tabbed = false) =>
+      (sections ?? []).flatMap((section) => [
+        ...(tabbed ? [at(section.reference, width)] : []),
+        ...drawnStates(section).map((state) => at(state, width)),
+        ...(section.tabs ?? []).flatMap((tab) => apartAt(tab.sections, width, true))
+      ]).filter(Boolean);
     const variants = (page.spec.reference?.variants ?? [])
       .map(({ width }) => ({
         width,
@@ -105,15 +112,17 @@ export function frameTargets(model) {
         inside: [...new Set([...(layoutOf(page)?.regions ?? []).map((r) => at(r.reference, width)), ...(page.spec.sections ?? []).map((s) => at(s.reference, width))].filter(Boolean))],
         modals: (page.spec.modals ?? [])
           .map((m) => ({ id: m.id, node: at(m.reference, width), inside: (m.sections ?? []).map((s) => at(s.reference, width)).filter(Boolean) }))
-          .filter((m) => m.node)
+          .filter((m) => m.node),
+        // Lo que se mide aparte a ese ancho: las secciones de las pestañas y los estados dibujados que tienen nodo en él.
+        apart: [...new Set([...apartAt(page.spec.sections, width), ...(page.spec.modals ?? []).flatMap((m) => apartAt(m.sections, width, false))])]
       }))
       .filter((v) => v.frame)
-      .map((v) => ({ ...v, inside: v.inside.filter((n) => n !== v.frame) }));
+      .map(({ apart, ...v }) => ({ ...v, inside: v.inside.filter((n) => n !== v.frame), ...(apart.length ? { apart } : {}) }));
     // reference.states (DSL 0.3): los estados de una sección que el diseño dibuja aparte, cada uno con su nodo.
     const states = [];
     const collectStates = (sections) => {
       for (const section of sections ?? []) {
-        for (const state of section.reference?.states ?? []) if (nodeOf(state.figma)) states.push({ section: section.id, id: state.id, node: nodeOf(state.figma) });
+        for (const state of drawnStates(section)) if (nodeOf(state.figma)) states.push({ section: section.id, id: state.id, node: nodeOf(state.figma) });
         for (const tab of section.tabs ?? []) collectStates(tab.sections);
       }
     };
@@ -174,6 +183,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
           for (const v of t.variants ?? []) {
             roots.set(v.frame, v.inside);
             for (const m of v.modals) roots.set(m.node, m.inside);
+            for (const node of v.apart ?? []) if (!roots.has(node)) roots.set(node, []);
           }
         }
         const ids = [...roots.keys()];

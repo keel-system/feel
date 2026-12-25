@@ -217,6 +217,10 @@ con `part: popup`, lo que abre el último paso. Sustituye a una sección `custom
 las que ya existen siguen valiendo. El menú de un `select` nativo lo pinta el sistema y no se puede medir. Avisos:
 `CHK-FIGMA-STATES`.
 
+Si el diseño dibuja el estado también a otro ancho de los que declara la página (`reference.variants`), el estado
+lleva sus propias `variants` (`- { width: 393, figma: … }`): a ese ancho se mide contra ese nodo; sin ellas, el
+estado solo se mide al ancho principal. Lo mismo vale para la sección de una pestaña.
+
 **Otros anchos (`reference.variants`, DSL 0.3).** Si el diseño dibuja la página también en tablet o en móvil, cada
 frame se declara con su ancho, en la página y en las piezas que tienen nodo propio a ese ancho (secciones de primer
 nivel, regiones del layout, modales y sus secciones):
@@ -404,7 +408,7 @@ otra ruta (`CHK-MODAL-ROUTE`).
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Texto estático que se lee en pantalla | `content` (el texto tal cual se ve, nunca una nota) |
-| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `detail` en una pestaña (DSL 0.3: una segunda línea bajo su etiqueta, como un precio; la pestaña se sigue llamando como su `label`), `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
+| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `detail` en una pestaña (DSL 0.3: una segunda línea bajo su etiqueta, como un precio; la pestaña se sigue llamando como su `label`. Un texto fijo, o un dato de una lectura: `detail: { operation: catalog.getProduct, params: { code: vida-plus }, field: basePremium, format: currency, text: "{value} al mes" }`; un precio que el backend puede cambiar no se escribe en el spec), `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
 | `custom` | Lo que el generador no sabe deducir, y los bloques visuales sin datos ni texto propio (tira de logos, mosaico o galería editorial, fotos de redes) | `description`, `notes`, `operation` (una lectura: sus datos), `params`, `empty` |
 
 Un `custom` con `operation` de lectura conserva lo que sí se puede deducir: el generador escribe su carga, sus textos y
@@ -670,7 +674,14 @@ unsaved:
   message: Si vuelves atrás, se pierde la personalización que hiciste.
   confirmLabel: Volver                 # el botón que sale de la página
   cancelLabel: Continuar proceso       # el que se queda
+  reference:                           # el frame del diálogo: la puerta de fidelidad lo compara
+    figma: https://www.figma.com/design/…?node-id=12286-178068
 ```
+
+Con `reference`, la puerta cambia un campo de la sección, sale por una de sus acciones `navigate` y compara el
+diálogo que se abre con su nodo. Si la sección no tiene con qué (ninguna acción navega), `reference.when` da los
+pasos, como los de un estado dibujado (el último, el que sale); y `reference.variants`, su nodo a otros anchos.
+Avisos: `CHK-FIGMA-STATES`.
 
 **`texts`** (DSL 0.3, en cualquier sección): los textos que la sección enseña y que no son de ningún campo, columna
 ni acción (un aviso, una leyenda, la cabecera de una columna propia, un contador), cada uno con su id en camelCase.

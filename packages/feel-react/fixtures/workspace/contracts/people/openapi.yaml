@@ -20,6 +20,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  total:
+                    type: integer
+                    example: 128
                   items:
                     type: array
                     items:

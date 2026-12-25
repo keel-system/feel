@@ -79,6 +79,9 @@ function fieldTexts(fields, { display = false } = {}) {
   );
 }
 
+/** El texto de la segunda línea de una pestaña: el fijo o, si es un dato, el que lo envuelve (`{value}`). */
+export const tabDetailText = (detail) => (typeof detail === 'string' ? detail : (detail.text ?? '{value}'));
+
 /** Los textos de una sección: título, columnas, campos, filtros, pestañas, pasos, acciones y sus resultados. */
 export function sectionTexts(section) {
   const out = {};
@@ -95,7 +98,7 @@ export function sectionTexts(section) {
   }
   if (section.tabs?.length) out.tabs = Object.fromEntries(section.tabs.map((t) => [t.id, t.label]));
   // La segunda línea de las pestañas que la tienen (DSL 0.3): aparte, para no cambiar la forma de `tabs`.
-  if (section.tabs?.some((t) => t.detail)) out.tabDetails = Object.fromEntries(section.tabs.filter((t) => t.detail).map((t) => [t.id, t.detail]));
+  if (section.tabs?.some((t) => t.detail)) out.tabDetails = Object.fromEntries(section.tabs.filter((t) => t.detail).map((t) => [t.id, tabDetailText(t.detail)]));
   if (section.steps?.length) out.steps = Object.fromEntries(section.steps.map((s) => [s.id, s.title]));
   if (section.actions?.length) out.actions = actionTexts(section.actions);
   if (section.rowActions?.length) out.rowActions = actionTexts(section.rowActions);

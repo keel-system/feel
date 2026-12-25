@@ -15,7 +15,7 @@ cd apps/<app>-react && npm install && npm run dev
 | Opción | Qué hace |
 |---|---|
 | `--refresh` | Actualiza un proyecto ya generado: reescribe los archivos del generador que nadie tocó. |
-| `--prune` | Con `--refresh`: borra los archivos del generador que el diseño ya no produce. |
+| `--prune` | Con `--refresh`: borra también las semillas del agente sin tocar que el diseño ya no produce. Los archivos del generador que ya no produce y nadie tocó se borran siempre. |
 | `--force` | Reescribe también los archivos del generador tocados a mano. |
 | `--defaults` | No pregunta el stack (`feel-stack.json`). |
 | `--accept-unready` | Genera un diseño que no pasa `--ready`; queda estampado en `feel-generated.json`. |

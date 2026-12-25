@@ -215,6 +215,31 @@ test('materialize: crea, respeta lo del agente, detecta conflictos y poda', () =
   assert.deepEqual(planMaterialize(v3, dir, { force: true }).update, ['src/a.gen.ts']);
 });
 
+test('materialize: sin --prune se borra el huérfano intacto del generador; la semilla intacta del agente espera a --prune', () => {
+  // Segunda corrida de offering: el frame de una sección eliminada seguía en accept/design-frames/ tras el refresh.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-gen-'));
+  const v1 = [
+    { path: 'accept/frames/old.png', content: 'frame', owner: 'generator' },
+    { path: 'src/old.gen.ts', content: 'old', owner: 'generator' },
+    { path: 'src/touched.gen.ts', content: 'gen', owner: 'generator' },
+    { path: 'src/seed.tsx', content: 'seed', owner: 'agent' },
+    { path: 'src/keep.gen.ts', content: 'keep', owner: 'generator' }
+  ];
+  applyMaterialize(planMaterialize(v1, dir), v1, dir);
+  fs.writeFileSync(path.join(dir, 'src/touched.gen.ts'), 'a mano');
+  const v2 = [v1[4]];
+  const plan = planMaterialize(v2, dir);
+  const result = applyMaterialize(plan, v2, dir);
+  assert.deepEqual(result.removed, ['accept/frames/old.png', 'src/old.gen.ts']);
+  assert.equal(fs.existsSync(path.join(dir, 'accept/frames')), false, 'y la carpeta que queda vacía');
+  assert.equal(fs.readFileSync(path.join(dir, 'src/seed.tsx'), 'utf8'), 'seed');
+  assert.equal(fs.readFileSync(path.join(dir, 'src/touched.gen.ts'), 'utf8'), 'a mano');
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, GENERATED_MANIFEST), 'utf8'));
+  assert.deepEqual(Object.keys(manifest.files).sort(), ['src/keep.gen.ts', 'src/seed.tsx', 'src/touched.gen.ts']);
+  // Con --prune se va también la semilla sin tocar.
+  assert.deepEqual(applyMaterialize(planMaterialize(v2, dir), v2, dir, { prune: true }).removed, ['src/seed.tsx']);
+});
+
 test('materialize: una semilla intacta se actualiza; una huérfana intacta se poda, tocada se conserva', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-gen-'));
   const v1 = [

@@ -182,8 +182,11 @@ Por cada página, mirando su captura:
    Los **textos sueltos** que el frame enseña en una sección y no son de un campo, una columna ni una acción (un
    aviso, una leyenda, un contador, la cabecera de una columna propia) van en su `texts`, con un id cada uno:
    así llegan al catálogo de textos y nadie los escribe a mano en la vista. La segunda línea de una pestaña (su
-   precio) es su `detail`. Y si el diseño dibuja el diálogo de «salir con cambios», `unsaved` lleva su título, su
-   mensaje y sus botones en vez de `confirm` a secas.
+   precio) es su `detail`: un texto fijo solo si de verdad no cambia; un precio o un recuento salen de una lectura
+   (`detail: { operation, params, field, format, text: "{value} al mes" }`), y si el contrato no la tiene, es una
+   necesidad de API. Y si el diseño dibuja el diálogo de «salir con cambios», `unsaved` lleva su título, su
+   mensaje y sus botones en vez de `confirm` a secas, y su frame en `unsaved.reference.figma` para que se mida.
+   Un estado dibujado también a otro ancho lleva sus `variants`.
    Si el diseño dibuja la pantalla **a otros anchos** (tablet, móvil), no los dejes en una nota: cada frame va en
    `reference.variants` con su ancho (`{ width: 393, figma: … }`), en la página y en cada sección, región y modal
    que tenga nodo propio a ese ancho. Es lo que hace que el front se mida también ahí (`docs/dsl-reference.md`,

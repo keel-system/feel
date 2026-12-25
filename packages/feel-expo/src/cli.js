@@ -26,7 +26,7 @@ program
   .description('Genera (o con --refresh, actualiza) apps/<app>-expo/ desde specs/<app>')
   .argument('[app]', 'specs/<app>, su manifiesto o el nombre de la app (por defecto, la única)')
   .option('--refresh', 'actualiza un proyecto ya generado: reescribe lo del generador que nadie tocó', false)
-  .option('--prune', 'con --refresh: borra los archivos del generador que el diseño ya no produce', false)
+  .option('--prune', 'con --refresh: borra también las semillas del agente sin tocar que el diseño ya no produce', false)
   .option('-f, --force', 'reescribe también los archivos del generador tocados a mano', false)
   .option('--defaults', 'no pregunta el stack: toma las opciones por defecto', false)
   .option('--accept-unready', 'genera aunque `feel validate --ready` falle (queda estampado)', false)

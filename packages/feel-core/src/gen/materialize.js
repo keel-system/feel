@@ -9,8 +9,10 @@
 //     semilla cambia. Si ya es del agente y la semilla cambia, queda en `reseeded` (el agente
 //     debe reconciliarlo); el manifiesto guarda el hash de la última semilla en `seed`.
 //
-// `--prune` borra los archivos que el diseño ya no produce, si siguen intactos (de cualquier
-// dueño: una semilla sin tocar es tan regenerable como un archivo del generador).
+// Lo que el diseño ya no produce y sigue intacto se borra: lo del generador, siempre (es suyo y
+// nadie lo tocó: un frame o un `*.gen.*` de una pieza que ya no existe se leería como vigente);
+// una semilla del agente sin tocar, con `--prune` (es tan regenerable como lo del generador, pero
+// el agente puede contar con ella).
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -98,8 +100,8 @@ export function applyMaterialize(plan, files, projectDir, { prune = false, stamp
     fs.writeFileSync(target, byPath.get(relative).content);
   }
   const removed = [];
-  if (prune) {
-    for (const relative of plan.prune) {
+  {
+    for (const relative of plan.prune.filter((file) => prune || previous[file]?.owner === 'generator')) {
       fs.rmSync(path.join(projectDir, relative), { force: true });
       removed.push(relative);
       // Y las carpetas que deja vacías (una copia de public/ las publicaría vacías), sin salir del proyecto.
@@ -117,7 +119,7 @@ export function applyMaterialize(plan, files, projectDir, { prune = false, stamp
     entries[file.path] = { owner: file.owner, sha256: kept ? (previous[file.path]?.sha256 ?? hash) : hash };
     if (file.owner === 'agent') entries[file.path].seed = hash;
   }
-  for (const relative of [...(prune ? [] : plan.prune), ...plan.modifiedOrphans]) entries[relative] = previous[relative];
+  for (const relative of [...plan.prune.filter((file) => !removed.includes(file)), ...plan.modifiedOrphans]) entries[relative] = previous[relative];
   const manifest = { ...stamp, files: entries };
   fs.mkdirSync(projectDir, { recursive: true });
   fs.writeFileSync(path.join(projectDir, GENERATED_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);

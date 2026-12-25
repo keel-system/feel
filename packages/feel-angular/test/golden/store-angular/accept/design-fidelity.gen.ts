@@ -321,7 +321,7 @@ const control = (page: Page, name: string) =>
   field(page, name).or(page.getByRole('combobox', { name, exact: true })).or(page.getByRole('button', { name, exact: true })).first();
 
 /** What a control can open over the page. */
-const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="tooltip"], [popover]';
+const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], dialog[open], [role="tooltip"], [popover]';
 
 /** Takes the page to a state the design draws (reference.states): its steps, in order, as a person would. */
 async function perform(page: Page, steps: Step[]) {
@@ -584,7 +584,19 @@ test.describe('design-fidelity', () => {
                     const r = el.getBoundingClientRect();
                     return !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
                   });
-                  shown.at(-1)?.setAttribute('data-feel-state', id);
+                  // A dialog that covers the whole window (backdrop included) is measured by its panel: its largest
+                  // child that does not.
+                  const covers = (r: DOMRect) => r.width >= window.innerWidth * 0.95 && r.height >= window.innerHeight * 0.95;
+                  let el = shown.at(-1);
+                  while (el && covers(el.getBoundingClientRect())) {
+                    const inner = Array.from(el.children)
+                      .map((child) => ({ child, r: child.getBoundingClientRect() }))
+                      .filter(({ r }) => r.width > 0 && r.height > 0)
+                      .sort((a, b) => Number(covers(a.r)) - Number(covers(b.r)) || b.r.width * b.r.height - a.r.width * a.r.height)[0];
+                    if (!inner) break;
+                    el = inner.child;
+                  }
+                  el?.setAttribute('data-feel-state', id);
                   return shown.length > 0;
                 },
                 { popups: POPUPS, id: state.id },

@@ -323,14 +323,28 @@
               ]
             },
             {
-              "allOf": [
-                {
-                  "type": "object"
-                },
-                {
-                  "$ref": "./common.schema.json#/definitions/confirm"
+              "type": "object",
+              "required": ["message"],
+              "additionalProperties": false,
+              "properties": {
+                "title": { "type": "string" },
+                "message": { "type": "string", "minLength": 1 },
+                "tone": { "enum": ["default", "warning", "error"] },
+                "confirmLabel": { "type": "string" },
+                "cancelLabel": { "type": "string" },
+                "reference": {
+                  "type": "object",
+                  "description": "El frame del diálogo. La puerta de fidelidad cambia un campo, sale por una navegación de la sección y compara el diálogo con su nodo; when da otros pasos si la sección no tiene cómo.",
+                  "required": ["figma"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "figma": { "allOf": [{ "$ref": "./common.schema.json#/definitions/figmaUrl" }], "description": "URL del NODO del diálogo." },
+                    "when": { "$ref": "./common.schema.json#/definitions/reference/properties/states/items/properties/when" },
+                    "variants": { "$ref": "./common.schema.json#/definitions/reference/properties/states/items/properties/variants" },
+                    "notes": { "type": "string" }
+                  }
                 }
-              ]
+              }
             }
           ],
           "description": "form (DSL 0.2): salir de la página con cambios sin enviar pide confirmación. confirm: con el texto general de la app; un objeto (DSL 0.3), con su mensaje y, si quiere, su título, su tono y el texto de sus botones, como el confirm de una acción."
@@ -650,9 +664,22 @@
                 "type": "string"
               },
               "detail": {
-                "type": "string",
-                "minLength": 1,
-                "description": "DSL 0.3: una segunda línea bajo la etiqueta (un precio, un recuento fijo). La pestaña se sigue llamando como su label."
+                "description": "DSL 0.3: una segunda línea bajo la etiqueta (un precio, un recuento). Un texto fijo o un dato de una lectura. La pestaña se sigue llamando como su label.",
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  {
+                    "type": "object",
+                    "required": ["operation", "field"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "operation": { "$ref": "./common.schema.json#/definitions/operationRef" },
+                      "params": { "type": "object", "description": "Parámetros de la lectura: un valor fijo o route.*, query.*, session.*." },
+                      "field": { "type": "string", "minLength": 1, "description": "El campo de la respuesta que se enseña." },
+                      "format": { "enum": ["text", "number", "currency", "percent", "date", "datetime"], "description": "Como el format de una columna. Por defecto, text." },
+                      "text": { "type": "string", "pattern": "\\{value\\}", "description": "El texto que lo envuelve, con {value} donde va el dato («{value} al mes»)." }
+                    }
+                  }
+                ]
               },
               "visible": {
                 "$ref": "./common.schema.json#/definitions/condition",

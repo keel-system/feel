@@ -97,6 +97,8 @@ function trees() {
     // Estados de la tabla dibujados aparte: con dos filas elegidas (6-1) y su menú de acciones abierto (6-2).
     '6:1': { id: '6:1', name: 'Tabla con selección', type: 'FRAME', ...B(11000, 0, 1200, 640), children: [text('t6', 'Dos elegidos', B(11000, 0, 200, 24))] },
     '6:2': { id: '6:2', name: 'Menú', type: 'FRAME', ...B(11500, 0, 240, 180), children: [] },
+    // El estado con dos filas elegidas, a 390 px.
+    '6:3': { id: '6:3', name: 'Tabla con selección móvil', type: 'FRAME', ...B(12000, 0, 358, 720), children: [] },
     '5:3': { id: '5:3', name: 'Modal móvil', type: 'FRAME', ...B(9500, 0, 390, 844), children: [] },
     'I2:1;7:1': { id: 'I2:1;7:1', name: 'Aviso', type: 'FRAME', ...B(5000, 0, 600, 120), children: [] }
   };
@@ -516,7 +518,7 @@ test('reference.states (DSL 0.3): un estado de una sección se alcanza con sus p
     assert.equal(drawn[0].anchors[0].texts[0].text, 'Dos elegidos');
     const runner = files.find((f) => f.path === 'accept/design-fidelity.gen.ts').content;
     assert.match(runner, /await perform\(page, state\.steps\);/);
-    assert.match(runner, /shown\.at\(-1\)\?\.setAttribute\('data-feel-state', id\);/);
+    assert.match(runner, /el\?\.setAttribute\('data-feel-state', id\);/);
   } finally {
     if (saved === undefined) delete process.env.FIGMA_TOKEN;
     else process.env.FIGMA_TOKEN = saved;
@@ -535,4 +537,101 @@ test('reference.states (DSL 0.3): un estado de una sección se alcanza con sus p
   const manifest = path.join(appDir(ws), 'app.feel.yaml');
   fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));
   assert.ok(warnings('CHK-DSL-VERSION').some((m) => /usa reference\.states, del DSL 0\.3/.test(m)));
+});
+
+test('estados a otros anchos y el frame de «salir con cambios» (DSL 0.3)', async () => {
+  const { loadApp } = await import('../src/lib/app.js');
+  const { validateApp } = await import('../src/lib/validate-app.js');
+  const { drawnStates, unsavedSteps } = await import('../src/lib/design-states.js');
+  // La pregunta de unsaved es un estado más: un cambio y una salida de la sección, o los pasos que declare.
+  const form = {
+    id: 'profile',
+    type: 'form',
+    fields: [{ name: 'age', type: 'number' }, { name: 'name', label: 'Nombre' }],
+    actions: [{ kind: 'operation', label: 'Guardar' }, { kind: 'navigate', label: 'Volver', to: 'x/y' }],
+    unsaved: { message: '¿Salir?', reference: { figma: url('7-1'), variants: [{ width: 390, figma: url('7-2') }] } }
+  };
+  assert.deepEqual(unsavedSteps(form), [{ fill: 'Nombre', value: 'Sin guardar' }, { press: 'Volver' }]);
+  assert.deepEqual(drawnStates(form), [{ id: 'unsaved', figma: url('7-1'), part: 'popup', when: [{ fill: 'Nombre', value: 'Sin guardar' }, { press: 'Volver' }], variants: [{ width: 390, figma: url('7-2') }] }]);
+  assert.equal(unsavedSteps({ ...form, actions: [] }), null, 'sin una salida no hay cómo llegar');
+  assert.deepEqual(drawnStates({ ...form, actions: [], unsaved: { message: 'x', reference: { figma: url('7-1'), when: [{ press: 'Atrás' }] } } })[0].when, [{ press: 'Atrás' }]);
+  assert.deepEqual(drawnStates({ ...form, unsaved: 'confirm' }), []);
+
+  const ws = withFrames();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.variants = [{ width: 390, figma: url('5-1') }];
+    p.sections[0].reference.variants = [{ width: 390, figma: url('5-2') }];
+    p.sections[0].reference.states = [
+      { id: 'two-chosen', figma: url('6-1'), when: [{ check: 'Desk lamp' }], variants: [{ width: 390, figma: url('6-3') }] },
+      { id: 'menu-open', figma: url('6-2'), part: 'popup', when: [{ open: 'Nombre' }] }
+    ];
+  });
+  const warnings = () => validateApp(loadApp(appDir(ws)), { root: ws }).warnings.filter((w) => w.id === 'CHK-FIGMA-STATES').map((w) => w.message);
+  assert.deepEqual(validateApp(loadApp(appDir(ws)), { root: ws }).errors.filter((e) => e.id === 'SCHEMA'), []);
+  assert.deepEqual(warnings(), []);
+
+  const saved = process.env.FIGMA_TOKEN;
+  process.env.FIGMA_TOKEN = 'secreto';
+  try {
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    assert.deepEqual(frameTargets(model)[0].variants[0].apart, ['6-3']);
+    model.designFrames = await loadDesignFrames(model, { fetch: fakeFetch([]) });
+    const files = fidelityFiles(model, { screens: screensPlan(model) });
+    const page = JSON.parse(files.find((f) => f.path === 'accept/design-fidelity.gen.json').content).pages[0];
+    // A 390 px solo se mide el estado que tiene nodo a ese ancho, contra él.
+    assert.deepEqual(page.variants[0].states.filter((s) => s.kind === 'state').map((s) => [s.id, s.frame]), [
+      ['products@two-chosen', 'accept/design-frames/catalog/product-list--products--two-chosen@390.png']
+    ]);
+    assert.ok(files.some((f) => f.path === 'accept/design-frames/catalog/product-list--products--two-chosen@390.png'));
+  } finally {
+    if (saved === undefined) delete process.env.FIGMA_TOKEN;
+    else process.env.FIGMA_TOKEN = saved;
+  }
+
+  // Avisos: un ancho que la página no dibuja y el mismo nodo que el estado.
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections[0].reference.states[0].variants = [{ width: 834, figma: url('6-1') }];
+  });
+  const found = warnings();
+  assert.ok(found.some((m) => /two-chosen\.variants: el nodo de 834 px es el mismo que el del estado/.test(m)), found.join('\n'));
+  assert.ok(found.some((m) => /two-chosen\.variants: la página no declara un frame a 834 px/.test(m)), found.join('\n'));
+});
+
+test('tabs[].detail leído de una operación (DSL 0.3): su texto, su lectura y sus avisos', async () => {
+  const { loadApp } = await import('../src/lib/app.js');
+  const { validateApp } = await import('../src/lib/validate-app.js');
+  const { tabDetailText } = await import('../src/gen/texts.js');
+  assert.equal(tabDetailText('Todo el directorio'), 'Todo el directorio');
+  assert.equal(tabDetailText({ operation: 'a.b', field: 'price', text: '{value} al mes' }), '{value} al mes');
+  assert.equal(tabDetailText({ operation: 'a.b', field: 'price' }), '{value}');
+
+  const ws = workspace();
+  const FIELD = 'total';
+  const contract = fs.readdirSync(ws, { recursive: true }).map((f) => path.join(ws, String(f))).find((f) => f.endsWith('.yaml') && fs.readFileSync(f, 'utf8').includes('operationId: listProducts'));
+  fs.writeFileSync(
+    contract,
+    fs.readFileSync(contract, 'utf8').replace(
+      'get: { operationId: listProducts, responses: { "200": { description: ok } } }',
+      'get: { operationId: listProducts, responses: { "200": { description: ok, content: { application/json: { schema: { type: object, properties: { total: { type: integer }, items: { type: array, items: { type: object } } } } } } } } }'
+    )
+  );
+  const detail = (value) =>
+    editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+      p.sections = p.sections.filter((section) => section.id !== 'views');
+      p.sections.push({ id: 'views', type: 'tabs', tabs: [{ id: 'general', label: 'General', detail: value, sections: [{ id: 'note', type: 'content', content: 'Nota.' }] }] });
+    });
+  const result = () => validateApp(loadApp(appDir(ws)), { root: ws });
+  detail({ operation: 'catalog.listProducts', field: FIELD, format: 'number', text: '{value} productos' });
+  assert.deepEqual(result().errors.filter((e) => e.id === 'SCHEMA'), []);
+  assert.deepEqual(result().warnings.filter((w) => w.id === 'CHK-DETAIL-FIELD'), []);
+  // La lectura cuenta entre las operaciones de la página.
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  assert.ok(model.pages.find((p) => p.id === 'catalog/product-list'));
+
+  detail({ operation: 'catalog.listProducts', field: 'nope' });
+  assert.ok(result().warnings.some((w) => w.id === 'CHK-DETAIL-FIELD' && /tabs\.general\.detail\.field: «nope» no está en la respuesta de catalog\.listProducts/.test(w.message)));
+  detail({ operation: 'catalog.nope', field: FIELD });
+  assert.ok([...result().errors, ...result().warnings].some((e) => /tabs\.general\.detail\.operation/.test(e.message)));
+  detail({ operation: 'catalog.listProducts', field: FIELD, text: 'sin hueco' });
+  assert.ok(result().errors.some((e) => e.id === 'SCHEMA'), 'text lleva {value}');
 });

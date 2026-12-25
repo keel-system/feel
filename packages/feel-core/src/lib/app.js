@@ -311,6 +311,7 @@ export function operationUsage(model) {
       walkSections(page.data, (section) => {
         use(section.operation, id);
         use(section.defaults?.operation, id);
+        for (const tab of section.tabs ?? []) use(tab.detail?.operation, id);
         for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
           use(field.options?.operation, id);
           use(field.options?.search, id);
