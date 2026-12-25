@@ -52,7 +52,10 @@ test('la página dice en qué módulo está, cómo se llama, qué layout la envu
   // Maqueta: el layout main de la app (header, sidebar) envuelve a la página, que contiene la sección.
   assert.match(html, /fp-l-layout fp-m-header" data-node="L:header">\s*<span>LAYOUT main · header<\/span>/);
   assert.match(html, /fp-l-page" data-node="P"><span>PÁGINA Productos<\/span>/);
-  assert.match(html, /data-node="S:products">\s*<span>SECCIÓN table · products<\/span>/);
+  // La tabla no declara columnas: el hallazgo va en su rótulo, en la jerarquía y, en la lista, con su pieza.
+  assert.match(html, /data-node="S:products">\s*<span>SECCIÓN table · products <b class="fp-flag text-error" title="\[SCHEMA\] sections\.0: [^"]*">⚠ 1<\/b><\/span>/);
+  assert.match(html, /<b>products<\/b>[^\n]*<details class="fp-at-list"><summary>1 hallazgo\(s\)<\/summary>/);
+  assert.match(html, /<code>SCHEMA<\/code> <span class="fp-t fp-t-sección fp-at" data-node="S:products">sección products<\/span>/);
   // El CTA lleva a su página, en el lienzo y en el árbol.
   assert.match(html, /<a class="fp-cta" href="#\/catalog\/product-edit" data-node="A:products:0"[^>]*>Editar <b>→ catalog\/product-edit<\/b><\/a>/);
   assert.match(html, /<a class="fp-t fp-t-cta" href="#\/catalog\/product-edit"/);
@@ -83,7 +86,9 @@ test('modales, pestañas y tipos sin pintor propio salen en la maqueta y el text
   });
   const html = render(ws);
   assert.match(html, /data-node="A:open:0" data-also="M:create"/, 'abrir un modal enlaza con el modal');
+  // El formulario del modal no declara campos: el hallazgo es de esa sección, no del modal.
   assert.match(html, /fp-l-modal" data-node="M:create"><span>MODAL create · Nuevo<\/span>/);
+  assert.match(html, /<span>SECCIÓN form · f <b class="fp-flag text-error"/);
   assert.match(html, /pestaña A[\s\S]*SECCIÓN custom · board/);
   assert.match(html, /Kanban/);
   assert.match(html, /SECCIÓN unknown-type · weird/);

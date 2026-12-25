@@ -17,6 +17,7 @@ import path from 'node:path';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { designFiles } from './coverage.js';
 import { parseFigmaUrl } from './figma.js';
+import { placeIssues } from './preview-issues.js';
 import { extraShots } from './preview-frames.js';
 import { PROJECT_HASH, esc, pageHash } from './preview-html.js';
 import { PROJECT_CSS, renderPageDecisions, renderProject } from './preview-project.js';
@@ -377,7 +378,7 @@ function renderCanvas(shot, ctx) {
         .map(({ action, node }) => renderCta(action, node))
         .join('');
       return `<div class="fp-l fp-l-section${section.needs ? ' fp-l-need' : ''}" style="${at(box)}" data-node="S:${esc(section.id)}" title="Figma: ${esc(name)}">
-        <span>SECCIÓN ${esc(section.type)} · ${esc(section.id)}</span>${chips ? `<div class="fp-chips">${chips}</div>` : ''}</div>`;
+        <span>SECCIÓN ${esc(section.type)} · ${esc(section.id)}${flagOf(ctx, `S:${section.id}`)}</span>${chips ? `<div class="fp-chips">${chips}</div>` : ''}</div>`;
     }),
     // Una región anidada en la capa de una sección va encima de ella.
     ...shot.layout.filter((l) => l.nested).map(layoutLayer),
@@ -405,7 +406,7 @@ function schematicSection(section, ctx) {
     .map((tab) => `<div class="fp-m-tab"><span class="fp-m-tab-label">pestaña ${esc(tab.label)}</span>${tab.sections.map((s) => schematicSection(s, ctx)).join('')}</div>`)
     .join('');
   return `<div class="fp-m fp-l-section${section.needs ? ' fp-l-need' : ''}" data-node="S:${esc(section.id)}">
-    <span>SECCIÓN ${esc(section.type)} · ${esc(section.id)}</span>
+    <span>SECCIÓN ${esc(section.type)} · ${esc(section.id)}${flagOf(ctx, `S:${section.id}`)}</span>
     <div class="fp-m-body">${section.title ? `<strong>${esc(section.title)}</strong>` : ''}${section.description ? `<p>${esc(section.description)}</p>` : ''}${source ? `<p>${source}</p>` : ''}${nested}${ctas ? `<div class="fp-chips">${ctas}</div>` : ''}</div>
   </div>`;
 }
@@ -470,7 +471,7 @@ function renderModals(ctx, drawn = new Set()) {
   if (!modals.length) return '';
   return `<div class="fp-modals">${modals
     .map(
-      (m) => `<div class="fp-m fp-l-modal" data-node="M:${esc(m.id)}"><span>MODAL ${esc(m.id)}${m.title ? ` · ${esc(m.title)}` : ''}</span>
+      (m) => `<div class="fp-m fp-l-modal" data-node="M:${esc(m.id)}"><span>MODAL ${esc(m.id)}${m.title ? ` · ${esc(m.title)}` : ''}${flagOf(ctx, `M:${m.id}`)}</span>
         <div class="fp-m-stack">${m.sections.map((s) => schematicSection(s, ctx)).join('')}</div></div>`
     )
     .join('')}</div>`;
@@ -481,11 +482,29 @@ function renderModals(ctx, drawn = new Set()) {
 const ISSUE_CLASS = { errors: 'text-error', warnings: 'text-warning', pending: 'text-info' };
 const ISSUE_LABEL = { errors: 'error', warnings: 'aviso', pending: 'pendiente' };
 
-function renderIssues(issues) {
+const PIECE = { S: 'sección', M: 'modal' };
+
+/** La lista de hallazgos. `at`: cada uno dice de qué pieza es (y al pasar por ella se resalta en el lienzo). */
+function renderIssues(issues, { at = false } = {}) {
   if (!issues.length) return '<p class="fp-muted">Sin hallazgos de <code>feel validate</code>.</p>';
+  const where = (i) => (at && i.node ? ` <span class="fp-t fp-t-${PIECE[i.node[0]]} fp-at" data-node="${esc(i.node)}">${PIECE[i.node[0]]} ${esc(i.node.slice(2))}</span>` : '');
   return `<ul class="fp-issues">${issues
-    .map((i) => `<li><span class="${ISSUE_CLASS[i.bucket]}">${ISSUE_LABEL[i.bucket]}</span> <code>${esc(i.id)}</code> ${esc(i.message)}</li>`)
+    .map((i) => `<li><span class="${ISSUE_CLASS[i.bucket]}">${ISSUE_LABEL[i.bucket]}</span> <code>${esc(i.id)}</code>${where(i)} ${esc(i.message)}</li>`)
     .join('')}</ul>`;
+}
+
+/** La marca de una pieza con hallazgos: cuántos, y de qué gravedad el peor. En el lienzo, dentro de su rótulo. */
+function flagOf(ctx, node) {
+  const own = ctx.flags?.get(node) ?? [];
+  if (!own.length) return '';
+  const worst = own.some((i) => i.bucket === 'errors') ? 'errors' : own.some((i) => i.bucket === 'warnings') ? 'warnings' : 'pending';
+  return ` <b class="fp-flag ${ISSUE_CLASS[worst]}" title="${esc(own.map((i) => `[${i.id}] ${i.message}`).join('\n'))}">⚠ ${own.length}</b>`;
+}
+
+/** Los hallazgos de una pieza, bajo ella en la jerarquía. */
+function issuesAt(ctx, node) {
+  const own = ctx.flags?.get(node) ?? [];
+  return own.length ? `<details class="fp-at-list"><summary>${own.length} hallazgo(s)</summary>${renderIssues(own)}</details>` : '';
 }
 
 function renderHierarchy(ctx, shot, issues) {
@@ -502,7 +521,7 @@ function renderHierarchy(ctx, shot, issues) {
         const tabs = (s.tabs ?? []).map((t) => `<li>${node('pestaña', esc(t.label))}<ul>${sectionTree(t.sections)}</ul></li>`);
         const flag = shot && !sectionsOnFrame.has(s.id) ? ' <small class="fp-muted">sin nodo</small>' : '';
         const src = s.operation ? ` <small><code>${esc(s.operation)}</code></small>` : s.needs ? ' <small class="fp-need">needs</small>' : '';
-        return `<li>${node('sección', `${esc(s.type)} · <b>${esc(s.id)}</b>`, `${src}${flag}`, `data-node="S:${esc(s.id)}"`)}${ctas.length || tabs.length ? `<ul>${[...tabs, ...ctas].join('')}</ul>` : ''}</li>`;
+        return `<li>${node('sección', `${esc(s.type)} · <b>${esc(s.id)}</b>`, `${src}${flag}${flagOf(ctx, `S:${s.id}`)}`, `data-node="S:${esc(s.id)}"`)}${issuesAt(ctx, `S:${s.id}`)}${ctas.length || tabs.length ? `<ul>${[...tabs, ...ctas].join('')}</ul>` : ''}</li>`;
       })
       .join('');
 
@@ -515,7 +534,7 @@ function renderHierarchy(ctx, shot, issues) {
   const layoutLine = ctx.layoutDoc
     ? node('layout', `<b>${esc(ctx.layoutDoc.name)}</b>`, ` <small class="fp-muted">← ${esc(ctx.layout.source)}</small>`)
     : node('layout', ctx.layout.name === 'none' ? 'ninguno (none)' : '<span class="text-warning">sin layout</span>');
-  const modals = (data.modals ?? []).map((m) => `<li>${node('modal', `<b>${esc(m.id)}</b>`, '', `data-node="M:${esc(m.id)}"`)}<ul>${sectionTree(m.sections)}</ul></li>`).join('');
+  const modals = (data.modals ?? []).map((m) => `<li>${node('modal', `<b>${esc(m.id)}</b>`, flagOf(ctx, `M:${m.id}`), `data-node="M:${esc(m.id)}"`)}${issuesAt(ctx, `M:${m.id}`)}<ul>${sectionTree(m.sections)}</ul></li>`).join('');
 
   return `<aside class="fp-side fp-hier">
     <h3>Jerarquía</h3>
@@ -531,7 +550,7 @@ function renderHierarchy(ctx, shot, issues) {
       </li>
     </ul>
     ${data.notes ? `<h4>Notas del diseño</h4><p class="fp-notes">${esc(data.notes)}</p>` : ''}
-    <details class="fp-details"><summary>Validación (${issues.length})</summary>${renderIssues(issues)}</details>
+    <details class="fp-details"><summary>Validación (${issues.length})</summary>${renderIssues(issues, { at: true })}</details>
   </aside>`;
 }
 
@@ -588,6 +607,9 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
     layout: effectiveLayout(data, module.data ?? {}, model.manifest.data ?? {}),
     layoutDoc: layoutOf(model, module, page)
   };
+  // Cada hallazgo, en su pieza: en el lienzo, en la jerarquía y en la lista de la página.
+  const found = placeIssues(issuesFor(page.file), data);
+  ctx.flags = found.byNode;
   const shot = shots.get(page.file);
   const extras = extraShots(data, ctx.layoutDoc?.data, figma);
   const image = shot ? null : imageUrl(page.file, data.reference?.image);
@@ -623,7 +645,7 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
         ${renderModals(ctx, new Set(extras.filter((e) => e.kind === 'modal' && e.src && e.width === null).map((e) => e.id)))}
         ${renderPageDecisions(blueprint, plans, `${module.name}/${page.name}`, approval)}
       </main>
-      ${renderHierarchy(ctx, shot, issuesFor(page.file))}
+      ${renderHierarchy(ctx, shot, found.issues)}
     </div>
   </article>`;
 }
@@ -827,6 +849,10 @@ a.fp-t-cta:hover{text-decoration:underline}
 .fp-details summary{cursor:pointer;font-weight:600}
 .fp-issues{list-style:none;padding:0;display:grid;gap:.3rem}
 .fp-issues li{overflow-wrap:anywhere}
+.fp-flag{font-weight:700;cursor:help;white-space:nowrap}
+.fp-at{font-size:.75rem;padding:0 .3rem}
+.fp-at-list{margin:.15rem 0 .25rem .45rem;font-size:.8rem}
+.fp-at-list summary{cursor:pointer;color:var(--c-need)}
 ${PROJECT_CSS}
 .fp-hl{outline:3px solid var(--c-cta)!important;outline-offset:2px}
 ${LAYERS.map(([k]) => `body.fp-hide-${k} .fp-l-${k}${k === 'section' ? ',body.fp-hide-section .fp-l-need' : ''}{display:none!important}`).join('\n')}
