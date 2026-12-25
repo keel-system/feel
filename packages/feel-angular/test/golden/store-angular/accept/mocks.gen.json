@@ -1,0 +1,438 @@
+{
+  "operations": [
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "success": {
+        "status": 200,
+        "body": {
+          "accessToken": "abc.def.ghi"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "success": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh",
+      "success": {
+        "status": 200,
+        "body": {
+          "accessToken": "jkl.mno.pqr"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/categories",
+      "success": {
+        "status": 200,
+        "body": [
+          {
+            "id": "c-1",
+            "name": "Lighting"
+          },
+          {
+            "id": "c-2",
+            "name": "Stationery"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/latest-reviews",
+      "success": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "1",
+              "author": "Author 1",
+              "comment": "Comment 1"
+            },
+            {
+              "id": "2",
+              "author": "Author 2",
+              "comment": "Comment 2"
+            },
+            {
+              "id": "3",
+              "author": "Author 3",
+              "comment": "Comment 3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/me",
+      "success": {
+        "status": 200,
+        "body": {
+          "id": "u-1",
+          "fullName": "Ada Lovelace",
+          "roles": [
+            "admin"
+          ],
+          "permissions": [
+            "catalog:write"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/media",
+      "success": {
+        "status": 201,
+        "body": {
+          "id": "m-1",
+          "url": "https://example.com/m-1.png"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products",
+      "success": {
+        "status": 200,
+        "body": [
+          {
+            "id": "p-1",
+            "name": "Desk lamp",
+            "price": 39.9
+          },
+          {
+            "id": "p-2",
+            "name": "Notebook",
+            "price": 4.5,
+            "description": "A5, dotted"
+          }
+        ]
+      },
+      "query": {
+        "sort": {
+          "param": "sort",
+          "format": "signed"
+        },
+        "search": [
+          "q"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/products",
+      "success": {
+        "status": 201,
+        "body": {
+          "name": "Name 1",
+          "price": 10.5,
+          "description": "Description 1",
+          "categoryId": "1",
+          "subcategoryId": "1",
+          "featured": false,
+          "promoText": "Promo Text 1",
+          "tags": [
+            "new",
+            "sale",
+            "eco"
+          ],
+          "dimensions": {
+            "width": 10.5,
+            "height": 10.5
+          },
+          "variants": [
+            {
+              "sku": "Sku 1",
+              "stock": 10
+            },
+            {
+              "sku": "Sku 2",
+              "stock": 20
+            },
+            {
+              "sku": "Sku 3",
+              "stock": 30
+            }
+          ],
+          "availability": {
+            "from": "2026-01-11",
+            "to": "2026-01-11"
+          },
+          "relatedId": "1",
+          "imageId": "1",
+          "id": "1"
+        }
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/products/{id}",
+      "success": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/{id}",
+      "success": {
+        "status": 200,
+        "body": {
+          "name": "Name 1",
+          "price": 10.5,
+          "description": "Description 1",
+          "categoryId": "1",
+          "subcategoryId": "1",
+          "featured": false,
+          "promoText": "Promo Text 1",
+          "tags": [
+            "new",
+            "sale",
+            "eco"
+          ],
+          "dimensions": {
+            "width": 10.5,
+            "height": 10.5
+          },
+          "variants": [
+            {
+              "sku": "Sku 1",
+              "stock": 10
+            },
+            {
+              "sku": "Sku 2",
+              "stock": 20
+            },
+            {
+              "sku": "Sku 3",
+              "stock": 30
+            }
+          ],
+          "availability": {
+            "from": "2026-01-11",
+            "to": "2026-01-11"
+          },
+          "relatedId": "1",
+          "imageId": "1",
+          "id": "1"
+        }
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/products/{id}",
+      "success": {
+        "status": 200,
+        "body": {
+          "name": "Name 1",
+          "price": 10.5,
+          "description": "Description 1",
+          "categoryId": "1",
+          "subcategoryId": "1",
+          "featured": false,
+          "promoText": "Promo Text 1",
+          "tags": [
+            "new",
+            "sale",
+            "eco"
+          ],
+          "dimensions": {
+            "width": 10.5,
+            "height": 10.5
+          },
+          "variants": [
+            {
+              "sku": "Sku 1",
+              "stock": 10
+            },
+            {
+              "sku": "Sku 2",
+              "stock": 20
+            },
+            {
+              "sku": "Sku 3",
+              "stock": 30
+            }
+          ],
+          "availability": {
+            "from": "2026-01-11",
+            "to": "2026-01-11"
+          },
+          "relatedId": "1",
+          "imageId": "1",
+          "id": "1"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/{id}/reviews",
+      "success": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "r-1",
+              "author": "Ada",
+              "rating": 5,
+              "comment": "Bright and sturdy"
+            },
+            {
+              "id": "r-2",
+              "author": "Grace",
+              "rating": 4,
+              "comment": "Good value"
+            }
+          ],
+          "nextCursor": null
+        }
+      },
+      "query": {
+        "page": {
+          "param": "cursor",
+          "pageSize": 1,
+          "sizeParam": "limit",
+          "cursor": "nextCursor"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/products/archive",
+      "success": {
+        "status": 200,
+        "body": {
+          "archived": 1
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/check-name",
+      "success": {
+        "status": 200,
+        "body": {
+          "available": true
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/export",
+      "success": {
+        "status": 200,
+        "body": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/products/search",
+      "success": {
+        "status": 200,
+        "body": {
+          "items": [
+            {
+              "id": "p-1",
+              "name": "Desk lamp",
+              "price": 39.9,
+              "categoryId": "c-1",
+              "featured": true
+            },
+            {
+              "id": "p-3",
+              "name": "Fountain pen",
+              "price": 25,
+              "categoryId": "c-2",
+              "featured": false
+            }
+          ],
+          "totalPages": 3
+        }
+      },
+      "query": {
+        "page": {
+          "param": "page",
+          "pageSize": 1,
+          "sizeParam": null,
+          "cursor": null
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/stats",
+      "success": {
+        "status": 200,
+        "body": {
+          "products": 42,
+          "categories": 5,
+          "revenue": 1234.5
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/stats/sales",
+      "success": {
+        "status": 200,
+        "body": [
+          {
+            "month": "Jan",
+            "total": 120
+          },
+          {
+            "month": "Feb",
+            "total": 180
+          },
+          {
+            "month": "Mar",
+            "total": 95
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/subcategories",
+      "success": {
+        "status": 200,
+        "body": [
+          {
+            "id": "s-1",
+            "name": "Desk"
+          },
+          {
+            "id": "s-2",
+            "name": "Floor"
+          }
+        ]
+      }
+    }
+  ],
+  "auth": {
+    "signIn": "POST /auth/login",
+    "signOut": "POST /auth/logout",
+    "me": "GET /me",
+    "refresh": "POST /auth/refresh",
+    "token": "accessToken",
+    "user": {
+      "id": "id",
+      "name": "fullName",
+      "roles": "roles",
+      "permissions": "permissions"
+    }
+  },
+  "events": [
+    "/events/products"
+  ]
+}

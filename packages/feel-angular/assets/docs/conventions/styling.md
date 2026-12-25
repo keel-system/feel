@@ -1,0 +1,52 @@
+# Styling
+
+## One design system: `src/app/theme/theme.css`
+
+It disables the built-in themes of `@feel-system/ui` and declares the brand themes of the app, seeded from the
+base themes of `app.feel.yaml`: a light one and, **only if the design has a dark mode** (`theme.dark`), a dark one. **Colors, radii, border widths, sizes and depth are
+defined only there.**
+
+When composing from Figma, read its variables (the Figma MCP server's `get_variable_defs`) and map them to
+the theme tokens:
+
+| Figma variable | Token |
+|---|---|
+| brand / primary color and its text color | `--color-primary`, `--color-primary-content` |
+| secondary, accent, neutral | `--color-secondary`, `--color-accent`, `--color-neutral` (+ `-content`) |
+| page / surface backgrounds | `--color-base-100`, `--color-base-200`, `--color-base-300` |
+| body text | `--color-base-content` |
+| info, success, warning, error | `--color-info`, `--color-success`, `--color-warning`, `--color-error` (+ `-content`) |
+| card / modal radius | `--radius-box` |
+| button / badge radius | `--radius-field`, `--radius-selector` |
+| control size, border width | `--size-field`, `--size-selector`, `--border` |
+| depth, noise | `--depth`, `--noise` |
+
+Write values in `oklch()` when converting; with a dark theme, keep both coherent (the dark theme is not an
+inversion: check contrast of every `-content` pair). Fonts go in `theme.css` too (`@theme { --font-sans: … }`).
+
+**Loading a font** (the design uses one the browser does not have) happens in `theme.css` too, never through npm:
+`package.json` belongs to the generator, so a package added there turns every `feel-angular build --refresh` into a
+conflict. Either import the web font at the top of `theme.css`
+(`@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");`) or put
+its files in `public/fonts/` and declare them with `@font-face` in `theme.css`. Load only the weights the
+design uses.
+
+## In components
+
+- Only semantic tokens: `bg-primary`, `text-primary-content`, `bg-base-200`, `text-base-content/70`,
+  `border-base-300`, `rounded-box`, `rounded-field`.
+- Spacing and sizes from the Tailwind scale (`p-4`, `gap-6`, `max-w-5xl`), never arbitrary values
+  (`w-[13px]`, `bg-[#0f0]`).
+- No inline `style` (`[style.width.%]="value"` passes when it draws data), no hex/rgb/hsl/oklch in `src/` (outside `theme.css`). `feel:check` enforces all of it.
+- If Figma uses a value the scale lacks, either round to the nearest step or add a token in `theme.css`
+  (`@theme { --spacing-sidebar: 17rem }` → `w-sidebar`). Never hard-code it in the component.
+
+## Light and dark
+
+Only when `theme.css` declares a dark theme (the design has one and `app.feel.yaml` declares `theme.dark`). The
+theme switches with `data-theme` (see `src/common/stores/ui.store.ts` and `src/common/lib/theme-sync.ts`). Check every
+composed screen in both themes: a color that only works in one means a raw value slipped in.
+
+Without a dark theme the app has one theme, also when the system prefers dark. **Do not invent a dark mode the
+design does not have** (dark tokens, plates behind logos, `dark:` variants): if it is needed, it is a design
+decision that comes back through `app.feel.yaml`.

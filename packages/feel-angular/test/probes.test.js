@@ -1,0 +1,47 @@
+// Las sondas de robustez de feel-react (fixtures/workspace): qué deja feel-angular sin resolver, por tipo. El inventario es el
+// mismo que el de React, porque sale del mismo diseño: una diferencia es algo que un generador resuelve y el otro no.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { appDir, feelAngularAsync, fixtureWorkspace } from './helpers.js';
+import { todoInventory } from '../src/lib/todos.js';
+
+const EXPECTED = {
+  store: null,
+  'forms-edge': { 'custom-action': 1 },
+  'contract-edge': {
+    'action-is-read': 1,
+    'body-required': 1,
+    'button-unwired': 1,
+    'chart-fields': 1,
+    'custom-section': 3,
+    'form-no-submit': 1,
+    optimistic: 1,
+    'options-no-collection': 1,
+    'page-no-count': 1,
+    'page-no-param': 1,
+    'record-not-single': 1,
+    'region-custom': 1,
+    'rows-no-collection': 1,
+    'search-no-param': 1,
+    'sort-no-param': 1,
+    'upload-path-params': 1
+  },
+  'shell-edge': { 'custom-action': 1, 'i18n-untranslated': 1, 'region-notifications': 1 }
+};
+
+let ws;
+before(async () => {
+  ws = fixtureWorkspace();
+  const apps = Object.keys(EXPECTED);
+  const results = await Promise.all(apps.map((app) => feelAngularAsync(ws, 'build', app, '--defaults')));
+  results.forEach(({ status, out }, i) => assert.equal(status, 0, `${apps[i]}: ${out}`));
+});
+after(() => fs.rmSync(ws, { recursive: true, force: true }));
+
+for (const [app, expected] of Object.entries(EXPECTED).filter(([, e]) => e)) {
+  test(`sonda ${app}: los mismos TODO(feel) que en React`, () => {
+    const { byKind, items } = todoInventory(appDir(ws, app));
+    assert.deepEqual(byKind, expected, items.map((i) => `${i.kind} ${i.file}:${i.line} ${i.text}`).join('\n'));
+  });
+}

@@ -40,7 +40,7 @@ export const KINDS = [
   // Los botones sin cablear llevan solo el nombre de la operación, `needs` o `download`; los `kind: custom`, su
   // descripción (texto libre): por eso van los últimos, y el contexto (`() => undefined`) decide.
   { id: 'button-unwired', where: 'pages.js (botones)', match: /^(needs|download|[\w-]+\.[\w-]+)$/ },
-  { id: 'custom-action', where: 'pages.js (acciones custom)', match: /.*/, context: /=>\s*undefined\s*\/\*\s*TODO\(feel\)/ }
+  { id: 'custom-action', where: 'pages.js (acciones custom)', match: /.*/, context: /=>\s*undefined\s*\/\*\s*TODO\(feel\)|TODO\(feel\): custom action/ }
 ];
 
 const TODO = /TODO\(feel\):?\s*(.*?)\s*(?:\*\/\s*\}?|\*\/.*|-->.*|['"`]\)+.*)?$/;

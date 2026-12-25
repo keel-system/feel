@@ -1,0 +1,203 @@
+{
+  "modules": [
+    "admin",
+    "auth",
+    "catalog",
+    "storefront"
+  ],
+  "layouts": [
+    {
+      "id": "app/main",
+      "file": "src/common/layouts/main-layout.ts",
+      "regions": [
+        "header",
+        "notices",
+        "navigation",
+        "content",
+        "footer"
+      ]
+    },
+    {
+      "id": "admin/admin-shell",
+      "file": "src/modules/admin/layouts/admin-shell-layout.ts",
+      "regions": [
+        "header",
+        "notices",
+        "breadcrumbs",
+        "content"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "id": "admin/dashboard",
+      "dir": "src/modules/admin/pages/dashboard",
+      "view": "src/modules/admin/pages/dashboard/dashboard-page.ts",
+      "sections": [
+        {
+          "where": "sections.kpis",
+          "id": "kpis",
+          "hook": "injectKpisSection"
+        },
+        {
+          "where": "sections.sales",
+          "id": "sales",
+          "hook": "injectSalesSection"
+        }
+      ]
+    },
+    {
+      "id": "admin/product-edit",
+      "dir": "src/modules/admin/pages/product-edit",
+      "view": "src/modules/admin/pages/product-edit/product-edit-page.ts",
+      "sections": [
+        {
+          "where": "sections.product-form",
+          "id": "product-form",
+          "hook": "injectProductFormSection"
+        }
+      ]
+    },
+    {
+      "id": "admin/product-new",
+      "dir": "src/modules/admin/pages/product-new",
+      "view": "src/modules/admin/pages/product-new/product-new-page.ts",
+      "sections": [
+        {
+          "where": "sections.new-product",
+          "id": "new-product",
+          "hook": "injectNewProductSection"
+        }
+      ]
+    },
+    {
+      "id": "auth/forbidden",
+      "dir": "src/modules/auth/pages/forbidden",
+      "view": "src/modules/auth/pages/forbidden/forbidden-page.ts",
+      "sections": [
+        {
+          "where": "sections.notice",
+          "id": "notice",
+          "hook": "injectNoticeSection"
+        }
+      ]
+    },
+    {
+      "id": "auth/login",
+      "dir": "src/modules/auth/pages/login",
+      "view": "src/modules/auth/pages/login/login-page.ts",
+      "sections": [
+        {
+          "where": "sections.sign-in",
+          "id": "sign-in",
+          "hook": "injectSignInSection"
+        }
+      ]
+    },
+    {
+      "id": "catalog/product-detail",
+      "dir": "src/modules/catalog/pages/product-detail",
+      "view": "src/modules/catalog/pages/product-detail/product-detail-page.ts",
+      "sections": [
+        {
+          "where": "sections.details",
+          "id": "details",
+          "hook": "injectDetailsTabs"
+        },
+        {
+          "where": "sections.details.tabs.general.sections.product",
+          "id": "product",
+          "hook": "injectProductSection"
+        },
+        {
+          "where": "sections.details.tabs.reviews.sections.review-list",
+          "id": "review-list",
+          "hook": "injectReviewListSection"
+        },
+        {
+          "where": "sections.viewer",
+          "id": "viewer",
+          "file": "src/modules/catalog/components/viewer/viewer.ts"
+        }
+      ]
+    },
+    {
+      "id": "catalog/product-list",
+      "dir": "src/modules/catalog/pages/product-list",
+      "view": "src/modules/catalog/pages/product-list/product-list-page.ts",
+      "sections": [
+        {
+          "where": "sections.products",
+          "id": "products",
+          "hook": "injectProductsSection"
+        },
+        {
+          "where": "modals.quick-create.sections.quick-form",
+          "id": "quick-form",
+          "hook": "injectQuickFormSection"
+        },
+        {
+          "where": "modals.preview.sections.preview-detail",
+          "id": "preview-detail",
+          "hook": "injectPreviewDetailSection"
+        }
+      ]
+    },
+    {
+      "id": "storefront/cart",
+      "dir": "src/modules/storefront/pages/cart",
+      "view": "src/modules/storefront/pages/cart/cart-page.ts",
+      "sections": [
+        {
+          "where": "sections.lines",
+          "id": "lines",
+          "hook": "injectLinesSection"
+        }
+      ]
+    },
+    {
+      "id": "storefront/home",
+      "dir": "src/modules/storefront/pages/home",
+      "view": "src/modules/storefront/pages/home/home-page.ts",
+      "sections": [
+        {
+          "where": "sections.welcome",
+          "id": "welcome",
+          "hook": "injectWelcomeSection"
+        },
+        {
+          "where": "sections.highlights",
+          "id": "highlights",
+          "hook": "injectHighlightsSection"
+        },
+        {
+          "where": "sections.featured",
+          "id": "featured",
+          "hook": "injectFeaturedSection"
+        },
+        {
+          "where": "sections.latest-reviews",
+          "id": "latest-reviews",
+          "hook": "injectLatestReviewsSection"
+        },
+        {
+          "where": "sections.about",
+          "id": "about",
+          "hook": "injectAboutSection"
+        }
+      ]
+    },
+    {
+      "id": "storefront/server-error",
+      "dir": "src/modules/storefront/pages/server-error",
+      "view": "src/modules/storefront/pages/server-error/server-error-page.ts",
+      "sections": [
+        {
+          "where": "sections.main",
+          "id": "main",
+          "hook": "injectMainSection"
+        }
+      ]
+    }
+  ]
+}

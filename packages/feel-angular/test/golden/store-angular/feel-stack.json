@@ -1,0 +1,10 @@
+{
+  "router": "angular-router",
+  "serverState": "tanstack-query",
+  "clientState": "ngrx-signals",
+  "forms": "signal-forms-zod",
+  "http": "httpclient",
+  "mocks": "msw",
+  "messages": "module-catalog",
+  "ui": "registry"
+}

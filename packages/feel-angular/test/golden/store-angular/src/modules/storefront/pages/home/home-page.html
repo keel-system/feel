@@ -1,0 +1,20 @@
+<section class="flex flex-col gap-6">
+  <h1 class="text-2xl font-semibold">{{ texts.title }}</h1>
+  <div class="contents" data-feel-section="welcome">
+    <app-storefront-home-welcome />
+  </div>
+  <div class="contents" data-feel-section="highlights">
+    <app-storefront-home-highlights />
+  </div>
+  <div class="contents" data-feel-section="featured">
+    <app-storefront-home-featured />
+  </div>
+  <div class="contents" data-feel-section="latest-reviews">
+    @if (showsLatestReviews()) {
+      <app-storefront-home-latest-reviews />
+    }
+  </div>
+  <div class="contents" data-feel-section="about">
+    <app-storefront-home-about />
+  </div>
+</section>
