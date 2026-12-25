@@ -82,7 +82,9 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
   the native app pass: every string inside a `<Text>` (never loose in a `View`), no DOM elements (`div`, `span`,
   `img`), no `window` or `document`, no CSS a phone ignores (`hover:`, `grid`, `position: fixed`). Use a
   `.web.tsx` / `.native.tsx` pair when one platform truly needs its own code.
-- Variant before component; promotion to `src/common` only for what two modules share. Never two classes for the
+- Variant before component; promotion to `src/common` only for what two modules share. Each component you
+  create goes in `newComponents` with the catalog components you considered and what makes it another role
+  (structure or semantics) rather than another look: «it looks different» is a variant. Never two classes for the
   same property (a `compoundVariants` entry combines two axes).
 - Only semantic classes and the Tailwind scale; no raw colors or color names, no arbitrary values but fractions,
   inline `style` only for values computed at runtime, no built classes.
@@ -121,6 +123,11 @@ commonChanges:    # what you changed in src/common and which modules use it; emp
   - file: src/common/components/button/button.variants.ts
     change: "variant ghost-subtle (no border, text-base-content/70)"
     usedBy: [catalog, admin]
+newComponents:    # every component you created (module or common), and why it could not be a variant; empty if none
+  - file: src/modules/catalog/components/coverage-select/coverage-select.tsx
+    role: "a select whose options show an amount and a monthly premium"
+    considered: [form-controls]   # the catalog.json components with the closest role
+    whyNotVariant: "the common select shows one label per option and cannot draw two columns: another structure, not another look"
 designGaps:       # things the spec should say and does not; empty if nothing
   - "product-list: Figma shows a stock badge per card, the table has no stock column"
 gates: { typecheck: ok, lint: ok, feelCheck: ok, accept: ok, test: ok | none }

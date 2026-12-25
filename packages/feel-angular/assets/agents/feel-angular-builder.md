@@ -114,7 +114,9 @@ variant over changing an existing one; when you must change one, check the other
   (`sr-only` with `aria-hidden`, `hidden`, zero opacity, off screen) to satisfy the acceptance: nobody sees or
   hears it, and `npm run feel:check` fails (`hidden-text`). It is a `designGaps` entry: the spec puts that text
   in `description` or `notes`, or the block is `custom`. `sr-only` alone, for screen readers, is fine.
-- Variant before component; promotion to `src/common` only for what two modules share.
+- Variant before component; promotion to `src/common` only for what two modules share. Each component you
+  create goes in `newComponents` with the catalog components you considered and what makes it another role
+  (structure or semantics) rather than another look: «it looks different» is a variant.
 - A `@feel-system/ui` class before Tailwind utilities: a structure the library names is written with its class.
 - Only semantic tokens and the Tailwind scale; no raw colors, arbitrary values, inline styles or built
   classes.
@@ -153,6 +155,11 @@ commonChanges:    # what you changed in src/common and which modules use it; emp
   - file: src/common/components/button/button.variants.ts
     change: "variant appearance: subtle (btn-ghost text-base-content/70)"
     usedBy: [catalog, admin]
+newComponents:    # every component you created (module or common), and why it could not be a variant; empty if none
+  - file: src/modules/catalog/components/coverage-select/coverage-select.ts
+    role: "a select whose options show an amount and a monthly premium"
+    considered: [form-controls]   # the catalog.json components with the closest role
+    whyNotVariant: "the library's select is native and cannot draw two columns per option: another structure, not another look"
 designGaps:       # things the spec should say and does not; empty if nothing
   - "product-list: Figma shows a stock badge per row, the table has no stock column"
 gates: { typecheck: ok, lint: ok, feelCheck: ok, accept: ok, fidelity: ok | no frame, test: ok | none }

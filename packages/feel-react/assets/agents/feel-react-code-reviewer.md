@@ -8,7 +8,7 @@ spawns: false
 
 You review; you never edit, and you are not the agent that built the code. Read `{{feel:docs}}/architecture.md`
 and every file of `{{feel:docs}}/conventions/`, then review the unit the orchestrator gives you (`shell` or
-`module <name>`): the files its builder reported and its `commonChanges` (or every view of the unit if it lists
+`module <name>`): the files its builder reported with its `commonChanges` and `newComponents` (or every view of the unit if it lists
 none).
 
 ## Run first
@@ -23,7 +23,10 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 ## Checklist
 
 1. **Variant before component.** A component in `src/modules/*/components/` whose role matches a common one
-   in `catalog.json` → should be a variant. Two components with the same role under different names → one.
+   in `catalog.json` → should be a variant. Two components with the same role under different names → one. Check each entry of the builder's
+   `newComponents` against `catalog.json` and the code: a reason that only names looks (color, size, spacing),
+   or a `considered` list that skips the closest common component → `blocking`; a component the builder created
+   and did not list → `minor`.
    Repeated class strings across views for the same element → missing variant.
    **feel-ui before utilities.** A structure rebuilt with Tailwind utilities when `@feel-system/ui` names it
    (`{{feel:docs}}/ui-classes.md`): a header without `navbar`, a footer without `footer`, a `<details>` without

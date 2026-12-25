@@ -8,7 +8,7 @@ spawns: false
 
 You review; you never edit, and you are not the agent that built the code. Read `{{feel:docs}}/architecture.md`
 and every file of `{{feel:docs}}/conventions/`, then review the unit the orchestrator gives you (`shell` or
-`module <name>`): the files its builder reported and its `commonChanges` (or every screen of the unit if it lists
+`module <name>`): the files its builder reported with its `commonChanges` and `newComponents` (or every screen of the unit if it lists
 none).
 
 ## Run first
@@ -28,7 +28,10 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
    classes (`hover:`, `grid`, `fixed`, `cursor-*`); `onClick` instead of `onPress`; a `Link` imported from
    `expo-router` instead of `src/common/navigation/router`.
 2. **Variant before component.** A component in `src/modules/*/components/` whose role matches a common one in
-   `catalog.json` → should be a variant. Two components with the same role under different names → one. Repeated
+   `catalog.json` → should be a variant. Two components with the same role under different names → one. Check each entry of the builder's
+   `newComponents` against `catalog.json` and the code: a reason that only names looks (color, size, spacing),
+   or a `considered` list that skips the closest common component → `blocking`; a component the builder created
+   and did not list → `minor`. Repeated
    class strings across screens for the same element → missing variant.
 3. **One class per property.** Two classes that set the same property on one element (`bg-base-200` from the base
    and `bg-primary` from a variant; `border-error` and `border-base-300`): NativeWind does not resolve them by order.

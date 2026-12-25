@@ -153,7 +153,7 @@ ${unitsTable(model)}
    a. **Build.** One \`feel-react-builder\`. Prompt: «Unit \`<unit>\`. Pieces: <its rows of the table>. Your
       scope and your report are those of your agent file.» It composes every piece and passes its own gates.
    b. **Code review.** One \`feel-react-code-reviewer\` with the unit and the files the builder reported (including what it
-      changed in \`src/common\`). Each \`blocking\` finding → relaunch the unit's builder with the findings. At
+      changed in \`src/common\`) and its \`newComponents\`, verbatim. Each \`blocking\` finding → relaunch the unit's builder with the findings. At
       most **2 review cycles**; what remains goes to the report.
    c. **Unit gates** (you, without agents):
 
@@ -218,7 +218,8 @@ A table: unit → status, design verdict (\`matches\` / \`differs\` / \`unverifi
 acceptance (passed / failed tests), fidelity gate (passed / failing metrics / exceptions, or no frame), files,
 open findings. Then, under **unverified**, whatever changed after
 the last review of its kind (code or design) and what no reviewer looked at (a tab, a width, a state): say it
-plainly, never as verified. Then the **design gaps** of all units grouped by page
+plainly, never as verified. Then the **new components** of all units (each builder's \`newComponents\`: file, role and
+why it is not a variant of a common one), so the user can see what the design made the project add. Then the **design gaps** of all units grouped by page
 (for the designer: they are fixed in \`specs/\`, never here), the generator bugs, what remains open and the
 gates' result. The work is done only when the final gates are green and \`EVOLUTION.md\` does not exist.
 `;
