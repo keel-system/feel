@@ -78,3 +78,9 @@ test('feel:check en verde; un custom sin dibujar solo falla con --complete', () 
     assert.equal(drawn.status, 0, drawn.out);
   });
 });
+
+test('store: el catálogo de componentes y variantes es el de feel-react', () => {
+  const react = path.join(path.dirname(GOLDEN), '../../../feel-react/test/golden/store-react/src/common/components/catalog.json');
+  const ofJson = (text) => JSON.parse(text).components.map(({ name, variants, defaults }) => ({ name, variants, defaults }));
+  assert.deepEqual(ofJson(read('src/common/components/catalog.json')), ofJson(fs.readFileSync(react, 'utf8')));
+});

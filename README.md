@@ -1,6 +1,6 @@
 # feel-system
 
-**Diseña una aplicación web una vez. Genérala en React (y pronto en Angular).**
+**Diseña una aplicación web una vez. Genérala en React o en Angular.**
 
 feel es el gemelo frontend de [keel](../keel-system). La aplicación se diseña sin framework, en un DSL YAML que
 se valida con exit code, a partir de Figma y de los contratos `openapi.yaml` de sus backends. Un generador la
@@ -14,15 +14,21 @@ backend ┘                 contracts/<servicio>/openapi.yaml  (real, pedido con
                   │
                   ▼
             ② Generar     feel-react build specs/<app>  →  apps/<app>-react/        (determinista)
+                          feel-angular build specs/<app> → apps/<app>-angular/
                   │
                   ▼
-            ③ Completar   /feel-generate-react   constructor por módulo + revisión de código + de diseño
+            ③ Completar   /feel-generate-react (o -angular)   constructor por módulo + revisión de código + de diseño
                   │
                   ▼
             ④ Verificar   typecheck · lint · feel:check · test · build · accept (desde el spec)
                   │
                   └─► el diseño o un contrato cambian → --refresh → EVOLUTION.md → ③
 ```
+
+¿React o Angular? El mismo diseño da una app equivalente en cualquiera de los dos: en esta guía, cambia `feel-react` por
+`feel-angular` y `apps/<app>-react/` por `apps/<app>-angular/`. La equivalencia se mide con `parity-check`: la misma
+aceptación en las dos apps, y sus pantallas comparadas a tres anchos. Qué lleva cada una:
+[`packages/feel-angular/README.md`](packages/feel-angular/README.md).
 
 ¿Una app móvil (Android + iOS) desde el mismo diseño? Sigue [GUIA-FEEL-EXPO.md](GUIA-FEEL-EXPO.md): de `feel-expo build`
 a la app en el teléfono y en las tiendas, con Expo y EAS.
@@ -45,7 +51,7 @@ completar la interfaz, un agente (Claude Code u opencode) con el **servidor MCP 
 git clone <este repo> feel-system && cd feel-system
 npm install
 npm run build                                          # compila @feel-system/ui
-npm link -w packages/feel-core -w packages/feel-react  # comandos `feel` y `feel-react` globales
+npm link -w packages/feel-core -w packages/feel-react -w packages/feel-angular  # comandos globales
 ```
 
 En Git Bash sobre Windows, `export MSYS_NO_PATHCONV=1`: si no, `--route /` se convierte en una ruta de Windows.
@@ -221,7 +227,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | [`@feel-system/ui`](packages/feel-ui/README.md) | — | 0.1.0 | Librería de componentes CSS (fork-snapshot de daisyUI 5.8.1, ver [UPSTREAM.md](UPSTREAM.md)): CSS plano o plugin de Tailwind v4 |
 | [`@feel-system/feel-react`](packages/feel-react/README.md) | `feel-react` | 0.1.0 ([plan](PLAN-FEEL-REACT.md)) | Generador React y agentes que completan el proyecto |
 | `@feel-system/feel-expo` | `feel-expo` | 0.1.0 ([plan](PLAN-FEEL-EXPO.md)) | Generador móvil (Expo, Android + iOS) y servicios EAS para publicar en las tiendas. Paso a paso: [GUIA-FEEL-EXPO.md](GUIA-FEEL-EXPO.md) |
-| `@feel-system/feel-angular` | `feel-angular` | pendiente | Generador Angular |
+| [`@feel-system/feel-angular`](packages/feel-angular/README.md) | `feel-angular` | 0.1.0 ([plan](PLAN-FEEL-ANGULAR.md)) | Generador Angular (22, zoneless), equivalente al de React, y sus agentes |
 
 Además: `apps/playground` (banco de trabajo de `@feel-system/ui`, Vite + Tailwind v4) y `examples/plain-html`
 (la librería sin Tailwind).
@@ -238,6 +244,8 @@ npm run build                                    # compila @feel-system/ui
 npm run dev                                      # compila @feel-system/ui y abre el playground
 UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react   # regenera lo que se emite para la fixture
 npm run react-check -w @feel-system/feel-react   # con red, ~6 min: genera, instala, puertas, aceptación
+npm run angular-check -w @feel-system/feel-angular   # lo mismo para Angular
+npm run parity-check -w @feel-system/feel-angular    # la misma app en React y en Angular, comparadas
 ```
 
 ### @feel-system/ui y Tailwind

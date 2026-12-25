@@ -22,7 +22,7 @@ export interface SearchBoxConfig {
           type="search"
           class="grow"
           [attr.aria-label]="label()"
-          [placeholder]="placeholder() ?? ''"
+          [attr.placeholder]="placeholder() || null"
           [value]="term()"
           (input)="term.set(box.value)"
         />

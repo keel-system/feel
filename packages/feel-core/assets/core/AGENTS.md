@@ -76,7 +76,7 @@ feel i18n extract [app] [--locale <idioma>]      # traducciones al día → spec
 feel describe [app] [--frames]                   # --frames: lo que ya cita el spec, por archivo de Figma
 feel design add <url-del-archivo> [--scope …]    # otro archivo de Figma (entregas)
 feel preview [app] [--figma] [--open]            # jerarquía por página (sobre Figma) → specs/<app>/.preview/
-feel-react plan <app> [--figma] [--open]         # el visor con el plano del proyecto: archivos, dueños, por resolver
+feel-react plan <app> [--figma] [--open]         # (o feel-angular plan) el visor con el plano del proyecto: archivos, dueños, por resolver
 feel approve [app] [--check]                     # lo ejecuta el desarrollador: da por bueno el plano del visor
 feel preview --all                               # todas las apps + índice → specs/.preview/index.html
 ```

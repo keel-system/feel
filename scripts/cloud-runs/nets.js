@@ -4,7 +4,7 @@
 // No gasta tokens: solo cómputo. Port reducido de keel-system/scripts/cloud-runs/nets.js. Guía: CORRIDAS-EN-LA-NUBE.md.
 //
 //   node scripts/cloud-runs/nets.js list [--group <g,…>]
-//   node scripts/cloud-runs/nets.js run --group unit,react,expo,all | --nets "<paquete>:<script>[ args];…"
+//   node scripts/cloud-runs/nets.js run --group unit,react,angular,parity,expo,all | --nets "<paquete>:<script>[ args];…"
 //        [--size <tamaño para todas>] [--max-parallel 6] [--ttl 3h] [--detach] [--dir <carpeta de lotes>] [--verbose]
 //        [--replace]
 //        Se niega si ya hay otra tanda en marcha (sandboxes feel-net-* vivos): la vieja ya no mide el árbol de ahora.

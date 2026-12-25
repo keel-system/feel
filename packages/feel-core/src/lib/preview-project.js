@@ -7,11 +7,14 @@
 // feel-react/test/plan.test.js.
 
 import { changeText } from '../gen/approval.js';
-import { KNOWN_GENERATORS } from './assets.js';
+import { PLANNERS } from './assets.js';
 import { esc, pageHash } from './preview-html.js';
 
 const SOURCE = { page: 'lo declara la página', module: 'heredado del módulo', app: 'heredado de la app', default: 'por defecto' };
 const OWNER = { generator: 'generador', agent: 'agente' };
+
+/** Qué ejecutar para ver los archivos de un proyecto: vale cualquier generador que sepa planearlo. */
+const planCommands = (app) => PLANNERS.map((generator) => `<code>${esc(generator)} plan ${esc(app)}</code>`).join(' o ');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const code = (v) => `<code>${esc(v)}</code>`;
@@ -197,7 +200,7 @@ export function renderPageDecisions(blueprint, plans, id, approval = null) {
       ['ruta', code(page.path)],
       ...accessRows(page.access),
       ['layout', layoutText(page.layout)],
-      ...(files.length ? files : [['archivos', muted('sin plan de proyecto: ejecuta <code>feel-react plan</code>')]]),
+      ...(files.length ? files : [['archivos', muted(`sin plan de proyecto: ejecuta ${planCommands(blueprint.app.name)}`)]]),
       ...(page.states.length ? [['estado de cliente', page.states.map(code).join(', ')]] : []),
       ...(page.record ? [['registro de la página', operationText(page.record, ctx)]] : []),
       ...facts(page.spec, ['page', 'title', 'route', 'status', 'access', 'roles', 'permissions', 'layout', 'reference', 'notes'], ctx),
@@ -264,7 +267,7 @@ export function renderProject(blueprint, plans, { problem = null, approval = nul
     <h1 class="text-3xl font-bold">Proyecto de ${esc(blueprint.app.title)}</h1>
     <p class="fp-muted">Cómo quedará construida la app, según el mismo modelo con el que se genera.</p>
     ${approvalCard(approval, blueprint.app.name)}
-    ${plans.length ? '' : `<p class="fp-warn">Aún no hay plan de carpetas y archivos: ejecuta <code>${esc(KNOWN_GENERATORS.react.split('/')[1])} plan ${esc(blueprint.app.name)}</code>. Lo demás ya es definitivo.</p>`}
+    ${plans.length ? '' : `<p class="fp-warn">Aún no hay plan de carpetas y archivos: ejecuta ${planCommands(blueprint.app.name)}. Lo demás ya es definitivo.</p>`}
     ${plans.map((plan) => planCards(plan, blueprint)).join('')}
     ${card('Rutas y accesos', table(['Ruta', 'Página', 'Layout', 'Quién entra', 'Si no puede'], blueprint.pages.map((p) => {
       const rows = accessRows(p.access);

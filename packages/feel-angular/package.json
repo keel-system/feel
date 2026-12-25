@@ -12,7 +12,8 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.js\"",
-    "angular-check": "node scripts/angular-check.js"
+    "angular-check": "node scripts/angular-check.js",
+    "parity-check": "node scripts/parity-check.js"
   },
   "files": [
     "src",

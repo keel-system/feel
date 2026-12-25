@@ -1,6 +1,8 @@
 // El catálogo de las redes que nets.js lanza en sandboxes. Se DERIVA del repo, sin listas a mano:
 //   unit      el script `test` de cada paquete (node --test)
 //   react     `react-check --app <app>` por cada app de packages/feel-react/fixtures/workspace (store y las sondas)
+//   angular   `angular-check --app <app>` por cada una de esas mismas apps
+//   parity    `parity-check --app <app>`: la misma app en React y en Angular, comparadas pantalla a pantalla
 //   expo      `expo-check` de feel-expo (la más lenta: npm ci de Expo, export web, aceptación y prebuild)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,18 +45,20 @@ export function catalog(root = REPO_ROOT) {
     const scripts = JSON.parse(fs.readFileSync(path.join(root, 'packages', pkg, 'package.json'), 'utf8')).scripts ?? {};
     if (scripts.test) nets.push(net({ pkg, script: 'test', group: 'unit' }));
     if (scripts['react-check']) for (const app of fixtureApps(root)) nets.push(net({ pkg, script: 'react-check', args: ['--app', app], group: 'react' }));
+    if (scripts['angular-check']) for (const app of fixtureApps(root)) nets.push(net({ pkg, script: 'angular-check', args: ['--app', app], group: 'angular' }));
+    if (scripts['parity-check']) for (const app of fixtureApps(root)) nets.push(net({ pkg, script: 'parity-check', args: ['--app', app], group: 'parity' }));
     if (scripts['expo-check']) nets.push(net({ pkg, script: 'expo-check', group: 'expo', tools: ['eas'] }));
   }
-  const order = ['unit', 'react', 'expo'];
+  const order = ['unit', 'react', 'angular', 'parity', 'expo'];
   return nets.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
 }
 
 /**
- * Las redes pedidas: por grupo (`unit`, `react`, `expo`, `all`) o por spec (`<paquete>:<script>[ args]`). Una spec que no
+ * Las redes pedidas: por grupo (`unit`, `react`, `angular`, `parity`, `expo`, `all`) o por spec (`<paquete>:<script>[ args]`). Una spec que no
  * está en el catálogo es un error: se lanzaría a ciegas.
  */
 export function selectNets({ groups = null, specs = null } = {}, nets = catalog()) {
-  if (!groups?.length && !specs?.length) throw new Error('di qué redes: --group unit,react,expo,all o --nets "<paquete>:<script>[ args];…"');
+  if (!groups?.length && !specs?.length) throw new Error('di qué redes: --group unit,react,angular,parity,expo,all o --nets "<paquete>:<script>[ args];…"');
   const chosen = [];
   for (const group of groups ?? []) {
     const found = group === 'all' ? nets : nets.filter((entry) => entry.group === group);

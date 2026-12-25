@@ -48,7 +48,7 @@ import type { FieldConfig } from './section-types';
         <app-form-field [controlId]="id()" [label]="config.label" [help]="config.help" [error]="error()" [required]="config.required ?? false" [group]="grouped()">
           @switch (config.widget) {
             @case ('textarea') {
-              <textarea appTextarea [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [placeholder]="config.placeholder ?? ''" [formField]="text()"></textarea>
+              <textarea appTextarea [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.placeholder]="config.placeholder || null" [formField]="text()"></textarea>
             }
             @case ('select') {
               <select appSelect [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [options]="config.options ?? []" [placeholder]="config.placeholder ?? ''" [formField]="text()"></select>
@@ -101,7 +101,7 @@ import type { FieldConfig } from './section-types';
               />
             }
             @default {
-              <input appInput [type]="type()" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [placeholder]="config.placeholder ?? ''" [formField]="text()" />
+              <input appInput [type]="type()" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.placeholder]="config.placeholder || null" [formField]="text()" />
             }
           }
         </app-form-field>

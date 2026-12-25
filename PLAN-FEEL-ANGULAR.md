@@ -187,15 +187,15 @@ Grupos `angular` y `parity` en `scripts/cloud-runs/lib/net-catalog.js`, visor si
 |---|---|---|
 | A0 — prueba técnica | hecho (2026-12-24) | Página con lista, filtro y formulario: compila, lint y test en verde |
 | A1 — extraer lo compartido | hecho (2026-12-24) | `feel-core/src/gen/code/`; goldens de feel-react y feel-expo sin un byte de cambio |
-| A2 — paquete y shell | pendiente | |
-| A3 — API y mocks | pendiente | |
-| A4 — `common` | pendiente | |
-| A5 — páginas | pendiente | |
-| A6 — resto del DSL 0.2 | pendiente | |
-| A7 — puertas | pendiente | |
-| A8 — paridad | pendiente | |
-| A9 — agente y evolución | pendiente | |
-| A10 — cierre | pendiente | |
+| A2 — paquete y shell | hecho (2026-12-24) | CLI, tema, rutas, guardas, sesión, layouts |
+| A3 — API y mocks | hecho (2026-12-24) | `HttpClient` con interceptor de sesión; tests de 401, renovación única y cancelación |
+| A4 — `common` | hecho (2026-12-24) | Mismo `catalog.json` que feel-react (lo vigila un test) |
+| A5 — páginas | hecho (2026-12-24) | Una función `inject…Section()` por sección y un componente por sección |
+| A6 — resto del DSL 0.2 | hecho (2026-12-24) | Los mismos `TODO(feel)` que feel-react en las tres sondas |
+| A7 — puertas | hecho (2026-12-24) | `angular-check` en verde con `store` y las tres sondas; arranque de `store`: 145 kB gz (tope, 160) |
+| A8 — paridad | hecho (2026-12-24) | Misma aceptación y 75 pantallas iguales en las cuatro apps (la peor, 0,06 % de píxeles); el sabotaje falla |
+| A9 — agente y evolución | hecho (2026-12-24) | `/feel-generate-angular`, tres agentes, cinco skills de la pila y docs. Sin una corrida real todavía |
+| A10 — cierre | a medias | Redes `angular` y `parity`, visor, README y `CLAUDE.md`, hechos. Falta la app real contra su Figma |
 
 ## Decisiones tomadas durante la implementación
 
@@ -227,3 +227,22 @@ Grupos `angular` y `parity` en `scripts/cloud-runs/lib/net-catalog.js`, visor si
   `scaffold/logic.js` y feel-angular pondrá el suyo.
 - `react-check` y `expo-check` no se repiten en A1: lo emitido es idéntico byte a byte, y eso ya lo comprueban los goldens.
 - `feel-check.js` no se parte: cada generador lleva el suyo, como ya hacía feel-expo.
+
+### A2–A9 (2026-12-24)
+
+- **Una ruta sin `path` casa con `/` aunque ninguna de sus hijas lo haga:** Angular no vuelve atrás y la portada salía vacía. El
+  grupo de layout que tiene la página raíz se emite el primero.
+- **`dirty` se decide por valor**, no con el `dirty()` de Signal Forms: un `input` de fecha reescribe lo que recibe y un
+  formulario recién cargado preguntaba al salir.
+- **Sesión:** un 401 que llega cuando otra petición ya renovó el token solo se repite; y si llega durante la primera navegación,
+  se vuelve a la página pedida (`currentNavigation`), no a la anterior.
+- **`import * as z from 'zod'`:** con `import { z }` esbuild no poda y el arranque llevaba 498 kB de zod sin comprimir (205 kB gz
+  en total; ahora 145).
+- **Tailwind solo mira `src/`** (`source("../..")` en `theme.css`): los textos de los tests de aceptación parecían clases.
+- **Hallado en lo compartido:** el orden de los mocks no era transitivo y `/products/:id` podía tapar a `/products/search`. También
+  afectaba a feel-react y feel-expo (`6e5f0e9`).
+- **`parity-check` mide más de lo previsto y de otra forma:** al pintarlas el mismo navegador, las dos apps se comparan píxel a
+  píxel, no con el parecido de la puerta de fidelidad, y además por su árbol de accesibilidad. No cuentan como diferencia las
+  direcciones de los enlaces ni la opción vacía de un `select` cuyo valor no está en la lista.
+- **La aceptación se reparte** (`scripts/lib/shards.js`): un servidor de mocks con estado y una copia de la app por parte. De 8
+  minutos a uno y medio.

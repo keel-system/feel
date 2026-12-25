@@ -29,6 +29,7 @@ Si una descarga falla dentro de un sandbox, `sbx policy log` dice qué dominio s
 npm run nets -- list                          # el catálogo: sale de los package.json y de las apps de la fixture
 npm run nets -- run --group all --max-parallel 8
 npm run nets -- run --group react             # solo los react-check (store y cada sonda)
+npm run nets -- run --group angular,parity    # angular-check y la comparación React ↔ Angular, por app
 npm run nets -- run --nets "feel-react:react-check --app forms-edge;feel-core:test"
 npm run nets -- status <lote>                 # en cualquier momento
 npm run nets -- watch <lote>                  # si se lanzó con --detach

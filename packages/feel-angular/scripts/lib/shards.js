@@ -46,10 +46,10 @@ const run = (command, args, options) =>
 
 /**
  * Ejecuta `project` de la configuración de Playwright de `app` en `count` partes. `dist`: la app construida contra los mocks con
- * estado. Devuelve `{ passed, failed, out }`; `failed`, los títulos («módulo/página › caso»). `collect(dir)`: qué guardar de
- * cada parte antes de borrarla.
+ * estado. Devuelve `{ passed, failed, out }`; `failed`, los títulos («módulo/página › caso»). `prepare(dir)`: qué
+ * cambiar en la copia de cada parte antes de ejecutarla.
  */
-export async function runShards(app, { dist, count = 4, project = 'acceptance', args = [], env = {}, collect = () => {} }) {
+export async function runShards(app, { dist, count = 4, project = 'acceptance', args = [], env = {}, prepare = () => {} }) {
   const root = path.join(app, '.shards');
   fs.rmSync(root, { recursive: true, force: true });
   const servers = [];
@@ -65,6 +65,7 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
           const text = fs.readFileSync(file, 'utf8');
           if (text.includes(String(MOCKS_PORT))) fs.writeFileSync(file, text.replaceAll(`localhost:${MOCKS_PORT}`, `localhost:${mocksPort}`));
         }
+        prepare(dir);
         // La configuración del proyecto, con la dirección de esta parte y sin sus servidores: ya están arriba.
         const config = fs.readFileSync(path.join(app, 'playwright.config.ts'), 'utf8');
         fs.writeFileSync(
@@ -74,9 +75,8 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
         servers.push(spawn(process.execPath, [path.join(dir, 'accept', 'mock-server.mjs'), String(mocksPort)], { stdio: 'ignore' }));
         servers.push(spawn(process.execPath, [SERVE, path.join(dir, 'dist'), String(appPort)], { stdio: 'ignore' }));
         await Promise.all([listening(appPort), listening(mocksPort)]);
-        const config2 = path.relative(app, path.join(dir, 'playwright.config.ts')).split(path.sep).join('/');
-        const result = await run('npx', ['playwright', 'test', '-c', config2, '--project', project, `--shard=${i + 1}/${count}`, ...args], { cwd: app, env: { ...process.env, CI: '1', ...env } });
-        collect(dir);
+        const configFile = path.relative(app, path.join(dir, 'playwright.config.ts')).split(path.sep).join('/');
+        const result = await run('npx', ['playwright', 'test', '-c', configFile, '--project', project, `--shard=${i + 1}/${count}`, ...args], { cwd: app, env: { ...process.env, CI: '1', ...env } });
         return result;
       })
     );

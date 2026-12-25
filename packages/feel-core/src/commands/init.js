@@ -114,6 +114,7 @@ Próximos pasos:
   4. ${pc.cyan('feel validate specs/mi-app --ready')}
      ${pc.dim('para ver la jerarquía sobre Figma: pega tu token en FIGMA_TOKEN de .env y usa feel preview --figma')}
   5. ${pc.cyan('feel-react build specs/mi-app')}              genera apps/mi-app-react/ ${pc.dim('(npm i -g @feel-system/feel-react)')}
+     ${pc.dim('en Angular, lo mismo con feel-angular build (npm i -g @feel-system/feel-angular)')}
 
 ${pc.dim(`Las skills quedaron sembradas para ${harnessLabels()} (${HARNESSES.map((h) => h.tokens.commands).join(', ')}).`)}
 La metodología completa está en ${pc.cyan('docs/methodology.md')}.`);

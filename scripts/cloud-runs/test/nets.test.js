@@ -6,22 +6,24 @@ import { catalog, fixtureApps, netSlug, selectNets, sizeFor } from '../lib/net-c
 import { parseArgs, stampedName } from '../lib/sandbox.js';
 import { liveNetBatches, netSandboxName, playwrightVersion } from '../nets.js';
 
-test('el catálogo sale del repo: una suite por paquete, un react-check por app de la fixture y expo-check', () => {
+test('el catálogo sale del repo: una suite por paquete, un react-check, un angular-check y una paridad por app de la fixture, y expo-check', () => {
   const nets = catalog();
   const ids = nets.map((n) => n.id);
-  for (const pkg of ['feel-core', 'feel-react', 'feel-expo']) assert.ok(ids.includes(`${pkg}:test`), pkg);
-  for (const app of fixtureApps()) assert.ok(ids.includes(`feel-react:react-check --app ${app}`), app);
+  for (const pkg of ['feel-core', 'feel-react', 'feel-angular', 'feel-expo']) assert.ok(ids.includes(`${pkg}:test`), pkg);
+  for (const app of fixtureApps()) {
+    for (const check of ['feel-react:react-check', 'feel-angular:angular-check', 'feel-angular:parity-check']) assert.ok(ids.includes(`${check} --app ${app}`), `${check} ${app}`);
+  }
   assert.ok(fixtureApps().includes('store') && fixtureApps().length >= 4, 'store y las sondas');
   assert.ok(ids.includes('feel-expo:expo-check'));
   assert.deepEqual(nets.find((n) => n.id === 'feel-react:react-check --app store').command,
     ['npm', 'run', 'react-check', '--workspace', 'packages/feel-react', '--', '--app', 'store']);
-  assert.deepEqual([...new Set(nets.map((n) => n.group))], ['unit', 'react', 'expo'], 'ordenado por grupo');
+  assert.deepEqual([...new Set(nets.map((n) => n.group))], ['unit', 'react', 'angular', 'parity', 'expo'], 'ordenado por grupo');
 });
 
 test('selectNets: por grupo o por spec, sin repetir; lo desconocido es un error', () => {
-  assert.deepEqual(selectNets({ groups: ['unit'] }).map((n) => n.id).sort(), ['feel-core:test', 'feel-expo:test', 'feel-react:test']);
+  assert.deepEqual(selectNets({ groups: ['unit'] }).map((n) => n.id).sort(), ['feel-angular:test', 'feel-core:test', 'feel-expo:test', 'feel-react:test']);
   assert.equal(selectNets({ groups: ['all'] }).length, catalog().length);
-  assert.equal(selectNets({ groups: ['unit'], specs: ['feel-core:test'] }).length, 3);
+  assert.equal(selectNets({ groups: ['unit'], specs: ['feel-core:test'] }).length, 4);
   assert.throws(() => selectNets({ specs: ['feel-core:nope'] }), /red desconocida/);
   assert.throws(() => selectNets({ groups: ['nope'] }), /grupo sin redes/);
   assert.throws(() => selectNets({}), /di qué redes/);

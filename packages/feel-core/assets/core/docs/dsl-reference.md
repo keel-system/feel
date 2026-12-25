@@ -111,7 +111,7 @@ track: { event: checkout_started, props: { total: form.total, from: cart } }   #
 
 Una página con su flag apagada no existe (404) y no sale en la navegación; una sección o una acción, no se ve. Las
 flags encendidas son la lista JSON de `localStorage['<app>.features']` si existe (para probar), si no las de la
-configuración del build (en feel-react, `VITE_FEATURES=a,b`), si no las de `default: true`; se leen al cargar.
+configuración del build (en feel-react, `VITE_FEATURES=a,b`; en feel-angular, `features` de `src/environments/`), si no las de `default: true`; se leen al cargar.
 
 `track` registra un evento al entrar en la página, al verse la sección o al pulsar la acción; `props` son como
 `params` (literales o expresiones de lo que hay en su sitio: `item.*` en una fila, `form.*` en un formulario). El DSL

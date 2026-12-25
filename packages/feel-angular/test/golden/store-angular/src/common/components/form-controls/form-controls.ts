@@ -142,7 +142,7 @@ export class MultiSelect extends CustomControl implements FormValueControl<strin
         [id]="controlId()"
         [class]="classes()"
         [value]="shownText()"
-        [placeholder]="placeholder() ?? ''"
+        [attr.placeholder]="placeholder() || null"
         [disabled]="disabled()"
         [attr.aria-expanded]="open()"
         [attr.aria-controls]="listId()"
