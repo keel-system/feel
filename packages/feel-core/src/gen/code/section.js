@@ -13,7 +13,7 @@
 // El código emitido lee siempre las mismas constantes (`params`, `search`, `user`, `values`, `<estado>State`, `navigate`,
 // `navigateSearch`, `queryClient`, `confirm`, `setAlert`, `setSelected`): declararlas es cosa del dialecto.
 
-import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, paginationOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
+import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
 import { AUTH_FILE, authOf } from './auth.js';
 import { styleToVariants } from './components.js';
 import { conditionCode, conditionUses, dependsOn, importConditionHelpers } from './conditions.js';
@@ -780,11 +780,13 @@ export function sectionLogic(ctx, entry, imports) {
           `${I}  back: () => {\n${I}    const previous = stepOrder[stepAt - 1];\n${I}    if (previous) ${go('previous')};\n${I}  },\n${I}}`
       );
     } else ret.push(`fields: [\n${configs.join('\n')}\n${I}] as const`);
-    if (section.unsaved === 'confirm') {
-      // unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña).
+    const asks = unsavedOf(section);
+    if (asks) {
+      // unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña). Con
+      // su propia pregunta (DSL 0.3), la del diseño: título, mensaje, botones y tono; sin ella, la general de la app.
       state.confirm = true;
-      state.common = true;
-      D.unsaved(ctx, state, body, imports);
+      if (!asks.own) state.common = true;
+      D.unsaved(ctx, state, body, imports, asks.own ? `${textBase}.unsaved${asks.tone && asks.tone !== 'default' ? `, ${str(asks.tone)}` : ''}` : 'common.unsaved');
     }
 
     const submit = [];
@@ -825,7 +827,7 @@ export function sectionLogic(ctx, entry, imports) {
       submit.push('}');
       // unsaved: lo enviado ya no está pendiente: la navegación de on.success no se bloquea y, si se queda en la
       // página, lo enviado pasa a ser el valor inicial.
-      const unsaved = section.unsaved === 'confirm';
+      const unsaved = Boolean(unsavedOf(section));
       if (unsaved) submit.push(D.sent(true));
       if (signsIn && ctx.page.login) {
         // Tras el login se vuelve a la página protegida de ?redirect; si no hay, al destino de on.success (o a /).

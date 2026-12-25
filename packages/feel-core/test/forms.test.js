@@ -415,3 +415,46 @@ test('options.default (DSL 0.3): la opción que marcan los datos da el valor ini
   const version = messages(run(ws).warnings, 'CHK-DSL-VERSION');
   assert.ok(version.some((m) => /fields\.category: usa options\.default, del DSL 0\.3, y la app declara feel 0\.2/.test(m)), version.join('\n'));
 });
+
+test('DSL 0.3: unsaved con su propia pregunta, texts de una sección y la segunda línea de una pestaña', async () => {
+  const { sectionTexts } = await import('../src/gen/texts.js');
+  const { unsavedOf } = await import('../src/gen/errors.js');
+  const page = structuredClone(EDIT);
+  const [form] = page.sections;
+  form.unsaved = { title: '¿Salir?', message: 'Se pierde lo escrito.', confirmLabel: 'Salir', cancelLabel: 'Seguir', tone: 'warning' };
+  form.texts = { legend: 'Los campos con asterisco son obligatorios.' };
+  page.sections.push({
+    id: 'more',
+    type: 'tabs',
+    tabs: [
+      { id: 'main', label: 'General', detail: '3 cambios', sections: [{ id: 'note', type: 'content', content: 'Nota' }] },
+      { id: 'extra', label: 'Extra', sections: [{ id: 'note-2', type: 'content', content: 'Otra' }] }
+    ]
+  });
+  assert.deepEqual(unsavedOf({ unsaved: 'confirm' }), { own: false, message: null, title: null, tone: null, confirmLabel: null, cancelLabel: null });
+  assert.equal(unsavedOf({}), null);
+  assert.deepEqual(unsavedOf(form), { own: true, message: 'Se pierde lo escrito.', title: '¿Salir?', tone: 'warning', confirmLabel: 'Salir', cancelLabel: 'Seguir' });
+  const texts = sectionTexts(form);
+  assert.deepEqual(texts.unsaved, { title: '¿Salir?', message: 'Se pierde lo escrito.', confirmLabel: 'Salir', cancelLabel: 'Seguir' });
+  assert.deepEqual(texts.texts, { legend: 'Los campos con asterisco son obligatorios.' });
+  assert.equal(sectionTexts({ ...form, unsaved: 'confirm' }).unsaved, undefined, 'sin pregunta propia, el texto general de la app');
+  const tabs = sectionTexts(page.sections[1]);
+  assert.deepEqual([tabs.tabs, tabs.tabDetails], [{ main: 'General', extra: 'Extra' }, { main: '3 cambios' }]);
+
+  const ws = formsWorkspace(page);
+  const report = run(ws);
+  assert.deepEqual(messages(report.errors, 'SCHEMA'), []);
+  assert.deepEqual(messages(report.warnings, 'CHK-DSL-VERSION'), []);
+  const manifest = path.join(appDir(ws), 'app.feel.yaml');
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('feel: "0.3"', 'feel: "0.2"'));
+  const version = messages(run(ws).warnings, 'CHK-DSL-VERSION');
+  assert.ok(version.some((m) => /usa unsaved con su propia pregunta, texts, tabs\[\]\.detail, del DSL 0\.3/.test(m)), version.join('\n'));
+
+  // El esquema: unsaved es confirm o un objeto con mensaje; un texto suelto lleva id en camelCase.
+  const bad = structuredClone(page);
+  bad.sections[0].unsaved = 'always';
+  bad.sections[0].texts = { 'Con Espacios': 'x' };
+  const schema = messages(run(formsWorkspace(bad)).errors, 'SCHEMA');
+  assert.ok(schema.some((m) => /unsaved/.test(m)), schema.join('\n'));
+  assert.ok(schema.some((m) => /texts/.test(m)), schema.join('\n'));
+});

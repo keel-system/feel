@@ -1,11 +1,14 @@
 import { Tab, TabList, TabPanel, Tabs as TabsRoot } from '@angular/aria/tabs';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Directive, TemplateRef, computed, inject, input, output } from '@angular/core';
+import { uniqueId } from '../../lib/id';
 import { type TabsVariants, tabsVariants } from './tabs.variants';
 
 export interface TabItem {
   id: string;
   label: string;
+  /** A second line under the label: it describes the tab, the label alone names it. */
+  detail?: string;
 }
 
 /** The content of a tab, created only while the tab is active: `<ng-template appTabContent="reviews">…</ng-template>`. */
@@ -25,7 +28,22 @@ export class TabContent {
     <div ngTabs>
       <div ngTabList selectionMode="follow" [attr.aria-label]="label()" [class]="classes()" [selectedTab]="current()" (selectedTabChange)="change($event)">
         @for (tab of tabs(); track tab.id) {
-          <button ngTab type="button" class="tab" [value]="tab.id" [class.tab-active]="tab.id === current()">{{ tab.label }}</button>
+          <button
+            ngTab
+            type="button"
+            [class]="tab.detail ? 'tab h-auto flex-col gap-0.5 py-2' : 'tab'"
+            [value]="tab.id"
+            [class.tab-active]="tab.id === current()"
+            [attr.aria-label]="tab.detail ? tab.label : null"
+            [attr.aria-describedby]="tab.detail ? detailId + tab.id : null"
+          >
+            @if (tab.detail) {
+              <span class="font-semibold">{{ tab.label }}</span>
+              <span [id]="detailId + tab.id" class="text-sm">{{ tab.detail }}</span>
+            } @else {
+              {{ tab.label }}
+            }
+          </button>
         }
       </div>
       @for (tab of tabs(); track tab.id) {
@@ -48,6 +66,7 @@ export class Tabs {
   readonly appearance = input<TabsVariants['appearance']>();
   readonly size = input<TabsVariants['size']>();
 
+  protected readonly detailId = uniqueId('tab-detail-');
   protected readonly current = computed(() => (this.tabs().find((tab) => tab.id === this.active()) ?? this.tabs()[0])?.id);
   protected readonly classes = computed(() => tabsVariants({ appearance: this.appearance(), size: this.size() }));
 

@@ -545,6 +545,24 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
       }
     };
+    // Lo demás de 0.3 que una página puede declarar: su propia pregunta al salir con cambios, textos sueltos de una
+    // sección y la segunda línea de una pestaña.
+    const newer = (node, found = new Set()) => {
+      if (Array.isArray(node)) node.forEach((item) => newer(item, found));
+      else if (node && typeof node === 'object') {
+        if (node.unsaved && typeof node.unsaved === 'object') found.add('unsaved con su propia pregunta');
+        if (typeof node.type === 'string' && node.texts && typeof node.texts === 'object') found.add('texts');
+        if (Array.isArray(node.tabs) && node.tabs.some((tab) => tab?.detail)) found.add('tabs[].detail');
+        for (const value of Object.values(node)) if (value && typeof value === 'object') newer(value, found);
+      }
+      return found;
+    };
+    if (['0.1', '0.2'].includes(app.feel)) {
+      for (const { doc: page } of pages.values()) {
+        const used = [...newer(page.data)];
+        if (used.length) add('warnings', 'CHK-DSL-VERSION', page.file, `usa ${used.join(', ')}, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+      }
+    }
     for (const { doc: page } of pages.values()) checkStates(page);
     for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) checkStates(layout);
     for (const { doc: page } of pages.values()) check(page, new Set((page.data.reference?.variants ?? []).map((v) => v.width)));

@@ -74,7 +74,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D17 — proceso del agente | hecho (2026-12-25) | Los tres orquestadores: lo que el constructor cambia tras la última revisión pasa por revisión de código y por las puertas antes de cerrar la unidad; el informe lo separa en «unverified». Las guías de estilos piden alojar las fuentes en el proyecto (el `@import` de un CDN rompía el build de Angular sin red). Sin medir todavía en una corrida real |
 | D12 — frames por ancho | hecho (2026-12-25) | `reference.variants` en páginas, layouts, secciones y modales; la puerta mide cada ancho contra su frame (`<página> @<ancho>`), `design:screens` deja una captura por ancho y las excepciones llevan `width`. `CHK-FIGMA-VARIANT`. Medido con los frames reales de tablet y móvil de `offering` (copia): las páginas pasan a 834 y 393, y el detalle de cobertura a 393 falla por una diferencia real de márgenes que antes nadie medía |
 | D13 — estados con frame | hecho (2026-12-25) | `reference.states` en una sección: nodo, pasos (`open`, `press`, `check`, `fill`) y `part: popup`. La puerta da los pasos (con su pestaña o su modal) y mide la sección o lo que se abre. `CHK-FIGMA-STATES`; `CHK-FIGMA-STATE` ya remite a la clave. Medido en `offering` (copia): el menú abierto del select (0,93) y el formulario con una cobertura elegida (0,97), los dos sin sección `custom` |
-| D16 — textos y confirmaciones | pendiente | |
+| D16 — textos y confirmaciones | hecho (2026-12-25) | `unsaved` con su propia pregunta (título, mensaje, botones, tono), `texts` en una sección y `tabs[].detail` (texto fijo). En React, Angular y Expo; la aceptación pulsa el botón y lee el título declarados. La sonda `forms-edge` usa las tres: iguales en `parity-check`, con 18 casos de aceptación |
 
 ## Decisiones tomadas durante la implementación
 
@@ -95,5 +95,9 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
   entero: es opaco, a diferencia de un fondo oscurecido.
 - **Un estado es de una sección y se alcanza como lo haría una persona:** por las etiquetas del spec, no por selectores. Lo que
   no se alcanza así (un hover) sigue en `notes`. Las secciones `custom` de estado conviven: no se migran.
+- **`tabs[].detail` es texto fijo:** el plan preveía también un campo de una lectura; queda fuera hasta que un diseño lo pida
+  (en `offering` el precio de cada pestaña es fijo). La pestaña se llama como su `label`; el detalle la describe.
+- **`texts` no se comprueba en pantalla:** un texto suelto puede ser condicional (un aviso que aparece después), así que la
+  aceptación no lo busca al cargar. Su sitio es el catálogo de textos; la vista decide cuándo enseñarlo.
 - **La puerta de fidelidad no usa los límites de render de Figma** (`absoluteRenderBounds`): no coinciden con la imagen exportada.
   El runner localiza el nodo donde la imagen se vuelve opaca.

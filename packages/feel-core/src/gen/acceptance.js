@@ -41,7 +41,7 @@ import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { fidelityFiles, frameImageOf } from './fidelity.js';
 import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.js';
-import { confirmOf, failurePolicy } from './errors.js';
+import { confirmOf, failurePolicy, unsavedOf } from './errors.js';
 import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 import { createMockState, mockRespond } from './mock-server.js';
 import { emptyValue, readState, stateChange, stateValue, statesIn } from './state.js';
@@ -1207,7 +1207,7 @@ export function acceptancePlan(model) {
       }
 
       // unsaved: con un cambio sin enviar, salir por una navegación de la sección pide confirmación.
-      if (section.unsaved === 'confirm' && scope === 'page') {
+      if (unsavedOf(section) && scope === 'page') {
         const read = reader({ ...ctx, route: values, form: initial });
         const leave = (section.actions ?? []).find((a) => a.kind === 'navigate' && !gated(a, read) && navigatePath(model, a, null, values));
         const change = formFields(section.fields).find(
@@ -1218,7 +1218,8 @@ export function acceptancePlan(model) {
             ...prefix,
             { fill: change.label ?? change.name, kind: 'text', value: 'Sin guardar', scope },
             { press: leave.label, scope },
-            { confirm: null },
+            // Con su propia pregunta (DSL 0.3), su mensaje, su título y su botón; sin ella, la general de la app.
+            ...(unsavedOf(section).own ? confirmSteps({ confirm: section.unsaved }) : [{ confirm: null }]),
             { path: navigatePath(model, leave, null, values) }
           ]);
         }

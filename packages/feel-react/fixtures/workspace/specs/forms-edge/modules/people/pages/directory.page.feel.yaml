@@ -88,6 +88,22 @@ sections:
       error:
         alert: No pudimos apuntarte
     operation: people.createNewsletter
+  - id: views
+    type: tabs
+    tabs:
+      - id: summary
+        label: Resumen
+        detail: Todo el directorio
+        sections:
+          - id: summary-note
+            type: content
+            content: Aquí está todo el mundo.
+      - id: help
+        label: Ayuda
+        sections:
+          - id: help-note
+            type: content
+            content: Escríbenos si falta alguien.
 params:
   - name: view
     in: query

@@ -402,7 +402,7 @@ otra ruta (`CHK-MODAL-ROUTE`).
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Texto estático que se lee en pantalla | `content` (el texto tal cual se ve, nunca una nota) |
-| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
+| `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `detail` en una pestaña (DSL 0.3: una segunda línea bajo su etiqueta, como un precio; la pestaña se sigue llamando como su `label`), `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
 | `custom` | Lo que el generador no sabe deducir, y los bloques visuales sin datos ni texto propio (tira de logos, mosaico o galería editorial, fotos de redes) | `description`, `notes`, `operation` (una lectura: sus datos), `params`, `empty` |
 
 Un `custom` con `operation` de lectura conserva lo que sí se puede deducir: el generador escribe su carga, sus textos y
@@ -659,7 +659,26 @@ DSL 0.2: campos compuestos, búsqueda y el prellenado de una edición.
 ```
 
 **`unsaved: confirm`** (en un `form`): salir de la página (a otra ruta) con cambios sin enviar pide confirmación,
-y el navegador avisa al cerrar la pestaña. Tras un envío correcto no se pregunta.
+y el navegador avisa al cerrar la pestaña. Tras un envío correcto no se pregunta. Con `confirm` pregunta con el
+texto general de la app; si el diseño dibuja su propia pregunta (DSL 0.3), se declara como el `confirm` de una acción:
+
+```yaml
+unsaved:
+  title: ¿Seguro que quieres volver atrás?
+  message: Si vuelves atrás, se pierde la personalización que hiciste.
+  confirmLabel: Volver                 # el botón que sale de la página
+  cancelLabel: Continuar proceso       # el que se queda
+```
+
+**`texts`** (DSL 0.3, en cualquier sección): los textos que la sección enseña y que no son de ningún campo, columna
+ni acción (un aviso, una leyenda, la cabecera de una columna propia, un contador), cada uno con su id en camelCase.
+Van al catálogo de textos con los demás, traducidos como ellos, y la vista los toma de ahí en vez de escribirlos:
+
+```yaml
+texts:
+  servicesLeft: Tienes {left}/3 servicios por seleccionar
+  totalPerMonth: al mes IVA incluido
+```
 
 **`defaults`** (en un `form`): la lectura que prellena el formulario antes de pintarlo. Cada campo toma el valor de su
 ruta en la respuesta (`dimensions.width`); el que no está empieza vacío. Sus `params` leen `route.*`, `query.*` y

@@ -57,7 +57,9 @@ variant over changing an existing one; when you must change one, check the other
    which theme token. The code Figma returns is a reference, never something to paste: translate its colors
    to tokens, its sizes to the Tailwind scale, its divs to common components or feel-ui classes.
 4. **Write the views.** Compose the section hooks already imported by each seeded view (`use<Section>Section`);
-   keep every text from `messages`; keep the `AsyncBoundary` around each data section; links with typed
+   keep every text from `messages` (the loose texts a section declares in its `texts` are there too, under
+   `<section>.texts.<id>`: a text the frame shows and the spec does not declare is a `designGaps` entry, not a
+   text file of your own); keep the `AsyncBoundary` around each data section; links with typed
    `<Link>`; no logic that duplicates a hook (fetching, validation, navigation after submit). Shell first:
    tokens in `theme.css`, then the app layouts. Only the themes `theme.css` declares: without a dark one, never
    add a dark mode.

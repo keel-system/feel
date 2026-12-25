@@ -5,6 +5,8 @@ import { tabsTabVariants, tabsTextVariants, tabsVariants, type TabsVariants } fr
 export interface TabItem {
   id: string;
   label: string;
+  /** A second line under the label: it describes the tab, the label alone names it. */
+  detail?: string;
   content: ReactNode;
 }
 
@@ -33,6 +35,7 @@ export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsPr
               className={tabsTabVariants({ appearance, size, active: selected })}
             >
               <Text className={tabsTextVariants({ size, active: selected })}>{tab.label}</Text>
+              {tab.detail ? <Text className={tabsTextVariants({ size: 'sm', active: selected })}>{tab.detail}</Text> : null}
             </Pressable>
           );
         })}

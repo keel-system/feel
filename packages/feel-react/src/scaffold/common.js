@@ -1041,6 +1041,8 @@ import { tabsVariants, type TabsVariants } from './tabs.variants';
 export interface TabItem {
   id: string;
   label: ReactNode;
+  /** A second line under the label: it describes the tab, the label alone names it. */
+  detail?: string;
   content: ReactNode;
 }
 
@@ -1072,11 +1074,22 @@ export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsPr
             aria-selected={tab.id === current?.id}
             aria-controls={\`\${base}-\${tab.id}-panel\`}
             tabIndex={tab.id === current?.id ? 0 : -1}
-            className={cn('tab', tab.id === current?.id && 'tab-active')}
+            aria-label={tab.detail && typeof tab.label === 'string' ? tab.label : undefined}
+            aria-describedby={tab.detail ? \`\${base}-\${tab.id}-detail\` : undefined}
+            className={cn('tab', tab.detail && 'h-auto flex-col gap-0.5 py-2', tab.id === current?.id && 'tab-active')}
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => move(event, index)}
           >
-            {tab.label}
+            {tab.detail ? (
+              <>
+                <span className="font-semibold">{tab.label}</span>
+                <span id={\`\${base}-\${tab.id}-detail\`} className="text-sm">
+                  {tab.detail}
+                </span>
+              </>
+            ) : (
+              tab.label
+            )}
           </button>
         ))}
       </div>

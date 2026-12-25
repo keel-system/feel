@@ -540,7 +540,7 @@ function sectionView(ctx, entry, info, view) {
       const tabs = section.tabs.map((tab) => {
         const children = pageSections({ spec: { sections: tab.sections } }).filter((e) => e.tab === null);
         const content = children.map((child) => indentBlock(view.usage(child.section), '                ')).join('\n');
-        return `          {\n            id: ${str(tab.id)},\n            label: section.text.tabs${prop(tab.id)},\n            content: (\n              <>\n${content}\n              </>\n            ),\n          },`;
+        return `          {\n            id: ${str(tab.id)},\n            label: section.text.tabs${prop(tab.id)},\n${tab.detail ? `            detail: section.text.tabDetails${prop(tab.id)},\n` : ''}            content: (\n              <>\n${content}\n              </>\n            ),\n          },`;
       });
       const visibleTabs = section.tabs.some((tab) => conditional(tab.visible)) ? '.filter((tab) => section.visibleTabs.includes(tab.id))' : '';
       p.push('active={section.active}', 'onChange={section.setActive}', `tabs={[\n${tabs.join('\n').replace(/^ {2}/gm, '')}\n      ]${visibleTabs}}`);

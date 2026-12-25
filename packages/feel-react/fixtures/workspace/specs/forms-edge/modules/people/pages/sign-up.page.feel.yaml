@@ -179,6 +179,14 @@ sections:
         kind: navigate
         to: people/directory
         style: btn-ghost
+    unsaved:
+      title: ¿Salir del alta?
+      message: Si sales ahora, se pierde lo que has escrito.
+      confirmLabel: Salir
+      cancelLabel: Seguir con el alta
+    texts:
+      plansLegend: Puedes cambiar de plan cuando quieras.
+      requiredNote: Los campos con asterisco son obligatorios.
     on:
       success:
         toast: Alta completada

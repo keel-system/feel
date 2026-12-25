@@ -79,6 +79,17 @@ export function confirmOf(action) {
   };
 }
 
+/**
+ * Lo que una sección `form` pregunta al salir con cambios sin enviar (`unsaved`), o null si no pregunta. `own`: el
+ * diseño declara su pregunta (un objeto como el `confirm` de una acción, DSL 0.3); sin ella vale el texto general.
+ */
+export function unsavedOf(section) {
+  const unsaved = section?.unsaved;
+  if (!unsaved) return null;
+  if (unsaved === 'confirm') return { own: false, message: null, title: null, tone: null, confirmLabel: null, cancelLabel: null };
+  return { own: true, ...confirmOf({ confirm: unsaved }) };
+}
+
 /** Los textos de un `confirm` (gen/texts.js): el mensaje suelto o un objeto con los que declara. */
 export function confirmTexts(action) {
   const confirm = confirmOf(action);

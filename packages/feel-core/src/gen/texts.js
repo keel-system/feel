@@ -9,7 +9,7 @@
 //
 // Las secciones van planas por página (las de pestañas y modales también: sus ids no se repiten).
 
-import { confirmTexts, errorTexts } from './errors.js';
+import { confirmTexts, errorTexts, unsavedOf } from './errors.js';
 import { kebabCase, words } from './naming.js';
 
 /** Texto de un identificador cuando el diseño no da uno: product-list → «Product list». */
@@ -94,11 +94,18 @@ export function sectionTexts(section) {
     out.search = Object.fromEntries(['label', 'placeholder'].filter((k) => section.search[k]).map((k) => [k, section.search[k]]));
   }
   if (section.tabs?.length) out.tabs = Object.fromEntries(section.tabs.map((t) => [t.id, t.label]));
+  // La segunda línea de las pestañas que la tienen (DSL 0.3): aparte, para no cambiar la forma de `tabs`.
+  if (section.tabs?.some((t) => t.detail)) out.tabDetails = Object.fromEntries(section.tabs.filter((t) => t.detail).map((t) => [t.id, t.detail]));
   if (section.steps?.length) out.steps = Object.fromEntries(section.steps.map((s) => [s.id, s.title]));
   if (section.actions?.length) out.actions = actionTexts(section.actions);
   if (section.rowActions?.length) out.rowActions = actionTexts(section.rowActions);
   if (section.bulkActions?.length) out.bulkActions = actionTexts(section.bulkActions);
   if (section.type === 'form') Object.assign(out, { on: outcomeTexts(section.on) });
+  // Lo que pregunta al salir con cambios, si el diseño lo declara (DSL 0.3); si no, el texto general de la app.
+  const unsaved = unsavedOf(section);
+  if (unsaved?.own) out.unsaved = confirmTexts({ confirm: section.unsaved });
+  // Textos sueltos de la sección (DSL 0.3): los que no son de ningún campo, columna ni acción.
+  if (section.texts && typeof section.texts === 'object') out.texts = { ...section.texts };
   return out;
 }
 

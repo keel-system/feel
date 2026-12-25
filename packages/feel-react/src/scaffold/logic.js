@@ -125,7 +125,7 @@ export const REACT_LOGIC = {
     body.push(`  // reset: changing a field empties the ones that depend on it.\n  useEffect(() => {\n    const { unsubscribe } = form.watch((_, { name }) => {\n${cases.join('\n')}\n    });\n    return unsubscribe;\n  }, [form]);`);
   },
   /** unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña). */
-  unsaved(ctx, state, body, imports) {
+  unsaved(ctx, state, body, imports, question = 'common.unsaved') {
     imports.add(routerOf(ctx).module, 'useBlocker');
     imports.add('react-hook-form', 'useFormState');
     imports.add('react', 'useRef');
@@ -133,7 +133,7 @@ export const REACT_LOGIC = {
       '  // unsaved: leaving with changes that were not sent asks first (not after a successful submit).',
       '  const { isDirty } = useFormState({ control: form.control });',
       '  const sent = useRef(false);',
-      "  useBlocker({\n    // Only leaving the page: a step or a filter changes the search params of the same path.\n    shouldBlockFn: async ({ current, next }) =>\n      current.pathname !== next.pathname && isDirty && !sent.current && !(await confirm(common.unsaved)),\n    enableBeforeUnload: () => isDirty && !sent.current,\n  });"
+      `  useBlocker({\n    // Only leaving the page: a step or a filter changes the search params of the same path.\n    shouldBlockFn: async ({ current, next }) =>\n      current.pathname !== next.pathname && isDirty && !sent.current && !(await confirm(${question})),\n    enableBeforeUnload: () => isDirty && !sent.current,\n  });`
     );
   },
   sent: (value) => `sent.current = ${value};`,

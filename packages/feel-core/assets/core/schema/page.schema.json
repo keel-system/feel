@@ -316,10 +316,36 @@
           }
         },
         "unsaved": {
-          "enum": [
-            "confirm"
+          "anyOf": [
+            {
+              "enum": [
+                "confirm"
+              ]
+            },
+            {
+              "allOf": [
+                {
+                  "type": "object"
+                },
+                {
+                  "$ref": "./common.schema.json#/definitions/confirm"
+                }
+              ]
+            }
           ],
-          "description": "form (DSL 0.2): salir de la página con cambios sin enviar pide confirmación."
+          "description": "form (DSL 0.2): salir de la página con cambios sin enviar pide confirmación. confirm: con el texto general de la app; un objeto (DSL 0.3), con su mensaje y, si quiere, su título, su tono y el texto de sus botones, como el confirm de una acción."
+        },
+        "texts": {
+          "type": "object",
+          "description": "DSL 0.3: textos sueltos que la sección enseña y que no son de ningún campo, columna ni acción (un aviso, una leyenda, la cabecera de una columna propia), cada uno con su id. Van al catálogo de textos como los demás: la vista los toma de ahí.",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "defaults": {
           "type": "object",
@@ -622,6 +648,11 @@
               },
               "label": {
                 "type": "string"
+              },
+              "detail": {
+                "type": "string",
+                "minLength": 1,
+                "description": "DSL 0.3: una segunda línea bajo la etiqueta (un precio, un recuento fijo). La pestaña se sigue llamando como su label."
               },
               "visible": {
                 "$ref": "./common.schema.json#/definitions/condition",
