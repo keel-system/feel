@@ -348,8 +348,12 @@ if (exists('accept/design-fidelity.gen.json')) {
   const code = views.map(codeText).join(' ');
   for (const entry of plan.pages ?? []) {
     for (const anchor of [...(entry.anchors ?? []), ...(entry.states ?? []).flatMap((state) => state.anchors ?? [])]) {
-      if (!code.includes(`data-feel-${anchor.kind}="${anchor.id}"`)) {
-        fail('fidelity', entry.id, `${anchor.kind} "${anchor.id}" has a Figma node but no element carries data-feel-${anchor.kind}="${anchor.id}": the fidelity gate cannot measure it.`);
+      // A state of a section (reference.states) is measured on the section's own anchor or, when it is what its
+      // steps open, on a mark the gate sets itself: it needs no anchor of its own.
+      const own = `data-feel-${anchor.kind}="${anchor.id}"`;
+      const needed = anchor.selector ? (/^\[(data-feel-(?:section|region)="[^"]+")\]$/.exec(anchor.selector)?.[1] ?? null) : own;
+      if (needed && !code.includes(needed)) {
+        fail('fidelity', entry.id, `${anchor.kind} "${anchor.id}" has a Figma node but no element carries ${needed}: the fidelity gate cannot measure it.`);
       }
     }
   }

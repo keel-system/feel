@@ -52,6 +52,15 @@ test('las secciones y regiones con nodo en Figma nacen con su ancla y feel:check
   let result = check();
   assert.doesNotMatch(`${result.stdout}${result.stderr}`, /\[fidelity\]/);
 
+  // Un estado declarado (reference.states) no pide ancla propia: se mide en la de su sección o en lo que abren sus pasos.
+  plan.pages.find((p) => p.id === 'catalog/product-list').states = [
+    { kind: 'state', id: `${id}@chosen`, steps: [], frame: 'x.png', anchors: [{ kind: 'section', id: `${id}@chosen`, selector: `[data-feel-section="${id}"]`, box: { x: 0, y: 0, w: 10, h: 10 }, images: 0, texts: [] }] },
+    { kind: 'state', id: `${id}@menu`, part: 'popup', steps: [], frame: 'y.png', anchors: [{ kind: 'section', id: `${id}@menu`, selector: `[data-feel-state="${id}@menu"]`, box: { x: 0, y: 0, w: 10, h: 10 }, images: 0, texts: [] }] }
+  ];
+  fs.writeFileSync(planFile, JSON.stringify(plan));
+  result = check();
+  assert.doesNotMatch(`${result.stdout}${result.stderr}`, /\[fidelity\]/);
+
   const viewFile = path.join(dir, 'src/modules/catalog/pages/product-list/product-list-page.tsx');
   fs.writeFileSync(viewFile, view.replace(` data-feel-section="${id}"`, ''));
   fs.writeFileSync(path.join(dir, 'accept/design-fidelity.exceptions.json'), JSON.stringify({ exceptions: [{ page: 'catalog/product-list', metric: 'height', reason: ' ' }] }));
