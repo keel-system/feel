@@ -7,6 +7,7 @@
 // entero de una plataforma (env, i18n, red, subidas, descargas, tiempo real, vistas) no se comparte: cada
 // generador emite su archivo con la misma API.
 
+import { REACT_LOGIC } from './logic.js';
 import { layoutRouteId, routerPath } from './render.js';
 
 const WEB_STORAGE = {
@@ -49,7 +50,11 @@ export const WEB = {
    */
   storage: (kind) => WEB_STORAGE[kind === 'local' ? 'local' : 'session'],
   router: TANSTACK_ROUTER,
-  file: WEB_FILE
+  file: WEB_FILE,
+  // Perezoso: logic.js importa de los renderizadores que importan este archivo.
+  get logic() {
+    return REACT_LOGIC;
+  }
 };
 
 /** La línea `import` del almacenamiento de un store, relativa al archivo del store; '' si es global. */

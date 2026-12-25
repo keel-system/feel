@@ -18,6 +18,7 @@ export * from './mocks.js';
 export * from './page.js';
 export * from './paging.js';
 export * from './render.js';
+export * from './section.js';
 export * from './state.js';
 export * from './theme.js';
 export * from './todos.js';
