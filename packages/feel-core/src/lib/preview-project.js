@@ -218,7 +218,12 @@ function renderChecks(plans, id) {
   const acceptance = cases.length
     ? `<details><summary><b>${cases.length} caso(s) de aceptación</b> ${muted('salen del spec y se ejecutan en un navegador contra los mocks')}</summary><ol class="fp-cases">${cases.map((c) => `<li>${esc(c.title)}${c.pending ? ' <span class="fp-need">pendiente</span>' : ''}</li>`).join('')}</ol></details>`
     : '<p class="fp-warn">Ningún caso de aceptación sale del spec de esta página.</p>';
-  return `<section class="fp-build fp-checks"><h3>Qué se comprobará ${muted(esc(who))}</h3>${gated ? `<h4>Contra Figma (puerta de fidelidad${plans.length > 1 ? `: ${esc(plans.filter((p) => p.checks?.fidelity).map((p) => p.generator).join(', '))}` : ''})</h4>${fidelity}` : `<p class="fp-muted">${esc(plan.generator)} no compara la app con el frame: la fidelidad la revisa el agente con las capturas.</p>`}<h4>Funcionamiento</h4>${acceptance}</section>`;
+  // Lo declarado que se queda sin caso: si importa, que lo sepa quien diseña antes de generar.
+  const gaps = plan.checks.uncovered?.[id] ?? [];
+  const uncovered = gaps.length
+    ? `<details open><summary><b class="fp-warn">${gaps.length} cosa(s) declarada(s) sin caso de aceptación</b> ${muted('nadie comprobará que funcionan: las revisa quien revise la app')}</summary><ul class="fp-cases">${gaps.map((g) => `<li><b>${esc(g.what)}</b>: ${esc(g.why)}.</li>`).join('')}</ul></details>`
+    : '';
+  return `<section class="fp-build fp-checks"><h3>Qué se comprobará ${muted(esc(who))}</h3>${gated ? `<h4>Contra Figma (puerta de fidelidad${plans.length > 1 ? `: ${esc(plans.filter((p) => p.checks?.fidelity).map((p) => p.generator).join(', '))}` : ''})</h4>${fidelity}` : `<p class="fp-muted">${esc(plan.generator)} no compara la app con el frame: la fidelidad la revisa el agente con las capturas.</p>`}<h4>Funcionamiento</h4>${acceptance}${uncovered}</section>`;
 }
 
 /** El panel «Cómo se construye» de una página: sus decisiones, con su motivo, y dónde queda su código. */

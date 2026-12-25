@@ -4,6 +4,7 @@
 // descripción de ellos.
 
 import { drawnStates } from '../lib/design-states.js';
+import { acceptancePlan } from './acceptance.js';
 import { FIDELITY_PLAN } from './fidelity.js';
 
 const contentOf = (files, file) => {
@@ -58,7 +59,11 @@ function acceptanceOf(files) {
   return byPage;
 }
 
-/** `checks` del plan de un generador: `{ fidelity: { <página>: cobertura }, acceptance: { <página>: [casos] } }`. */
+/**
+ * `checks` del plan de un generador: `{ fidelity: { <página>: cobertura }, acceptance: { <página>: [casos] },
+ * uncovered: { <página>: [{ what, why }] } }`. `uncovered`: lo que el spec declara y se queda sin caso, del mismo
+ * plan del que se emiten los tests.
+ */
 export function checksPlan(model, files, { fidelity = true } = {}) {
   const text = contentOf(files, FIDELITY_PLAN);
   const gate = text ? JSON.parse(text) : null;
@@ -66,6 +71,7 @@ export function checksPlan(model, files, { fidelity = true } = {}) {
     // `fidelity: false`: el generador no tiene puerta de fidelidad (una app móvil no se compara con el frame).
     fidelity: fidelity ? Object.fromEntries(model.pages.map((page) => [page.id, coverageOf(model, page, gate?.pages.find((e) => e.id === page.id) ?? null)])) : null,
     thresholds: gate?.thresholds ?? null,
-    acceptance: acceptanceOf(files)
+    acceptance: acceptanceOf(files),
+    uncovered: Object.fromEntries(acceptancePlan(model).filter((plan) => plan.gaps.length).map((plan) => [plan.page, plan.gaps]))
   };
 }

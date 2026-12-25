@@ -862,6 +862,12 @@ export function acceptancePlan(model) {
     const signIn = sessionFor(page);
     const cases = [];
     const add = (title, steps, extra = {}) => cases.push({ title, signIn, mocks: [], ...extra, steps: [{ goto: url }, ...steps] });
+    // Lo que el spec declara y se queda sin caso, con su motivo: el visor lo dice antes de generar (gen/checks.js).
+    const gaps = [];
+    const gap = (what, why) => {
+      if (!gaps.some((g) => g.what === what && g.why === why)) gaps.push({ what, why });
+    };
+    const opened = new Set();
     const rulesFor = (section) => {
       const model_ = page.sections.find((s) => s.id === section.id);
       return (name) => model_?.rules.find((r) => r.name === name) ?? { valueType: 'string', required: false, min: null, max: null, minLength: null, maxLength: null, pattern: null, match: null };
@@ -1132,11 +1138,19 @@ export function acceptancePlan(model) {
     const formCases = (section, scope, prefix) => {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
-      if (!op || !submit) return;
+      if (!op || !submit) {
+        if (formFields(section.fields).length) {
+          gap(`formulario «${section.id}»`, `${!op ? 'no tiene operación a la que enviar' : 'no tiene acción de enviar (submit)'}: no se ejercen sus campos (condiciones, dependencias, filas)${unsavedOf(section) ? ' ni la salida con cambios' : ''}`);
+        }
+        return;
+      }
       const initial = formDefaults(section, prefillOf(model, state, section, values));
       for (const [title, steps] of behaviorCases(section, rulesFor(section), scope, { ...ctx, route: values }, initial)) add(title, [...prefix, ...steps]);
       const filled = fillForm(section, rulesFor(section), scope, { ...ctx, route: values }, initial);
-      if (!filled) return;
+      if (!filled) {
+        gap(`envío de «${section.id}»`, `la prueba no sabe rellenarlo (un campo obligatorio con patrón, de filas o de un control que no se escribe): no se prueban su envío, su validación${unsavedOf(section) ? ' ni la salida con cambios' : ''}`);
+        return;
+      }
       const listed = collectionSections.find((s) => model.operations.get(s.operation)?.path === op.path && op.method === 'POST');
       const shown = listed ? rowLabel(listed, filled.values) : null;
       const success = outcomeSteps(model, section.on?.success, { scope, values, created: shown });
@@ -1207,6 +1221,7 @@ export function acceptancePlan(model) {
       }
 
       // unsaved: con un cambio sin enviar, salir por una navegación de la sección pide confirmación.
+      if (unsavedOf(section) && scope !== 'page') gap(`salir con cambios de «${section.id}»`, 'está en un modal: la prueba solo sale por una acción de la página');
       if (unsavedOf(section) && scope === 'page') {
         const read = reader({ ...ctx, route: values, form: initial });
         const leave = (section.actions ?? []).find((a) => a.kind === 'navigate' && !gated(a, read) && navigatePath(model, a, null, values));
@@ -1222,6 +1237,8 @@ export function acceptancePlan(model) {
             ...(unsavedOf(section).own ? confirmSteps({ confirm: section.unsaved }) : [{ confirm: null }]),
             { path: navigatePath(model, leave, null, values) }
           ]);
+        } else {
+          gap(`salir con cambios de «${section.id}»`, !leave ? 'ninguna acción navigate de la sección sale de la página (o depende de una condición)' : 'no tiene un campo de texto a la vista que cambiar');
         }
       }
     };
@@ -1232,13 +1249,25 @@ export function acceptancePlan(model) {
       const label = rowLabel(section, row);
       for (const { action, list } of sectionActions(section)) {
         const onRow = list === 'rowActions';
-        if (list === 'bulkActions' || (onRow && !row)) continue;
+        if (list === 'bulkActions') continue;
+        const name = `«${action.label ?? action.id}» de «${section.id}»`;
+        const tested = ['navigate', 'open', 'operation', 'download', 'signOut', 'custom'].includes(action.kind);
+        if (onRow && !row) {
+          if (tested) gap(name, 'es una acción de fila y la lectura no trae filas en el ejemplo del contrato');
+          continue;
+        }
         const read = reader({ ...ctx, route: values, row: onRow ? row : null, form: section.type === 'form' ? formDefaults(section, prefillOf(model, state, section, values)) : null });
-        if (gated(action, read)) continue;
+        if (gated(action, read)) {
+          if (tested) gap(name, action.access?.length || action.permissions?.length ? 'solo la ven algunos roles o permisos: la prueba no la pulsa' : 'depende de una condición (visible o disabled) que la prueba no puede asegurar');
+          continue;
+        }
         const press = { press: action.label, scope: 'page', row: onRow };
-        if (action.kind === 'navigate') {
+        if (action.kind === 'custom') {
+          gap(name, 'es una acción custom: su lógica la escribe el agente y no hay de dónde derivar qué esperar');
+        } else if (action.kind === 'navigate') {
           const target = navigatePath(model, action, onRow ? row : null, values);
           if (target) add(`«${action.label}» navega`, [press, { path: target }]);
+          else gap(name, 'su destino pide un parámetro que la prueba no conoce');
         } else if (action.kind === 'open') {
           const modal = (page.spec.modals ?? []).find((m) => m.id === action.to);
           if (!modal) continue;
@@ -1246,6 +1275,7 @@ export function acceptancePlan(model) {
           const address = child ? modalPath(child, action, onRow ? row : null, values) : null;
           const open = [press, { dialog: modal.title ?? null }, ...(address ? [{ path: address }] : [])];
           add(`«${action.label}» abre el modal`, open);
+          opened.add(modal.id);
           if (address) {
             // Con dirección propia: atrás lo cierra y la dirección lo abre.
             add(`atrás cierra el modal «${modal.title ?? modal.id}»`, [...open, { back: true }, { dialogClosed: true }, { path: url.split('?')[0] }]);
@@ -1277,6 +1307,24 @@ export function acceptancePlan(model) {
       }
       if (section.type === 'form') formCases(section, 'page', []);
     }, { tabs: 'first' });
+
+    // Lo que queda fuera por dónde está: en una pestaña que no es la primera, o dentro de un modal.
+    const acts = (section) => sectionActions(section).filter(({ action, list }) => list !== 'bulkActions' && ['navigate', 'open', 'operation', 'download', 'signOut', 'custom'].includes(action.kind));
+    walkTop(page.spec, (section, tab) => {
+      if (!tab) return;
+      const form = section.type === 'form' && formFields(section.fields).length > 0;
+      if (!form && !acts(section).length) return;
+      gap(`«${section.id}» (pestaña «${tab.label ?? tab.id}»)`, `la aceptación solo opera en la primera pestaña; de las demás comprueba lo que muestran, no ${[form ? 'su formulario' : null, acts(section).length ? 'sus acciones' : null].filter(Boolean).join(' ni ')}`);
+    });
+    for (const modal of page.spec.modals ?? []) {
+      if (!opened.has(modal.id)) {
+        gap(`modal «${modal.id}»`, 'ninguna acción que la prueba pulse lo abre: no se prueban ni él ni sus formularios');
+        continue;
+      }
+      walkTop(modal, (section) => {
+        for (const { action } of acts(section)) gap(`«${action.label ?? action.id}» del modal «${modal.id}»`, 'dentro de un modal solo se ejerce el envío de su formulario');
+      });
+    }
 
     // Estado de cliente (D8): añadir a una lista suma uno en el badge que la cuenta (y sigue al recargar si se
     // guarda); lo añadido desde otra página se ve en la colección que pinta la lista, y se quita o se vacía en ella.
@@ -1408,7 +1456,7 @@ export function acceptancePlan(model) {
     if (pageFeatures) for (const c of cases) c.features ??= pageFeatures;
     // Las flags con las que existe la página: las capturas y la puerta de fidelidad la abren igual (sin ellas, una página
     // con su flag apagada por defecto sería «no encontrada»).
-    plans.push({ page: page.id, module: page.module, name: page.name, url, features: pageFeatures, cases });
+    plans.push({ page: page.id, module: page.module, name: page.name, url, features: pageFeatures, cases, gaps });
   }
   return plans;
 }
