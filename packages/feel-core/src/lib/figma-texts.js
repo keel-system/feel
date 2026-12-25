@@ -61,7 +61,7 @@ function runsOf(node, alpha) {
  * estilos por tramos, size, weight y color son los del tramo más largo y `runs` los da todos ({ size, weight,
  * color }): el navegador da el estilo del elemento que lo contiene, que puede ser el de cualquiera.
  */
-export function visibleTexts(node, out = [], opacity = 1) {
+export function visibleTexts(node, out = [], opacity = 1, trail = null) {
   if (!visible(node) || out.length >= MAX_TEXTS) return out;
   const alpha = opacity * (node.opacity ?? 1);
   if (node.type === 'TEXT' && node.characters?.trim()) {
@@ -76,10 +76,12 @@ export function visibleTexts(node, out = [], opacity = 1) {
       lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
       color: main.color,
       box: b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null,
-      ...(runs.length > 1 ? { runs: runs.map(({ size, weight, color }) => ({ size, weight, color })) } : {})
+      ...(runs.length > 1 ? { runs: runs.map(({ size, weight, color }) => ({ size, weight, color })) } : {}),
+      // Con `trail` (el camino del nodo raíz: ''), dónde está en el árbol: «0.2.1» es el hijo 1 del hijo 2 del hijo 0.
+      ...(trail === null ? {} : { path: trail })
     });
   }
-  for (const child of node.children ?? []) visibleTexts(child, out, alpha);
+  for (const [i, child] of (node.children ?? []).entries()) visibleTexts(child, out, alpha, trail === null ? null : trail === '' ? String(i) : `${trail}.${i}`);
   return out;
 }
 

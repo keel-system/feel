@@ -154,7 +154,11 @@ async function buildPreview(root, appDir, { out, token = null, apps = null } = {
       // Y los datos de ejemplo contra lo que el frame dibuja. Un diseño a medias puede no poderse modelar aún: sin ellos.
       let data = [];
       try {
-        data = figmaDataIssues(buildAppModel({ root, appDir: model.dir }), (fileKey, nodeId) => figma.nodes.get(`${fileKey}/${nodeId}`)?.texts ?? null);
+        data = figmaDataIssues(
+          buildAppModel({ root, appDir: model.dir }),
+          (fileKey, nodeId) => figma.nodes.get(`${fileKey}/${nodeId}`)?.texts ?? null,
+          (fileKey, nodeId) => figma.nodes.get(`${fileKey}/${nodeId}`)?.paths ?? null
+        );
       } catch {
         data = [];
       }

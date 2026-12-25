@@ -91,13 +91,16 @@ const layerOf = (node) => ({ id: urlNodeId(node.id), name: node.name, box: box(n
 /** Lo que el preview necesita de un nodo, compacto para la caché. */
 function summarize(document) {
   const { wrappers, layers } = topLayers(document);
+  const texts = visibleTexts(document, [], 1, '');
   return {
     ...layerOf(document),
     wrappers,
     layers: layers.map(layerOf),
     links: document.children ? prototypeLinks(document) : [],
     // Lo que se lee en el nodo: CHK-FIGMA-TEXT compara con ello los textos del spec.
-    texts: visibleTexts(document).map((t) => t.text)
+    texts: texts.map((t) => t.text),
+    // Y dónde está cada uno en el árbol (mismo orden): CHK-FIGMA-DATA sabe así qué importes son de qué fila.
+    paths: texts.map((t) => t.path)
   };
 }
 
@@ -170,7 +173,7 @@ export async function fetchFigma(requests, { token, cacheDir, api = 'https://api
           warnings.push(`El nodo ${id} no existe en el archivo ${fileKey} (¿frame borrado o movido?).`);
           continue;
         }
-        nodes.set(`${fileKey}/${id}`, { name: summary.name, box: summary.box, component: summary.component, texts: summary.texts ?? null });
+        nodes.set(`${fileKey}/${id}`, { name: summary.name, box: summary.box, component: summary.component, texts: summary.texts ?? null, paths: summary.paths ?? null });
       }
 
       const rendered = frameIds.filter((id) => nodes.has(`${fileKey}/${id}`));
