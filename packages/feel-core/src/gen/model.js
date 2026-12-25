@@ -114,7 +114,13 @@ function resolveOperations(root, services) {
         body: bodyKinds(contract.doc, operation)
       },
       request: requestBodyOf(contract.doc, operation),
-      success: { ...success, body: withMedia(success.body, service, path.join(path.dirname(contract.file), 'media'), media) },
+      success: {
+        ...success,
+        body: withMedia(success.body, service, path.join(path.dirname(contract.file), 'media'), media),
+        ...(success.variants
+          ? { variants: success.variants.map((v) => ({ ...v, body: withMedia(v.body, service, path.join(path.dirname(contract.file), 'media'), media) })) }
+          : {})
+      },
       // Las propiedades de primer nivel que la respuesta garantiza (null si su esquema no las declara).
       responseRequired,
       // Las imágenes de su ejemplo (contracts/<servicio>/media/): { service, file, source, url }.

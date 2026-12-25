@@ -102,8 +102,29 @@ export function successResponse(doc, operation) {
   // null si el esquema no es un objeto con propiedades declaradas.
   const schema = deref(doc, media.schema);
   const required = schema?.type === 'object' && schema.properties ? [...(schema.required ?? [])] : null;
-  if (media.example !== undefined) return { status, body: media.example, required };
-  const named = Object.values(media.examples ?? {}).map((e) => deref(doc, e)).find((e) => e && e.value !== undefined);
-  if (named) return { status, body: named.value, required };
-  return { status, body: media.schema ? sampleFromSchema(doc, media.schema) : null, required };
+  // Ejemplos con nombre. Uno con `x-feel-params` es la respuesta a esos valores de los parámetros (de ruta o de
+  // query): los mocks lo eligen cuando la petición los trae. Los demás son la respuesta general.
+  const named = Object.values(media.examples ?? {}).map((e) => deref(doc, e)).filter((e) => e && e.value !== undefined);
+  const variants = exampleVariants(named);
+  const more = variants.length ? { variants } : {};
+  if (media.example !== undefined) return { status, body: media.example, required, ...more };
+  const general = named.find((e) => !paramsOfExample(e)) ?? named[0];
+  if (general) return { status, body: general.value, required, ...more };
+  return { status, body: media.schema ? sampleFromSchema(doc, media.schema) : null, required, ...more };
+}
+
+/** Los valores de parámetros a los que responde un ejemplo con nombre (`x-feel-params`), como texto, o null. */
+function paramsOfExample(example) {
+  const declared = example?.['x-feel-params'];
+  if (!declared || typeof declared !== 'object' || Array.isArray(declared)) return null;
+  const entries = Object.entries(declared).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value));
+  return entries.length ? Object.fromEntries(entries.map(([name, value]) => [name, String(value)])) : null;
+}
+
+/** Los ejemplos por parámetros de una respuesta, el más concreto primero: [{ params, body }]. */
+export function exampleVariants(named) {
+  return named
+    .map((example) => ({ params: paramsOfExample(example), body: example.value }))
+    .filter((variant) => variant.params)
+    .sort((a, b) => Object.keys(b.params).length - Object.keys(a.params).length);
 }

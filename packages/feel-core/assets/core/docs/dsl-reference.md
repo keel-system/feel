@@ -414,6 +414,26 @@ demanda de la que sale. Cada `needs` pasa a su `operation`, la app pasa `--ready
 `CHK-CONTRACT-PROVISIONAL`) y el front se genera contra mocks. Ese contrato es también la propuesta para el
 backend. Cuando llega el real, `/feel-sync-contract` lo sustituye y remapea las operaciones.
 
+**Ejemplos por parámetros.** Una operación que responde distinto según lo que se le pide (las opciones de cada
+cobertura, el detalle de cada código) declara un ejemplo con nombre por caso, con los valores de los parámetros
+(de ruta o de query) a los que responde en `x-feel-params`. Los mocks, en el navegador y en la aceptación, eligen el
+que casa con la petición (el más concreto) y, si ninguno, el ejemplo general (`example`, o un ejemplo con nombre sin
+`x-feel-params`):
+
+```yaml
+responses:
+  "200":
+    content:
+      application/json:
+        examples:
+          general: { value: [] }
+          death: { x-feel-params: { coverageCode: death-any-cause }, value: [{ code: a, label: "$30.000.000" }] }
+          funeral: { x-feel-params: { coverageCode: funeral-aid }, value: [{ code: b, label: "$5.000.000" }] }
+```
+
+`feel validate` avisa (`CHK-EXAMPLE-PARAMS`) si el diseño lee una operación con valores fijos distintos y el contrato
+no da un ejemplo para ellos, y si un ejemplo nombra un parámetro que la operación no tiene.
+
 **Ejemplos del diseño.** `feel contract examples <servicio>` (con `FIGMA_TOKEN`) lee de Figma el frame de cada
 colección (`cards`, `list`, `table`) que use una operación del provisional y lleva su contenido al `example` de
 la respuesta: un registro por tarjeta o fila, con sus textos repartidos entre los campos que la sección muestra
@@ -896,6 +916,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FIGMA-STATE` | aviso | Con `feel preview --figma`: una sección cuyo nodo está fuera del frame de su página mientras sus hermanas (las de la página o de la misma pestaña) están dentro. Suele ser un estado de otra sección dibujado en su propio frame (un menú abierto, un hover, un acordeón desplegado): no es una sección (la puerta de fidelidad la buscaría en pantalla y no está); cita su nodo en las `notes` de la sección que lo contiene. |
 | `CHK-FIGMA-MODAL` | aviso | Con `feel preview --figma`: un modal cuyo `reference.figma` mide como el frame de su página: cita la pantalla con el modal abierto, no su panel. La puerta de fidelidad compararía el panel de la app con toda la pantalla. Cita el nodo del panel (dentro de esa pantalla) y deja la pantalla en `reference.notes`. |
 | `CHK-MODAL-OPENER` | aviso | Un modal que ninguna acción `kind: open` abre, sin `route` y sin `notes`: nada lo dispara. Declara la acción que lo abre o, si lo abre otra cosa (un temporizador de inactividad, un evento), descríbelo en su `notes`. |
+| `CHK-EXAMPLE-PARAMS` | aviso | El diseño lee una operación con valores fijos distintos y el contrato da un solo ejemplo (todas las lecturas enseñarían lo mismo), o un ejemplo con `x-feel-params` nombra un parámetro que la operación no tiene. Añade un ejemplo con nombre por caso. |
 | `CHK-CONTRACT-PROVISIONAL` | aviso | El contrato del servicio es provisional (`feel contract fake`): falta sustituirlo por el del backend (`/feel-sync-contract`). |
 | `CHK-LAYOUT-UNUSED` | aviso | Ninguna página usa el layout (ni por página, ni por módulo, ni por `routing.layout`). |
 | `REF-CONTRACT` | error* | El servicio no está en `contracts` de la app, o su `openapi.yaml` no existe. |

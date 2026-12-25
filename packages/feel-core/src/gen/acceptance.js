@@ -352,6 +352,28 @@ const dependsOn = (field) =>
     .filter((expr) => expr.source === 'form')
     .map((expr) => expr.name);
 
+/**
+ * Las opciones que ofrece un select que las lee con parámetros fijos, cuando el contrato da un ejemplo para ellos
+ * (`x-feel-params`): las etiquetas que se ven tal cual (hasta 3), o null. Dos selects de la misma operación con
+ * parámetros distintos enseñan cada uno lo suyo.
+ */
+function fixedOptions(model, state, field) {
+  const source = field.options;
+  const op = source?.operation ? model.operations.get(source.operation) : null;
+  if (!op || op.kind !== 'query' || !op.success.variants?.length || !source.label) return null;
+  const fixed = Object.entries(source.params ?? {}).map(([name, value]) => [name, parseParam(value)]);
+  if (!fixed.length || fixed.some(([, p]) => p.source !== 'literal')) return null;
+  const at = Object.fromEntries(fixed.map(([name, p]) => [name, String(p.value)]));
+  if (!op.success.variants.some((v) => Object.entries(v.params).every(([name, value]) => at[name] === value))) return null;
+  const params = Object.fromEntries(op.pathParams.map((name) => [name, at[name] ?? '1']));
+  const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params), query: at });
+  if (response.status >= 400) return null;
+  const collection = collectionOf(response.body);
+  const rows = collection.found ? (collection.path ? get(response.body, collection.path) : response.body) : [];
+  const labels = (rows ?? []).map((row) => plain(get(row, source.label))).filter(Boolean);
+  return labels.length ? [...new Set(labels)].slice(0, 3) : null;
+}
+
 /** Lo que una sección muestra al cargar. */
 function sectionSteps(model, state, section, values, scope, ctx = {}) {
   const steps = [];
@@ -399,6 +421,8 @@ function sectionSteps(model, state, section, values, scope, ctx = {}) {
       for (const field of formFields(section.fields)) {
         if (field.widget === 'hidden' || !shown(field) || !shows(field.visible, form)) continue;
         steps.push(field.widget === 'repeater' ? { group: field.label ?? field.name, scope } : { field: field.label ?? field.name, scope });
+        const offered = field.widget === 'select' ? fixedOptions(model, state, field) : null;
+        if (offered) steps.push({ offers: field.label ?? field.name, options: offered, scope });
       }
       break;
     }
@@ -1394,6 +1418,9 @@ function stepCode(step, dialect = null) {
   if (step.columnheader) return `await expect(page.getByRole('columnheader', { name: ${q(step.columnheader)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.cell) return `await expect(page.getByRole('cell', { name: ${q(step.cell)}, exact: true }).filter({ visible: true }).first()).toBeVisible();`;
   if (step.field) return `await expect(field(${scopeOf(step)}, ${q(step.field)})).toBeVisible();`;
+  if (step.offers) {
+    return step.options.map((label) => `await expect(field(${scopeOf(step)}, ${q(step.offers)}).getByRole('option', { name: ${q(label)}, exact: true })).toBeAttached();`).join('\n    ');
+  }
   if (step.tab) return `await expect(page.getByRole('tab', { name: ${q(step.tab)}, exact: true })).toBeVisible();`;
   if (step.selectTab) {
     return `await page.getByRole('tab', { name: ${q(step.selectTab)}, exact: true }).click();

@@ -6,7 +6,8 @@
 //
 // Estado: cada GET de una colección (/products) siembra sus filas; POST a la colección añade, PUT/PATCH
 // a /products/{id} cambia, DELETE quita y GET /products/{id} devuelve la fila (sobre el ejemplo). El
-// resto de operaciones responde su ejemplo. Si los datos dicen con qué parámetros de query busca, ordena y
+// resto de operaciones responde su ejemplo: el que el contrato da para los parámetros de la petición (`variants`,
+// de sus ejemplos con `x-feel-params`) o, si ninguno casa, el general. Si los datos dicen con qué parámetros de query busca, ordena y
 // pagina una colección (`query`), el GET filtra las filas por lo buscado, las ordena y devuelve una página: por
 // número (y el total de páginas, si el ejemplo lo trae) o por cursor (el siguiente, en su campo de la respuesta).
 //
@@ -176,7 +177,9 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
   const scenario = state.scenarios.get(`${op.method} ${op.path}`);
   if (scenario?.status) return { ...json(scenario.status, { title: 'Error forzado por la prueba', status: scenario.status }), delay: scenario.delay };
 
-  const sample = clone(op.success.body);
+  // El ejemplo de estos parámetros (ruta y query), si el contrato lo da; si no, el general.
+  const variant = (op.success.variants ?? []).find((v) => Object.entries(v.params).every(([name, value]) => String({ ...query, ...params }[name]) === value)) ?? null;
+  const sample = clone((variant ?? op.success).body);
   const status = op.success.status;
 
   const auth = state.auth;
@@ -197,8 +200,10 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
   const id = last && isParam(last) ? params[last.slice(1, -1)] : null;
 
   if (verb === 'GET' && own) {
-    const page = paged(scenario?.empty ? [] : queried(clone(own.rows), op.query, query), op.query?.page, query);
     const { path: at } = collectionPath(sample);
+    // Con un ejemplo para estos parámetros, sus filas; si no, las de la colección (con lo creado y lo borrado).
+    const rows = variant ? ((at ? sample?.[at] : sample) ?? []) : clone(own.rows);
+    const page = paged(scenario?.empty ? [] : queried(rows, op.query, query), op.query?.page, query);
     if (at === null) return json(status, page.rows);
     const out = { ...sample, [at]: page.rows };
     if (op.query?.page?.cursor) setPath(out, op.query.page.cursor, page.next);

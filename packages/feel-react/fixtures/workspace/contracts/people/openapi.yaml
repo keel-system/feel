@@ -110,6 +110,53 @@ paths:
                 properties:
                   id:
                     type: string
+  /plans:
+    get:
+      operationId: listPlans
+      summary: Planes que puede contratar un tipo de cliente
+      x-feel-need:
+        where: people/sign-up · profile-form (options de personalPlan y businessPlan)
+        description: Planes que puede contratar un tipo de cliente
+      parameters:
+        - name: audience
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    code:
+                      type: string
+                    name:
+                      type: string
+              examples:
+                general:
+                  value:
+                    - code: free
+                      name: Gratis
+                person:
+                  x-feel-params:
+                    audience: person
+                  value:
+                    - code: solo
+                      name: Individual
+                    - code: family
+                      name: Familiar
+                business:
+                  x-feel-params:
+                    audience: business
+                  value:
+                    - code: team
+                      name: Equipo
+                    - code: corp
+                      name: Corporativo
   /profile:
     post:
       operationId: createProfile
@@ -150,6 +197,10 @@ paths:
                 kind:
                   type: string
                 vatId:
+                  type: string
+                personalPlan:
+                  type: string
+                businessPlan:
                   type: string
                 newsletter:
                   type: boolean

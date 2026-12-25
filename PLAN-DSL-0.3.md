@@ -1,0 +1,88 @@
+# Plan: DSL 0.3, lo que la corrida de `offering` dejó sin poder declarar
+
+## Contexto
+
+La corrida de `/feel-generate-angular` sobre `offering` terminó en verde, pero con 6 excepciones de fidelidad y varios
+arreglos a mano en `common`. Tres causas eran fallos del generador y ya están corregidas (`dc75be1`). Las demás son cosas
+que el diseñador sabía y el DSL no le dejaba decir. Este plan las añade de forma general: nada aquí nombra `offering`.
+
+## Principios
+
+- **Aditivo.** Un spec 0.2 sigue valiendo sin cambios; `feel migrate` sube la versión.
+- **Cada clave se genera en React y en Angular** y pasa `parity-check`; en Expo cuando aplique.
+- **Lo que hoy va en `notes` y es medible pasa a ser una clave.** Las notas quedan para lo que solo el agente puede leer.
+- **Sin respuesta, no hay `--ready`:** una decisión nueva que el diseño deja abierta es un pendiente que bloquea.
+
+## Incrementos
+
+### D12 — Frames por ancho
+- `reference.variants`: lista de `{ width, figma }` en páginas, layouts, secciones y modales (hoy tablet y móvil van en notas).
+- La puerta de fidelidad compara cada ancho declarado con su frame; sin variante, sigue comprobando solo el desbordamiento.
+- `design:screens` captura esos anchos, y el revisor de diseño los recibe en su lista de pantallas.
+- **Hecho cuando:** una página con frame de móvil falla la puerta si la vista no se adapta, en los dos generadores.
+
+### D13 — Estados con frame
+- `reference.states`: lista de `{ id, figma, when }` para estados que el diseño dibuja (menú abierto, 3 elegidos, aviso activado).
+- `when` usa lo que la aceptación ya sabe hacer: abrir un control, rellenar campos, pulsar una acción.
+- Sustituye a las secciones `custom` que solo existen para colgar un frame (como el menú de un select).
+- **Hecho cuando:** un estado declarado se abre solo en la puerta y se compara con su nodo.
+
+### D14 — El frame de un modal es el modal
+- `feel validate`: aviso `CHK-FIGMA-MODAL` si el nodo de un modal mide como la pantalla entera.
+- La puerta, ante un nodo así, localiza el panel dentro de la pantalla en vez de exigir una excepción.
+- **Hecho cuando:** un modal con la pantalla completa por referencia se mide sin excepciones, o `validate` lo avisa.
+
+### D15 — Mocks que responden a sus parámetros
+- `feel contract fake` y `feel contract examples` guardan ejemplos por valor de parámetro, no uno por operación.
+- El servidor de mocks elige el ejemplo que casa con los parámetros de la petición; sin coincidencia, el general.
+- `options` acepta `default: <campo>`: la opción marcada por los datos llega seleccionada, sin ensuciar el formulario.
+- **Hecho cuando:** dos selects de la misma operación con parámetros distintos enseñan opciones distintas.
+
+### D16 — Textos y confirmaciones declarables
+- `unsaved` acepta el objeto de `confirm` (título, mensaje, botones, tono), además de `confirm` a secas.
+- `texts` en una sección: textos sueltos de la vista con su id, que van a `messages` como los demás.
+- `tabs[].detail`: segunda línea de una pestaña (texto o campo de una lectura).
+- **Hecho cuando:** ninguna de las tres cosas obliga a editar `common/messages` ni a crear un archivo de textos propio.
+
+### D17 — Proceso del agente (los tres generadores)
+- Tras el último ciclo de arreglos, el orquestador vuelve a pasar las puertas y una revisión de código del delta.
+- El informe final separa «verificado» de «cambiado después de la última revisión».
+- La guía de estilos pide alojar las fuentes en el proyecto: el build no debe depender de la red.
+
+## Orden y verificación
+
+D14 y D15 primero (quitan excepciones hoy); después D12, D13, D16 y D17. Por incremento: fixture `store` cambiada con la
+CLI, los tres goldens, `react-check`, `angular-check`, `parity-check` y `expo-check`. Al final, regenerar `offering` y
+contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (contenido que Figma aún no dibuja).
+
+## Decisiones
+
+- **Versión 0.3** (2026-12-25): todo es aditivo, pero un generador anterior debe poder decir «este diseño pide feel 0.3».
+  `feel migrate` solo cambia el número. Se sube al cerrar el primer incremento que añade una clave al DSL (D12, D13 o D16).
+- **Los estados con frame conviven con las secciones `custom`:** no hay migración automática; `feel validate` avisa de una
+  `custom` que parece solo un estado y sugiere `reference.states`.
+- **Orden:** D15, D14, D17, D12, D13, D16.
+
+## Estado
+
+| Incremento | Estado | Notas |
+|---|---|---|
+| Previos (generador) | hecho (2026-12-25, `dc75be1`) | Puerta de fidelidad: diálogos medidos donde se pintan y render recortado a su nodo; botón de cerrar en modal y drawer sembrados; comando de aceptación por módulo de los constructores |
+| D15 — mocks por parámetros | a medias | Hecho: ejemplos con `x-feel-params`, servidor de mocks, mocks del navegador, `CHK-EXAMPLE-PARAMS` y la aceptación de las opciones de un select con parámetros fijos (sonda `forms-edge`). Falta `options.default` |
+| D14 — frame de un modal | pendiente | `CHK-FIGMA-MODAL` ya existía (con `feel preview --figma`): queda que la puerta localice el panel |
+| D17 — proceso del agente | pendiente | |
+| D12 — frames por ancho | pendiente | |
+| D13 — estados con frame | pendiente | |
+| D16 — textos y confirmaciones | pendiente | |
+
+## Decisiones tomadas durante la implementación
+
+### D15
+
+- **Los ejemplos por parámetros son del contrato, no del DSL:** `examples` con nombre de OpenAPI y `x-feel-params` en cada uno.
+  El diseño no cambia; el mismo contrato vale para React, Angular y Expo, y para el backend es documentación.
+- **No hay comando que los escriba:** `feel contract fake` deriva esquemas, no contenido. `feel validate` detecta el caso
+  (`CHK-EXAMPLE-PARAMS`) y la skill `/feel-design` dice qué escribir.
+- **Una colección con ejemplo para sus parámetros responde con él;** sin él, con sus filas con estado (altas y borrados), como antes.
+- **La puerta de fidelidad no usa los límites de render de Figma** (`absoluteRenderBounds`): no coinciden con la imagen exportada.
+  El runner localiza el nodo donde la imagen se vuelve opaca.

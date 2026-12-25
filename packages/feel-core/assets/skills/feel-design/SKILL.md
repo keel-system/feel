@@ -89,7 +89,7 @@ Cuando encuentres una de ellas:
      fijos lleva `enum`); no añadas operaciones que ninguna pantalla use. Después, si las colecciones tienen
      `reference.figma` y hay `FIGMA_TOKEN`, ejecuta `feel contract examples <servicio>`: lleva al contrato el
      contenido que enseña el frame (textos e imágenes de cada tarjeta o fila) para que el front generado se vea
-     como el diseño. Repásalo con el diseñador y corrige a mano lo que la lectura no haya acertado. Si después aparecen más demandas del mismo servicio, vuelve a ejecutarlo: añade las nuevas.
+     como el diseño. Repásalo con el diseñador y corrige a mano lo que la lectura no haya acertado. Si una operación responde distinto según lo que se le pide (las opciones de cada cobertura, el detalle de cada código) y `feel validate` avisa con `CHK-EXAMPLE-PARAMS`, escribe en el contrato un ejemplo con nombre por caso, con `x-feel-params` (`docs/dsl-reference.md`, «Ejemplos por parámetros»): si no, todas las lecturas enseñan lo mismo y un valor por defecto no se puede marcar en una sola. Si después aparecen más demandas del mismo servicio, vuelve a ejecutarlo: añade las nuevas.
      La app pasa `--ready` con el aviso `CHK-CONTRACT-PROVISIONAL`, el front se genera contra mocks, y `feel
      needs` deja el contrato en `API-NEEDS.md` como propuesta para el backend. Cuando llegue el real,
      `/feel-sync-contract` lo sustituye y remapea.

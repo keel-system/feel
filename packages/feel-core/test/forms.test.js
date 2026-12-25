@@ -362,3 +362,27 @@ test('aceptación: sube un archivo y avisa del rechazo del servidor', () => {
   assert.deepEqual(rejected.mocks, [{ operation: 'GET /products/check', status: 409 }]);
   assert.deepEqual(rejected.steps.slice(1).map((s) => Object.keys(s)[0]), ['fill', 'press', 'invalid', 'text']);
 });
+
+test('CHK-EXAMPLE-PARAMS: dos lecturas con parámetros fijos distintos y un solo ejemplo; un ejemplo por caso lo resuelve', () => {
+  const contract = (categories) => CONTRACT.replace(/  \/categories:\n.*\n/, `  /categories:\n    get:\n      operationId: listCategories\n      parameters: [{ name: kind, in: query, schema: { type: string } }]\n      responses: { "200": { description: ok, content: { application/json: { schema: { type: array }, ${categories} } } } }\n`);
+  const page = structuredClone(EDIT);
+  const options = (kind) => ({ operation: 'catalog.listCategories', params: { kind }, value: 'id', label: 'name' });
+  page.sections[0].fields.push(
+    { name: 'indoor', label: 'Interior', widget: 'select', options: options('indoor') },
+    { name: 'outdoor', label: 'Exterior', widget: 'select', options: options('outdoor') }
+  );
+  const ws = formsWorkspace(page);
+  const write = (categories) => fs.writeFileSync(path.join(ws, 'contracts', 'catalog', 'openapi.yaml'), contract(categories));
+
+  write('example: [{ id: c-1, name: Lighting }]');
+  const same = messages(run(ws).warnings, 'CHK-EXAMPLE-PARAMS');
+  assert.equal(same.length, 1, same.join('\n'));
+  assert.match(same[0], /catalog\.listCategories se lee con parámetros distintos \(kind=indoor · kind=outdoor\) y el contrato da un solo ejemplo/);
+
+  // Un ejemplo por caso: nada que avisar. Uno que nombra un parámetro que la operación no tiene, sí.
+  write('examples: { indoor: { x-feel-params: { kind: indoor }, value: [{ id: c-1, name: Lamps }] }, outdoor: { x-feel-params: { kind: outdoor }, value: [{ id: c-2, name: Garden }] } }');
+  assert.deepEqual(messages(run(ws).warnings, 'CHK-EXAMPLE-PARAMS'), []);
+  write('examples: { indoor: { x-feel-params: { kind: indoor }, value: [] }, outdoor: { x-feel-params: { kind: outdoor, shelf: 2 }, value: [] } }');
+  const unknown = messages(run(ws).warnings, 'CHK-EXAMPLE-PARAMS');
+  assert.ok(unknown.some((m) => /listCategories: un ejemplo responde a «shelf»/.test(m)), unknown.join('\n'));
+});

@@ -4,7 +4,8 @@ Monorepo de feel: diseñar una app web sin framework (DSL YAML validado) y gener
 archivo es para trabajar **en el repo**; los workspaces que siembra `feel init` y los proyectos que genera
 `feel-react` llevan su propio `CLAUDE.md`/`AGENTS.md`. Uso de punta a punta: [`README.md`](README.md). Estado de
 los incrementos del generador React: [`PLAN-FEEL-REACT.md`](PLAN-FEEL-REACT.md). Plan del DSL 0.2 (características
-de SPA que faltan, cada una con su soporte en feel-react): [`completed_plans/PLAN-DSL.md`](completed_plans/PLAN-DSL.md). Plan y estado del
+de SPA que faltan, cada una con su soporte en feel-react): [`completed_plans/PLAN-DSL.md`](completed_plans/PLAN-DSL.md). Plan del DSL 0.3 (lo que
+una corrida real dejó sin poder declarar): [`PLAN-DSL-0.3.md`](PLAN-DSL-0.3.md). Plan y estado del
 generador Angular: [`PLAN-FEEL-ANGULAR.md`](PLAN-FEEL-ANGULAR.md). Plan y estado del
 generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md); su recorrido para un
 desarrollador, de punta a punta: [`GUIA-FEEL-EXPO.md`](GUIA-FEEL-EXPO.md).

@@ -136,6 +136,24 @@ sections:
         label: Id antiguo
         widget: input
         disabled: true
+      - name: personalPlan
+        label: Plan personal
+        widget: select
+        options:
+          operation: people.listPlans
+          params:
+            audience: person
+          value: code
+          label: name
+      - name: businessPlan
+        label: Plan de empresa
+        widget: select
+        options:
+          operation: people.listPlans
+          params:
+            audience: business
+          value: code
+          label: name
       - name: terms
         label: Acepto las condiciones
         widget: checkbox

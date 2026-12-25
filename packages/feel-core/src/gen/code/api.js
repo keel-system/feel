@@ -123,21 +123,41 @@ export function byMatchPrecedence(a, b) {
 export function mocksFile(model, service, ops) {
   const file = apiFile(service, 'mocks.gen.ts');
   const handlers = [...ops].sort(byMatchPrecedence).map((op) => {
-    const { status, body } = op.success;
-    const response =
-      body === null
-        ? `new HttpResponse(null, { status: ${status} })`
-        : `HttpResponse.json(${literal(body, '    ')}, { status: ${status} })`;
+    const { status, body, variants = [] } = op.success;
+    const answer = (value, indent) =>
+      value === null ? `new HttpResponse(null, { status: ${status} })` : `HttpResponse.json(${literal(value, indent)}, { status: ${status} })`;
+    if (variants.length) {
+      // The contract gives an example per parameter values (x-feel-params): the most specific one that matches.
+      const when = (params) => `{ ${Object.entries(params).map(([name, value]) => `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : str(name)}: ${str(value)}`).join(', ')} }`;
+      const cases = variants.map((v) => `    if (matches(at, ${when(v.params)})) return ${answer(v.body, '    ')};`);
+      return `  // ${op.method} ${op.path} (${op.operationId})
+  http.${op.method.toLowerCase()}(apiUrl(${str(mockPath(op.path))}), ({ request, params }) => {
+    const at = paramsOf(request, params);
+${cases.join('\n')}
+    return ${answer(body, '    ')};
+  }),`;
+    }
     return `  // ${op.method} ${op.path} (${op.operationId})
   http.${op.method.toLowerCase()}(apiUrl(${str(mockPath(op.path))}), () =>
-    ${response},
+    ${answer(body, '    ')},
   ),`;
   });
+  const byParams = ops.some((op) => op.success.variants?.length)
+    ? `
+/** The parameters of a request, of its path and of its query, to pick the example the contract gives for them. */
+const paramsOf = (request: Request, params: Record<string, unknown>): Record<string, unknown> => ({
+  ...Object.fromEntries(new URL(request.url).searchParams),
+  ...params,
+});
+const matches = (at: Record<string, unknown>, when: Record<string, string>): boolean =>
+  Object.entries(when).every(([name, value]) => String(at[name]) === value);
+`
+    : '';
   return generated(
     file,
     `${HEADER(model.name)}import { http, HttpResponse } from 'msw/http';
 import { apiUrl } from ${str(relativeImport(file, 'src/common/lib/http.ts'))};
-
+${byParams}
 /**
  * Mock of the "${service}" service: answers with the contract examples (or data derived from its
  * schemas). Only the operations the design uses are mocked.

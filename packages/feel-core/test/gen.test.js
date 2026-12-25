@@ -537,3 +537,43 @@ test('byMatchPrecedence deja lo literal antes que el parámetro aunque haya ruta
     assert.ok(sorted.indexOf('/products/search') < sorted.indexOf('/products/{id}'), sorted.join(' '));
   }
 });
+
+test('ejemplos por parámetros (x-feel-params): el contrato los declara, los mocks eligen el que casa y validate avisa', async () => {
+  const { successResponse } = await import('../src/gen/samples.js');
+  const { mocksFile } = await import('../src/gen/code/api.js');
+  const examples = {
+    general: { value: [{ code: 'g', label: 'General' }] },
+    desk: { 'x-feel-params': { kind: 'desk' }, value: [{ code: 'd', label: 'Desk' }] },
+    deskBig: { 'x-feel-params': { kind: 'desk', size: 2 }, value: [{ code: 'd2', label: 'Big desk' }] }
+  };
+  const operation = { responses: { 200: { content: { 'application/json': { examples } } } } };
+  const success = successResponse({}, operation);
+  assert.deepEqual(success.body, [{ code: 'g', label: 'General' }], 'el general es el que no nombra parámetros');
+  // El más concreto primero, y los valores como texto (así llegan en la ruta y en la query).
+  assert.deepEqual(success.variants.map((v) => v.params), [{ kind: 'desk', size: '2' }, { kind: 'desk' }]);
+  assert.equal(successResponse({}, { responses: { 200: { content: { 'application/json': { example: [] } } } } }).variants, undefined);
+
+  // El servidor de mocks: una colección y un detalle, por query y por ruta.
+  const state = createMockState({
+    operations: [
+      { method: 'GET', path: '/options', success },
+      { method: 'GET', path: '/things/{code}', success: { status: 200, body: { name: 'Any' }, variants: [{ params: { code: 'lamp' }, body: { name: 'Lamp' } }] } }
+    ]
+  });
+  const ask = (pathname, query) => mockRespond(state, { method: 'GET', pathname, query }).body;
+  assert.deepEqual(ask('/options', { kind: 'desk' }), [{ code: 'd', label: 'Desk' }]);
+  assert.deepEqual(ask('/options', { kind: 'desk', size: '2' }), [{ code: 'd2', label: 'Big desk' }]);
+  assert.deepEqual(ask('/options', { kind: 'floor' }), [{ code: 'g', label: 'General' }], 'sin ejemplo para él, el general');
+  assert.deepEqual(ask('/options', {}), [{ code: 'g', label: 'General' }]);
+  assert.deepEqual(ask('/things/lamp'), { name: 'Lamp' });
+  assert.deepEqual(ask('/things/pen'), { name: 'Any' });
+
+  // Los mocks del navegador: el handler lee los parámetros de la petición solo si hay ejemplos por parámetros.
+  const op = (id, at, more) => ({ method: 'GET', path: at, operationId: id, success: more });
+  const file = mocksFile({ name: 'shop' }, 'catalog', [op('listOptions', '/options', success), op('listPlain', '/plain', { status: 200, body: [] })]).content;
+  assert.match(file, /const paramsOf = /);
+  assert.ok(file.includes(`if (matches(at, { kind: 'desk', size: '2' })) return HttpResponse.json(`), file);
+  assert.ok(file.indexOf(`size: '2'`) < file.indexOf(`if (matches(at, { kind: 'desk' }))`), 'el más concreto se prueba antes');
+  assert.match(file, /apiUrl\('\/plain'\), \(\) =>/);
+  assert.doesNotMatch(mocksFile({ name: 'shop' }, 'catalog', [op('listPlain', '/plain', { status: 200, body: [] })]).content, /paramsOf/);
+});

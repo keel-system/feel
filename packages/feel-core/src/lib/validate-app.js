@@ -483,6 +483,50 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     for (const page of module.pages.filter((p) => valid.has(p))) pages.set(`${module.name}/${page.name}`, { doc: page, module });
   }
 
+  // Ejemplos por parámetros (x-feel-params): los mocks responden según lo que pide cada lectura. Dos lecturas de la
+  // misma operación con valores fijos distintos, sin un ejemplo para alguno de ellos, reciben la misma respuesta.
+  {
+    const asked = new Map(); // operación → Map(JSON de sus parámetros fijos → dónde)
+    const collect = (node, file) => {
+      if (Array.isArray(node)) return node.forEach((item) => collect(item, file));
+      if (!node || typeof node !== 'object') return;
+      if (typeof node.operation === 'string' && node.params && typeof node.params === 'object') {
+        const fixed = Object.entries(node.params)
+          .filter(([, value]) => parseExpression(value).source === 'literal' && ['string', 'number', 'boolean'].includes(typeof value))
+          .map(([name, value]) => [name, String(value)])
+          .sort(([a], [b]) => a.localeCompare(b));
+        if (fixed.length) {
+          if (!asked.has(node.operation)) asked.set(node.operation, new Map());
+          asked.get(node.operation).set(JSON.stringify(fixed), { params: Object.fromEntries(fixed), file });
+        }
+      }
+      for (const value of Object.values(node)) collect(value, file);
+    };
+    for (const { doc: page } of pages.values()) collect(page.data, page.file);
+    for (const [service, contract] of contracts) {
+      if (contract.error) continue;
+      for (const [operationId, found] of contract.operations) {
+        const { variants = [] } = successResponse(contract.doc, found.operation);
+        const declared = new Set([
+          ...pathParams(found.path),
+          ...[...(contract.doc.paths?.[found.path]?.parameters ?? []), ...(found.operation.parameters ?? [])].map((p) => deref(contract.doc, p)?.name)
+        ]);
+        for (const variant of variants) {
+          const unknown = Object.keys(variant.params).filter((name) => !declared.has(name));
+          if (unknown.length) add('warnings', 'CHK-EXAMPLE-PARAMS', contract.file, `${operationId}: un ejemplo responde a «${unknown.join('», «')}» (x-feel-params), que no es un parámetro de la operación: nunca se elegirá`);
+        }
+        const uses = [...(asked.get(`${service}.${operationId}`)?.values() ?? [])];
+        if (uses.length < 2) continue;
+        const answered = (use) => variants.some((v) => Object.entries(v.params).every(([name, value]) => use.params[name] === value));
+        const same = uses.filter((use) => !answered(use));
+        if (same.length >= 2) {
+          const list = same.map((use) => Object.entries(use.params).map(([k, v]) => `${k}=${v}`).join('&')).join(' · ');
+          add('warnings', 'CHK-EXAMPLE-PARAMS', same[0].file, `${service}.${operationId} se lee con parámetros distintos (${list}) y el contrato da un solo ejemplo: todas enseñarán lo mismo. Añade en ${rel(contract.file)} un ejemplo con x-feel-params por cada uno`);
+        }
+      }
+    }
+  }
+
   const layoutsOf = (moduleName) => {
     const module = modules.find((m) => m.name === moduleName);
     return [...(module?.layouts ?? []), ...model.layouts].filter((l) => valid.has(l));
