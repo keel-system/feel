@@ -59,11 +59,12 @@ function acceptanceOf(files) {
 }
 
 /** `checks` del plan de un generador: `{ fidelity: { <página>: cobertura }, acceptance: { <página>: [casos] } }`. */
-export function checksPlan(model, files) {
+export function checksPlan(model, files, { fidelity = true } = {}) {
   const text = contentOf(files, FIDELITY_PLAN);
   const gate = text ? JSON.parse(text) : null;
   return {
-    fidelity: Object.fromEntries(model.pages.map((page) => [page.id, coverageOf(model, page, gate?.pages.find((e) => e.id === page.id) ?? null)])),
+    // `fidelity: false`: el generador no tiene puerta de fidelidad (una app móvil no se compara con el frame).
+    fidelity: fidelity ? Object.fromEntries(model.pages.map((page) => [page.id, coverageOf(model, page, gate?.pages.find((e) => e.id === page.id) ?? null)])) : null,
     thresholds: gate?.thresholds ?? null,
     acceptance: acceptanceOf(files)
   };

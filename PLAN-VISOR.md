@@ -16,7 +16,7 @@ Ejecuté `feel-angular plan specs/offering --figma` sobre una copia del diseño 
 - **Dice qué archivos habrá, no qué se va a comprobar.** No enseña qué piezas medirá la puerta de fidelidad y a qué ancho, ni qué casos de aceptación saldrán del spec.
 - **No anticipa los desajustes que costaron tokens en `offering`:** el ejemplo del contrato con 3 grupos frente a 7 en el frame, importes de ejemplo distintos de los dibujados, una pestaña sin dibujar.
 - **No separa lo que sale terminado de lo que dibuja el agente.** «3 por resolver» no dice cuánto trabajo es.
-- **`feel-expo plan` no existe**, y el visor sugiere `plan <app>` cuando el comando pide `specs/<app>`.
+- **`feel-expo plan` no existe.**
 - **Etiquetas que se pisan:** seis rótulos «checkbox → frame… solo en Figma» superpuestos sobre el frame.
 
 ## Incrementos
@@ -26,7 +26,7 @@ Ejecuté `feel-angular plan specs/offering --figma` sobre una copia del diseño 
 - **V3 — Qué se comprobará.** La lista de casos de aceptación que el spec genera por página, y lo que no llega a tener caso (un `unsaved` sin salida, una acción pendiente). Hecho: coincide con los `*.accept.gen.ts`.
 - **V4 — Datos frente a diseño.** Con `--figma`, comparar los ejemplos del contrato con los textos del frame de cada sección: número de filas o grupos e importes que el frame dibuja y el ejemplo no trae. Hecho: en `offering` avisa de los 3 grupos frente a 7 y de los importes.
 - **V5 — Trabajo del agente.** Por unidad: secciones que salen terminadas, las `custom` que hay que dibujar, modales y anchos que revisar. Hecho: el recuento coincide con lo que la corrida real tuvo que construir.
-- **V6 — `feel-expo plan`** con el mismo contrato que React y Angular, y corregir el comando que sugiere el visor.
+- **V6 — `feel-expo plan`** con el mismo contrato que React y Angular.
 - **V7 — Legibilidad.** Agrupar rótulos repetidos y evitar que se pisen; avisos de validación junto a la pieza a la que se refieren.
 
 ## Orden y verificación
@@ -50,5 +50,5 @@ Ejecuté `feel-angular plan specs/offering --figma` sobre una copia del diseño 
 | V3 — qué se comprobará | hecho (2026-12-25) | En la misma tarjeta, los casos de aceptación de la página, leídos de los `*.accept.gen.ts` que escribiría `build` (11 en `offering`). Falta decir lo que no llega a tener caso (un `unsaved` sin salida) |
 | V4 — datos frente a diseño | hecho (2026-12-25) | `CHK-FIGMA-DATA` (`lib/figma-data.js`, con `--figma`): por cada sección con lectura y nodo (o modal cuyas secciones no citan el suyo), los textos del frame frente a los del spec y los del ejemplo del contrato. Avisa si ningún dato del ejemplo está en el frame o si el frame dibuja textos que no vienen de ninguno de los dos. En `offering` avisa de las asistencias de viaje que el ejemplo no trae. No compara importes uno a uno: un «$0» del frame frente a un «$30.500» del ejemplo no se avisa |
 | V5 — trabajo del agente | hecho (2026-12-25) | Tarjeta «Trabajo del agente» en la vista Proyecto, por unidad: secciones que salen resueltas, las `custom` que hay que dibujar, frames a comparar, lo marcado por resolver y vistas sembradas. Recuentos, no minutos |
-| V6 — `feel-expo plan` | pendiente | |
+| V6 — `feel-expo plan` | hecho (2026-12-25) | `feel-expo plan <app> [--figma] [--open]` con el mismo contrato de plan: archivos y dueños, sitio de cada página, unidades del agente, por resolver y casos de aceptación (sin puerta de fidelidad: el móvil no se compara con el frame). El visor lo sugiere junto a los otros dos. La evaluación decía que el visor sugería mal el comando: no era cierto, `plan <app>` y `plan specs/<app>` valen los dos |
 | V7 — legibilidad | pendiente | |

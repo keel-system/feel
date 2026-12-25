@@ -55,7 +55,7 @@ export const KNOWN_GENERATORS = {
 };
 
 /** Los generadores con `plan <app>`: enseñan en el visor los archivos del proyecto sin generarlo. */
-export const PLANNERS = ['react', 'angular'].map((tech) => KNOWN_GENERATORS[tech].split('/')[1]);
+export const PLANNERS = ['react', 'angular', 'expo'].map((tech) => KNOWN_GENERATORS[tech].split('/')[1]);
 
 export function isFeelWorkspace(dir) {
   return fs.existsSync(path.join(dir, 'schema', 'app.schema.json'));

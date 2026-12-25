@@ -105,3 +105,24 @@ test('un plan de antes de cambiar el diseño se marca como viejo', () => {
   assert.match(out, /El plan de feel-react es de antes de los últimos cambios del diseño: repítelo con feel-react plan store/);
   assert.match(view(readHtml('store'), '#/proyecto'), /El diseño ha cambiado desde este plan/);
 });
+
+test('el plan dice qué se comprobará y el visor lo enseña: cobertura de la puerta, casos de aceptación y trabajo del agente', () => {
+  for (const app of APPS) {
+    const { checks } = plans[app];
+    const model = loadApp(specDir(app));
+    for (const module of model.modules) {
+      for (const page of module.pages) {
+        const id = `${module.name}/${page.name}`;
+        assert.ok(checks.fidelity[id], `${app} ${id}: sin cobertura de fidelidad`);
+        const cases = checks.acceptance[id] ?? [];
+        const html = view(views[app], `#/${id}`);
+        assert.ok(html.includes('Qué se comprobará'), `${app} ${id}`);
+        // Sin frames descargados (este plan no lleva --figma), la puerta no medirá: el visor lo dice con su motivo.
+        if (!checks.fidelity[id].frame) assert.ok(html.includes('La puerta de fidelidad no medirá esta página'), `${app} ${id}`);
+        if (cases.length) assert.ok(html.includes(`${cases.length} caso(s) de aceptación`), `${app} ${id}`);
+        for (const { title } of cases.slice(0, 3)) assert.ok(html.includes(esc(title)), `${app} ${id}: falta el caso «${title}»`);
+      }
+    }
+    assert.ok(view(views[app], '#/proyecto').includes('Trabajo del agente'), app);
+  }
+});

@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import pc from 'picocolors';
 import { packageVersion } from './lib/assets.js';
 import { build } from './commands/build.js';
+import { plan } from './commands/plan.js';
 
 /** Los errores esperados (app inexistente, proyecto ya generado…) se dicen en una línea, sin traza. */
 const run = (fn) => async (...args) => {
@@ -42,5 +43,13 @@ program
   .option('--accept-unapproved', 'evalúa como lo haría build --accept-unapproved', false)
   .option('--app-id <id>', 'evalúa con ese identificador de la app')
   .action(run((app, options) => build(app, { ...options, check: true })));
+
+program
+  .command('plan')
+  .description('Sin generar nada: enseña en el visor cómo quedará el proyecto (archivos, dueños, lo que queda por resolver y lo que se comprobará)')
+  .argument('[app]', 'specs/<app> o el nombre de la app')
+  .option('--figma', 'pinta también cada página sobre su frame de Figma (FIGMA_TOKEN)', false)
+  .option('--open', 'abre el visor en el navegador', false)
+  .action(run((app, options) => plan(app, options)));
 
 await program.parseAsync();

@@ -104,7 +104,8 @@ El diseño está listo cuando `feel validate tienda --ready` pasa.
 ### 4. Generar el proyecto React
 
 ```bash
-feel-react plan specs/tienda --open         # sin generar: el visor con carpetas, dueños, rutas, accesos y lo que queda por resolver
+feel-react plan specs/tienda --figma --open # sin generar: el visor con todos los frames del diseño, carpetas, dueños, lo que queda
+                                            # por resolver, qué medirá la puerta de fidelidad y qué casos de aceptación saldrán
 feel approve tienda                         # de acuerdo con el visor: si el diseño cambia después, build se detiene y dice qué cambió
 feel-react build specs/tienda --ui vendor   # crea apps/tienda-react/ (pregunta el stack; --defaults no pregunta)
 cd apps/tienda-react
@@ -205,7 +206,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | workspace | `feel validate [--wip\|--ready]` · `feel describe` · `feel preview [--figma]` | Validar y ver el diseño |
 | workspace | `feel contract add\|list\|fake` · `feel needs` | Contratos y demandas al backend |
 | workspace | `/feel-sync-contract <servicio> <origen>` | Sincronizar el diseño con un contrato |
-| workspace | `feel-react plan <app> [--figma] [--open]` | Ver en el visor cómo quedará el proyecto, sin generarlo |
+| workspace | `feel-react plan <app> [--figma] [--open]` (igual `feel-angular plan` y `feel-expo plan`) | Ver en el visor cómo quedará el proyecto y qué se comprobará de él, sin generarlo. Con `--figma`, todos los frames del diseño y la cobertura real de la puerta |
 | workspace | `feel approve [app] [--check]` | Aprobar el plano del visor |
 | workspace | `feel-react check\|build specs/<app> [--refresh] [--prune]` | Generar o actualizar el proyecto |
 | proyecto | `/feel-generate-react` | Completar la interfaz (o resolver `EVOLUTION.md`) |

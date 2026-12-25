@@ -197,7 +197,9 @@ function renderChecks(plans, id) {
   const plan = plans.find((p) => p.checks);
   if (!plan) return '';
   const who = plans.filter((p) => p.checks).map((p) => p.generator).join(', ');
-  const cover = plan.checks.fidelity?.[id];
+  // La puerta de fidelidad es de los generadores web; un plan sin ella (móvil) solo aporta sus casos de aceptación.
+  const gated = plans.find((p) => p.checks?.fidelity);
+  const cover = gated?.checks.fidelity[id];
   const cases = plan.checks.acceptance?.[id] ?? [];
   let fidelity = '';
   if (cover && !cover.frame) fidelity = `<p class="fp-warn">La puerta de fidelidad no medirá esta página. ${esc(cover.reason)}</p>`;
@@ -216,7 +218,7 @@ function renderChecks(plans, id) {
   const acceptance = cases.length
     ? `<details><summary><b>${cases.length} caso(s) de aceptación</b> ${muted('salen del spec y se ejecutan en un navegador contra los mocks')}</summary><ol class="fp-cases">${cases.map((c) => `<li>${esc(c.title)}${c.pending ? ' <span class="fp-need">pendiente</span>' : ''}</li>`).join('')}</ol></details>`
     : '<p class="fp-warn">Ningún caso de aceptación sale del spec de esta página.</p>';
-  return `<section class="fp-build fp-checks"><h3>Qué se comprobará ${muted(esc(who))}</h3><h4>Contra Figma (puerta de fidelidad)</h4>${fidelity}<h4>Funcionamiento</h4>${acceptance}</section>`;
+  return `<section class="fp-build fp-checks"><h3>Qué se comprobará ${muted(esc(who))}</h3>${gated ? `<h4>Contra Figma (puerta de fidelidad${plans.length > 1 ? `: ${esc(plans.filter((p) => p.checks?.fidelity).map((p) => p.generator).join(', '))}` : ''})</h4>${fidelity}` : `<p class="fp-muted">${esc(plan.generator)} no compara la app con el frame: la fidelidad la revisa el agente con las capturas.</p>`}<h4>Funcionamiento</h4>${acceptance}</section>`;
 }
 
 /** El panel «Cómo se construye» de una página: sus decisiones, con su motivo, y dónde queda su código. */
