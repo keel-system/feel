@@ -5,7 +5,7 @@
 // grupo es el navegador del layout en el móvil (D11: pila, pestañas o drawer) y, con pestañas o drawer, cada módulo
 // lleva su propia pila en su subgrupo.
 
-import { childRoutes, humanize, modalPresentation, parseExpression } from '@feel-system/feel-core/gen';
+import { childRoutes, humanize, modalPresentation, motionOf, parseExpression } from '@feel-system/feel-core/gen';
 import { ANALYTICS_GEN_FILE, FEATURES_FILE, featureCode, trackCall } from '@feel-system/feel-react/shared';
 import {
   HEADER,
@@ -146,14 +146,38 @@ export function routeGroups(model) {
     });
 }
 
-function stackLayout(model, { group }) {
+/**
+ * El movimiento (D19) en una pila: pasar de pantalla ya tiene la transición de cada plataforma, unida al gesto de
+ * volver, así que `navigation` no la cambia salvo para quitarla (`none`). Una página que entra distinto lo dice en su
+ * pantalla. `pages`: `[{ page, name, initial }]`; devuelve el JSX de la pila.
+ */
+function stackMarkup(model, pages) {
+  const motion = motionOf(model);
+  const still = motion && !motion.navigation;
+  const animationOf = (page) => {
+    const own = motion?.pages.find((p) => p.id === page.id);
+    if (own?.source !== 'page') return null;
+    return { fade: 'fade', slide: still ? 'default' : null }[own.enter] ?? (own.enter || still ? null : 'none');
+  };
+  const screens = pages.flatMap(({ page, name, initial }) => {
+    const animation = animationOf(page);
+    const options = [initial ? 'headerLeft: ({ tintColor }) => <DrawerButton tintColor={tintColor} />' : null, animation ? `animation: '${animation}'` : null].filter(Boolean);
+    return options.length ? [`      <Stack.Screen name=${JSON.stringify(name)} options={{ ${options.join(', ')} }} />`] : [];
+  });
+  const open = `<Stack${still ? " screenOptions={{ animation: 'none' }}" : ''}`;
+  return screens.length ? `${open}>\n${screens.join('\n')}\n    </Stack>` : `${open} />`;
+}
+
+function stackLayout(model, { group, modules }) {
+  const pages = modules.flatMap(({ module, pages: own }) => own.map((page) => ({ page, name: `(${module})/${routeName(page)}` })));
+  const stack = stackMarkup(model, pages);
   return generated(
     `${ROUTES_DIR}/(${group})/_layout.tsx`,
     `${HEADER(model.name)}import { Stack } from 'expo-router';
 
 /** Pages of the "${group}" layout of the design, stacked with a native header (mobile.navigation: stack). */
 export default function ${pascal(group)}Layout() {
-  return <Stack />;
+  return ${stack.includes('\n') ? `(\n    ${stack}\n  )` : stack};
 }
 `
   );
@@ -231,15 +255,11 @@ ${screens.join('\n')}
 }
 
 /** La pila de un módulo dentro de pestañas o drawer: empieza en su página de la navegación (también al abrir un enlace a otra). */
-function moduleStack(model, { layout, navigation }, { module, initial }) {
+function moduleStack(model, { layout, navigation }, { module, pages, initial }) {
   const file = `${moduleGroupDir(layout, module)}/_layout.tsx`;
   const drawer = navigation.kind === 'drawer' && initial;
   const settings = initial ? `\nexport const unstable_settings = { initialRouteName: ${str(routeName(initial))} };\n` : '';
-  const body = drawer
-    ? `    <Stack>
-      <Stack.Screen name=${JSON.stringify(routeName(initial))} options={{ headerLeft: ({ tintColor }) => <DrawerButton tintColor={tintColor} /> }} />
-    </Stack>`
-    : '    <Stack />';
+  const body = `    ${stackMarkup(model, pages.map((page) => ({ page, name: routeName(page), initial: drawer && page === initial })))}`;
   return generated(
     file,
     `${HEADER(model.name)}import { Stack } from 'expo-router';

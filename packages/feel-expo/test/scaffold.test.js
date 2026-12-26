@@ -147,3 +147,25 @@ test('appId: valida el de --app-id y propone uno provisional', () => {
   assert.deepEqual(appIdOf({ app: 'my-shop' }), { appId: 'dev.feel.myshop', placeholder: true });
   assert.deepEqual(appIdOf({ saved: placeholderAppId('store'), app: 'store' }), { appId: 'dev.feel.store', placeholder: true });
 });
+
+test('movimiento (D19): cada plataforma conserva la suya; solo cambia una página que entra distinto o una app sin transición', async () => {
+  const stackOf = async (motion, enter) => {
+    const own = fixtureWorkspace();
+    edit(path.join(own, 'specs', 'store', 'app.feel.yaml'), (a) => {
+      a.motion = motion;
+    });
+    edit(path.join(own, 'specs', 'store', 'modules', 'catalog', 'pages', 'product-detail.page.feel.yaml'), (p) => {
+      if (enter) p.motion = { enter, why: 'x' };
+      else delete p.motion;
+    });
+    const emitted = await scaffoldApp(buildAppModel({ root: own, appDir: path.join(own, 'specs', 'store') }), { stack: { appId: 'com.example.store' } });
+    return emitted.find((f) => f.path === 'src/app/(main)/(catalog)/_layout.tsx').content;
+  };
+  const subtle = { level: 'subtle', why: 'x' };
+  assert.doesNotMatch(await stackOf(subtle), /animation/);
+  assert.match(await stackOf(subtle, 'fade'), /<Stack\.Screen name="catalog\/\[id\]\/index" options=\{\{ animation: 'fade' \}\} \/>/);
+  assert.match(await stackOf(subtle, 'none'), /name="catalog\/\[id\]\/index" options=\{\{ animation: 'none' \}\}/);
+  const still = await stackOf({ ...subtle, navigation: 'none' }, 'slide');
+  assert.match(still, /<Stack screenOptions=\{\{ animation: 'none' \}\}>/);
+  assert.match(still, /name="catalog\/\[id\]\/index" options=\{\{ animation: 'default' \}\}/);
+});
