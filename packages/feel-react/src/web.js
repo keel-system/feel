@@ -1,0 +1,12 @@
+// `@feel-system/feel-react/web`: las vistas de React que valen en cualquier generador web con componentes de React, además de
+// lo de `shared.js` (hooks, datos y estado, que no dependen de la plataforma). Un generador que las usa pasa su
+// plataforma (`{ ...WEB, router }`) a `pageHook` y `pageView`: el router es suyo, con la API de TanStack Router.
+//
+// No están aquí el arranque, las rutas, las guardas ni los layouts: los escribe cada generador. Lo vigila
+// test/shared.test.js.
+
+export { catalog, commonFiles } from './scaffold/common.js';
+export { sectionFiles } from './scaffold/sections.js';
+export { OFFLINE_BANNER_FILE, ONLINE_FILE, errorsFiles } from './scaffold/errors.js';
+export { LOCALE_SELECT_FILE } from './scaffold/i18n.js';
+export { pageComponent, pageFile } from './scaffold/render.js';

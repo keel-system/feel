@@ -260,7 +260,7 @@ const objProps = (props) => `{ ${Object.entries(props).map(([k, v]) => `${k}: ${
 /**
  * Las piezas de la vista sembrada que cambian con la plataforma (`platform.view`): el evento de pulsar, los enlaces,
  * el botón de enviar, los filtros, el enlace de una fila, el marco de la página y cómo se pinta un modal. Esta es la
- * de la web (TanStack Router, HTML); feel-expo da la suya. Cada método devuelve líneas o texto de JSX y añade sus
+ * de la web (HTML y el Link del router de la plataforma); feel-expo da la suya. Cada método devuelve líneas o texto de JSX y añade sus
  * importaciones a `view.imports`.
  */
 const WEB_VIEW = {
@@ -269,7 +269,7 @@ const WEB_VIEW = {
   /** Un enlace con aspecto de botón (navigate, open de un modal con route): `target` es el objeto del enlace. */
   link(view, target, props, label) {
     view.imports.add('src/common/components/button/button.variants.ts', 'buttonVariants');
-    view.imports.add('@tanstack/react-router', 'Link');
+    view.imports.add(view.router, 'Link');
     return [`<Link {...${target}} className={buttonVariants(${objProps(props)})}>`, `  ${label}`, '</Link>'];
   },
   /** Un enlace externo (kind: link). */
@@ -283,7 +283,7 @@ const WEB_VIEW = {
   formActions: (buttons) => `actions={\n${buttons}\n      }`,
   /** El prop `rowLink` de una colección: el título de cada elemento lleva a `section.rowLink(row)`. */
   rowLink(view) {
-    view.imports.add('@tanstack/react-router', 'Link');
+    view.imports.add(view.router, 'Link');
     return 'rowLink={(row, content) => (\n        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">\n          {content}\n        </Link>\n      )}';
   },
   filters: (section, view, indent) => filtersJsx(section, view, indent),
@@ -301,6 +301,9 @@ ${body}    </section>`,
   /** Lo que el comentario de la vista dice que la regenera. */
   generator: 'feel-react'
 };
+
+/** El módulo del Link de las vistas: el del router de la plataforma. */
+const linkModule = (platform) => (platform?.router ?? WEB.router).module;
 
 const viewOf = (ctx) => ctx.platform?.view ?? WEB_VIEW;
 
@@ -605,7 +608,7 @@ function customStub(ctx, section, info) {
 }
 `;
   if (info) {
-    const view = { imports: new Imports(file), opensIn: opensModal(page), modalType: localModals(page).map((m) => str(m.id)).join(' | ') };
+    const view = { imports: new Imports(file), router: linkModule(ctx.platform), opensIn: opensModal(page), modalType: localModals(page).map((m) => str(m.id)).join(' | ') };
     view.imports.add(pageHookFile(page), hookName(section));
     view.imports.add('src/common/sections/section.tsx', 'Section');
     const attrs = [];
@@ -667,7 +670,8 @@ export function pageView(model, page, hooks, { platform = WEB, file = pageFile(p
   const V = viewOf(ctx);
   const infoOf = hooksInfo(hooks);
   const opensIn = opensModal(page);
-  const view = { imports, opensIn };
+  // `router`: de dónde sale el Link de la vista; otra plataforma web da el suyo, con la misma API.
+  const view = { imports, opensIn, router: linkModule(platform) };
   const sections = pageSections(page);
   const modals = page.spec.modals ?? [];
   const routed = new Map(childRoutes(page).filter((c) => c.kind === 'modal').map((c) => [c.id, `${camelCase(c.id)}Modal`]));

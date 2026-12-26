@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.js",
     "./shared": "./src/shared.js",
+    "./web": "./src/web.js",
     "./package.json": "./package.json"
   },
   "scripts": {

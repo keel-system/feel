@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { buildAppModel } from '@feel-system/feel-core/gen';
 import * as shared from '@feel-system/feel-react/shared';
+import * as web from '@feel-system/feel-react/web';
 import { scaffoldApp } from '../src/scaffold/index.js';
 import { fixtureWorkspace } from './helpers.js';
 
@@ -103,4 +104,22 @@ test('shared: sin plataforma, pageHook y pageView emiten lo mismo que feel-react
     assert.equal(view.content, react.get(view.path), view.path);
   }
   for (const file of shared.rebrand(shared.pageSupportFiles(model), model.name, 'feel-react')) assert.equal(file.content, react.get(file.path), file.path);
+});
+
+// Otra plataforma web (páginas servidas): las mismas vistas, con su router.
+test('web: las vistas toman el Link del router de la plataforma y conservan sus anclas', () => {
+  const platform = { ...shared.WEB, router: { ...NATIVE_PAGES.router, module: 'src/common/navigation/router.tsx' } };
+  let links = 0;
+  for (const page of model.pages) {
+    const { hooks } = shared.pageHook(model, page, { platform });
+    const view = shared.pageView(model, page, hooks, { platform }).content;
+    assert.doesNotMatch(view, /@tanstack\/react-router/, page.id);
+    assert.match(view, /data-feel-section=/, page.id);
+    if (/import \{ Link \} from '\.\.\/\.\.\/\.\.\/\.\.\/common\/navigation\/router';/.test(view)) links++;
+  }
+  assert.ok(links > 0, 'alguna página enlaza');
+});
+
+test('web: los componentes y las secciones no dependen del router', () => {
+  for (const file of [...web.commonFiles(model), ...web.sectionFiles()]) assert.doesNotMatch(file.content, /@tanstack\/react-router/, file.path);
 });
