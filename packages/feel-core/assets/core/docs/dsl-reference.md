@@ -169,6 +169,48 @@ archivo, `CHK-FIGMA-FILE`.
 `feel describe <app> --frames` lista, por archivo, los frames que el spec ya cita (páginas, layouts, regiones,
 modales, secciones, acciones) y los descartados: lo que una entrega nueva no tiene que volver a inventariar.
 
+### Movimiento (`motion`)
+
+Qué se anima en la app, como intención: las duraciones, las curvas y el código los pone el generador, iguales en todas
+las tecnologías. Lo propone `/feel-motion`. Sin declararlo solo se mueve lo que ya traen los componentes de la librería
+(modales, menús, avisos, botones), que no se declara (DSL 0.3).
+
+```yaml
+# app.feel.yaml
+motion:
+  level: subtle                  # none | subtle (recomendado) | expressive
+  navigation: fade               # none | fade | slide; sin declarar: fade con subtle, slide con expressive
+  why: Que se note que se ha cambiado de página
+```
+
+```yaml
+# una página que entra de otra forma
+motion: { enter: slide, why: Se entra en la ficha de un producto }
+sections:
+  - id: shipping-address
+    type: form
+    visible: { when: form.delivery, eq: home }
+    motion: { enter: fade, why: Aparece al elegir envío a domicilio }
+  - id: summary
+    type: detail
+    motion: { shared: order-summary, why: Es el mismo resumen en todos los pasos }
+```
+
+| Clave | Qué hace |
+|---|---|
+| `level` | `subtle`: 200 ms al entrar y 100 al salir. `expressive`: 300 y 150, con más recorrido. `none`: se decidió no añadir nada. |
+| `navigation` | Cómo entra una página al navegar. La cabecera y el menú no se mueven. Cambiar de filtro, de pestaña o abrir un modal con dirección propia no es navegar. |
+| `enter` (página) | Esta página entra distinto, se llegue desde donde se llegue. |
+| `enter` (sección) | Cómo entra una sección que aparece **después** que su página: la que tiene `visible` o vive en una pestaña. |
+| `shared` (sección) | El mismo nombre en una sección de otra página: al navegar entre las dos va de un sitio al otro. |
+| `why` | Qué función cumple. Sin ella, `CHK-MOTION-WHY`. |
+
+En una app móvil (`feel-expo`), pasar de pantalla ya tiene la transición de cada plataforma, unida al gesto de volver: solo
+la cambian `none` y el `enter` de una página. El `motion` de una sección es, por ahora, solo de la web.
+
+Quien pide a su sistema menos movimiento no ve ninguna de estas transiciones. El movimiento de una sección se aplica por
+su `id`: dos páginas con una sección del mismo `id` tienen que declarar el mismo (`CHK-MOTION-ID`).
+
 ### Fidelidad visual (`fidelity`)
 
 El front generado lleva una puerta de fidelidad (`npm run design:fidelity`). Compara cada página con su frame de
@@ -1006,6 +1048,11 @@ Es un derivado: se regenera y no se edita.
 | `CHK-STATE` | error / aviso | DSL 0.2: dos estados con el mismo id a la vista de una página (error); un `badge` que no es un número o un literal de `value` que no es del tipo de su campo (aviso). |
 | `CHK-STATE-SERVER` | aviso | DSL 0.2: un objeto del `shape` de un estado tiene los campos de la respuesta de una lectura del contrato: eso es de la caché de esa lectura, no del estado de cliente. |
 | `CHK-DSL-VERSION` | aviso | La app usa algo de una versión del DSL posterior a la que declara (fragmentos o `state`, de 0.2, con `feel: "0.1"`; `options.default`, de 0.3, con `feel: "0.2"`): `feel migrate`. |
+| `CHK-MOTION-WHY` | aviso | DSL 0.3: un `motion` sin `why`: si no cumple una función, no se anima. |
+| `CHK-MOTION-EXCESS` | aviso | DSL 0.3: movimiento que sobra: una sección con `enter` que está desde que se abre la página, más de dos que entran a la vez, `enter` y `shared` juntos, o `motion` dentro de un modal. |
+| `CHK-MOTION-SHARED` | error / aviso | DSL 0.3: dos secciones de una página con el mismo `shared` (error: anulan la transición) o un nombre que solo está en una página (aviso: no une nada). |
+| `CHK-MOTION-ID` | error | DSL 0.3: dos secciones con el mismo `id` y distinto movimiento: se aplica por el `id`, así que cambia uno. |
+| `CHK-MOTION-OFF` | aviso | DSL 0.3: una página o una sección declara `motion` y la app no se mueve (sin `motion`, o con `level: none`). |
 | `CHK-FIGMA-NODE` | aviso | `reference.figma` es la URL del archivo, no la de un frame (falta `node-id`). |
 | `CHK-FIGMA-FILE` | aviso | `reference.figma` apunta a un archivo que no es de la app (ni `design.figma` ni `design.files`). |
 | `CHK-FIGMA-DUP` | aviso | Dos páginas, o dos layouts, citan el mismo frame (una página y un layout sí pueden compartirlo). |

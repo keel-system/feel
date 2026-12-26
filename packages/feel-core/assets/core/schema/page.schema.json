@@ -56,6 +56,16 @@
         }
       ]
     },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enter"],
+      "description": "DSL 0.3: esta página entra de otra forma que las demás (motion.navigation de la app).",
+      "properties": {
+        "enter": { "$ref": "./common.schema.json#/definitions/motionEffect" },
+        "why": { "$ref": "./common.schema.json#/definitions/motionWhy" }
+      }
+    },
     "description": {
       "type": "string"
     },
@@ -224,6 +234,23 @@
       "properties": {
         "id": {
           "$ref": "./common.schema.json#/definitions/name"
+        },
+        "motion": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "DSL 0.3: el movimiento de una sección que aparece después que su página (enter) o que sigue en otra (shared).",
+          "properties": {
+            "enter": {
+              "$ref": "./common.schema.json#/definitions/motionEffect",
+              "description": "Cómo entra cuando se cumple su visible o se abre su pestaña."
+            },
+            "shared": {
+              "$ref": "./common.schema.json#/definitions/name",
+              "description": "El mismo nombre en una sección de otra página: al navegar entre las dos, va de un sitio al otro en vez de desaparecer."
+            },
+            "why": { "$ref": "./common.schema.json#/definitions/motionWhy" }
+          }
         },
         "feature": {
           "$ref": "./common.schema.json#/definitions/feature"

@@ -20,6 +20,13 @@ function stable(value) {
 
 const hashOf = (value) => sha256(stable(value)).slice(0, 16);
 
+/** Sin `motion` (D19): lo dibuja el generador, así que cambiarlo no deja nada que revisar en las vistas. */
+const withoutMotion = ({ motion, ...node }) => {
+  const list = (sections) => sections?.map((s) => (s && typeof s === 'object' ? withoutMotion(s) : s));
+  for (const key of ['tabs', 'modals']) if (Array.isArray(node[key])) node[key] = list(node[key]);
+  return Array.isArray(node.sections) ? { ...node, sections: list(node.sections) } : node;
+};
+
 /** Una sección sin las secciones de sus pestañas: cambiar una pestaña no cambia a su contenedor. */
 const ownSection = (section) =>
   section.tabs ? { ...section, tabs: section.tabs.map(({ sections, ...tab }) => tab) } : section;
@@ -31,7 +38,7 @@ function sectionsOf(spec) {
     for (const section of sections ?? []) {
       if (!section || typeof section !== 'object') continue;
       const here = `${where}sections.${section.id}`;
-      out[here] = { id: section.id, type: section.type ?? null, hash: hashOf(ownSection(section)), ...(section.texts ? { texts: Object.keys(section.texts) } : {}) };
+      out[here] = { id: section.id, type: section.type ?? null, hash: hashOf(ownSection(withoutMotion(section))), ...(section.texts ? { texts: Object.keys(section.texts) } : {}) };
       for (const tab of section.tabs ?? []) walk(tab.sections, `${here}.tabs.${tab.id}.`);
     }
   };
@@ -86,7 +93,7 @@ export function designSnapshot(model) {
           permissions: unlessEmpty(p.permissions),
           layout: p.layout ? `${p.layout.scope}/${p.layout.name}` : null,
           // Cambiar un estado de cliente que usa (D8) cambia la página aunque su spec no cambie.
-          hash: hashOf(p.states?.length ? { spec: p.spec, state: model.state.filter((s) => p.states.includes(s.id) && (s.scope === 'app' || s.module === p.module)) } : p.spec),
+          hash: hashOf(p.states?.length ? { spec: withoutMotion(p.spec), state: model.state.filter((s) => p.states.includes(s.id) && (s.scope === 'app' || s.module === p.module)) } : withoutMotion(p.spec)),
           sections: sectionsOf(p.spec)
         }
       ])

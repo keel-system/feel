@@ -19,6 +19,7 @@ import { conditionComparisons, conditionExpressions, parseCondition } from '../g
 import { STATE_ACTIONS, declaredStates, readState, stateChange, valueType } from '../gen/state.js';
 import { errorPolicy } from '../gen/errors.js';
 import { MAX_TABS, mobileNavigation, showsNavigation } from '../gen/mobile.js';
+import { motionProblems } from '../gen/motion.js';
 import { declaredFeatures, featureOf, trackOf } from '../gen/features.js';
 import { successResponse } from '../gen/samples.js';
 import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
@@ -620,6 +621,15 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) checkStates(layout);
     for (const { doc: page } of pages.values()) check(page, new Set((page.data.reference?.variants ?? []).map((v) => v.width)));
     for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) check(layout, null);
+  }
+
+  // El movimiento (D19): lo que sobra, lo que se anularía y lo que no dice qué función cumple (gen/motion.js).
+  {
+    const files = new Map([...pages].map(([id, { doc: page }]) => [id, page]));
+    for (const p of motionProblems(app.motion, [...files].map(([id, page]) => ({ id, spec: page.data })))) {
+      add(p.level === 'error' ? 'errors' : 'warnings', p.id, p.page ? files.get(p.page).file : model.manifest.file, p.message);
+    }
+    if (app.motion && ['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', model.manifest.file, `usa motion, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
   }
 
   // Ejemplos por parámetros (x-feel-params): los mocks responden según lo que pide cada lectura. Dos lecturas de la

@@ -13,6 +13,15 @@
         }
       }
     },
+    "motionEffect": {
+      "enum": ["none", "fade", "slide"],
+      "description": "none: sin animar · fade: aparece · slide: aparece subiendo un poco."
+    },
+    "motionWhy": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Qué función cumple: orientar, confirmar, mostrar un cambio de estado o suavizar una espera. Sin función, no se anima."
+    },
     "name": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$",

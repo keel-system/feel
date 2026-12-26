@@ -5,6 +5,7 @@ import { loadContract } from '../lib/contracts.js';
 import { coveredFrames, designFiles } from '../lib/coverage.js';
 import { isProvisional } from '../lib/provisional.js';
 import { buildAppModel } from '../gen/model.js';
+import { motionSections } from '../gen/motion.js';
 
 const STATUS = { ready: pc.green('ready'), review: pc.yellow('review'), draft: pc.dim('draft') };
 const SOURCE = { page: 'página', module: 'módulo', app: 'app' };
@@ -22,6 +23,15 @@ function pageOperations(page) {
     }
   });
   return [...ops];
+}
+
+/** El movimiento de la app (D19): nivel, cómo se navega y para qué. */
+const motionText = ({ level, navigation, why }) => [level, navigation ? `navegar: ${navigation}` : null, why].filter(Boolean).join(' · ');
+
+/** Lo que declara una página: cómo entra ella y qué secciones entran o continúan. */
+function pageMotionText(page) {
+  const own = page.motion?.enter ? [`entra con ${page.motion.enter}`] : [];
+  return [...own, ...motionSections(page).filter((s) => s.enter || s.shared).map((s) => (s.shared ? `${s.id} continúa (${s.shared})` : `${s.id} entra con ${s.enter}`))].join(', ');
 }
 
 const KIND = { page: 'página', layout: 'layout', region: 'región', modal: 'modal', section: 'sección', action: 'acción', excluded: 'descartado' };
@@ -77,6 +87,8 @@ export function describe(target, { frames = false } = {}) {
   const dash = pc.dim('—');
   console.log(`  home: ${routing.home ?? dash} · login: ${routing.login ?? dash} · notFound: ${routing.notFound ?? dash}`);
 
+  if (app.motion) console.log(`  movimiento: ${motionText(app.motion)}`);
+
   // Cobertura: layout → { scope, uses: Map<módulo, nº páginas> }. Los del módulo tapan a los de la app.
   const coverage = new Map();
   const keyOf = (scope, name) => `${scope}:${name}`;
@@ -125,6 +137,8 @@ export function describe(target, { frames = false } = {}) {
       console.log(`${leaf} ${page.name.padEnd(22)} ${route.padEnd(26)} ${STATUS[p.status ?? 'draft']} · ${ref} · ${layoutText}`);
       const modals = (p.modals ?? []).map((m) => m.id);
       if (modals.length) console.log(pc.dim(`${under}modales: ${modals.join(', ')}`));
+      const moves = pageMotionText(p);
+      if (moves) console.log(pc.dim(`${under}movimiento: ${moves}`));
       const ops = pageOperations(p);
       if (ops.length) console.log(pc.dim(`${under}${ops.join(', ')}`));
     });

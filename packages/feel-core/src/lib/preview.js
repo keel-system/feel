@@ -17,6 +17,7 @@ import path from 'node:path';
 import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
 import { designFiles } from './coverage.js';
 import { parseFigmaUrl } from './figma.js';
+import { MOTION_TIMING, NAVIGATION_EFFECT, motionSections } from '../gen/motion.js';
 import { placeIssues } from './preview-issues.js';
 import { extraShots } from './preview-frames.js';
 import { PROJECT_HASH, esc, moduleFolders, named, pageHash } from './preview-html.js';
@@ -660,6 +661,38 @@ function renderDesignFiles(model, app) {
     .join(' · ')}</p>`;
 }
 
+const MOVES = { fade: 'aparece', slide: 'aparece subiendo' };
+
+/** Qué se mueve en la app y por qué (D19), con una muestra de cada efecto a la duración del nivel elegido. */
+function renderMotion(model) {
+  const motion = model.manifest.data?.motion;
+  if (!motion) return '';
+  const head = `<em class="fp-kind">MOVIMIENTO</em> <b>${esc(motion.level)}</b>`;
+  const timing = MOTION_TIMING[motion.level];
+  if (!timing) return `<p class="fp-motion">${head} · no se añade ninguno${motion.why ? `: ${esc(motion.why)}` : ''}</p>`;
+  const sample = (effect) =>
+    MOVES[effect]
+      ? `<button type="button" class="btn btn-xs" data-move="${effect}" aria-label="Reproducir: ${MOVES[effect]}">▶</button> <span class="fp-move">${MOVES[effect]}</span>`
+      : 'sin animar';
+  const rows = [['Al navegar', motion.navigation ?? NAVIGATION_EFFECT[motion.level], motion.why]];
+  const shared = [];
+  for (const module of model.modules) {
+    for (const page of module.pages) {
+      if (!page.data) continue;
+      const link = `<a class="link" href="${pageHash(module.name, page.name)}">${esc(module.name)}/${esc(page.name)}</a>`;
+      if (page.data.motion) rows.push([`${link} al entrar`, page.data.motion.enter, page.data.motion.why]);
+      for (const s of motionSections(page.data)) {
+        if (s.enter) rows.push([`${link} · ${esc(s.id)} cuando aparece`, s.enter, s.why]);
+        if (s.shared) shared.push([`${link} · ${esc(s.id)}`, `continúa en la página que también tiene «${esc(s.shared)}»`, s.why]);
+      }
+    }
+  }
+  const row = (where, what, why) => `<tr><td>${where}</td><td>${what}</td><td>${why ? esc(why) : '<span class="fp-warn">sin motivo</span>'}</td></tr>`;
+  return `<details class="fp-motion" open style="--fp-enter:${timing.enter}ms;--fp-distance:${timing.distance}rem"><summary>${head} <span class="fp-muted">entrar ${timing.enter} ms · salir ${timing.exit} ms</span></summary>
+    <table class="table table-sm"><thead><tr><th>Dónde</th><th>Qué hace</th><th>Por qué</th></tr></thead><tbody>${rows.map(([a, b, c]) => row(a, sample(b), c)).join('')}${shared.map((r) => row(...r)).join('')}</tbody></table>
+    <p class="fp-muted">Quien pide a su sistema menos movimiento no ve ninguno.</p></details>`;
+}
+
 function renderMap(model, { issuesFor, report, shots, plans }) {
   const app = model.manifest.data ?? {};
   const pages = model.modules.flatMap((m) => m.pages);
@@ -721,6 +754,7 @@ function renderMap(model, { issuesFor, report, shots, plans }) {
       </div>
     </div>
     <progress class="progress progress-success w-full" value="${percent}" max="100"></progress>
+    ${renderMotion(model)}
     <div class="fp-modules">${modules || '<p class="fp-muted">La app aún no tiene módulos.</p>'}</div>
   </div></article>`;
 }
@@ -817,6 +851,11 @@ em{font-style:normal}
 .fp-shot .fp-l-proto{border-style:dashed;animation:none;background:color-mix(in oklab,var(--c) 8%,transparent)}
 .fp-shot .fp-l-proto b{opacity:.85}
 @keyframes fp-pulse{50%{box-shadow:0 0 0 5px color-mix(in oklab,var(--c-cta) 30%,transparent)}}
+.fp-move{display:inline-block}
+.fp-move-fade{animation:fp-fade var(--fp-enter) cubic-bezier(0,0,.2,1)}
+.fp-move-slide{animation:fp-slide var(--fp-enter) cubic-bezier(0,0,.2,1)}
+@keyframes fp-fade{from{opacity:0}}
+@keyframes fp-slide{from{opacity:0;transform:translateY(var(--fp-distance))}}
 .fp-chips{display:flex;flex-wrap:wrap;gap:.3rem}
 .fp-shot .fp-chips{position:absolute;right:.3rem;bottom:.3rem;justify-content:end;max-width:95%}
 .fp-cta{display:inline-flex;gap:.3rem;align-items:center;font-size:.72rem;padding:.15rem .55rem;border-radius:999px;border:1.5px solid var(--c-cta);background:var(--color-base-100,#fff);color:var(--c-cta)}
@@ -882,6 +921,10 @@ document.addEventListener('click', (e) => {
   const target = peers.find((p) => p.closest('.fp-canvas, .fp-modals')) ?? peers[0];
   target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
+for (const button of document.querySelectorAll('[data-move]')) {
+  const name = 'fp-move-' + button.dataset.move;
+  button.addEventListener('click', () => { const text = button.nextElementSibling; text.classList.remove(name); void text.offsetWidth; text.classList.add(name); });
+}
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 for (const box of document.querySelectorAll('[data-layer]')) {
   const key = 'feel-preview-layer-' + box.dataset.layer;

@@ -123,6 +123,23 @@
         }
       }
     },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level"],
+      "description": "DSL 0.3: cuánto se mueve la app (docs/dsl-reference.md, «Movimiento»). Sin declararlo solo se mueve lo que ya traen los componentes. Lo propone /feel-motion.",
+      "properties": {
+        "level": {
+          "enum": ["none", "subtle", "expressive"],
+          "description": "none: decidido que no se añade movimiento · subtle: corto y discreto (lo recomendado) · expressive: más largo y con más recorrido."
+        },
+        "navigation": {
+          "$ref": "./common.schema.json#/definitions/motionEffect",
+          "description": "Cómo entra una página al navegar. Sin declarar: fade con subtle, slide con expressive."
+        },
+        "why": { "$ref": "./common.schema.json#/definitions/motionWhy" }
+      }
+    },
     "routing": {
       "type": "object",
       "additionalProperties": false,

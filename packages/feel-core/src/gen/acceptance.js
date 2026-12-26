@@ -40,6 +40,7 @@ import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { fidelityFiles, frameImageOf } from './fidelity.js';
+import { motionJourney } from './motion.js';
 import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.js';
 import { confirmOf, failurePolicy, unsavedOf } from './errors.js';
 import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
@@ -1822,6 +1823,66 @@ export async function chooseNext(select: Locator) {
 `;
 }
 
+/** La prueba del movimiento declarado: navegar anima poco y breve, y nada con la preferencia de menos movimiento. */
+function motionTest(model, header) {
+  const journey = motionJourney(model);
+  if (!journey) return [];
+  const q = JSON.stringify;
+  const content = `${header}// Motion of the design (motion): brief, and none for who asked their system for less.
+import { expect, test, type Page } from '@playwright/test';
+import { ready } from './adapter';
+import { mocks } from './feel.gen';
+
+/** Goes from one page to another with the menu; returns a reader of what the app has animated since. */
+async function navigate(page: Page) {
+  await page.addInitScript(() => {
+    const seen = new Map<string, number>();
+    const start = document.startViewTransition.bind(document);
+    // Read when the transition is ready, not frame by frame: a busy computer can skip a whole one.
+    document.startViewTransition = (...args: Parameters<typeof start>) => {
+      const transition = start(...args);
+      const look = () => {
+        for (const animation of document.getAnimations()) {
+          const name = animation instanceof CSSAnimation ? animation.animationName : '';
+          if (name.startsWith('feel-')) seen.set(name, Number(animation.effect?.getComputedTiming().endTime));
+        }
+      };
+      transition.ready.then(look, () => undefined);
+      return transition;
+    };
+    Object.assign(window, { feelMotion: () => [...seen] });
+  });
+  await page.goto(${q(journey.from)});
+  await ready(page);
+  await page.getByRole('link', { name: ${q(journey.label)}, exact: true }).first().click();
+  await expect(page).toHaveURL((url) => url.pathname === ${q(journey.to)});
+  await ready(page);
+  return () => page.evaluate(() => (window as unknown as { feelMotion: () => [string, number][] }).feelMotion());
+}
+
+test.describe('motion', () => {
+  test.beforeEach(async () => {
+    await mocks.reset();
+  });
+
+  test('la página entra animada y en menos de medio segundo', async ({ page }) => {
+    const seen = await navigate(page);
+    await expect.poll(async () => (await seen()).map(([name]) => name)).toContain('feel-${journey.enter}-in');
+    for (const [name, duration] of await seen()) expect(duration, name).toBeLessThan(500);
+  });
+
+  test('con movimiento reducido no se anima nada', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const seen = await navigate(page);
+    // Nothing to wait for: longer than any transition takes to start.
+    await page.waitForTimeout(500);
+    expect(await seen()).toEqual([]);
+  });
+});
+`;
+  return [{ path: `${ACCEPT_DIR}/motion.accept.gen.ts`, content }];
+}
+
 /**
  * Archivos de aceptación de un generador, sin cabecera de propiedad propia: `header` es el comentario
  * @generated del generador (JSON no lleva). El generador añade `accept/adapter.ts` y su configuración. `dialect`:
@@ -1849,6 +1910,8 @@ export function acceptanceFiles(model, { header = '', dialect = null } = {}) {
     ...plans
       .filter((plan) => !dialect || casesOf(plan, dialect).length > 0)
       .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect, dialect ? [] : structureCases(model, model.page(plan.page), screens)) })),
+    // El movimiento (D19) se dibuja en la web con las anclas del plano: una plataforma con otro dialecto tiene el suyo.
+    ...(dialect ? [] : motionTest(model, header)),
     { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },
     { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` },
     // La puerta de fidelidad mide el DOM de la web: una plataforma con otro dialecto no la lleva (aún).

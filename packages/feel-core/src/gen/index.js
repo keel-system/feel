@@ -19,5 +19,6 @@ export { actionTextKeys, appTexts, humanize, localizeTexts, mergeTranslation, pa
 export { STATE_ACTIONS, declaredStates, emptyValue, readState, stateChange, stateReferences, stateType, stateValue, statesIn, valueType } from './state.js';
 export { TRACK_EVENT, declaredFeatures, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 export { MAX_TABS, MOBILE_NAVIGATIONS, MODAL_PRESENTATIONS, PUSH_ASKS, layoutKey, mobileNavigation, modalPresentation, pushOf, showsNavigation } from './mobile.js';
+export { MAX_ENTERING, MOTION_EFFECTS, MOTION_LEVELS, MOTION_TIMING, motionJourney, motionOf, motionProblems, motionSections } from './motion.js';
 export { ERROR_KEYS, confirmOf, confirmTexts, unsavedOf, errorPolicy, errorTexts, failurePolicy } from './errors.js';
 export { CONDITION_OPERATORS, alwaysTrue, conditionComparisons, conditionExpressions, evaluateCondition, parseCondition } from './conditions.js';

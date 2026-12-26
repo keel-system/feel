@@ -16,6 +16,7 @@ export * from './i18n.js';
 export * from './imports.js';
 export * from './live.js';
 export * from './mocks.js';
+export * from './motion.js';
 export * from './page.js';
 export * from './paging.js';
 export * from './render.js';
