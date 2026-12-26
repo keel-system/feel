@@ -84,6 +84,28 @@ function nodeOf(model, url) {
 
 const anchorOf = (kind, id, node, origin) => ({ kind, id, box: relative(node.box, origin), images: node.images ?? null, texts: node.texts ?? [] });
 
+const holds = (frame, box) => {
+  const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
+  return x >= frame.x && x <= frame.x + frame.w && y >= frame.y && y <= frame.y + frame.h;
+};
+
+/**
+ * La caja de una región dentro del frame de una página. Un layout cita sus regiones en un solo frame, y las demás
+ * páginas dibujan las suyas en el propio: la región se sitúa como está en el frame que la contiene (`owners`), a la
+ * misma distancia del borde vertical más cercano (un pie va abajo aunque la página mida otra cosa) o de los dos si
+ * ocupa casi todo el alto (una barra lateral). null si ningún frame de ese ancho la contiene: no hay con qué situarla.
+ */
+function regionBox(box, frame, owners) {
+  if (holds(frame, box)) return relative(box, frame);
+  const owner = owners.find((o) => Math.round(o.w) === Math.round(frame.w) && holds(o, box));
+  if (!owner) return null;
+  const at = relative(box, owner);
+  const [height, own] = [Math.round(frame.h), Math.round(owner.h)];
+  const below = own - at.y - at.h;
+  if (at.h > own / 2) return { ...at, h: Math.max(1, height - at.y - below) };
+  return below < at.y ? { ...at, y: height - below - at.h } : at;
+}
+
 /** Las anclas de una página que su vista debe marcar: secciones de primer nivel y regiones con nodo en el frame. */
 export function fidelityAnchors(model, page, urlOf = (reference) => reference?.figma) {
   const own = urlOf(page.spec.reference);
@@ -91,9 +113,13 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
   if (!frame?.png) return [];
   const anchors = [];
   const layout = model.layouts.find((l) => page.layout && l.name === page.layout.name && l.scope === page.layout.scope);
+  const owners = [layout, ...model.pages.map((p) => p.spec)].map((piece) => nodeOf(model, urlOf(piece?.reference))?.box).filter(Boolean);
   const add = (kind, id, url) => {
     const node = nodeOf(model, url);
-    if (node?.box && nodeIdOf(url) !== nodeIdOf(own)) anchors.push(anchorOf(kind, id, node, frame.box));
+    if (!node?.box || nodeIdOf(url) === nodeIdOf(own)) return;
+    const anchor = anchorOf(kind, id, node, frame.box);
+    const box = kind === 'region' ? regionBox(node.box, frame.box, owners) : anchor.box;
+    if (box) anchors.push({ ...anchor, box });
   };
   for (const region of layout?.regions ?? []) add('region', region.id, urlOf(region.reference));
   for (const section of page.spec.sections ?? []) add('section', section.id, urlOf(section.reference));

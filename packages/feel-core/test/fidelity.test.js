@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityFiles, fidelityThresholds, screensPlan } from '../src/gen/index.js';
+import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan } from '../src/gen/index.js';
 import { frameTargets, loadDesignFrames } from '../src/lib/design-frames.js';
 import { appDir, editYaml, feel, pageFile, workspace } from './helpers.js';
 
@@ -669,4 +669,48 @@ test('checksPlan: lo que se comprobará, pieza por pieza y ancho por ancho, sale
     if (saved === undefined) delete process.env.FIGMA_TOKEN;
     else process.env.FIGMA_TOKEN = saved;
   }
+});
+
+test('una región citada en el frame de otra página se sitúa en el de cada una', () => {
+  const ws = workspace();
+  assert.equal(feel(ws, 'add', 'page', 'catalog/about', '--route', '/about').status, 0);
+  editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
+    l.regions = [
+      { id: 'header', type: 'header', reference: { figma: url('1-3') } },
+      { id: 'side', type: 'sidebar', reference: { figma: url('1-5') } },
+      { id: 'content', type: 'outlet' },
+      { id: 'footer', type: 'footer', reference: { figma: url('1-6') } },
+      { id: 'loose', type: 'custom', reference: { figma: url('1-7') } }
+    ];
+  });
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.reference.figma = url('1-2');
+  });
+  editYaml(pageFile(ws, 'catalog', 'about'), (p) => {
+    p.reference = { figma: url('2-2') };
+  });
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const node = (x, y, w, h, extra) => ({ box: { x, y, w, h }, images: 0, texts: [], ...extra });
+  model.designFrames = {
+    nodes: new Map([
+      ['AbC/1-2', node(0, 0, 1440, 2960, { png: 'a' })],
+      ['AbC/2-2', node(1516, 40, 1440, 1344, { png: 'b' })],
+      ['AbC/1-3', node(0, 0, 1440, 95)],
+      ['AbC/1-5', node(0, 95, 200, 2606)],
+      ['AbC/1-6', node(0, 2701, 1440, 259)],
+      ['AbC/1-7', node(9000, 0, 100, 100)]
+    ])
+  };
+  const boxes = (id) => Object.fromEntries(fidelityAnchors(model, model.pages.find((p) => p.id === id)).map((a) => [a.id, a.box]));
+  assert.deepEqual(boxes('catalog/product-list'), {
+    header: { x: 0, y: 0, w: 1440, h: 95 },
+    side: { x: 0, y: 95, w: 200, h: 2606 },
+    footer: { x: 0, y: 2701, w: 1440, h: 259 }
+  });
+  // En otro frame, más bajo: la cabecera arriba, el pie abajo y la barra lateral entre los dos. Lo que no está en ningún frame, no se mide.
+  assert.deepEqual(boxes('catalog/about'), {
+    header: { x: 0, y: 0, w: 1440, h: 95 },
+    side: { x: 0, y: 95, w: 200, h: 990 },
+    footer: { x: 0, y: 1085, w: 1440, h: 259 }
+  });
 });
