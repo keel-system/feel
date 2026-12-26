@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Las corridas de /feel-generate-react en un sandbox de la nube (PLAN-FEEL-REACT.md, R4): `feel-react build` sobre un
-// workspace de diseño real y el agente que compone las vistas, en un sandbox propio, sin ocupar tu equipo. Al terminar,
+// Las corridas de /feel-generate-<generador> en un sandbox de la nube (PLAN-FEEL-REACT.md, R4): `feel-<generador> build`
+// sobre un workspace de diseño real y el agente que compone las vistas, en un sandbox propio, sin ocupar tu equipo. Al terminar,
 // las puertas finales se repiten SIN el agente (judge-run.sh) y lo traído se mide en un scorecard. Una corrida gasta
 // la cuota de la suscripción: se lanza con el visto bueno del usuario. Guía: CORRIDAS-EN-LA-NUBE.md.
 //
-//   node scripts/cloud-runs/cloud-runs.js launch --workspace <dir> --app <app> [--model <id>] [--size medium]
-//        [--ttl 8h] [--setup-only] [--dir <carpeta de corridas>] [--verbose] [--replace]
+//   node scripts/cloud-runs/cloud-runs.js launch --workspace <dir> --app <app> [--generator react|angular|astro]
+//        [--model <id>] [--size medium] [--ttl 8h] [--setup-only] [--dir <carpeta de corridas>] [--verbose] [--replace]
 //   node scripts/cloud-runs/cloud-runs.js status <corrida>
 //   node scripts/cloud-runs/cloud-runs.js watch  <corrida> [--every <min>]   espera al agente, juzga, trae, mide y DETIENE el sandbox
 //   node scripts/cloud-runs/cloud-runs.js fetch  <corrida>                   trae lo que haya (también a medias)
 //   node scripts/cloud-runs/cloud-runs.js score  <corrida>                   rehace scorecard.json y scorecard.md con lo traído
 //   node scripts/cloud-runs/cloud-runs.js remove <corrida>                   borra el sandbox
 //
-// Una CORRIDA es una carpeta (<dir>/<app>-<AAAAMMDD-HHMM>/) con run.json, lo que se sube y, al final, lo traído:
+// Una CORRIDA es una carpeta (<dir>/<app>-<generador>-<AAAAMMDD-HHMM>/) con run.json, lo que se sube y, al final, lo traído:
 // agent.jsonl, los logs, gates.txt y gates/, footprint.txt, project/ y el scorecard.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +24,7 @@ import {
   readJson, resolveBatchDir, sbxCloud, sizeOf, stampedName, timestamp, uploadFiles, writeJson
 } from './lib/sandbox.js';
 import { playwrightVersion } from './nets.js';
+import { runGenerator } from './lib/generators.js';
 import { scorecard, scorecardMarkdown } from './lib/scorecard.js';
 
 const RUN_FILE = 'run.json';
@@ -45,7 +46,7 @@ export const STATE = {
   unreachable: 'unreachable'
 };
 
-export const runSandboxName = (app, stamp) => stampedName(`${PREFIX}-run`, app, stamp);
+export const runSandboxName = (app, generator, stamp) => stampedName(`${PREFIX}-run`, `${app}-${generator}`, stamp);
 
 /** Las entradas de primer nivel de un workspace de diseño que se suben. */
 export function designEntries(workspace) {
@@ -60,17 +61,18 @@ const git = (args) => execFileSync('git', ['-C', REPO_ROOT, ...args], { encoding
 async function launch(options) {
   const workspace = path.resolve(options.workspace ?? '');
   const app = options.app;
+  const generator = runGenerator(options.generator);
   if (!app || !fs.existsSync(path.join(workspace, 'specs', app, 'app.feel.yaml'))) {
     throw new Error(`falta --workspace <dir> --app <app> con specs/<app>/app.feel.yaml (${workspace})`);
   }
   const live = (await sbxCloud(['ls'], { quiet: true, allowFailure: true })).output.split('\n')
     .map((line) => line.trim().split(/\s+/)[0] ?? '')
-    .filter((name) => new RegExp(`^(?:[a-z]+/)?${PREFIX}-run-${app}-\\d{4}$`).test(name));
-  if (live.length && !options.replace) throw new Error(`ya hay una corrida de ${app} viva: ${live.join(', ')} (--replace la borra)`);
+    .filter((name) => new RegExp(`^(?:[a-z]+/)?${PREFIX}-run-${app}-${generator.id}-\\d{4}$`).test(name));
+  if (live.length && !options.replace) throw new Error(`ya hay una corrida de ${app} con ${generator.name} viva: ${live.join(', ')} (--replace la borra)`);
   for (const name of live) await sbxCloud(['rm', '--force', name], { quiet: true, allowFailure: true });
 
   const stamp = timestamp();
-  const runDir = createBatchDir(options.dir ?? DEFAULT_RUNS_DIR, `${app}-${stamp}`);
+  const runDir = createBatchDir(options.dir ?? DEFAULT_RUNS_DIR, `${app}-${generator.id}-${stamp}`);
   console.log(`corrida: ${runDir}`);
   const tree = packWorkingTree(path.join(runDir, 'feel-system.tgz'));
   if (tree.dirty) console.log('AVISO: feel-system tiene cambios sin commitear; viajan, pero la corrida no mide un commit');
@@ -79,6 +81,7 @@ async function launch(options) {
 
   const run = {
     app,
+    generator: generator.id,
     workspace,
     commit: tree.commit,
     commitFull: git(['rev-parse', 'HEAD']),
@@ -86,13 +89,13 @@ async function launch(options) {
     model: options.model ?? 'claude-sonnet-5-5',
     size: sizeOf(options.size ?? 'medium').name,
     ttl: options.ttl ?? '8h',
-    sandbox: runSandboxName(app, stamp),
+    sandbox: runSandboxName(app, generator.id, stamp),
     setupOnly: Boolean(options['setup-only']),
     createdAt: new Date().toISOString(),
     state: STATE.setup
   };
   writeRun(runDir, run);
-  const prefix = `[${app}] `;
+  const prefix = `[${app} ${generator.id}] `;
   try {
     // on-timeout stop: si vence el TTL, el sandbox se detiene y no se pierde el trabajo.
     await createSandbox(run.sandbox, { size: sizeOf(run.size), ttl: run.ttl, onTimeout: 'stop' });
@@ -100,7 +103,7 @@ async function launch(options) {
       [PROVISION_SCRIPT, PROVISION_SCRIPT], [RUN_SCRIPT, RUN_SCRIPT], [JUDGE_SCRIPT, JUDGE_SCRIPT]]);
     await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && bash ${PROVISION_SCRIPT} ${playwrightVersion()}`, { prefix, quiet: !options.verbose });
     const flags = [`--model ${run.model}`, run.setupOnly ? '--setup-only' : ''].filter(Boolean).join(' ');
-    await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && bash ${RUN_SCRIPT} ${app} ${flags}`, { prefix, quiet: !options.verbose });
+    await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && bash ${RUN_SCRIPT} ${app} --generator ${generator.id} ${flags}`, { prefix, quiet: !options.verbose });
     run.state = run.setupOnly ? STATE.ready : STATE.running;
     console.log(`${prefix}${run.setupOnly ? 'preparado (sin agente)' : 'agente en marcha'} en ${run.sandbox}`);
   } catch (err) {
@@ -132,9 +135,9 @@ async function queryRun(run) {
 }
 
 function printRun(run, info = {}) {
-  if (info.error) return console.log(`[${run.app}] ${run.state} (no responde: ${info.error})`);
+  if (info.error) return console.log(`[${run.app} ${run.generator ?? 'react'}] ${run.state} (no responde: ${info.error})`);
   const minutes = minutesBetween(info.startedAt, info.endedAt || new Date().toISOString());
-  console.log(`[${run.app}] ${run.state}${minutes != null ? `, ${minutes} min` : ''}${info.events ? `, ${info.events} eventos` : ''}${info.peakMemoryMb ? `, pico ${info.peakMemoryMb} MB` : ''}`);
+  console.log(`[${run.app} ${run.generator ?? 'react'}] ${run.state}${minutes != null ? `, ${minutes} min` : ''}${info.events ? `, ${info.events} eventos` : ''}${info.peakMemoryMb ? `, pico ${info.peakMemoryMb} MB` : ''}`);
 }
 
 async function status(options) {
@@ -144,12 +147,13 @@ async function status(options) {
 }
 
 async function fetchRun(runDir, run) {
-  const project = `design/apps/${run.app}-react`;
+  const folder = runGenerator(run.generator).project(run.app);
+  const project = `design/apps/${folder}`;
   const packScript = `cd ${REMOTE_WORKSPACE} && FILES=""
 for f in agent.jsonl agent.err agent.start agent.end agent.exit run.log provision.log resources.log judge.log gates.txt gates footprint.txt; do [ -e "$f" ] && FILES="$FILES $f"; done
 if [ -d ${project} ]; then
-  tar -czf /tmp/results.tgz $FILES -C ${REMOTE_WORKSPACE}/design/apps --transform 's,^${run.app}-react,project,' \\
-    --exclude=node_modules --exclude=dist --exclude=dist-accept --exclude=vendor --exclude=test-results --exclude=.git ${run.app}-react
+  tar -czf /tmp/results.tgz $FILES -C ${REMOTE_WORKSPACE}/design/apps --transform 's,^${folder},project,' \\
+    --exclude=node_modules --exclude=dist --exclude=dist-accept --exclude=vendor --exclude=test-results --exclude=.git --exclude=.angular --exclude=.astro ${folder}
 else
   tar -czf /tmp/results.tgz $FILES
 fi`;
@@ -158,11 +162,12 @@ fi`;
 
 function score(runDir) {
   const run = readRun(runDir);
-  const card = { app: run.app, commit: run.commit, dirty: run.dirty, model: run.model, state: run.state, ...scorecard(runDir) };
+  const generator = runGenerator(run.generator);
+  const card = { app: run.app, generator: generator.id, commit: run.commit, dirty: run.dirty, model: run.model, state: run.state, ...scorecard(runDir, { generator: generator.name }) };
   card.agent.minutes = run.agentMinutes ?? null;
   if (card.agent.quota && run.state !== STATE.quotaExhausted) card.state = STATE.quotaExhausted;
   writeJson(path.join(runDir, 'scorecard.json'), card);
-  fs.writeFileSync(path.join(runDir, 'scorecard.md'), scorecardMarkdown(card, `Corrida ${path.basename(runDir)} (${run.app}, feel-system ${run.commit}${run.dirty ? ' + cambios' : ''}, ${run.model})`));
+  fs.writeFileSync(path.join(runDir, 'scorecard.md'), scorecardMarkdown(card, `Corrida ${path.basename(runDir)} (${run.app}, ${generator.name}, feel-system ${run.commit}${run.dirty ? ' + cambios' : ''}, ${run.model})`));
   console.log(`scorecard: ${path.join(runDir, 'scorecard.md')}`);
   return card;
 }
@@ -196,8 +201,8 @@ async function watchRun(runDir, options) {
       run.agentMinutes = minutesBetween(info.startedAt, info.endedAt);
       run.state = STATE.judging;
       writeRun(runDir, run);
-      await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && setsid nohup bash ${JUDGE_SCRIPT} ${run.app} > judge.log 2>&1 < /dev/null & disown`, { quiet: true });
-      console.log(`[${run.app}] el agente terminó (${run.agentExit}); juzgando sin él`);
+      await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && setsid nohup bash ${JUDGE_SCRIPT} ${run.app} ${runGenerator(run.generator).id} > judge.log 2>&1 < /dev/null & disown`, { quiet: true });
+      console.log(`[${run.app} ${run.generator ?? 'react'}] el agente terminó (${run.agentExit}); juzgando sin él`);
     } else if (run.state === STATE.judging && info.judged === 'yes') {
       await fetchRun(runDir, run);
       run.state = STATE.done;
@@ -205,7 +210,7 @@ async function watchRun(runDir, options) {
       writeRun(runDir, run);
       const card = score(runDir);
       await sbxCloud(['stop', run.sandbox], { quiet: true, allowFailure: true });
-      console.log(`[${run.app}] juzgada y traída; sandbox detenido (remove para borrarlo)`);
+      console.log(`[${run.app} ${run.generator ?? 'react'}] juzgada y traída; sandbox detenido (remove para borrarlo)`);
       console.log(`puertas: ${JSON.stringify(card.gates)}`);
       break;
     }
