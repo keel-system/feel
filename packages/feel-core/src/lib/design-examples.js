@@ -14,7 +14,7 @@
 //     (un pie de tarjeta escondido en el frame sigue siendo el nombre del registro);
 //   - el campo de imagen, el primer relleno de imagen visible del registro, que se renderiza a archivo.
 
-import { collectionOf } from '../gen/model.js';
+import { TOTAL_KEYS, collectionOf } from '../gen/model.js';
 import { sampleFromSchema } from '../gen/samples.js';
 import { walkSections } from './app.js';
 import { deref } from './contracts.js';
@@ -255,9 +255,6 @@ export function exampleTargets(model, service) {
   return targets;
 }
 
-/** Nombre de una propiedad total del sobre de una colección (total, count…), que pasa a valer el número de registros. */
-const TOTALS = /^(total|totalCount|totalItems|count|totalElements)$/;
-
 /**
  * Cuerpo de la respuesta con los registros del diseño: el relleno del schema con su colección sustituida.
  */
@@ -268,7 +265,7 @@ export function exampleBody(doc, responseSchemaNode, rows) {
   if (where.path === null) return rows;
   const body = { ...base, [where.path]: rows };
   for (const key of Object.keys(body)) {
-    if (TOTALS.test(key) && typeof body[key] === 'number') body[key] = rows.length;
+    if (TOTAL_KEYS.includes(key) && typeof body[key] === 'number') body[key] = rows.length;
     if (['totalPages', 'pageCount', 'pages'].includes(key) && typeof body[key] === 'number') body[key] = 1;
   }
   return body;

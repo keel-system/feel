@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, downloadName, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
+import { collectionOf, acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, downloadName, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -351,4 +351,17 @@ test('aceptación: acción masiva, descarga y columnas que se muestran', () => {
   assert.deepEqual(find('la columna «Notas» se puede mostrar').steps.slice(1), [{ noColumnheader: 'Notas' }, { columnsMenu: true }, { toggleColumn: 'Notas' }, { columnheader: 'Notas' }]);
   assert.ok(acceptanceLabels(model).includes('columns'));
   assert.equal(downloadName({ filename: 'catalogo', format: 'xlsx' }, { id: 'products' }), 'catalogo.xlsx');
+});
+
+test('el total de registros: el del ejemplo, hasta que algo cambia cuántos hay', () => {
+  const ws = pagedWorkspace();
+  const data = structuredClone(mockData(buildAppModel({ root: ws, appDir: appDir(ws) })));
+  data.operations.find((op) => op.path === '/products' && op.method === 'GET').success.body.total = 35;
+  const state = createMockState(data);
+  const total = () => mockRespond(state, { method: 'GET', pathname: '/products', query: {} }).body.total;
+  assert.equal(total(), 35);
+  state.scenarios.set('GET /products', { empty: true });
+  assert.equal(total(), 0);
+  assert.equal(collectionOf({ items: [], totalElements: 35, totalPages: 3 }).count, 'totalElements');
+  assert.equal(collectionOf({ items: [], totalPages: 3 }).count, null);
 });

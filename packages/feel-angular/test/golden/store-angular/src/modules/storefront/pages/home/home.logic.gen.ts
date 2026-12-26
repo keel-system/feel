@@ -92,6 +92,7 @@ export function injectFeaturedSection() {
       pagination: {
         page: search.featuredPage ?? 1,
         pageCount: data.totalPages,
+        total: data.total,
         onPageChange: (page: number) => {
           void navigateSearch({ search: (prev) => ({ ...prev, featuredPage: page }) });
         },

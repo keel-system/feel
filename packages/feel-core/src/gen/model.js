@@ -802,26 +802,31 @@ function pickLayout(data) {
   };
 }
 
+/** Cómo se llama en un sobre paginado el número de registros de todas las páginas (no el de páginas). */
+export const TOTAL_KEYS = Object.freeze(['total', 'totalItems', 'totalElements', 'totalCount', 'count']);
+
 const COLLECTION_KEYS = ['items', 'data', 'results', 'content', 'records', 'rows'];
 
 /**
  * Dónde está la colección en la respuesta de ejemplo de una operación: el cuerpo entero si es un
  * array (`path: null`) o la propiedad array de un sobre paginado (`{ items, total }` → 'items').
+ * `total` es la propiedad que dice cuántas páginas hay y `count`, la que dice cuántos registros.
  * `row` es un elemento de ejemplo; `found` es false si la respuesta no trae ninguna colección. `envelope` dice
  * si es una colección seguro (un array o un sobre con items, data…): un registro con una lista dentro
  * (tags, variants) también tiene una propiedad array, y para quien espera un registro sigue siéndolo.
  */
 export function collectionOf(body) {
-  if (Array.isArray(body)) return { found: true, path: null, row: body[0] ?? null, total: null, envelope: true };
+  if (Array.isArray(body)) return { found: true, path: null, row: body[0] ?? null, total: null, count: null, envelope: true };
   if (body && typeof body === 'object') {
     const arrays = Object.keys(body).filter((k) => Array.isArray(body[k]));
     const key = COLLECTION_KEYS.find((k) => arrays.includes(k)) ?? arrays[0];
     if (key) {
       const total = ['totalPages', 'pageCount', 'pages'].find((k) => typeof body[k] === 'number') ?? null;
-      return { found: true, path: key, row: body[key][0] ?? null, total, envelope: COLLECTION_KEYS.includes(key) };
+      const count = TOTAL_KEYS.find((k) => typeof body[k] === 'number') ?? null;
+      return { found: true, path: key, row: body[key][0] ?? null, total, count, envelope: COLLECTION_KEYS.includes(key) };
     }
   }
-  return { found: false, path: null, row: null, total: null, envelope: false };
+  return { found: false, path: null, row: null, total: null, count: null, envelope: false };
 }
 
 /**

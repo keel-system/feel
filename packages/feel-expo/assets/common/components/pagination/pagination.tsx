@@ -9,6 +9,8 @@ export interface PaginationProps extends PaginationVariants {
   /** Known total, when the operation returns it; otherwise hasNext decides. */
   pageCount?: number | null;
   hasNext?: boolean;
+  /** Records in all the pages, when the operation returns it: what a "1-12 of 35" reads. */
+  total?: number;
   onPageChange: (page: number) => void;
 }
 

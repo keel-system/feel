@@ -1,7 +1,7 @@
 # Contrato de las apps de prueba de feel-react (`shop` de test/helpers.js y `store` de fixtures/workspace):
 # el de feel-core con respuestas tipadas y las operaciones que necesitan todos los tipos de sección.
 #   - listProducts trae `example`; getProduct no (su mock sale del schema); deleteProduct no tiene cuerpo (204).
-#   - searchProducts devuelve un sobre paginado ({ items, totalPages }) con parámetro `page`.
+#   - searchProducts devuelve un sobre paginado ({ items, total, totalPages }) con parámetro `page`.
 #   - getCatalogStats es un registro de métricas (stats); getSalesByMonth, una serie (chart).
 #   - listCategories alimenta las opciones de un select; listProductReviews, una lista anidada en una pestaña.
 #   - listSubcategories (query `category`) alimenta un select que depende de otro campo del formulario (D2).
@@ -91,6 +91,7 @@ paths:
                 items:
                   - { id: p-1, name: Desk lamp, price: 39.9, categoryId: c-1, featured: true }
                   - { id: p-3, name: Fountain pen, price: 25, categoryId: c-2, featured: false }
+                total: 6
                 totalPages: 3
   /products/check-name:
     get:
@@ -255,9 +256,10 @@ components:
         - { type: object, required: [id], properties: { id: { type: string } } }
     ProductPage:
       type: object
-      required: [items, totalPages]
+      required: [items, total, totalPages]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Product" } }
+        total: { type: integer }
         totalPages: { type: integer }
     ReviewPage:
       type: object

@@ -7,6 +7,8 @@ export interface PageState {
   page: number;
   pageCount?: number | null;
   hasNext?: boolean;
+  /** Records in all the pages, when the operation returns it: what a "1-12 of 35" reads. */
+  total?: number;
   onPageChange: (page: number) => void;
 }
 

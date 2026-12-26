@@ -158,6 +158,7 @@ export const catalogHandlers = [
           featured: false,
         },
       ],
+      total: 6,
       totalPages: 3,
     }, { status: 200 }),
   ),

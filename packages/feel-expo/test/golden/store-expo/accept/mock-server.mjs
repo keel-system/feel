@@ -203,11 +203,16 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
     const { path: at } = collectionPath(sample);
     // Con un ejemplo para estos parámetros, sus filas; si no, las de la colección (con lo creado y lo borrado).
     const rows = variant ? ((at ? sample?.[at] : sample) ?? []) : clone(own.rows);
-    const page = paged(scenario?.empty ? [] : queried(rows, op.query, query), op.query?.page, query);
+    const found = scenario?.empty ? [] : queried(rows, op.query, query);
+    const page = paged(found, op.query?.page, query);
     if (at === null) return json(status, page.rows);
     const out = { ...sample, [at]: page.rows };
     if (op.query?.page?.cursor) setPath(out, op.query.page.cursor, page.next);
     else if (op.query?.page) for (const key of ['totalPages', 'pageCount', 'pages']) if (typeof out[key] === 'number') out[key] = page.pages;
+    // Cuántos registros hay: lo que dice el ejemplo (35, aunque traiga 12) hasta que un filtro, un alta o una baja lo cambia.
+    if (found.length !== ((at ? sample?.[at] : sample) ?? []).length) {
+      for (const key of ['total', 'totalItems', 'totalElements', 'totalCount', 'count']) if (typeof out[key] === 'number') out[key] = found.length;
+    }
     return json(status, out);
   }
   if (verb === 'GET' && scenario?.empty) {

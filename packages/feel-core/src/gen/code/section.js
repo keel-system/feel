@@ -623,6 +623,8 @@ export function sectionLogic(ctx, entry, imports) {
       if (total) lines.push(`pageCount: data${prop(total)}`);
       else if (paging.pageSize) lines.push(`hasNext: rows.length >= ${paging.pageSize}`);
       else lines.push('// TODO(feel): the contract returns no page count: next stays enabled while the page has rows.', 'hasNext: rows.length > 0');
+      // Cuántos registros hay en todas las páginas, si la respuesta lo dice: lo que lee un «1-12 de 35».
+      if (read?.collection.count) lines.push(`total: data${prop(read.collection.count)}`);
       lines.push(`onPageChange: (page: number) => {\n${I}    void navigateSearch({ search: (prev) => ({ ...prev, ${pageKey(section)}: page }) });\n${I}  }`);
       ret.push(`pagination: {\n${lines.map((l) => `${I}  ${l}${l.startsWith('//') ? '' : ','}`).join('\n')}\n${I}}`);
     }

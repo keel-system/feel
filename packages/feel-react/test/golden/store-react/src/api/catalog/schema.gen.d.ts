@@ -234,6 +234,7 @@ export interface components {
         };
         ProductPage: {
             items: components["schemas"]["Product"][];
+            total: number;
             totalPages: number;
         };
         ReviewPage: {
@@ -435,6 +436,7 @@ export interface operations {
                      *           "featured": false
                      *         }
                      *       ],
+                     *       "total": 6,
                      *       "totalPages": 3
                      *     }
                      */
