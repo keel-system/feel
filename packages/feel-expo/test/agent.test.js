@@ -221,6 +221,20 @@ test('feel:check: un custom sin dibujar avisa; con --complete, falla hasta que s
   }
 });
 
+test('feel:check: un texto del diseño que ninguna vista enseña avisa; con --complete, falla', () => {
+  const manifest = read('feel-generated.json');
+  const data = JSON.parse(manifest);
+  const cart = data.snapshot.pages['storefront/cart'];
+  Object.values(cart.sections)[0].texts = ['resultCount'];
+  try {
+    write('feel-generated.json', JSON.stringify(data));
+    assert.match(feelCheck().out, /! texts of the design not shown yet \(1\): storefront\/cart \(lines: resultCount\)/);
+    assert.match(feelCheck('--complete', 'storefront').out, /\[spec-texts\] storefront\/cart: section "lines" does not show "resultCount"/);
+  } finally {
+    write('feel-generated.json', manifest);
+  }
+});
+
 test('las vistas sembradas pasan feel:check con cualquier navegación (semillas sin colores ni clases construidas)', async () => {
   const tabsWs = fixtureWorkspace();
   const spec = path.join(tabsWs, 'specs', 'store', 'app.feel.yaml');

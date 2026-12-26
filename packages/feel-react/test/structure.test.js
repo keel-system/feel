@@ -70,3 +70,22 @@ test('cada desviación del plano tiene su error', () => {
   fs.writeFileSync(path.join(path.dirname(full), 'part.tsx'), `export const part = <div data-feel-section="${section.id}" />;\n`);
   assert.deepEqual(structureErrors(dir), []);
 });
+
+test('spec-texts: un texto del diseño que la vista no enseña avisa y, con --complete, falla', () => {
+  const dir = generate('forms-edge');
+  const check = (...args) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, ['scripts/feel-check.js', ...args], { cwd: dir, encoding: 'utf8' });
+    return { status, out: `${stdout}${stderr}` };
+  };
+  const plan = JSON.parse(fs.readFileSync(path.join(dir, 'accept/structure.gen.json'), 'utf8'));
+  const page = plan.pages.find((p) => p.sections.some((s) => s.texts));
+  const { texts } = page.sections.find((s) => s.texts);
+  assert.deepEqual(texts, ['plansLegend', 'requiredNote']);
+  const plain = check();
+  assert.equal(plain.status, 0, plain.out);
+  assert.match(plain.out, /! texts of the design not shown yet \(1\): .*plansLegend, requiredNote/);
+  assert.match(check('--complete').out, /\[spec-texts\] .*does not show "plansLegend", "requiredNote"/);
+  const view = path.join(dir, page.view);
+  fs.appendFileSync(view, '\nexport const shown = (texts: { plansLegend: string; requiredNote: string }) => texts.plansLegend + texts.requiredNote;\n');
+  assert.doesNotMatch(check('--complete').out, /spec-texts|not shown yet/);
+});

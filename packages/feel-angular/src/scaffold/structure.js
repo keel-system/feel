@@ -35,8 +35,12 @@ export function structureFile(model, files) {
     pages: model.pages.map((page) => {
       const { view, sections } = pagePlan(page, content);
       const ids = new Map();
-      walkSections(page.spec, (section, where) => ids.set(where, section.id));
-      return { id: page.id, dir: path.posix.dirname(view), view, sections: Object.entries(sections).map(([where, piece]) => ({ where, id: ids.get(where), ...piece })) };
+      const texts = new Map();
+      walkSections(page.spec, (section, where) => {
+        ids.set(where, section.id);
+        if (section.texts) texts.set(where, { texts: Object.keys(section.texts) });
+      });
+      return { id: page.id, dir: path.posix.dirname(view), view, sections: Object.entries(sections).map(([where, piece]) => ({ where, id: ids.get(where), ...piece, ...texts.get(where) })) };
     })
   };
   return generated(STRUCTURE_PLAN, `${JSON.stringify(plan, null, 2)}\n`);

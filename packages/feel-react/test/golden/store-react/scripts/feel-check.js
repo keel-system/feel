@@ -18,6 +18,8 @@
 //   evolution      EVOLUTION.md is resolved and deleted (`--evolving`: only a warning, while a run resolves it)
 //   custom         a custom section is drawn, not the seeded stub: a warning, because a project starts with its stubs;
 //                  an error with --complete, the gate of a finished module and of the finished app
+//   spec-texts     every text a section declares in the spec (`texts`) is read by its view: a warning, because a project
+//                  starts with its seeds; an error with --complete
 //   hidden-text    no element is hidden from everyone (sr-only and aria-hidden at once): text nobody sees or
 //                  hears only serves to pass a test; a spec text the design does not show is a design gap
 //   structure      the project is built as the plan the developer saw (accept/structure.gen.json): every view, layout
@@ -278,6 +280,7 @@ for (const file of sources.filter((f) => f.endsWith('.tsx') && !f.startsWith('sr
 
 // ── structure ───────────────────────────────────────────────────────────────────────────────
 const STRUCTURE = 'accept/structure.gen.json';
+const unshown = [];
 if (exists(STRUCTURE)) {
   const plan = JSON.parse(read(STRUCTURE));
   const known = new Set(sources);
@@ -316,6 +319,8 @@ if (exists(STRUCTURE)) {
     for (const section of page.sections) {
       if (!anchored(code, 'section', section.id)) fail('structure', page.view, `section "${section.id}" of the plan (${section.where}) has no element with data-feel-section="${section.id}".`);
       if (section.hook && !new RegExp(`\\b${section.hook}\\b`).test(code)) fail('structure', page.view, `section "${section.id}" does not use its hook ${section.hook}: its data and actions are generated there.`);
+      const unread = (section.texts ?? []).filter((key) => !new RegExp(`\\b${key}\\b`).test(code) && !/\b(?:keys|values|entries)\([^)]*\btexts\b/.test(code));
+      if (unread.length) unshown.push({ file: page.view, section: section.id, keys: unread });
       if (section.file && !known.has(section.file)) fail('structure', `page ${page.id}`, `the component of section "${section.id}" is missing: the plan puts it in ${section.file}.`);
     }
   }
@@ -382,6 +387,13 @@ if (exists('feel-generated.json')) {
   const pending = undrawn.filter((file) => !due.includes(file));
   if (pending.length) console.warn(`! custom sections not drawn yet (${pending.length}): ${pending.join(', ')} — \`npm run feel:check -- --complete\` fails while they are.`);
 }
+
+// ── spec-texts (a warning; an error with --complete) ────────────────────────────────────────
+// The texts a section declares (`texts` of the spec) are what the design shows: a view that reads none of them forgot one.
+const missing = unshown.filter(({ file }) => complete && (!completeModule || moduleOf(file) === completeModule));
+for (const { file, section, keys } of missing) fail('spec-texts', file, `section "${section}" does not show ${keys.map((key) => `"${key}"`).join(', ')}, declared in its texts: take it from its messages. If the data it needs is not in its logic, report it as a gap.`);
+const later = unshown.filter((entry) => !missing.includes(entry));
+if (later.length) console.warn(`! texts of the design not shown yet (${later.length}): ${later.map(({ file, section, keys }) => `${file} (${section}: ${keys.join(', ')})`).join('; ')} — \`npm run feel:check -- --complete\` fails while they are.`);
 
 // ── texts (a warning, never a failure) ──────────────────────────────────────────────────────
 // Text written between a tag and its closing tag (<h2>Orders</h2>). Attributes and symbols (·, —) pass.

@@ -685,7 +685,9 @@ Avisos: `CHK-FIGMA-STATES`.
 
 **`texts`** (DSL 0.3, en cualquier sección): los textos que la sección enseña y que no son de ningún campo, columna
 ni acción (un aviso, una leyenda, la cabecera de una columna propia, un contador), cada uno con su id en camelCase.
-Van al catálogo de textos con los demás, traducidos como ellos, y la vista los toma de ahí en vez de escribirlos:
+Van al catálogo de textos con los demás, traducidos como ellos, y la vista los toma de ahí en vez de escribirlos. El
+`feel:check --complete` del proyecto falla si una vista no usa alguno. Un recuento («{from}-{to} de {total}») sale de
+`pagination.total`, que la lógica generada da si la respuesta lo trae (`total`, `totalItems`, `totalElements`…):
 
 ```yaml
 texts:

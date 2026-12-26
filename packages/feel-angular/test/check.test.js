@@ -73,3 +73,12 @@ test('cada regla tiene su error', () => {
   assert.equal(commented.status, 0, commented.out);
   assert.match(fine.out, /literal text in templates \(1\).*"Pedidos"/);
 });
+
+test('spec-texts: un texto del diseño que la vista no enseña avisa y, con --complete, falla', () => {
+  const dir = appDir(ws, 'forms-edge');
+  assert.match(feelCheck(dir).out, /! texts of the design not shown yet \(1\): .*plansLegend, requiredNote/);
+  assert.match(feelCheck(dir, '--complete').out, /\[spec-texts\] .*does not show "plansLegend", "requiredNote"/);
+  const page = planOf(dir).pages.find((p) => p.sections.some((s) => s.texts));
+  const after = changing(dir, page.view, (text) => `${text}\n// eslint-disable-next-line\nconst shown = (texts: any) => [texts.plansLegend, texts.requiredNote];\n`, () => feelCheck(dir, '--complete'));
+  assert.doesNotMatch(after.out, /spec-texts/);
+});

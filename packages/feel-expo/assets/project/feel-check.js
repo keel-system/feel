@@ -295,6 +295,24 @@ if (exists('feel-generated.json')) {
   if (pending.length) console.warn(`! custom sections not drawn yet (${pending.length}): ${pending.join(', ')} — \`npm run feel:check -- --complete\` fails while they are.`);
 }
 
+// ── spec-texts (a warning; an error with --complete) ────────────────────────────────────────
+// The texts a section declares (`texts` of the spec) are what the design shows: a module that reads none of them forgot one.
+if (exists('feel-generated.json')) {
+  const { snapshot } = JSON.parse(read('feel-generated.json'));
+  const later = [];
+  for (const [id, page] of Object.entries(snapshot?.pages ?? {})) {
+    const module = id.split('/')[0];
+    const code = sources.filter((file) => moduleOf(file) === module && !/\.gen\.tsx?$/.test(file)).map((file) => stripComments(read(file))).join('\n');
+    for (const section of Object.values(page.sections ?? {})) {
+      const keys = (section.texts ?? []).filter((key) => !new RegExp(`\\b${key}\\b`).test(code) && !/\b(?:keys|values|entries)\([^)]*\btexts\b/.test(code));
+      if (!keys.length) continue;
+      if (complete && (!completeModule || completeModule === module)) fail('spec-texts', id, `section "${section.id}" does not show ${keys.map((key) => `"${key}"`).join(', ')}, declared in its texts: take it from its messages. If the data it needs is not in its logic, report it as a gap.`);
+      else later.push(`${id} (${section.id}: ${keys.join(', ')})`);
+    }
+  }
+  if (later.length) console.warn(`! texts of the design not shown yet (${later.length}): ${later.join('; ')} — \`npm run feel:check -- --complete\` fails while they are.`);
+}
+
 // ── texts (a warning, never a failure) ──────────────────────────────────────────────────────
 // Text written between a tag and its closing tag (<h2>Orders</h2>). Attributes and symbols (·, —) pass.
 const literals = sources

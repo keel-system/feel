@@ -31,7 +31,7 @@ function sectionsOf(spec) {
     for (const section of sections ?? []) {
       if (!section || typeof section !== 'object') continue;
       const here = `${where}sections.${section.id}`;
-      out[here] = { id: section.id, type: section.type ?? null, hash: hashOf(ownSection(section)) };
+      out[here] = { id: section.id, type: section.type ?? null, hash: hashOf(ownSection(section)), ...(section.texts ? { texts: Object.keys(section.texts) } : {}) };
       for (const tab of section.tabs ?? []) walk(tab.sections, `${here}.tabs.${tab.id}.`);
     }
   };

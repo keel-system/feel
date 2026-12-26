@@ -67,7 +67,8 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
    and compare them with the frames, in each mode of `tokens.ts` (dark only if the design has it; never add one). This is your own check; the verdict is
    `feel-expo-design-reviewer`'s.
 7. **Gates** for what you touched: `npm run typecheck`, `npm run lint`, `npm run feel:check`
-   (`-- --complete <module>` when your unit finishes its module: no `custom` section is left as its stub), the acceptance of
+   (`-- --complete <module>` when your unit finishes its module: no `custom` section is left as its stub, and every text
+   a section declares in `texts` is shown; a count such as "1-12 of 35" reads `pagination.total`), the acceptance of
    your module and your own tests if any (`npx jest src/test/<module>`). If you changed `src/common`, also the
    acceptance of the modules that use what you changed. Fix your own failures; a failure you cannot fix goes to
    `blockers`.
