@@ -79,6 +79,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D13 — estados con frame | hecho (2026-12-25) | `reference.states` en una sección: nodo, pasos (`open`, `press`, `check`, `fill`) y `part: popup`. La puerta da los pasos (con su pestaña o su modal) y mide la sección o lo que se abre. `CHK-FIGMA-STATES`; `CHK-FIGMA-STATE` ya remite a la clave. Medido en `offering` (copia): el menú abierto del select (0,93) y el formulario con una cobertura elegida (0,97), los dos sin sección `custom` |
 | D16 — textos y confirmaciones | hecho (2026-12-25) | `unsaved` con su propia pregunta (título, mensaje, botones, tono), `texts` en una sección y `tabs[].detail` (texto fijo). En React, Angular y Expo; la aceptación pulsa el botón y lee el título declarados. La sonda `forms-edge` usa las tres: iguales en `parity-check`, con 18 casos de aceptación |
 | D18 — sumar en la lista | hecho (2026-12-26) | `increment` en un `add` con `key`: suma ese campo al del elemento que ya está. En React, Angular y Expo, con `REF-STATE` y `CHK-DSL-VERSION`; la aceptación lo añade dos veces y lee la cantidad. La fixture `store` pasa a 0.3 para usarlo |
+| D19 — movimiento | hecho (2026-12-26) | `motion` en la app (nivel y navegación), en una página (`enter`) y en una sección (`enter`, `shared`), siempre con su `why`; `CHK-MOTION-*`. La skill `/feel-motion` lo propone y el diseñador decide. En React y Angular, una hoja y una función idénticas (`gen/code/motion.js`) sobre View Transitions; regla `motion` en `feel:check` y `accept/motion.accept.gen.ts` con y sin movimiento reducido. En Expo, solo la transición de pantallas. Medido en `store`: 200–310 ms por navegación también con la CPU a un cuarto, sin tareas largas y con CLS 0 |
 | Ajustes de `tienda` | hecho (2026-12-26) | `pagination.total` en la lógica generada (y en los mocks), la regla `spec-texts` de `feel:check`, y las regiones del layout medidas en el frame de cada página. En una copia de `tienda`: fidelidad 16 de 16 (4 páginas fallaban en falso), el pie de 0,57–0,74 a 0,98–0,99, y añadir una unidad a una línea de 3 deja 4 |
 
 ## Decisiones tomadas durante la implementación
@@ -118,3 +119,21 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **`detail` leído no retiene las pestañas.** La lectura no es de suspense: mientras llega, la pestaña va sin su segunda línea. El texto que envuelve al dato vive en el catálogo con `{value}`; el dato se formatea con `formatValue`, como una columna.
 - **Huérfanos:** lo del generador que nadie tocó se borra en cada `--refresh`; una semilla del agente intacta sigue esperando a `--prune`, porque el agente puede contar con ella.
 
+### D19
+
+- **El movimiento vive en una hoja del generador, no en las vistas.** Se apoya en las anclas `data-feel-*`, que `feel:check` ya
+  exige: activarlo o cambiarlo no toca un archivo del agente, y por eso no deja entrada en `EVOLUTION.md`.
+- **Solo se captura la región de la página.** La raíz queda fuera de la transición: la cabecera y el menú siguen vivos. El
+  contenido que entra no recibe clics con el ratón mientras dura (unos 200 ms); es propio de las transiciones de vista.
+- **Exige `:active-view-transition-type`.** Sin él, React fundiría la pantalla entera también al buscar o filtrar; en esos
+  navegadores se cambia de página sin animar (`MOVES_PAGES`).
+- **Cambiar de búsqueda, de pestaña o abrir un modal con dirección no es navegar:** `pageMotion` compara la página, no la URL.
+  Angular captura igualmente y descarta la transición (5–30 ms medidos); React ni la empieza.
+- **El movimiento de una sección va por su `id`,** porque el ancla no lleva la página: dos usos distintos del mismo `id` son
+  `CHK-MOTION-ID` en vez de una animación que aparece donde nadie la pidió.
+- **`shared` une secciones, no filas con su detalle.** Nombrar cada fila de una lista captura una imagen por elemento y pide código
+  en las vistas del agente. Queda fuera hasta que un diseño lo pida.
+- **Un modal no admite `motion`:** ya lo anima la librería, y sus duraciones son fijas en su CSS.
+- **En Expo se respeta la transición de cada plataforma,** unida al gesto de volver: `fade` y `slide` de la app no la cambian;
+  `none` la quita y una página puede pedir `fade` o `none`. `enter` y `shared` de una sección aún no se generan. Sin probar en
+  un dispositivo.

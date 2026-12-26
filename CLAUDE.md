@@ -15,7 +15,7 @@ desarrollador, de punta a punta: [`GUIA-FEEL-EXPO.md`](GUIA-FEEL-EXPO.md).
 
 | Ruta | Qué es |
 |---|---|
-| `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores: modelo, aceptación, mocks, flujos de Maestro), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-sync-contract`) |
+| `packages/feel-core/` | CLI `feel` y el DSL: `src/commands/` (comandos), `src/lib/` (modelo de la app, contratos, validación, provisionales), `src/gen/` (núcleo **neutral** de los generadores: modelo, aceptación, mocks, flujos de Maestro), `assets/core/` (lo que siembra `feel init`), `assets/skills/` (`/feel-design`, `/feel-motion`, `/feel-sync-contract`) |
 | `packages/feel-react/` | Generador React: `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas y nombres), `assets/` (payload del proyecto generado: agentes, skills de la pila, docs, `feel-check.js`), `fixtures/workspace/` (app `store`), `test/golden/store-react/` (lo que se emite para ella) |
 | `packages/feel-angular/` | Generador Angular (22, zoneless, signals), equivalente a feel-react: `src/scaffold/` (un renderizador por artefacto; `logic.js` es el dialecto de `gen/code/section.js`, `router.js` las rutas), `assets/src/common/` (componentes, secciones y librerías que se siembran tal cual), `assets/` (agentes, skills, docs y `feel-check.js` del proyecto generado), `scripts/angular-check.js` y `scripts/parity-check.js` (la misma app en React y en Angular, comparadas), `test/golden/store-angular/`. La fixture es la de feel-react |
 | `packages/feel-expo/` | Generador móvil (Expo SDK 58): `src/scaffold/` (un renderizador por artefacto; `render.js` es el mapa de rutas de Expo Router), `src/lib/stack-catalog.js` (versiones medidas), `src/lib/color.js` (tokens de feel-ui a RGB), `src/scaffold/common.js` (variantes y catálogo de `common`), `assets/common/` (vistas de los componentes y secciones), `src/scaffold/router.js` (superficie de TanStack Router sobre Expo Router para los hooks de página compartidos), `src/scaffold/pages.js` + `view.js` (hooks y vistas de página con la plataforma Expo), `src/scaffold/accept.js` (aceptación web: dialecto móvil, adaptador y Playwright) y `maestro.js` (flujos de `.maestro/`), `src/scaffold/store.js` + `src/lib/png.js` (iconos y splash de partida, ficha de EAS Metadata y lista de cumplimiento de las tiendas), `src/scaffold/push.js` (notificaciones push de `mobile.push`), `src/scaffold/workflows.js` (EAS Workflows de `.eas/workflows/`), `observabilityFiles` en `app.js` (Sentry), `assets/docs/expo/` (ruta de aprendizaje del proyecto generado),
@@ -56,7 +56,8 @@ npm run expo-check -w @feel-system/feel-expo -- --node-modules <proyecto>/node_m
 Con `--keep`, para iterar sin reinstalar (~4 min de `npm install`): copia al proyecto guardado lo que cambie en
 el golden y ejecuta allí `npm run typecheck`, `lint` y `accept`. Su `feel:check` avisará de los archivos
 copiados a mano: es esperado. En feel-expo, `scripts/dump-store.mjs` vuelca el proyecto y `--node-modules` enlaza
-uno ya instalado con el mismo `package.json`. `expo-check` necesita libres los puertos 4317 y 4318.
+uno ya instalado con el mismo `package.json`. `expo-check` necesita libres los puertos 4317 y 4318. A `--node-modules`, la ruta larga:
+con la corta de Windows (`NOMBRE~1`) vitest se carga dos veces y fallan los tests de Angular (`toBeInTheDocument`).
 
 ## Invariantes (los tests los vigilan; no los rodees)
 
