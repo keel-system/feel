@@ -503,7 +503,7 @@ test('customReadOf: qué lee un custom, sin saber quién lo pinta', () => {
 
 test('gen/ es neutral: no nombra frameworks ni librerías de interfaz', () => {
   const dir = path.join(here, '..', 'src', 'gen');
-  const banned = /\b(react|angular|vue|svelte|tailwind|zustand|tanstack|ngrx|jsx|tsx)\b/i;
+  const banned = /\b(react|angular|astro|vue|svelte|tailwind|zustand|tanstack|ngrx|jsx|tsx)\b/i;
   // Los estilos sí son de todos los generadores web: @feel-system/ui es CSS sobre Tailwind (gen/code los explica).
   const styles = /\btailwind\b/gi;
   for (const file of fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js'))) {

@@ -131,5 +131,9 @@ test('aceptación: con las flags de por defecto, al revés y los eventos registr
   assert.ok(code.includes('await expect.poll(() => tracked(page)).toContainEqual(expect.objectContaining({ event: "list_viewed", props: expect.objectContaining({"source":"menu"}) }));'), code);
   const support = files.find((f) => f.path.endsWith('feel.gen.ts')).content;
   assert.ok(support.includes(`localStorage.setItem("shop.features", value)`), support);
+  // Una app servida decide sus flags por petición: la prueba las manda en una cookie.
+  const served = acceptanceFiles(model, { served: { api: '/api', origin: 'http://localhost:4317' } }).find((f) => f.path.endsWith('feel.gen.ts')).content;
+  assert.ok(served.includes(`addCookies([{ name: "shop.features", value: ids.join('.'), url: "http://localhost:4317" }])`), served);
+  assert.doesNotMatch(served, /localStorage/);
   assert.ok(support.includes(`window.addEventListener(name, (event) => store.__feelTracked.push((event as CustomEvent).detail));`), support);
 });

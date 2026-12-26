@@ -180,4 +180,8 @@ test('la aceptación navega por el menú, con y sin movimiento reducido; sin un 
   const code = acceptanceFiles(model(ws)).find((f) => f.path === 'accept/motion.accept.gen.ts').content;
   assert.match(code, /toContain\('feel-fade-in'\)/);
   assert.match(code, /reducedMotion: 'reduce'/);
+  // Entre dos documentos no hay startViewTransition: la transición llega en pagereveal.
+  const served = acceptanceFiles(model(ws), { served: { api: '/api', origin: 'http://localhost:4317' } }).find((f) => f.path === 'accept/motion.accept.gen.ts').content;
+  assert.match(served, /addEventListener\('pagereveal'/);
+  assert.doesNotMatch(served, /startViewTransition/);
 });

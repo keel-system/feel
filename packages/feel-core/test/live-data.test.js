@@ -201,6 +201,9 @@ test('aceptación: sondeo con el reloj, evento del servidor y borrado optimista 
   assert.equal(find('«Publicar» quita la fila al momento y la devuelve si falla'), undefined);
 
   const code = acceptanceFiles(model).find((f) => f.path.endsWith('product-list.accept.gen.ts')).content;
+  // Una app servida pide a su propio servidor, bajo un prefijo.
+  const served = acceptanceFiles(model, { served: { api: '/api', origin: 'http://localhost:4317' } }).find((f) => f.path.endsWith('product-list.accept.gen.ts')).content;
+  assert.match(served, /new RegExp\("\^\/api\/products/);
   assert.match(code, /await page\.clock\.install\(\);/);
   assert.match(code, /await page\.clock\.fastForward\(60000\);/);
   assert.match(code, /await mocks\.emit\("\/events\/products", "message"\);/);

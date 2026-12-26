@@ -1485,7 +1485,7 @@ const scopeOf = (step) => {
  * código, `null` si el paso no tiene sentido en su plataforma (se omite) o `undefined` para el de siempre. `scope` es
  * la expresión de dónde se busca (la página, el diálogo o la fila de un repeater).
  */
-function stepCode(step, dialect = null) {
+function stepCode(step, dialect = null, served = null) {
   const own = dialect?.step?.(step, scopeOf(step));
   if (own !== undefined) return own;
   if (step.goto) return `await page.goto(${q(step.goto)});\n    await ready(page);`;
@@ -1544,7 +1544,7 @@ function stepCode(step, dialect = null) {
   if (step.clock) return `await page.clock.install();`;
   if (step.refetch) {
     // La lectura otra vez: tras el intervalo (el reloj salta) o tras un evento del servidor.
-    const pattern = `^${step.refetch
+    const pattern = `^${served?.api ?? ''}${step.refetch
       .split('/')
       .map((segment) => (/^\{[^}]+\}$/.test(segment) ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
       .join('/')}$`;
@@ -1610,7 +1610,7 @@ function stepCode(step, dialect = null) {
 /** Entrar con una sesión: los permisos solo si los hay (el adaptador los toma como opcionales). */
 const signInCode = (session) => `await signIn(page, ${q(session.roles)}${session.permissions.length ? `, ${q(session.permissions)}` : ''});`;
 
-function caseCode(c, dialect = null) {
+function caseCode(c, dialect = null, served = null) {
   const setup = [
     ...(c.features ? [`await features(page, ${q(c.features)});`] : []),
     ...(c.steps.some((s) => s.tracked) ? ['await recordTracking(page);'] : []),
@@ -1618,7 +1618,7 @@ function caseCode(c, dialect = null) {
     ...(c.session ? [`await mocks.session(${q(c.session)});`] : []),
     ...(c.signIn ? [signInCode(c.signIn)] : [])
   ];
-  const steps = c.steps.map((step) => stepCode(step, dialect)).filter((code) => code !== null);
+  const steps = c.steps.map((step) => stepCode(step, dialect, served)).filter((code) => code !== null);
   const body = [...setup, ...steps].map((line) => `    ${line}`).join('\n');
   return `  test(${q(c.title)}, async ({ page }) => {\n${body}\n  });`;
 }
@@ -1656,8 +1656,8 @@ function structureCases(model, page, screens) {
   ];
 }
 
-function pageTest(plan, header, dialect = null, structure = []) {
-  const cases = [...casesOf(plan, dialect).map((c) => caseCode(c, dialect)), ...structure].join('\n\n');
+function pageTest(plan, header, dialect = null, structure = [], served = null) {
+  const cases = [...casesOf(plan, dialect).map((c) => caseCode(c, dialect, served)), ...structure].join('\n\n');
   // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
@@ -1676,13 +1676,17 @@ ${cases}
 `;
 }
 
-function supportFile(header, { auth = false, app = null, features = false, tracking = false } = {}) {
+function supportFile(header, { auth = false, app = null, features = false, tracking = false, served = null } = {}) {
+  // Una app servida decide sus flags en el servidor, por petición: van en una cookie; si no, en el almacenamiento.
+  const setFlags = served
+    ? `await page.context().addCookies([{ name: ${q(featuresStorageKey(app))}, value: ids.join('.'), url: ${q(served.origin)} }]);`
+    : `await page.addInitScript((value) => localStorage.setItem(${q(featuresStorageKey(app))}, value), JSON.stringify(ids));`;
   const flags = features
     ? `
 
 /** The feature flags on for this test, set before the app loads (they win over the build's). */
 export async function features(page: Page, ids: string[]) {
-  await page.addInitScript((value) => localStorage.setItem(${q(featuresStorageKey(app))}, value), JSON.stringify(ids));
+  ${setFlags}
 }`
     : '';
   const events = tracking
@@ -1823,21 +1827,8 @@ export async function chooseNext(select: Locator) {
 `;
 }
 
-/** La prueba del movimiento declarado: navegar anima poco y breve, y nada con la preferencia de menos movimiento. */
-function motionTest(model, header) {
-  const journey = motionJourney(model);
-  if (!journey) return [];
-  const q = JSON.stringify;
-  const content = `${header}// Motion of the design (motion): brief, and none for who asked their system for less.
-import { expect, test, type Page } from '@playwright/test';
-import { ready } from './adapter';
-import { mocks } from './feel.gen';
-
-/** Goes from one page to another with the menu; returns a reader of what the app has animated since. */
-async function navigate(page: Page) {
-  await page.addInitScript(() => {
-    const seen = new Map<string, number>();
-    const start = document.startViewTransition.bind(document);
+/** Cómo lee la prueba del movimiento lo que se anima al cambiar de página, dentro del mismo documento y entre dos. */
+const TRANSITIONS = `    const start = document.startViewTransition.bind(document);
     // Read when the transition is ready, not frame by frame: a busy computer can skip a whole one.
     document.startViewTransition = (...args: Parameters<typeof start>) => {
       const transition = start(...args);
@@ -1849,7 +1840,36 @@ async function navigate(page: Page) {
       };
       transition.ready.then(look, () => undefined);
       return transition;
-    };
+    };`;
+const SERVED_TRANSITIONS = `    // Another page is another document: its transition arrives in pagereveal, already in the new one.
+    window.addEventListener('pagereveal', (event) => {
+      const { viewTransition } = event as unknown as { viewTransition: ViewTransition | null };
+      const look = () => {
+        for (const animation of document.getAnimations()) {
+          const name = animation instanceof CSSAnimation ? animation.animationName : '';
+          if (name.startsWith('feel-')) seen.set(name, Number(animation.effect?.getComputedTiming().endTime));
+        }
+      };
+      viewTransition?.ready.then(look, () => undefined);
+    });`;
+
+/** La prueba del movimiento declarado: navegar anima poco y breve, y nada con la preferencia de menos movimiento. */
+function motionTest(model, header, served = null) {
+  const journey = motionJourney(model);
+  if (!journey) return [];
+  const q = JSON.stringify;
+  // En una app servida la otra página es otro documento: su transición llega en `pagereveal`, no en startViewTransition.
+  const watch = served ? SERVED_TRANSITIONS : TRANSITIONS;
+  const content = `${header}// Motion of the design (motion): brief, and none for who asked their system for less.
+import { expect, test, type Page } from '@playwright/test';
+import { ready } from './adapter';
+import { mocks } from './feel.gen';
+
+/** Goes from one page to another with the menu; returns a reader of what the app has animated since. */
+async function navigate(page: Page) {
+  await page.addInitScript(() => {
+    const seen = new Map<string, number>();
+${watch}
     Object.assign(window, { feelMotion: () => [...seen] });
   });
   await page.goto(${q(journey.from)});
@@ -1888,9 +1908,10 @@ test.describe('motion', () => {
  * @generated del generador (JSON no lleva). El generador añade `accept/adapter.ts` y su configuración. `dialect`:
  * cómo se escriben los pasos en una plataforma cuyas vistas no son las de la web (ver `stepCode`), qué casos no
  * tienen equivalente en ella (`skipCase`), qué más exporta su adaptador (`adapter`) y el ancho de sus capturas
- * (`screenWidth`). Sin él, la web de siempre.
+ * (`screenWidth`). Sin él, la web de siempre. `served` ({ api, origin }): la app se sirve página a página desde un
+ * servidor propio, que pide a la API por el navegador bajo el prefijo `api`; `origin` es su dirección en las pruebas.
  */
-export function acceptanceFiles(model, { header = '', dialect = null } = {}) {
+export function acceptanceFiles(model, { header = '', dialect = null, served = null } = {}) {
   const plans = acceptancePlan(model);
   const width = dialect?.screenWidth ?? DEFAULT_SCREEN_WIDTH;
   const server = fs.readFileSync(path.join(here, 'mock-server.js'), 'utf8');
@@ -1902,16 +1923,17 @@ export function acceptanceFiles(model, { header = '', dialect = null } = {}) {
         auth: Boolean(model.auth?.signIn),
         app: model.name,
         features: plans.some((plan) => plan.cases.some((c) => c.features)),
-        tracking: plans.some((plan) => plan.cases.some((c) => c.steps.some((s) => s.tracked)))
+        tracking: plans.some((plan) => plan.cases.some((c) => c.steps.some((s) => s.tracked))),
+        served
       }) + (dialect ? '' : STRUCTURE_SUPPORT)
     },
     { path: `${ACCEPT_DIR}/mock-server.mjs`, content: `${header}${server}` },
     { path: `${ACCEPT_DIR}/mocks.gen.json`, content: `${JSON.stringify(mockData(model), null, 2)}\n` },
     ...plans
       .filter((plan) => !dialect || casesOf(plan, dialect).length > 0)
-      .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect, dialect ? [] : structureCases(model, model.page(plan.page), screens)) })),
+      .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect, dialect ? [] : structureCases(model, model.page(plan.page), screens), served) })),
     // El movimiento (D19) se dibuja en la web con las anclas del plano: una plataforma con otro dialecto tiene el suyo.
-    ...(dialect ? [] : motionTest(model, header)),
+    ...(dialect ? [] : motionTest(model, header, served)),
     { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },
     { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` },
     // La puerta de fidelidad mide el DOM de la web: una plataforma con otro dialecto no la lleva (aún).
