@@ -44,7 +44,7 @@ import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.j
 import { confirmOf, failurePolicy, unsavedOf } from './errors.js';
 import { TRACK_EVENT, defaultFeatures, featureOf, featureShows, featuresStorageKey, trackOf, withFeatures } from './features.js';
 import { createMockState, mockRespond } from './mock-server.js';
-import { emptyValue, readState, stateChange, stateValue, statesIn } from './state.js';
+import { emptyValue, readsFormValue, readState, stateChange, stateValue, statesIn } from './state.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -520,7 +520,7 @@ function adderOf(model, list, target) {
       for (const { action, list: where } of sectionActions(section)) {
         const onRow = where === 'rowActions';
         if (!via && where === 'actions' && action.kind === 'navigate' && action.to === target.id && !gated(action, reader(ctx))) via = action;
-        if (found || action.kind !== 'add' || where === 'bulkActions' || (onRow && !row)) continue;
+        if (found || action.kind !== 'add' || readsFormValue(action) || where === 'bulkActions' || (onRow && !row)) continue;
         const change = stateChange(model.state, page.module, action);
         if (change && !change.error && sameList(change.target, list) && !gated(action, reader({ ...ctx, row: onRow ? row : null }))) found = { action, onRow, row };
       }
@@ -1341,7 +1341,7 @@ export function acceptancePlan(model) {
       const row = firstRow(model, state, section, values);
       for (const { action, list } of sectionActions(section)) {
         const onRow = list === 'rowActions';
-        if (action.kind !== 'add' || list === 'bulkActions' || (onRow && !row)) continue;
+        if (action.kind !== 'add' || readsFormValue(action) || list === 'bulkActions' || (onRow && !row)) continue;
         const change = stateChange(model.state, page.module, action);
         const counter = change && !change.error ? counters.find((c) => sameList(c.read, change.target)) : null;
         if (!counter || gated(action, reader({ ...ctx, route: values, row: onRow ? row : null }))) continue;

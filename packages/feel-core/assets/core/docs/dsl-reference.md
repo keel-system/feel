@@ -818,6 +818,9 @@ actions:
 | `badge` | En cualquier acción: un número del estado junto a la etiqueta (`.length` de una lista o un campo `number`); con 0 no se ve. |
 | `source` | En `table`, `list` y `cards`: las filas son esa lista del estado (no lleva `operation`, `params`, paginación, orden, búsqueda, filtros, selección ni datos vivos). |
 
+En un formulario, `value` lee sus campos (`form.<campo>`): elegir talla y color y agregar al carrito no necesita
+`operation`. La acción no valida el formulario: `disabled` dice cuándo falta algo (`{ when: form.size, empty: true }`).
+
 Las acciones de estado admiten `confirm` y `on.success` (toast, navigate). Lo que da el servidor no se copia aquí:
 es de su lectura (`CHK-STATE-SERVER`).
 
@@ -1028,7 +1031,7 @@ Es un derivado: se regenera y no se edita.
 | `OBL-AUTH-LOGIN` | pendiente | Hay páginas `authenticated` y falta `routing.login`. |
 | `OBL-AUTH-SIGNIN` | pendiente | DSL 0.2: hay páginas `authenticated` y `routing.login`, y falta `auth.signIn` (nadie abre la sesión). |
 | `OBL-DATA-NEED` | pendiente | Una sección o acción declara `needs`: espera un contrato (`feel needs`). |
-| `OBL-FORM-OPERATION` | pendiente | Un formulario no dice qué envía (ni `operation` ni `needs`). |
+| `OBL-FORM-OPERATION` | pendiente | Un formulario no dice qué envía (ni `operation` ni `needs`) ni cambia el estado de cliente (una acción `set`, `add` o `remove`). |
 | `OBL-FORM-OUTCOME` | pendiente | Un formulario no declara `on.success` y `on.error`. |
 | `OBL-COLLECTION-EMPTY` | pendiente | Una colección con datos no declara su estado vacío (`empty`). |
 | `OBL-ACTION-OUTCOME` | pendiente | Una acción `operation` no declara `on.success`. |

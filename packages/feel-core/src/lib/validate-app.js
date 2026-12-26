@@ -16,7 +16,7 @@ import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections 
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
 import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, optionDefaultOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
-import { declaredStates, readState, stateChange, valueType } from '../gen/state.js';
+import { STATE_ACTIONS, declaredStates, readState, stateChange, valueType } from '../gen/state.js';
 import { errorPolicy } from '../gen/errors.js';
 import { MAX_TABS, mobileNavigation, showsNavigation } from '../gen/mobile.js';
 import { declaredFeatures, featureOf, trackOf } from '../gen/features.js';
@@ -1013,7 +1013,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       if (section.type === 'form') {
         const submits = (section.actions ?? []).some((a) => a.kind === 'submit');
         const sends = section.operation || section.needs;
-        if (!sends && !submits) add('pending', 'OBL-FORM-OPERATION', file, `${where}: el formulario no declara qué operación envía`);
+        // Un formulario que solo cambia el estado de cliente (elegir talla y agregar al carrito) no envía nada.
+        const changesState = (section.actions ?? []).some((a) => STATE_ACTIONS.includes(a.kind));
+        if (!sends && !submits && !changesState) add('pending', 'OBL-FORM-OPERATION', file, `${where}: el formulario no declara qué operación envía`);
         if (sends && (!section.on?.success || !section.on?.error)) {
           add('pending', 'OBL-FORM-OUTCOME', file, `${where}: declara on.success y on.error (qué ve el usuario)`);
         }

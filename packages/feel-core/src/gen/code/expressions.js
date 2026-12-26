@@ -276,7 +276,11 @@ export function stateValueCode(ctx, raw, type, scope, todo) {
     return `{ ${fields.join(', ')} }`;
   }
   if (parseExpression(raw).source === 'literal') return inlineLiteral(raw);
-  const code = valueOf(raw, null, scope, ctx);
+  const watched = scope.watch && parseExpression(raw).source === 'form';
+  // Un valor del formulario mientras se edita: ya sale con el tipo del estado; una lista o un objeto, tal cual.
+  if (watched && ['list', 'object'].includes(type.type)) return `fieldValue(${scope.values}, ${str(parseExpression(raw).name)}) as never`;
+  const code = valueOf(raw, watched ? { type: type.type } : null, scope, ctx);
+  if (watched && code !== null) return code;
   if (code === null) {
     todo.push(`value "${raw}"`);
     return 'undefined as never';

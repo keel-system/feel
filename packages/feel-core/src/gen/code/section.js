@@ -15,6 +15,7 @@
 
 import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
 import { AUTH_FILE, authOf } from './auth.js';
+import { STATE_ACTIONS, readsFormValue } from '../state.js';
 import { styleToVariants } from './components.js';
 import { conditionCode, conditionUses, dependsOn, importConditionHelpers } from './conditions.js';
 import { reportsErrors } from './errors.js';
@@ -241,7 +242,13 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
         state.confirm = true;
         body.push(`if (!(await confirm(${textRef}.confirm${confirmTone(action, null)}))) return;`);
       }
-      const update = stateUpdate(ctx, change, action, scope, imports, todo);
+      // En un formulario, form.* son sus valores mientras se edita (los mismos que leen sus condiciones).
+      const readsForm = scope.form && readsFormValue(action);
+      if (readsForm) {
+        state.cond.roots.add('form');
+        state.cond.record = true;
+      }
+      const update = stateUpdate(ctx, change, action, readsForm ? { ...scope, values: 'values', watch: true } : scope, imports, todo);
       if (todo.length) body.push(todoComment(todo, '').trimEnd());
       body.push(`${D.store(decl, imports)}.update(${update});`);
       body.push(...outcomeLines(ctx, state, action.on?.success, { textRef, phase: 'success', scope, indent: '' }));
@@ -866,8 +873,10 @@ export function sectionLogic(ctx, entry, imports) {
       const usesValues = submit.some((l) => /\bvalues\b/.test(l));
       ret.push(`submit: async (${usesValues ? `values: ${D.outputType(schemaName)}` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
     } else {
+      // Sin operación, pero con una acción que cambia el estado de cliente: no hay nada que enviar.
+      const local = !op && !section.needs && (section.actions ?? []).some((a) => STATE_ACTIONS.includes(a.kind));
       ret.push(
-        `// TODO(feel): ${op ? `${section.operation} is a read, not a submit` : 'no operation yet (needs)'}: send the values when its contract arrives.`
+        local ? '// Nothing to send: its actions change the client state.' : `// TODO(feel): ${op ? `${section.operation} is a read, not a submit` : 'no operation yet (needs)'}: send the values when its contract arrives.`
       );
       ret.push('pending: false');
       ret.push(`submit: (values: ${D.outputType(schemaName)}) => values`);

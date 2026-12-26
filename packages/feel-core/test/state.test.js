@@ -220,3 +220,19 @@ test('aceptación: añadir cuenta en el badge y se recuerda; lo añadido se ve, 
   assert.match(support, /export const badged = \(scope: Page \| Locator, label: string, count\?: number\) => \{/);
   assert.ok(support.includes("new RegExp(`^${escaped(label)}${count === undefined ? '(\\\\s*\\\\d+)?' : `\\\\s*${count}`}$`)"), support);
 });
+
+test('un formulario que solo cambia el estado no necesita operación (OBL-FORM-OPERATION)', () => {
+  const list = structuredClone(LIST);
+  const form = {
+    id: 'picker',
+    type: 'form',
+    fields: [{ name: 'name', label: 'Nombre', widget: 'input' }],
+    actions: [{ label: 'Agregar', kind: 'add', to: 'state.cart.items', key: 'productId', value: { productId: 'form.name', name: 'form.name', price: 1, quantity: 1 } }]
+  };
+  list.sections.push(form);
+  const report = run(stateWorkspace({ list }));
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(messages(report.pending, 'OBL-FORM-OPERATION'), []);
+  form.actions = [{ label: 'Ayuda', kind: 'custom' }];
+  assert.equal(messages(run(stateWorkspace({ list })).pending, 'OBL-FORM-OPERATION').length, 1);
+});

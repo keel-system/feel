@@ -96,6 +96,9 @@ export function stateValue(values, read) {
 /** Las acciones que cambian el estado. */
 export const STATE_ACTIONS = Object.freeze(['set', 'add', 'remove']);
 
+/** ¿Lee el valor de la acción los campos de un formulario (`form.*`)? Sin rellenarlo, no hay qué añadir. */
+export const readsFormValue = (action) => /"form\./.test(JSON.stringify(action?.value ?? null));
+
 /**
  * Lo que una acción set, add o remove cambia, visto desde un módulo: `{ kind, target, value, key, element }` (`target`
  * la lectura de `to`; `element` el tipo de los elementos si es una lista) o `{ error }`. null si no es una de ellas.

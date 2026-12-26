@@ -25,6 +25,15 @@ table.rowActions.push(
   { label: 'Visto', kind: 'add', to: 'state.prefs.seen', value: 'item.id', on: { success: { toast: 'Anotado' } } },
   { label: 'Olvidar', kind: 'remove', to: 'state.prefs.seen', value: 'item.id' }
 );
+page.sections.push({
+  id: 'picker',
+  type: 'form',
+  fields: [
+    { name: 'mode', label: 'Modo', widget: 'input' },
+    { name: 'wide', label: 'Ancho', widget: 'toggle' }
+  ],
+  actions: [{ label: 'Aplicar', kind: 'set', to: 'state.prefs.view.mode', value: 'form.mode', disabled: { when: 'form.mode', empty: true } }]
+});
 fs.writeFileSync(list, YAML.stringify(page));
 const built = feelReact(ws, 'build', 'shop', '--defaults');
 const hook = () => read(ws, 'src/modules/catalog/pages/product-list/use-product-list.gen.ts');
@@ -54,4 +63,12 @@ test('set anidado, add y remove sin key; badge y condiciones leen el store suscr
   const view = read(ws, 'src/modules/catalog/pages/product-list/product-list-page.tsx');
   assert.match(view, /\{section\.actions\.custom\d*\.badge \? <Badge size="sm">\{section\.actions\.custom\d*\.badge\}<\/Badge> : null\}/);
   assert.match(view, /onClick=\{\(\) => section\.rowActions\.(addPrefsSeen|removePrefsSeen)\.run\(row\)\}/);
+});
+
+test('una acción de estado de un formulario lee sus valores y no deja nada por enviar', () => {
+  const code = hook();
+  assert.match(code, /mode: String\(fieldValue\(values, 'mode'\)\)/);
+  assert.match(code, /import \{[^}]*fieldValue[^}]*\} from '[^']*record'/);
+  assert.match(code, /Nothing to send: its actions change the client state\./);
+  assert.doesNotMatch(code, /send the values when its contract arrives|resolve value/);
 });
