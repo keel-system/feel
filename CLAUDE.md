@@ -9,7 +9,8 @@ una corrida real dejó sin poder declarar): [`PLAN-DSL-0.3.md`](PLAN-DSL-0.3.md)
 cada generador): [`PLAN-VISOR.md`](PLAN-VISOR.md). Plan y estado del
 generador Angular: [`PLAN-FEEL-ANGULAR.md`](PLAN-FEEL-ANGULAR.md). Plan y estado del
 generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md); su recorrido para un
-desarrollador, de punta a punta: [`GUIA-FEEL-EXPO.md`](GUIA-FEEL-EXPO.md).
+desarrollador, de punta a punta: [`GUIA-FEEL-EXPO.md`](GUIA-FEEL-EXPO.md). Plan y estado del
+generador Astro y de las corridas de agentes en la nube: [`PLAN-FEEL-ASTRO.md`](PLAN-FEEL-ASTRO.md).
 
 ## Mapa
 
