@@ -29,7 +29,8 @@ Pregunta con `AskUserQuestion`, con la recomendación primero:
    (entre visitas). Un carrito suele ser `local`; un asistente a medias, `session`.
 3. **¿Lo ve toda la app o un módulo?** En `app.feel.yaml` si lo leen páginas de varios módulos o un layout común;
    en el `module.feel.yaml` si es solo de ese módulo (va en su chunk).
-4. **¿Qué pasa al añadir algo que ya está?** Con `key` se reemplaza (no se repite); sin él, se añade otra vez.
+4. **¿Qué pasa al añadir algo que ya está?** Con `key` se reemplaza (no se repite); con `key` e
+   `increment: quantity` se suma la cantidad (lo que se espera de un carrito); sin `key`, se añade otra vez.
 5. **¿Dónde se ve?** Un contador junto a una acción (`badge: state.cart.items.length`), una colección con
    `source`, una acción que solo aparece si hay algo (`visible: { when: state.cart.items, empty: false }`).
 6. **¿Se vacía solo?** Tras pedir, por ejemplo: una acción `set` sin `value` lo vacía.

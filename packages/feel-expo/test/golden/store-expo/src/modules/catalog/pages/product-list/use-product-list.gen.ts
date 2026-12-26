@@ -136,7 +136,7 @@ export function useProductsSection() {
         label: texts.products.rowActions.addCartItems.label,
         run: (row: (typeof rows)[number]) => {
           track('cart_added', { productId: row.id, from: 'list' });
-          useCartStore.getState().update((state) => ({ items: addTo(state.items, { productId: String(row.id), name: String(row.name), price: Number(row.price), quantity: 1 }, 'productId') }));
+          useCartStore.getState().update((state) => ({ items: addTo(state.items, { productId: String(row.id), name: String(row.name), price: Number(row.price), quantity: 1 }, 'productId', 'quantity') }));
         },
       },
       deleteProduct: {

@@ -426,6 +426,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       ref('REF-STATE', file, `${at}.${change.error}`);
       return;
     }
+    if (change.increment && ['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', file, `${at}: usa increment, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
     if (action.value === undefined) return; // set sin value: lo vacía
     const type = valueType(change);
     const target = stateText(change.target);

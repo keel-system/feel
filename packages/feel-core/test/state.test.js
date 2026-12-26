@@ -236,3 +236,29 @@ test('un formulario que solo cambia el estado no necesita operación (OBL-FORM-O
   form.actions = [{ label: 'Ayuda', kind: 'custom' }];
   assert.equal(messages(run(stateWorkspace({ list })).pending, 'OBL-FORM-OPERATION').length, 1);
 });
+
+test('increment suma al elemento que ya está: validación, versión y aceptación', () => {
+  const list = structuredClone(LIST);
+  const add = list.sections[0].rowActions[0];
+  add.increment = 'quantity';
+  const ws = stateWorkspace({ list });
+  assert.deepEqual(run(ws).errors, []);
+  const cart = acceptancePlan(buildAppModel({ root: ws, appDir: appDir(ws) })).find((p) => p.page === 'shop/cart');
+  const again = cart.cases.find((c) => c.title === 'añadirlo otra vez suma en «Cantidad»');
+  assert.deepEqual(again?.steps.filter((s) => s.press === 'Añadir').length, 2, cart.cases.map((c) => c.title).join('\n'));
+  assert.deepEqual(again.steps.at(-1), { cell: '2' });
+
+  const failing = (change) => {
+    const bad = structuredClone(list);
+    change(bad.sections[0].rowActions[0]);
+    return messages(run(stateWorkspace({ list: bad })).errors, 'REF-STATE').join('\n');
+  };
+  assert.match(failing((a) => { a.increment = 'name'; }), /increment: «name» no es un campo number/);
+  assert.match(failing((a) => { delete a.key; }), /increment: solo vale en un add con key/);
+  assert.match(failing((a) => { delete a.value.quantity; }), /increment: value no dice cuánto suma «quantity»/);
+
+  editYaml(manifest(ws), (data) => {
+    data.feel = '0.2';
+  });
+  assert.match(messages(run(ws).warnings, 'CHK-DSL-VERSION').join('\n'), /usa increment, del DSL 0\.3/);
+});

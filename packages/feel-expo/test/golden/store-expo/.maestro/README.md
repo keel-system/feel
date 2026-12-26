@@ -15,7 +15,7 @@ npm run mocks                                   # the stateful mock server, on p
 maestro test .maestro
 ```
 
-63 flows. These cases stay in the web acceptance only (Maestro cannot check them the same way on Android and iOS):
+64 flows. These cases stay in the web acceptance only (Maestro cannot check them the same way on Android and iOS):
 
 - `admin/dashboard` — las migas llevan a «Bienvenido»: las migas
 - `admin/dashboard` — «kpis» con error del servidor lo avisa: un error sin texto

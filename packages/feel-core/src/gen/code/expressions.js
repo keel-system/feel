@@ -298,7 +298,7 @@ export function stateUpdate(ctx, change, action, scope, imports, todo) {
   const value = () => stateValueCode(ctx, action.value, valueType(change), scope, todo);
   let next;
   if (change.kind === 'set') next = action.value === undefined ? inlineLiteral(emptyValue(change.target.type)) : value();
-  else if (change.kind === 'add') next = `${imports.add(CLIENT_STATE_FILE, 'addTo')}(${current}, ${value()}${change.key ? `, ${str(change.key)}` : ''})`;
+  else if (change.kind === 'add') next = `${imports.add(CLIENT_STATE_FILE, 'addTo')}(${current}, ${value()}${change.key ? `, ${str(change.key)}` : ''}${change.increment ? `, ${str(change.increment)}` : ''})`;
   else if (change.key) next = `${imports.add(CLIENT_STATE_FILE, 'removeBy')}(${current}, ${str(change.key)}, ${value()})`;
   else next = `${imports.add(CLIENT_STATE_FILE, 'removeFrom')}(${current}, ${value()})`;
   const nest = (i) => (i === path.length - 1 ? `${path[i]}: ${next}` : `${path[i]}: { ...state.${path.slice(0, i + 1).join('.')}, ${nest(i + 1)} }`);

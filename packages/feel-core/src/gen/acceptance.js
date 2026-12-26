@@ -504,7 +504,7 @@ function elementOf(action, row) {
 /**
  * Dónde se añade a una lista del estado algo que se ve después en `target`: la primera página con la misma sesión
  * que tiene una acción add a esa lista que se puede pulsar, y cómo se llega luego a `target` (una navegación de la
- * página o, si el estado sobrevive a recargar, su dirección). `{ page, url, steps, via, element }` o null.
+ * página o, si el estado sobrevive a recargar, su dirección). `{ page, url, steps, via, element, increment }` o null.
  */
 function adderOf(model, list, target) {
   for (const page of model.pages) {
@@ -527,12 +527,15 @@ function adderOf(model, list, target) {
     }, { tabs: 'first' });
     if (!found || (!via && list.state.persist === 'none')) continue;
     const confirm = confirmSteps(found.action);
+    const element = elementOf(found.action, found.onRow ? found.row : null);
     return {
       page,
       url: fill(page.path, values),
       steps: [{ press: found.action.label, scope: 'page', row: found.onRow }, ...confirm],
       via,
-      element: elementOf(found.action, found.onRow ? found.row : null)
+      element,
+      // Repetirla suma en ese campo (`increment`), si tras la primera vez se sigue en la página y se puede pulsar.
+      increment: found.action.increment && !found.action.on?.success?.navigate && !gated(found.action, reader({ ...ctx, row: found.onRow ? found.row : null, state: { ...ctx.state, values: withElement(ctx.state.values, list, element) } })) ? found.action.increment : null
     };
   }
   return null;
@@ -1361,14 +1364,19 @@ export function acceptancePlan(model) {
       const from = list.error || list.type.type !== 'list' ? null : adderOf(model, list, page);
       if (!from) return;
       const label = rowLabel(section, from.element);
-      const shown = [
+      const reach = (times) => [
         { goto: from.url },
-        ...from.steps,
+        ...Array.from({ length: times }, () => from.steps).flat(),
         ...(from.via ? [{ press: from.via.label, badged: Boolean(from.via.badge), scope: 'page' }] : [{ goto: url }]),
         { path: url },
         ...(label ? [section.type === 'table' ? { cell: label } : { text: label, scope: 'page' }] : [])
       ];
+      const shown = reach(1);
       cases.push({ title: `lo añadido en «${from.page.id}» se ve en «${section.id}»`, signIn, mocks: [], steps: shown });
+      const counted = section.type === 'table' && from.increment ? section.columns?.find((c) => c.field === from.increment && (!c.format || c.format === 'number')) : null;
+      if (counted && typeof from.element?.[from.increment] === 'number') {
+        cases.push({ title: `añadirlo otra vez suma en «${counted.label ?? counted.field}»`, signIn, mocks: [], steps: [...reach(2), { cell: String(from.element[from.increment] * 2) }] });
+      }
       const emptied = section.empty ? [{ text: section.empty, scope: 'page' }] : label ? [{ gone: label }] : [];
       const after = { ...ctx.state, values: withElement(ctx.state.values, list, from.element) };
       for (const { action, list: where } of sectionActions(section)) {

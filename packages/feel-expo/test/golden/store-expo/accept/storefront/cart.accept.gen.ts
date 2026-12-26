@@ -25,6 +25,17 @@ test.describe("storefront/cart", () => {
     await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 
+  test("añadirlo otra vez suma en «Cantidad»", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Añadir al carrito").click();
+    await action(page, "Añadir al carrito").click();
+    await badged(page, "Carrito").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/cart");
+    await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("2", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
   test("«Vaciar» vacía «lines»", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);

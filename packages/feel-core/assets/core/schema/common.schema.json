@@ -580,6 +580,10 @@
           "$ref": "#/definitions/fieldName",
           "description": "add, remove en una lista de objetos (DSL 0.2): el campo que identifica un elemento. add reemplaza el que tenga el mismo; remove quita el que lo tenga igual a value."
         },
+        "increment": {
+          "$ref": "#/definitions/fieldName",
+          "description": "add con key (DSL 0.3): el campo number que se suma al del elemento que ya está, en vez de reemplazarlo (la cantidad de una línea del carrito)."
+        },
         "feature": {
           "$ref": "#/definitions/feature"
         },

@@ -100,8 +100,9 @@ export const STATE_ACTIONS = Object.freeze(['set', 'add', 'remove']);
 export const readsFormValue = (action) => /"form\./.test(JSON.stringify(action?.value ?? null));
 
 /**
- * Lo que una acción set, add o remove cambia, visto desde un módulo: `{ kind, target, value, key, element }` (`target`
- * la lectura de `to`; `element` el tipo de los elementos si es una lista) o `{ error }`. null si no es una de ellas.
+ * Lo que una acción set, add o remove cambia, visto desde un módulo: `{ kind, target, value, key, increment, element }`
+ * (`target` la lectura de `to`; `element` el tipo de los elementos si es una lista; `increment` el campo que se suma al
+ * que ya está) o `{ error }`. null si no es una de ellas.
  */
 export function stateChange(states, module, action) {
   if (!STATE_ACTIONS.includes(action?.kind)) return null;
@@ -115,10 +116,15 @@ export function stateChange(states, module, action) {
     if (action.kind === 'set') return { error: 'key: solo vale en add y remove' };
     if (element.type !== 'object' || !element.fields[action.key]) return { error: `key: «${action.key}» no es un campo de los elementos de la lista` };
   }
+  if (action.increment !== undefined) {
+    if (action.kind !== 'add' || action.key === undefined) return { error: 'increment: solo vale en un add con key (suma al elemento que ya está)' };
+    if (element.fields[action.increment]?.type !== 'number' || action.increment === action.key) return { error: `increment: «${action.increment}» no es un campo number de los elementos de la lista` };
+    if (action.value?.[action.increment] === undefined) return { error: `increment: value no dice cuánto suma «${action.increment}»` };
+  }
   if (action.kind === 'remove' && element.type === 'object' && action.key === undefined) {
     return { error: 'remove en una lista de objetos necesita key: el campo que dice qué elemento quitar' };
   }
-  return { kind: action.kind, target, value: action.value, key: action.key ?? null, element };
+  return { kind: action.kind, target, value: action.value, key: action.key ?? null, increment: action.increment ?? null, element };
 }
 
 /**

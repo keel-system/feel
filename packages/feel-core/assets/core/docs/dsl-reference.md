@@ -804,7 +804,7 @@ state:
 
 # en otra página
 rowActions:
-  - { label: Añadir al carrito, kind: add, to: state.cart.items, key: productId,
+  - { label: Añadir al carrito, kind: add, to: state.cart.items, key: productId, increment: quantity,
       value: { productId: item.id, name: item.name, price: item.price, quantity: 1 } }
 actions:
   - { label: Carrito, kind: navigate, to: storefront/cart, badge: state.cart.items.length }
@@ -815,6 +815,7 @@ actions:
 | `shape` | Los campos y su tipo: `string`, `number`, `boolean`, un objeto con los suyos o una lista (`[string]`, `[{ … }]`). Empieza vacío: `""`, `0`, `false`, `[]`. |
 | `kind: set` | Pone `value` en `to`; sin `value`, lo vacía. |
 | `kind: add` | Añade `value` a la lista `to`; con `key`, reemplaza el elemento que tenga la misma (no se repite). |
+| `increment` | En un `add` con `key` (DSL 0.3): el campo `number` que se suma al del elemento que ya está, en vez de reemplazarlo; los demás toman el valor nuevo. Sin él, volver a añadir una línea con 3 unidades la deja en 1. |
 | `kind: remove` | Quita de la lista `to` lo que valga `value`; en una lista de objetos, el elemento cuyo `key` vale `value`. |
 | `value` | Un literal, una expresión o, para un objeto, un objeto de ellos (lo que falte, vacío). |
 | `badge` | En cualquier acción: un número del estado junto a la etiqueta (`.length` de una lista o un campo `number`); con 0 no se ve. |
