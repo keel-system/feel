@@ -1,0 +1,10 @@
+{
+  "render": "on-demand-node",
+  "islands": "react",
+  "session": "server-cookie",
+  "serverState": "tanstack-query",
+  "clientState": "zustand",
+  "forms": "react-hook-form-zod",
+  "messages": "module-catalog",
+  "ui": "registry"
+}

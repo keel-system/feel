@@ -230,6 +230,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | [`@feel-system/feel-react`](packages/feel-react/README.md) | `feel-react` | 0.1.0 ([plan](PLAN-FEEL-REACT.md)) | Generador React y agentes que completan el proyecto |
 | `@feel-system/feel-expo` | `feel-expo` | 0.1.0 ([plan](PLAN-FEEL-EXPO.md)) | Generador móvil (Expo, Android + iOS) y servicios EAS para publicar en las tiendas. Paso a paso: [GUIA-FEEL-EXPO.md](GUIA-FEEL-EXPO.md) |
 | [`@feel-system/feel-angular`](packages/feel-angular/README.md) | `feel-angular` | 0.1.0 ([plan](PLAN-FEEL-ANGULAR.md)) | Generador Angular (22, zoneless), equivalente al de React, y sus agentes |
+| [`@feel-system/feel-astro`](packages/feel-astro/README.md) | `feel-astro` | en construcción ([plan](PLAN-FEEL-ASTRO.md)) | Generador Astro: servido página a página, con islas de React y la sesión en el servidor |
 
 Además: `apps/playground` (banco de trabajo de `@feel-system/ui`, Vite + Tailwind v4) y `examples/plain-html`
 (la librería sin Tailwind).

@@ -1,0 +1,48 @@
+---
+/**
+ * Layout "main".
+ * Design: https://www.figma.com/design/fixture/store?node-id=1-1
+ * Compose it with @feel-system/ui and the tokens of src/app/theme/theme.css. It is HTML: only its islands load JavaScript.
+ */
+import { LocaleSelectIsland, OfflineIsland, SignOutIsland } from '../islands/shell-islands';
+import { requestContext } from '../lib/request-context';
+import { appTitle, navigationFor } from '../navigation.gen';
+
+const user = requestContext()?.user ?? null;
+const items = navigationFor(user, Astro.url.pathname);
+const boot = { href: Astro.url.pathname + Astro.url.search };
+---
+
+<div class="flex min-h-screen flex-col" data-feel-layout="app/main">
+  <header data-feel-region="header" class="navbar bg-base-100 shadow-sm">
+    <div class="flex-1">
+      <a href="/" class="btn btn-ghost text-xl">{appTitle()}</a>
+    </div>
+    <LocaleSelectIsland client:idle boot={boot} />
+    {user && <SignOutIsland client:idle boot={boot} />}
+  </header>
+  <div class="contents" data-feel-region="notices">
+    <OfflineIsland client:idle boot={boot} />
+  </div>
+  <div class="flex flex-1">
+    <aside data-feel-region="navigation" class="w-64 shrink-0 bg-base-200">
+      <nav aria-label="Sections">
+        <ul class="menu w-full">
+          {items.map((item) => (
+            <li>
+              <a href={item.to} class:list={{ 'menu-active': item.current }} aria-current={item.current ? 'page' : undefined}>
+                {item.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </aside>
+    <main data-feel-region="content" class="min-w-0 flex-1 p-4">
+      <slot />
+    </main>
+  </div>
+  <footer data-feel-region="footer" class="footer footer-center bg-base-200 p-4 text-base-content">
+    <p>{appTitle()}</p>
+  </footer>
+</div>

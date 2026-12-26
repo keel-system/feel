@@ -1,0 +1,150 @@
+// Las rutas (src/pages, generadas): una por dirección del diseño, que solo compone documento, layout y página. Y la tabla de
+// páginas que leen las guardas y el documento. La página es del agente y vive en su módulo; en S2 lleva su título y el sitio
+// de cada sección: las secciones llegan en S3.
+
+import { camelCase, templateParts } from '@feel-system/feel-core/gen';
+import { featureCode, localizedLiteral, multiLocale } from '@feel-system/feel-core/gen/code';
+import { DOCUMENT_ASTRO, HEADER, PAGES_FILE, ROUTES_DIR, addresses, bySpecificity, generated, layoutComponent, layoutFile, messagesFile, pageComponent, pageFile, relativeImport, routeFile, routePattern, seed, str } from './render.js';
+
+/** El título del documento de una página en un idioma, sin los valores de su registro (esos los pone la ruta). */
+function documentTitle(page, texts) {
+  const own = texts.modules[page.module].pages[page.name];
+  const templated = templateParts(page.spec.document?.title).some((part) => part.expr);
+  const title = (templated ? null : own.document) ?? own.title ?? texts.app.title;
+  return (texts.app.document ?? '{page}').replace(/\{page\}/g, () => title);
+}
+
+function pagesFile(model) {
+  const rows = model.pages
+    .flatMap((page) => addresses(page).map((address) => ({ pattern: routePattern(address), page })))
+    .sort((a, b) => bySpecificity(a.pattern, b.pattern));
+  const constant = (page) => camelCase(`${page.module}-${page.name}`);
+  const flagged = model.pages.some((page) => featureCode(page.spec));
+  const blocks = model.pages.map(
+    (page) => `/** ${page.path} */
+const ${constant(page)}: PageInfo = {
+  id: ${str(page.id)},
+  title: () => ${localizedLiteral(model, (texts) => documentTitle(page, texts), '  ')},
+  access: { authenticated: ${page.access === 'authenticated'}, roles: [${page.roles.map(str).join(', ')}], permissions: [${page.permissions.map(str).join(', ')}] },
+  exists: () => ${featureCode(page.spec) ?? 'true'},
+};`
+  );
+  return generated(
+    PAGES_FILE,
+    `${HEADER(model.name)}${flagged ? "import { isOn } from './lib/features.gen';\n" : ''}${multiLocale(model) ? "import { localized } from './lib/i18n';\n" : ''}import type { Access } from './stores/session.store';
+
+export interface PageInfo {
+  id: string;
+  /** The title of the document, in the language of the request. */
+  title: () => string;
+  /** Who may see it. */
+  access: Access & { authenticated: boolean };
+  /** Its feature flag: with it off, the page does not exist. */
+  exists: () => boolean;
+}
+
+${blocks.join('\n\n')}
+
+/** The page of every route, by its Astro pattern (a modal or a tab with its own address has the one of its page). */
+const PAGES: Readonly<Record<string, PageInfo>> = {
+${rows.map(({ pattern, page }) => `  ${str(pattern)}: ${constant(page)},`).join('\n')}
+};
+
+export const pageAt = (routePattern: string): PageInfo | undefined => (Object.hasOwn(PAGES, routePattern) ? PAGES[routePattern] : undefined);
+`
+  );
+}
+
+/** Una ruta: el documento, el layout de la página y la página. */
+function routeOf(model, page, file, note) {
+  const from = (target) => str(relativeImport(file, target));
+  const view = pageComponent(page);
+  const layout = page.layout ? layoutComponent(page.layout) : null;
+  const lines = layout ? [`  <${layout}>`, `    <${view} />`, `  </${layout}>`] : [`  <${view} />`];
+  return generated(
+    file,
+    `---
+${HEADER(model.name)}// ${note}
+import Document from ${from(DOCUMENT_ASTRO)};
+${layout ? `import ${layout} from ${from(layoutFile(page.layout))};\n` : ''}import ${view} from ${from(pageFile(page))};
+---
+
+<Document>
+${lines.join('\n')}
+</Document>
+`
+  );
+}
+
+/** 404 y 500 sin página propia en el diseño (routing.notFound, routing.error). */
+function plainRoute(model, file, body, note) {
+  return generated(
+    file,
+    `---
+${HEADER(model.name)}// ${note}
+import Document from ${str(relativeImport(file, DOCUMENT_ASTRO))};
+import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};
+---
+
+<Document>
+${body}
+</Document>
+`
+  );
+}
+
+function pageView(model, page) {
+  const file = pageFile(page);
+  const texts = `messages.pages.${camelCase(page.name)}`;
+  const titled = Boolean(page.spec.title);
+  const sections = (page.spec.sections ?? []).map((section) => `  <div class="contents" data-feel-section="${section.id}">\n    {/* TODO(feel): section "${section.id}" (${section.type}) */}\n  </div>`);
+  return seed(
+    file,
+    `---
+/**
+ * Page ${page.id} — ${page.path}${page.spec.reference?.figma ? `\n * Design: ${page.spec.reference.figma}` : ''}
+ *
+ * The view is yours: compose it to match the design. Its texts are in ../../messages.gen.ts.
+ */${titled ? `\nimport { messages } from ${str(relativeImport(file, messagesFile(page.module)))};` : ''}
+---
+
+<section class="flex flex-col gap-6">
+${[...(titled ? [`  <h1 class="text-2xl font-semibold">{${texts}.title}</h1>`] : []), ...sections].join('\n')}
+</section>
+`
+  );
+}
+
+/** Las direcciones que solo llevan a otra (astro.config.mjs): '/' sin página propia y las antiguas de routing.redirects. */
+export function redirects(model) {
+  const out = {};
+  if (!model.pages.some((p) => p.path === '/')) {
+    const home = (model.routing.home ? model.page(model.routing.home) : null) ?? model.pages[0];
+    if (home && !home.path.includes(':')) out['/'] = routePattern(home.path);
+  }
+  for (const { from, to } of model.routing.redirects) {
+    const target = model.page(to);
+    if (target && !target.routeParams.length) out[routePattern(from)] = routePattern(target.path);
+  }
+  return out;
+}
+
+export function pageFiles(model) {
+  const ref = (id) => (id ? (model.page(id) ?? null) : null);
+  const [notFound, error] = [ref(model.routing.notFound), ref(model.routing.error)];
+  return [
+    pagesFile(model),
+    ...model.pages.flatMap((page) =>
+      addresses(page).map((address) =>
+        routeOf(model, page, routeFile(address), address === page.path ? `${page.id} (${page.path}). Who may see it: src/middleware.ts.` : `${address}: part of ${page.id}, with its own address.`)
+      )
+    ),
+    notFound
+      ? routeOf(model, notFound, `${ROUTES_DIR}/404.astro`, `An address that does not exist (routing.notFound): ${notFound.id}.`)
+      : plainRoute(model, `${ROUTES_DIR}/404.astro`, `  <main class="hero min-h-96">\n    <div class="hero-content text-center">\n      <h1 class="text-2xl font-bold">{messages.notFound}</h1>\n    </div>\n  </main>`, 'An address that does not exist.'),
+    error
+      ? routeOf(model, error, `${ROUTES_DIR}/500.astro`, `The server failed (routing.error): ${error.id}.`)
+      : plainRoute(model, `${ROUTES_DIR}/500.astro`, `  <main role="alert" class="alert alert-error m-4">\n    <span>{messages.error}</span>\n    <a href="" class="btn btn-sm">{messages.retry}</a>\n  </main>`, 'The server failed.'),
+    ...model.pages.map((page) => pageView(model, page))
+  ];
+}

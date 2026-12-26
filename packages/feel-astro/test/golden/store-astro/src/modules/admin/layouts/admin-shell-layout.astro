@@ -1,0 +1,58 @@
+---
+/**
+ * Layout "admin-shell".
+ * Design: https://www.figma.com/design/fixture/store?node-id=1-2
+ * Compose it with @feel-system/ui and the tokens of src/app/theme/theme.css. It is HTML: only its islands load JavaScript.
+ */
+import { LocaleSelectIsland, OfflineIsland, SignOutIsland } from '../../../common/islands/shell-islands';
+import { breadcrumbsOf } from '../../../common/breadcrumbs.gen';
+import { requestContext } from '../../../common/lib/request-context';
+import { messages } from '../../../common/messages';
+import { appTitle, navigationFor } from '../../../common/navigation.gen';
+
+interface Props {
+  /** The text of the last breadcrumb, when the page names it after its record (breadcrumb.from). */
+  crumb?: string | null;
+}
+
+const user = requestContext()?.user ?? null;
+const items = navigationFor(user, Astro.url.pathname);
+const crumbs = breadcrumbsOf(Astro.routePattern, Astro.params, Astro.props.crumb);
+const boot = { href: Astro.url.pathname + Astro.url.search };
+---
+
+<div class="flex min-h-screen flex-col" data-feel-layout="admin/admin-shell">
+  <header data-feel-region="header" class="navbar bg-base-100 shadow-sm">
+    <div class="flex-1">
+      <a href="/" class="btn btn-ghost text-xl">{appTitle()}</a>
+    </div>
+    <nav class="flex-none" aria-label="Main">
+      <ul class="menu menu-horizontal px-1">
+        {items.map((item) => (
+          <li>
+            <a href={item.to} class:list={{ 'menu-active': item.current }} aria-current={item.current ? 'page' : undefined}>
+              {item.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+    <LocaleSelectIsland client:idle boot={boot} />
+    {user && <SignOutIsland client:idle boot={boot} />}
+  </header>
+  <div class="contents" data-feel-region="notices">
+    <OfflineIsland client:idle boot={boot} />
+  </div>
+  <nav data-feel-region="breadcrumbs" aria-label={messages.breadcrumbs} class="breadcrumbs px-4 text-sm">
+    <ul>
+      {crumbs.map((item) => (
+        <li>{item.current ? <span aria-current="page">{item.label}</span> : <a href={item.href}>{item.label}</a>}</li>
+      ))}
+    </ul>
+  </nav>
+  <div class="flex flex-1">
+    <main data-feel-region="content" class="min-w-0 flex-1 p-4">
+      <slot />
+    </main>
+  </div>
+</div>

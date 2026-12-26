@@ -26,7 +26,7 @@
 
 ## Agentes en la nube (N1 y N2 en paralelo a S1–S3; N3 al cerrar S5)
 - **N1, `cloud-runs.js` para cualquier generador:** `--generator react|angular|astro`; hoy `react` está escrito a mano en la preparación, el juicio y la recogida.
-- **N2, login de Figma asistido:** preparar el sandbox, abrir la red a Figma sin perder los demás dominios, pausar, comprobar la conexión y lanzar el agente. Un script te da la URL y canjea la respuesta al momento, porque el código parece caducar a los 30 segundos. Al terminar: juicio sin el agente, cierre de la sesión de Figma y borrado del sandbox.
+- **N2, login de Figma asistido:** preparar el sandbox, abrir la red a Figma sin perder los demás dominios, pausar, comprobar la conexión y lanzar el agente. Un script te da la URL y canjea la respuesta al momento, porque el código caduca enseguida (el canje tarda unos 4 s). Al terminar: juicio sin el agente, cierre de la sesión de Figma y borrado del sandbox.
 - **N3, evaluación:** primero una corrida de `tienda` en Astro; si el circuito funciona, `tienda` en React, Angular y Astro a la vez. Se comparan puertas, fidelidad, tiempo y coste; cada fallo se arregla en su generador y se repite la corrida.
 - **Tu parte:** autorizar Figma **una vez por sandbox**: 1 en la primera corrida y 3 en la comparación. Te aviso solo entonces, con todo listo.
 
@@ -47,7 +47,24 @@
 | S0 — prueba técnica | hecho (2026-12-26) | `store` con sus hooks y vistas intactos sobre Astro 7.5.3 y Node 22.23.4 |
 | S1 — compartir | hecho (2026-12-26) | `feel-react/web`, el `Link` de las vistas por plataforma y la opción `served` de la aceptación; goldens sin cambios |
 | N1 — corridas de cualquier generador | hecho (2026-12-26) | `--generator` en `cloud-runs.js` y `local-run.js`; probado con tests, aún sin una corrida real |
-| S2–S6, N2, N3 | pendiente | |
+| S2 — base | hecho (2026-12-26) | paquete, CLI, tema, layouts, rutas, guardas, sesión, idioma y flags; las páginas llevan título y anclas, sin secciones. Golden `store-astro` |
+| N2 — login de Figma asistido | hecho (2026-12-26), falta la primera autorización real | `launch --figma` → `authorize` → `start`; probado en un sandbox con un servidor OAuth de prueba |
+| S3–S6, N3 | pendiente | |
+
+### Lo que midió S2
+- **Siete apps generadas** (las cuatro de la fixture, `shop` y dos sin `me`, `refresh` ni `signOut`): `astro check`, lint, tests y build en verde.
+- **`scripts/server-check.mjs`** contra `store` (token) y `shell-edge` (cookies del backend): guardas, proxy, 404 y 500, y 300 peticiones que mezclan idioma, sesión y flags sin un cruce. Ocho peticiones con la sesión caducada la renuevan una sola vez. En Chromium, sin errores de hidratación.
+- **Corregido respecto al prototipo:** detrás de un dominio real, Astro cree estar en `localhost` y habría rechazado todos los envíos; el origen se comprueba con `Sec-Fetch-Site` o con `Origin` y `Host`. El proxy pasa la ruta sin decodificar.
+
+### Lo que S2 deja para después
+- **S3:** registrar las credenciales en los clientes de la API del servidor, y la lectura previa de datos.
+- **S4:** el proyecto aún no lleva Playwright ni `feel:check`; `server-check` lo toma de otra carpeta.
+- **S5:** `build` ya nombra `/feel-generate-astro`, que todavía no existe.
+
+### Lo que hay que saber de N2
+- **La red de un sandbox solo se fija al crearlo.** Sin medir: si `--allow-network` suma a la política de la cuenta o la sustituye; por eso se pasan todos los dominios y se comprueban antes de preparar nada.
+- **Los conectores de claude.ai de la cuenta** (Google Drive, entre otros) aparecían conectados en el sandbox, con el agente sin pedir permisos. Se apagan al lanzarlo (`ENABLE_CLAUDEAI_MCP_SERVERS=false`); falta verlo en una corrida real.
+- **Si se agota la cuota,** el sandbox se detiene con la sesión de Figma abierta para poder seguir; `remove` la cierra.
 
 ### Lo que midió S0
 - **Aceptación de `store`: 99 de 99.** Sin las 13 de `product-edit`, que no se montó. Las pruebas son las de feel-react; cambian el adaptador, las flags por cookie, el prefijo `/api` y cómo se lee la transición.
