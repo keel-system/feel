@@ -114,7 +114,7 @@ export function minutesBetween(start, end) {
 
 // ---------------------------------------------------------------- procesos
 
-export function runProcess(command, args, { cwd, quiet = false, prefix = '' } = {}) {
+export function runProcess(command, args, { cwd, quiet = false, prefix = '', input } = {}) {
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd, windowsHide: true });
     let output = '';
@@ -123,6 +123,11 @@ export function runProcess(command, args, { cwd, quiet = false, prefix = '' } = 
       output += text;
       if (!quiet) for (const line of text.split(/\r?\n/)) if (line.trim()) process.stdout.write(`${prefix}${line}\n`);
     };
+    // Por la entrada estándar viaja lo que no debe quedar en la línea de comandos (la respuesta de Figma).
+    if (input !== undefined) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
+    }
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
     child.on('error', (err) => resolve({ code: 127, output: String(err) }));
@@ -141,12 +146,15 @@ export async function sbxCloud(args, options = {}) {
 export const execInSandbox = (name, script, options) => sbxCloud(['exec', name, 'bash', '-lc', script], options);
 
 // La creación puede agotar la espera del CLI («operation wait budget exceeded») sin dejar sandbox: se reintenta.
-export async function createSandbox(name, { size, ttl, onTimeout, template }, { attempts = 3, pauseMs = 60_000 } = {}) {
+export async function createSandbox(name, { size, ttl, onTimeout, template, allowNetwork = [] }, { attempts = 3, pauseMs = 60_000 } = {}) {
   const sizing = template
     ? ['--template', template]
     : ['--cpus', String(size.cpus), '--memory', size.memory, '--platform', 'linux/amd64', 'claude'];
+  // La red propia de un sandbox solo se fija al crearlo (con la cuenta en gobierno de Docker, `policy allow --sandbox`
+  // se niega; medido el 2026-12-26).
+  const network = allowNetwork.flatMap((pattern) => ['--allow-network', pattern]);
   for (let attempt = 1; ; attempt++) {
-    const result = await sbxCloud(['create', '--name', name, '--ttl', ttl, '--on-timeout', onTimeout, ...sizing], { quiet: true, allowFailure: true });
+    const result = await sbxCloud(['create', '--name', name, '--ttl', ttl, '--on-timeout', onTimeout, ...network, ...sizing], { quiet: true, allowFailure: true });
     if (result.code === 0) return result;
     // El CLI guarda su estado en una SQLite local: ocho creaciones a la vez la bloquean («database is locked»,
     // SQLITE_BUSY; medido el 2026-12-17). No llega a la nube: basta esperar unos segundos.

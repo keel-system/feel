@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Prepara y lanza UNA corrida de /feel-generate-<generador> dentro de un sandbox de la nube. Lo sube y lo ejecuta
+# Prepara UNA corrida de /feel-generate-<generador> dentro de un sandbox de la nube. Lo sube y lo ejecuta
 # scripts/cloud-runs/cloud-runs.js; no está pensado para lanzarlo a mano. Antes, provision-sandbox.sh deja Node y las
-# librerías de Chromium.
+# librerías de Chromium. Sin --setup-only, acaba lanzando el agente con start-agent.sh.
 #
 #   bash provision-run.sh <app> [--generator react|angular|astro] [--model <id>] [--setup-only]
 #
@@ -11,9 +11,6 @@
 #
 # Deja en ~/workspace:
 #   design/apps/<app>-<generador>   el proyecto generado, donde trabaja el agente
-#   agent.jsonl / .err        lo que hace el agente (stream-json de `claude -p`)
-#   agent.start / .end        inicio y fin en UTC; agent.exit, su código de salida
-#   resources.log             una muestra por minuto: memoria usada (MB) y carga
 #   run.log                   la salida de este script
 set -euo pipefail
 
@@ -60,27 +57,8 @@ npx playwright install chromium >/dev/null
 git init -q && git add -A && git commit -qm "feel-$GENERATOR build" # la huella del agente: git diff desde aquí
 
 if [ "$SETUP_ONLY" = 1 ]; then
-  step "solo preparación: el agente no se lanza"
+  step "solo preparación: el agente lo lanza start-agent.sh"
   exit 0
 fi
 
-step "muestreo de recursos (cada 60 s en resources.log)"
-setsid nohup bash -c 'while true; do
-  echo "$(date -u +%FT%TZ) $(free -m | awk "/^Mem:/{print \$3}") $(cut -d" " -f1 /proc/loadavg)"
-  sleep 60
-done' > "$WORKSPACE/resources.log" 2>/dev/null < /dev/null & disown
-
-step "agente: /feel-generate-$GENERATOR ($MODEL)"
-date -u +%FT%TZ > "$WORKSPACE/agent.start"
-# setsid + nohup: el agente sobrevive al cierre de la sesión de `sbx exec`. CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0: si el
-# orquestador cierra su turno con un subagente aún en marcha, `claude -p` espera a que termine (keel-system, 2026-12-09).
-setsid nohup bash -lc "cd '$PWD' && export TMPDIR='$TMPDIR' CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 && \
-  claude -p '/feel-generate-$GENERATOR' --dangerously-skip-permissions --model '$MODEL' --output-format stream-json --verbose \
-    < /dev/null > '$WORKSPACE/agent.jsonl' 2> '$WORKSPACE/agent.err'; \
-  echo \$? > '$WORKSPACE/agent.exit'; date -u +%FT%TZ > '$WORKSPACE/agent.end'" > /dev/null 2>&1 < /dev/null & disown
-sleep 5
-if pgrep -f "claude -p" > /dev/null; then
-  echo "agente en marcha"
-else
-  echo "el agente no arrancó" >&2; cat "$WORKSPACE/agent.err" >&2; exit 1
-fi
+bash "$WORKSPACE/start-agent.sh" "$APP" --generator "$GENERATOR" --model "$MODEL"
