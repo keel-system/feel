@@ -236,6 +236,8 @@ Cuando el diseñador revise y apruebe una página, pon `status: ready`.
 
 ### 5. Cerrar
 
+0. Si la app no declara `motion`, ofrece `/feel-motion <app>`: propone las transiciones que de verdad ayudan, o
+   ninguna, y el diseñador decide. No añadas `motion` por tu cuenta ni animes nada desde las `notes`.
 1. `feel needs <app>`: si quedan demandas, deja `specs/<app>/API-NEEDS.md` para el equipo de backend (si es keel,
    es la entrada de `/keel-design`). Díselo al diseñador: la app está diseñada pero **espera contratos**.
 2. `feel validate <app> --ready` en verde solo cuando no quedan demandas ni pendientes. Cada `OBL-*` o `RDY-*` es

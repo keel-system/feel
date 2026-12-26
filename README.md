@@ -205,6 +205,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | workspace | `/feel-design` | Diseñar con el agente a partir de Figma |
 | workspace | `feel validate [--wip\|--ready]` · `feel describe` · `feel preview [--figma]` | Validar y ver el diseño |
 | workspace | `feel contract add\|list\|fake` · `feel needs` | Contratos y demandas al backend |
+| workspace | `/feel-motion [specs/<app>]` | Proponer las animaciones y transiciones de la app, o ninguna |
 | workspace | `/feel-sync-contract <servicio> <origen>` | Sincronizar el diseño con un contrato |
 | workspace | `feel-react plan <app> [--figma] [--open]` (igual `feel-angular plan` y `feel-expo plan`) | Ver en el visor cómo quedará el proyecto y qué se comprobará de él, sin generarlo. Con `--figma`, todos los frames del diseño y la cobertura real de la puerta |
 | workspace | `feel approve [app] [--check]` | Aprobar el plano del visor |
