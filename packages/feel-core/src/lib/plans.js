@@ -4,7 +4,9 @@
 //
 //   { version, generator, generatorVersion, app, design, project, stack,
 //     files:   [{ path, owner }],                              todo lo que se escribe
-//     pages:   { <id>: { view, logic, sections: { <where>: { hook?, file? } } } },
+//     modules: { <módulo>: carpeta },                          dónde queda cada módulo
+//     pages:   { <id>: { view, logic, route?, sections: { <where>: { hook?, file?, component? } } } },   (file: una
+//              sección custom, que dibuja el agente; component: el archivo de la vista de una sección, si va aparte)
 //     layouts: { <scope>/<layout>: archivo }, state: { <scope|módulo>/<estado>: archivo },
 //     units:   [{ id, pieces }],                               en qué orden se compone la interfaz
 //     todos:   [{ file, line, kind, text }] }                  lo que el generador deja sin resolver
@@ -23,6 +25,10 @@ function yamlFiles(dir) {
     return entry.isDirectory() ? yamlFiles(file) : /\.ya?ml$/.test(entry.name) ? [file] : [];
   });
 }
+
+/** La carpeta de cada módulo del diseño que tiene archivos entre los que se escriben. */
+export const moduleDirs = (model, files, dirOf = (name) => `src/modules/${name}`) =>
+  Object.fromEntries(model.modules.map((m) => [m.name, dirOf(m.name)]).filter(([, dir]) => files.some((f) => f.path.startsWith(`${dir}/`))));
 
 /** Huella de lo que decide el proyecto: los YAML de la app (también traducciones) y los contratos que registra. */
 export function designFingerprint({ root, appDir, services = [] }) {

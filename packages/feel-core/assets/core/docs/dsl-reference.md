@@ -865,6 +865,10 @@ un fragmento cambia todas las páginas que lo usan. Un `use` que no se puede exp
 se abre con doble clic o con `--open`). No es un wireframe: enseña **la jerarquía con la que se modela el
 diseño**, como si se navegara por la app.
 
+Cada pieza se llama como en el código: `catalog «Productos»` es el módulo `catalog`, el de `src/modules/catalog/`, y
+«Productos» es solo el título que lee quien usa la app. Con el plan de un generador, el visor dice además la carpeta de
+cada módulo y el archivo de cada página, layout, estado y sección.
+
 - **Mapa** (`#/`): módulos y páginas con su ruta, layout, estado, `needs` abiertas, errores y a qué páginas
   navegan; el porcentaje de páginas `ready`.
 - **Página** (`#/<módulo>/<página>`), en tres columnas:
@@ -875,7 +879,7 @@ diseño**, como si se navegara por la app.
     | Capa | Color | Qué es |
     |---|---|---|
     | Layout | morado | Las regiones del layout que envuelve a la página (`LAYOUT main · header`). |
-    | Página | verde | Lo que pinta la página dentro del outlet (`PÁGINA <título>`). |
+    | Página | verde | Lo que pinta la página dentro del outlet (`PÁGINA <página>`). |
     | Secciones | azul (ámbar con `needs`) | Cada sección del spec (`SECCIÓN <tipo> · <id>`). |
     | CTA | rojo | Las acciones que llevan a otro sitio (`label → <módulo>/<página>`); al pulsarlas, el preview navega. |
     | Sin sección | gris discontinuo | Capas del frame de Figma que ninguna sección recoge. |

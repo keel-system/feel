@@ -95,6 +95,33 @@ test('lo previsto es lo generado: los mismos archivos, con el mismo dueño, y ni
   }
 });
 
+test('el visor nombra cada pieza como el proyecto generado, no por su título', () => {
+  for (const app of APPS) {
+    const model = loadApp(specDir(app));
+    const plan = plans[app];
+    const map = view(views[app], '#/');
+    const project = view(views[app], '#/proyecto');
+    for (const module of model.modules) {
+      const folder = plan.modules[module.name];
+      assert.equal(folder, `src/modules/${module.name}`, `${app}: ${module.name}`);
+      assert.ok(plan.files.some((f) => f.path.startsWith(`${folder}/`)), `${app}: ${folder} no se genera`);
+      assert.ok(map.includes(`MÓDULO</em> <b class="fp-name">${module.name}</b>`), `${app}: el mapa no nombra ${module.name}`);
+      for (const html of [map, project]) assert.ok(html.includes(`<code>${folder}/</code>`), `${app}: falta la carpeta ${folder}`);
+      for (const page of module.pages) {
+        const html = view(views[app], `#/${module.name}/${page.name}`);
+        assert.ok(map.includes(`<b class="fp-name">${page.name}</b>`), `${app}: el mapa no nombra ${page.name}`);
+        for (const [kind, name] of [['MÓDULO', module.name], ['PÁGINA', page.name]]) {
+          // En las migas y en la jerarquía.
+          assert.ok(html.split(`<em>${kind}</em> <b class="fp-name">${name}</b>`).length >= 3, `${app} ${module.name}/${page.name}: ${kind} ${name}`);
+        }
+        assert.ok(html.includes(`${plan.project}/${plan.pages[`${module.name}/${page.name}`].view}`), `${app} ${page.name}: no dice su archivo`);
+        // Toda pieza rotulada con su tipo lleva su nombre del código delante del título.
+        assert.doesNotMatch(html, /<em>(MÓDULO|PÁGINA|APP|MODAL)<\/em> (?!<b)/, `${app} ${page.name}`);
+      }
+    }
+  }
+});
+
 test('un plan de antes de cambiar el diseño se marca como viejo', () => {
   const fresh = feel(ws, 'preview', 'store');
   assert.equal(fresh.status, 0, fresh.out);

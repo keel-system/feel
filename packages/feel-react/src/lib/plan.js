@@ -3,7 +3,7 @@
 // (`scaffoldApp`), no de otra descripción de ellos: lo que el visor enseña es lo que se genera.
 
 import path from 'node:path';
-import { designFingerprint } from '@feel-system/feel-core';
+import { designFingerprint, moduleDirs } from '@feel-system/feel-core';
 import { checksPlan } from '@feel-system/feel-core/gen';
 import { GENERATOR, packageVersion, projectDirFor } from './assets.js';
 import { byPlace, todosOf } from './todos.js';
@@ -26,6 +26,7 @@ export function projectPlan(model, files, { workspace, stack }) {
     project: path.relative(workspace, projectDirFor(workspace, model.name)).split(path.sep).join('/'),
     stack,
     files: files.map(({ path: file, owner }) => ({ path: file, owner })).sort((a, b) => a.path.localeCompare(b.path)),
+    modules: moduleDirs(model, files),
     pages: Object.fromEntries(model.pages.map((page) => [page.id, pagePlan(page, content)])),
     layouts: Object.fromEntries(model.layouts.map((l) => [layoutId(l), layoutFile(l)])),
     state: Object.fromEntries(model.state.map((s) => [stateId(s), stateStoreFile(s)])),

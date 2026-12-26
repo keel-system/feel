@@ -13,7 +13,7 @@ export {
 export { loadApp, resolveAppDir, fullRoute, effectiveLayout, walkSections, sectionActions, sourceOf } from './lib/app.js';
 export { loadContract, indexOperations, deref, schemaShape, requestBodyShape } from './lib/contracts.js';
 export { validateApp } from './lib/validate-app.js';
-export { PLAN_VERSION, designFingerprint, readPlans, writePlan } from './lib/plans.js';
+export { PLAN_VERSION, designFingerprint, moduleDirs, readPlans, writePlan } from './lib/plans.js';
 export { preview } from './commands/preview.js';
 export { collectNeeds, groupByService } from './lib/needs.js';
 export { parseFigmaUrl, isDesignUrl } from './lib/figma.js';

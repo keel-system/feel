@@ -46,12 +46,12 @@ test('la página dice en qué módulo está, cómo se llama, qué layout la envu
     ];
   });
   const html = render(ws);
-  assert.match(html, /<em>MÓDULO<\/em> Catalog/);
-  assert.match(html, /<em>PÁGINA<\/em> Productos/);
+  assert.match(html, /<em>MÓDULO<\/em> <b class="fp-name">catalog<\/b>/);
+  assert.match(html, /<em>PÁGINA<\/em> <b class="fp-name">product-list<\/b> <small class="fp-title">«Productos»<\/small>/);
   assert.match(html, /<em>layout<\/em> main <small>← app<\/small>/);
   // Maqueta: el layout main de la app (header, sidebar) envuelve a la página, que contiene la sección.
   assert.match(html, /fp-l-layout fp-m-header" data-node="L:header">\s*<span>LAYOUT main · header<\/span>/);
-  assert.match(html, /fp-l-page" data-node="P"><span>PÁGINA Productos<\/span>/);
+  assert.match(html, /fp-l-page" data-node="P"><span>PÁGINA product-list<\/span>/);
   // La tabla no declara columnas: el hallazgo va en su rótulo, en la jerarquía y, en la lista, con su pieza.
   assert.match(html, /data-node="S:products">\s*<span>SECCIÓN table · products <b class="fp-flag text-error" title="\[SCHEMA\] sections\.0: [^"]*">⚠ 1<\/b><\/span>/);
   assert.match(html, /<b>products<\/b>[^\n]*<details class="fp-at-list"><summary>1 hallazgo\(s\)<\/summary>/);
@@ -259,7 +259,7 @@ test('--figma separa sobre el frame el layout, la página, sus secciones y sus C
     // Layout por componente: «Layout/header» y «Cabecera» son instancias de C:1.
     assert.match(html, /fp-l-layout" style="left:0\.00%;top:0\.00%;width:100\.00%;height:10\.00%" data-node="L:header"[^>]*>\s*<span>LAYOUT main · header<\/span>/);
     // La página es la unión del resto: tabla, Promo y el botón.
-    assert.match(html, /fp-l-page" style="left:2\.00%;top:25\.00%;width:96\.00%;height:65\.00%" data-node="P"><span>PÁGINA Product list<\/span>/);
+    assert.match(html, /fp-l-page" style="left:2\.00%;top:25\.00%;width:96\.00%;height:65\.00%" data-node="P"><span>PÁGINA product-list<\/span>/);
     assert.match(html, /fp-l-section" style="left:2\.00%;top:25\.00%;width:96\.00%;height:50\.00%" data-node="S:products"/);
     // CTA por reference.figma de la acción.
     assert.match(html, /<a class="fp-l fp-l-cta" href="https:\/\/x\.dev\/ayuda" data-node="A:intro:0" style="left:80\.00%;top:1\.25%;width:6\.00%;height:2\.50%"/);

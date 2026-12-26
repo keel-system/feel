@@ -4,16 +4,18 @@
 
 import path from 'node:path';
 import pc from 'picocolors';
-import { designFingerprint, preview, walkSections, writePlan } from '@feel-system/feel-core';
+import { designFingerprint, moduleDirs, preview, walkSections, writePlan } from '@feel-system/feel-core';
 import { buildAppModel, checksPlan, gateDesign, readStackConfig, resolveStack } from '@feel-system/feel-core/gen';
-import { byPlace, todosOf } from '@feel-system/feel-core/gen/code';
-import { hookName } from '@feel-system/feel-react/shared';
+import { byPlace, todosOf, workUnits } from '@feel-system/feel-core/gen/code';
+import { hookName, stateStoreFile } from '@feel-system/feel-react/shared';
 import { GENERATOR, SUPPORTED_DSL, packageVersion, projectDirFor } from '../lib/assets.js';
 import { STACK_QUESTIONS, appIdOf } from '../lib/stack.js';
 import { scaffoldApp } from '../scaffold/index.js';
-import { pageDir, screenFile } from '../scaffold/render.js';
+import { ROUTES_DIR, layoutGroup, pageDir, routeFile, screenFile } from '../scaffold/render.js';
 
 const layoutId = (layout) => `${layout.scope}/${layout.name}`;
+const layoutFile = (layout) => `${ROUTES_DIR}/(${layoutGroup(layout)})/_layout.tsx`;
+const stateId = (state) => `${state.module ?? 'app'}/${state.id}`;
 
 /** Dónde queda una página: su pantalla, su lógica y la pieza de cada sección que esté de verdad entre lo escrito. */
 function pagePlan(page, files) {
@@ -26,12 +28,13 @@ function pagePlan(page, files) {
     const custom = section.type === 'custom' ? files.find((f) => f.owner === 'agent' && f.path.startsWith(`src/modules/${page.module}/components/${section.id}/`)) : null;
     sections[where] = { ...(logic?.content.includes(`export function ${hook}(`) ? { hook } : {}), ...(custom ? { file: custom.path } : {}) };
   });
-  return { view: screenFile(page), logic: logic?.path ?? null, sections };
+  return { view: screenFile(page), logic: logic?.path ?? null, ...(files.some((f) => f.path === routeFile(page)) ? { route: routeFile(page) } : {}), sections };
 }
 
 /** El plan de los archivos de `scaffoldApp(model)`, listo para `writePlan`. */
 export function projectPlan(model, files, { workspace, stack }) {
-  const modules = [...new Set(model.pages.map((page) => page.module))];
+  const written = new Set(files.map((f) => f.path));
+  const placed = (items, idOf, fileOf) => Object.fromEntries(items.filter((item) => written.has(fileOf(item))).map((item) => [idOf(item), fileOf(item)]));
   return {
     generator: GENERATOR,
     generatorVersion: packageVersion(),
@@ -40,14 +43,12 @@ export function projectPlan(model, files, { workspace, stack }) {
     project: path.relative(workspace, projectDirFor(workspace, model.name)).split(path.sep).join('/'),
     stack,
     files: files.map(({ path: file, owner }) => ({ path: file, owner })).sort((a, b) => a.path.localeCompare(b.path)),
+    modules: moduleDirs(model, files),
     pages: Object.fromEntries(model.pages.map((page) => [page.id, pagePlan(page, files)])),
-    layouts: {},
-    state: {},
-    // Las unidades de trabajo del agente: el shell (tema, layouts, componentes comunes) y un módulo cada vez.
-    units: [
-      { id: 'shell', layouts: model.layouts.filter((l) => l.scope === 'app').map(layoutId), pages: [] },
-      ...modules.map((module) => ({ id: `module ${module}`, layouts: model.layouts.filter((l) => l.scope === module).map(layoutId), pages: model.pages.filter((p) => p.module === module).map((p) => p.id) }))
-    ],
+    layouts: placed(model.layouts, layoutId, layoutFile),
+    state: placed(model.state, stateId, stateStoreFile),
+    // Las mismas unidades que reparte /feel-generate-expo, en su orden.
+    units: workUnits(model).map((u) => ({ id: u.id, layouts: u.layouts.map(layoutId), pages: u.pages.map((p) => p.id) })),
     // Lo que se comprobará: los casos de aceptación web. Una app móvil no tiene puerta de fidelidad contra el frame.
     checks: checksPlan(model, files, { fidelity: false }),
     todos: files

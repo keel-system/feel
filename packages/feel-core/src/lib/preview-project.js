@@ -8,7 +8,7 @@
 
 import { changeText } from '../gen/approval.js';
 import { PLANNERS } from './assets.js';
-import { esc, pageHash } from './preview-html.js';
+import { esc, moduleFolders, named, pageHash } from './preview-html.js';
 
 const SOURCE = { page: 'lo declara la página', module: 'heredado del módulo', app: 'heredado de la app', default: 'por defecto' };
 const OWNER = { generator: 'generador', agent: 'agente' };
@@ -138,7 +138,7 @@ const SECTION_DONE = ['id', 'type', 'title', 'fields', 'columns', 'tabs', 'refer
 function sectionDecisions(section, ctx, places) {
   const { spec } = section;
   const where = section.where.startsWith('modals.') ? ` ${muted(`en el modal ${esc(section.where.split('.')[1])}`)}` : section.where.includes('.tabs.') ? ` ${muted(`en la pestaña ${esc(section.where.split('.tabs.').at(-1).split('.')[0])}`)}` : '';
-  const code_ = places.map((p) => p?.sections?.[section.where]).filter(Boolean).flatMap((p) => [...(p.hook ? [`lógica en ${code(p.hook)}`] : []), ...(p.file ? [`componente del agente en ${code(p.file)}`] : [])]);
+  const code_ = places.map((p) => p?.sections?.[section.where]).filter(Boolean).flatMap((p) => [...(p.hook ? [`lógica en ${code(p.hook)}`] : []), ...(p.file ? [`componente del agente en ${code(p.file)}`] : []), ...(p.component ? [`vista en ${code(p.component)}`] : [])]);
   const body = [
     code_.length ? `<p class="fp-muted">${code_.join(' · ')}</p>` : '',
     definition([
@@ -151,7 +151,7 @@ function sectionDecisions(section, ctx, places) {
     table(['Columna', 'Formato', 'Además'], (spec.columns ?? []).map((c) => [`${code(c.field)} ${esc(c.label ?? '')}`, esc(c.format ?? ''), inline(facts(c, ['field', 'label', 'format'], ctx))])),
     actionTable(spec, ctx)
   ].join('');
-  return `<details class="fp-build-section" data-section="${esc(section.where)}" open><summary><b>${esc(spec.title ?? section.id)}</b> <span class="badge badge-xs">${esc(section.type)}</span>${spec.title ? ` ${code(section.id)}` : ''}${where}</summary>${body}</details>`;
+  return `<details class="fp-build-section" data-section="${esc(section.where)}" open><summary>${named(section.id, spec.title)} <span class="badge badge-xs">${esc(section.type)}</span>${where}</summary>${body}</details>`;
 }
 
 // ── Una página ──────────────────────────────────────────────────────────────────
@@ -239,18 +239,18 @@ export function renderPageDecisions(blueprint, plans, id, approval = null) {
     const files_ = new Set([place.view, place.logic, ...Object.values(place.sections).map((s) => s.file)].filter(Boolean));
     const todos = plan.todos.filter((t) => files_.has(t.file));
     return [
-      [`archivos (${plan.generator})`, `${code(place.view)} ${muted('la vista: la compone el agente')}${place.logic ? `<br>${code(place.logic)} ${muted('la lógica: del generador, se reescribe')}` : ''}`],
+      [`archivos (${plan.generator})`, `${code(place.view)} ${muted('la vista: la compone el agente')}${place.logic ? `<br>${code(place.logic)} ${muted('la lógica: del generador, se reescribe')}` : ''}${place.route ? `<br>${code(place.route)} ${muted('la ruta: del generador, se reescribe')}` : ''}`],
       ...(todos.length ? [[`por resolver (${plan.generator})`, todoList(todos)]] : [])
     ];
   });
-  const modals = page.modals.map((m) => `<b>${esc(m.spec.title ?? m.id)}</b> ${code(m.id)} ${inline(facts(m.spec, ['id', 'title', 'reference'], ctx))}`);
+  const modals = page.modals.map((m) => `${named(m.id, m.spec.title)} ${inline(facts(m.spec, ['id', 'title', 'reference'], ctx))}`);
   return `${renderChecks(plans, id)}<section class="fp-build">
     <h3>Cómo se construye</h3>
     ${changed.length ? `<p class="fp-warn">Cambió después de aprobarse:</p>${changeList(changed)}` : ''}
     ${definition([
       ['ruta', code(page.path)],
       ...accessRows(page.access),
-      ['layout', layoutText(page.layout)],
+      ['layout', `${layoutText(page.layout)}${plans.map((p) => p.layouts?.[page.layout.id]).filter(Boolean).map((f) => `<br>${code(f)}`).join('')}`],
       ...(files.length ? files : [['archivos', muted(`sin plan de proyecto: ejecuta ${planCommands(blueprint.app.name)}`)]]),
       ...(page.states.length ? [['estado de cliente', page.states.map(code).join(', ')]] : []),
       ...(page.record ? [['registro de la página', operationText(page.record, ctx)]] : []),
@@ -296,7 +296,8 @@ function workRows(plan, blueprint) {
   const cover = plan.checks?.fidelity ?? {};
   return (plan.units ?? []).map((unit) => {
     const pages = unit.pages.map((id) => blueprint.pages.find((p) => p.id === id)).filter(Boolean);
-    const module = unit.id.startsWith('module ') ? unit.id.slice('module '.length) : null;
+    // Un módulo grande va en tandas: «module catalog (1/2)» (gen/code/units.js).
+    const module = /^module (\S+)/.exec(unit.id)?.[1] ?? null;
     const inUnit = (file) => (module ? file.startsWith(`src/modules/${module}/`) : !file.startsWith('src/modules/'));
     const sections = pages.flatMap((p) => p.sections);
     const custom = sections.filter((s) => s.type === 'custom');
@@ -368,7 +369,7 @@ export function renderProject(blueprint, plans, { problem = null, approval = nul
       return [`${code(s.id)}${raw.description ? `<br>${muted(esc(raw.description))}` : ''}${fileOf('state', `${s.module ?? 'app'}/${s.id}`)}`, s.module ? `módulo ${esc(s.module)}` : 'toda la app', { none: 'no: se pierde al recargar', session: 'hasta cerrar la pestaña', local: 'entre visitas' }[s.persist] ?? esc(s.persist), valueText(raw.shape), list(s.usedBy.map((u) => (u.startsWith('layout ') ? esc(u) : pageLink(u))))];
     })))}
     ${card('Decisiones de toda la app', definition(facts(spec, done, ctx)))}
-    ${card('Módulos', table(['Módulo', 'Decisiones'], blueprint.modules.map((m) => [`<b>${esc(m.title ?? m.name)}</b> ${code(m.name)}`, inline(facts(m.spec, ['module', 'title', 'state'], ctx))])))}
+    ${card('Módulos', table(['Módulo', 'Carpeta', 'Decisiones'], blueprint.modules.map((m) => [named(m.name, m.title), moduleFolders(plans, m.name).map((f) => code(`${f}/`)).join('<br>') || '—', inline(facts(m.spec, ['module', 'title', 'state'], ctx))])))}
     ${card('Piezas que comparten varios módulos', table(['Pieza', 'La usan'], blueprint.shared.map((s) => [code(s.piece), list(s.modules.map(esc))])))}
   </div>`;
 }

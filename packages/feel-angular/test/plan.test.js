@@ -34,6 +34,9 @@ test('lo previsto es lo generado: los mismos archivos, con el mismo dueño, y ni
       ...Object.values(plan.state),
       ...plan.todos.map((t) => t.file)
     ].filter(Boolean);
+    // El componente de cada sección: todos los que se siembran, y ninguno más.
+    const components = Object.values(plan.pages).flatMap((p) => Object.values(p.sections).map((s) => s.component)).filter(Boolean);
+    assert.deepEqual([...new Set(components)].sort(), Object.keys(files).filter((f) => /^src\/modules\/[^/]+\/pages\/[^/]+\/sections\//.test(f)).sort(), app);
     for (const file of cited) assert.ok(files[file], `${app}: el plan cita ${file} y no se genera`);
     assert.deepEqual(readPlan(app), plan, `${app}: build deja el mismo plan`);
     const html = fs.readFileSync(path.join(ws, 'specs', app, '.preview', 'index.html'), 'utf8');

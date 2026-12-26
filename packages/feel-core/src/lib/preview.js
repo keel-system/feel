@@ -19,18 +19,12 @@ import { designFiles } from './coverage.js';
 import { parseFigmaUrl } from './figma.js';
 import { placeIssues } from './preview-issues.js';
 import { extraShots } from './preview-frames.js';
-import { PROJECT_HASH, esc, pageHash } from './preview-html.js';
+import { PROJECT_HASH, esc, moduleFolders, named, pageHash } from './preview-html.js';
 import { PROJECT_CSS, renderPageDecisions, renderProject } from './preview-project.js';
-
-const humanize = (name = '') => {
-  const words = String(name).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.]/g, ' ').toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
 
 const STATUS_BADGE = { ready: 'badge-success', review: 'badge-warning', draft: 'badge-ghost' };
 const statusBadge = (status = 'draft') => `<span class="badge badge-sm ${STATUS_BADGE[status] ?? 'badge-ghost'}">${esc(status)}</span>`;
 const domId = (...parts) => parts.join('--');
-const titleOf = (doc, name) => doc?.title ?? humanize(name);
 
 /** "fileKey/nodeId" de una URL de nodo de Figma, o null. */
 const nodeKey = (url) => {
@@ -370,7 +364,7 @@ function renderCanvas(shot, ctx) {
         <span>LAYOUT ${esc(layoutName)} · ${esc(l.region ? l.region.id : l.name)}</span></div>`;
   const layers = [
     ...shot.layout.filter((l) => !l.nested).map(layoutLayer),
-    shot.page ? `<div class="fp-l fp-l-page" style="${at(shot.page)}" data-node="P"><span>PÁGINA ${esc(ctx.pageTitle)}</span></div>` : '',
+    shot.page ? `<div class="fp-l fp-l-page" style="${at(shot.page)}" data-node="P"><span>PÁGINA ${esc(ctx.page)}</span></div>` : '',
     ...shot.loose.map((l) => `<div class="fp-l fp-l-layer" style="${at(l.box)}" title="Capa de Figma sin sección en el spec"><span>${esc(l.name)}</span></div>`),
     ...shot.sections.map(({ section, name, box }) => {
       const chips = actionsOf(section)
@@ -418,7 +412,7 @@ function renderSchematic(ctx) {
     <span>LAYOUT ${esc(layoutName)} · ${esc(r.id)}</span>
     <div class="fp-m-body"><div>${esc(r.type)}${r.component ? ` · <code>${esc(r.component)}</code>` : ''}${r.source === 'navigation' ? ' · navegación de los módulos' : ''}</div>${r.description ? `<p>${esc(r.description)}</p>` : ''}${(r.actions ?? []).length ? `<div class="fp-chips">${r.actions.map((a, i) => renderCta(a, `R:${r.id}:${i}`)).join('')}</div>` : ''}</div>
   </div>`;
-  const page = `<div class="fp-m fp-l-page" data-node="P"><span>PÁGINA ${esc(ctx.pageTitle)}</span>
+  const page = `<div class="fp-m fp-l-page" data-node="P"><span>PÁGINA ${esc(ctx.page)}</span>
     <div class="fp-m-stack">${(ctx.data.sections ?? []).map((s) => schematicSection(s, ctx)).join('')}</div></div>`;
   if (!regions.some((r) => r.type === 'outlet')) return `<div class="fp-schema">${page}</div>`;
   // En el orden declarado; las sidebars van a los lados del outlet.
@@ -539,11 +533,11 @@ function renderHierarchy(ctx, shot, issues) {
   return `<aside class="fp-side fp-hier">
     <h3>Jerarquía</h3>
     <ul class="fp-tree">
-      <li>${node('app', `<b>${esc(app.app?.title ?? model.name)}</b>`)}
+      <li>${node('app', named(model.name, app.app?.title))}
         <ul>
           <li>${layoutLine}${regions ? `<ul>${regions}</ul>` : ''}</li>
-          <li>${node('módulo', `<b>${esc(titleOf(module.data, module.name))}</b>`, ` <code>${esc(module.data?.basePath ?? `/${module.name}`)}</code>`)}
-            <ul><li>${node('página', `<b>${esc(ctx.pageTitle)}</b>`, ` <code>${esc(ctx.route)}</code>`, 'data-node="P"')}
+          <li>${node('módulo', named(module.name, module.data?.title), ` <code>${esc(module.data?.basePath ?? `/${module.name}`)}</code>`)}
+            <ul><li>${node('página', named(ctx.page, data.title), ` <code>${esc(ctx.route)}</code>`, 'data-node="P"')}
               <ul>${sectionTree(data.sections ?? [])}${modals}</ul></li></ul>
           </li>
         </ul>
@@ -561,11 +555,11 @@ function renderAppNav(model, current) {
     ${model.modules
       .map(
         (m) => `<div class="fp-nav-module${m.name === current.module ? ' fp-nav-current' : ''}">
-          <div class="fp-nav-title"><em>MÓDULO</em> ${esc(titleOf(m.data, m.name))}</div>
+          <div class="fp-nav-title"><em>MÓDULO</em> ${named(m.name, m.data?.title)}</div>
           <ul>${m.pages
             .map(
               (p) => `<li><a href="${pageHash(m.name, p.name)}" class="${m.name === current.module && p.name === current.page ? 'fp-nav-active' : ''}">
-                <i class="fp-dot fp-dot-${esc(p.data?.status ?? 'draft')}"></i>${esc(titleOf(p.data, p.name))}</a></li>`
+                <i class="fp-dot fp-dot-${esc(p.data?.status ?? 'draft')}"></i><span>${named(p.name, p.data?.title)}</span></a></li>`
             )
             .join('')}</ul></div>`
       )
@@ -575,11 +569,13 @@ function renderAppNav(model, current) {
 
 function renderContextBar(ctx, shot) {
   const app = ctx.model.manifest.data ?? {};
+  const id = `${ctx.module.name}/${ctx.page}`;
+  const code = (ctx.plans ?? []).filter((p) => p.pages?.[id]?.view).map((p) => `<span><em>código</em> <code>${esc(`${p.project}/${p.pages[id].view}`)}</code></span>`).join('');
   return `<div class="fp-context">
     <div class="fp-crumbs">
-      <a href="#/">${esc(app.app?.title ?? ctx.model.name)}</a>
-      <span class="fp-sep">›</span><span class="fp-crumb fp-crumb-module"><em>MÓDULO</em> ${esc(titleOf(ctx.module.data, ctx.module.name))}</span>
-      <span class="fp-sep">›</span><span class="fp-crumb fp-crumb-page"><em>PÁGINA</em> ${esc(ctx.pageTitle)}</span>
+      <a href="#/">${named(ctx.model.name, app.app?.title)}</a>
+      <span class="fp-sep">›</span><span class="fp-crumb fp-crumb-module"><em>MÓDULO</em> ${named(ctx.module.name, ctx.module.data?.title)}</span>
+      <span class="fp-sep">›</span><span class="fp-crumb fp-crumb-page"><em>PÁGINA</em> ${named(ctx.page, ctx.data.title)}</span>
       ${statusBadge(ctx.data.status)}
     </div>
     <div class="fp-facts">
@@ -587,6 +583,7 @@ function renderContextBar(ctx, shot) {
       <span class="fp-fact-layout"><em>layout</em> ${ctx.layoutDoc ? `${esc(ctx.layoutDoc.name)} <small>← ${esc(ctx.layout.source)}</small>` : esc(ctx.layout.name ?? '—')}</span>
       ${ctx.data.access ? `<span><em>acceso</em> ${esc(ctx.data.access)}</span>` : ''}
       <span><em>diseño</em> ${shot ? `frame «${esc(shot.name)}»${shot.wrappers.length ? ` <small>(dentro de ${esc(shot.wrappers.map((w) => `«${w}»`).join(' › '))})</small>` : ''}` : 'maqueta del spec'}${ctx.data.reference?.figma ? ` · <a class="link" href="${esc(ctx.data.reference.figma)}" target="_blank" rel="noopener">abrir en Figma ↗</a>` : ''}</span>
+      ${code}
     </div>
   </div>`;
 }
@@ -600,9 +597,9 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
   const ctx = {
     model,
     module,
+    plans,
     page: page.name,
     data,
-    pageTitle: titleOf(data, page.name),
     route: fullRoute(module.data?.basePath, data.route),
     layout: effectiveLayout(data, module.data ?? {}, model.manifest.data ?? {}),
     layoutDoc: layoutOf(model, module, page)
@@ -640,7 +637,7 @@ function renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint
         ${renderContextBar(ctx, shot)}
         <div class="fp-canvas">${canvas}</div>
         ${foreign}${layoutGaps}${proto}${gaps}
-        ${image ? `<details class="fp-canvas fp-ref"><summary>Captura de referencia</summary><img src="${esc(image)}" alt="Captura de referencia de ${esc(ctx.pageTitle)}" loading="lazy"></details>` : ''}
+        ${image ? `<details class="fp-canvas fp-ref"><summary>Captura de referencia</summary><img src="${esc(image)}" alt="Captura de referencia de ${esc(ctx.page)}" loading="lazy"></details>` : ''}
         ${renderExtras(extras)}
         ${renderModals(ctx, new Set(extras.filter((e) => e.kind === 'modal' && e.src && e.width === null).map((e) => e.id)))}
         ${renderPageDecisions(blueprint, plans, `${module.name}/${page.name}`, approval)}
@@ -663,7 +660,7 @@ function renderDesignFiles(model, app) {
     .join(' · ')}</p>`;
 }
 
-function renderMap(model, { issuesFor, report, shots }) {
+function renderMap(model, { issuesFor, report, shots, plans }) {
   const app = model.manifest.data ?? {};
   const pages = model.modules.flatMap((m) => m.pages);
   const count = (status) => pages.filter((p) => (p.data?.status ?? 'draft') === status).length;
@@ -685,7 +682,7 @@ function renderMap(model, { issuesFor, report, shots }) {
           return `<li class="list-row fp-map-row${shot ? ' fp-map-row-thumb' : ''}">
             ${shot ? `<a href="${pageHash(module.name, page.name)}"><img class="fp-map-thumb" src="${esc(shot.src)}" alt="" loading="lazy"></a>` : ''}
             <div>
-              <a class="link link-hover font-semibold" href="${pageHash(module.name, page.name)}">${esc(titleOf(page.data, page.name))}</a>
+              <a class="link link-hover font-semibold" href="${pageHash(module.name, page.name)}">${named(page.name, page.data?.title)}</a>
               ${ref === home ? ' <span class="badge badge-xs badge-primary">home</span>' : ''}
               <div class="text-xs fp-muted"><code>${esc(fullRoute(module.data?.basePath, page.data?.route))}</code>${layout ? ` · layout ${esc(layout.name)}` : ''}${
                 info.links.length ? ` · → ${info.links.map((l) => `<a class="link" href="${pageHash(...l.split('/'))}">${esc(l)}</a>`).join(', ')}` : ''
@@ -701,7 +698,8 @@ function renderMap(model, { issuesFor, report, shots }) {
         })
         .join('');
       return `<div class="card bg-base-100 card-border"><div class="card-body">
-        <h2 class="card-title"><em class="fp-kind">MÓDULO</em> ${esc(titleOf(module.data, module.name))} <code class="text-sm fp-muted">${esc(module.data?.basePath ?? `/${module.name}`)}</code></h2>
+        <h2 class="card-title"><em class="fp-kind">MÓDULO</em> ${named(module.name, module.data?.title)} <code class="text-sm fp-muted" title="Su ruta en la app (basePath)">${esc(module.data?.basePath ?? `/${module.name}`)}</code></h2>
+        ${moduleFolders(plans, module.name).map((folder) => `<p class="text-xs fp-muted">carpeta <code>${esc(folder)}/</code></p>`).join('')}
         ${module.data?.description ? `<p class="fp-muted">${esc(module.data.description)}</p>` : ''}
         <ul class="list">${rows || '<li class="fp-muted">Sin páginas.</li>'}</ul></div></div>`;
     })
@@ -772,6 +770,9 @@ em{font-style:normal}
 .fp-nav-module{padding:.4rem .25rem;border-radius:.5rem}
 .fp-nav-current{background:var(--color-base-200,#f4f4f5)}
 .fp-nav-title{font-weight:600}
+.fp-name{font-family:ui-monospace,monospace;font-size:.95em;overflow-wrap:anywhere}
+.fp-title{font-weight:400;opacity:.7}
+.fp-nav-active .fp-title{opacity:.9}
 .fp-nav-title em,.fp-crumb em,.fp-t em,.fp-facts em{font:700 .62rem/1 ui-monospace,monospace;letter-spacing:.06em;opacity:.6;margin-right:.15rem}
 .fp-nav ul{list-style:none;margin:.25rem 0 0;padding:0 0 0 .5rem;display:grid;gap:.1rem}
 .fp-nav a{display:flex;gap:.4rem;align-items:center;padding:.15rem .35rem;border-radius:.35rem}
@@ -1078,7 +1079,7 @@ export function renderPreview(model, { report = { errors: [], warnings: [], pend
   const themes = { light, dark: app.theme?.dark ?? light };
   const themeOptions = [...new Set([themes.light, themes.dark, 'feel-light', 'feel-dark', 'light', 'dark'])];
   const views = [
-    renderMap(model, { issuesFor, report, shots }),
+    renderMap(model, { issuesFor, report, shots, plans }),
     `<article class="fp-view" data-route="${PROJECT_HASH}" hidden>${renderProject(blueprint, plans, { problem: blueprintProblem, approval })}</article>`,
     ...model.modules.flatMap((module) => module.pages.map((page) => renderPage(model, module, page, { issuesFor, shots, imageUrl, blueprint, plans, approval, figma })))
   ].join('\n');
