@@ -45,7 +45,6 @@ export const KINDS = [
 
 const TODO = /TODO\(feel\):?\s*(.*?)\s*(?:\*\/\s*\}?|\*\/.*|-->.*|['"`]\)+.*)?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-accept', 'test-results', '.git', 'vendor']);
-const TEXT = /\.([jt]sx?|mjs|css|html|json|md)$/;
 
 /** El tipo de un TODO por su texto y la línea donde está; `other` si ningún sitio conocido lo emite así. */
 export function todoKind(text, line = '') {
@@ -60,7 +59,7 @@ function* files(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name)) yield* files(path.join(dir, entry.name));
-    } else if (TEXT.test(entry.name)) yield path.join(dir, entry.name);
+    } else yield path.join(dir, entry.name);
   }
 }
 
@@ -85,7 +84,9 @@ export function todoInventory(projectDir) {
   const items = [];
   if (fs.existsSync(src)) {
     for (const file of files(src)) {
-      items.push(...todosOf(path.relative(projectDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')));
+      const content = fs.readFileSync(file, 'utf8');
+      // Cualquier texto, sin lista de extensiones (cada pila tiene las suyas); un byte nulo delata una imagen o una fuente.
+      if (!content.includes('\0')) items.push(...todosOf(path.relative(projectDir, file).split(path.sep).join('/'), content));
     }
   }
   items.sort(byPlace);
