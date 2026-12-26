@@ -1,4 +1,6 @@
-# Redes en la nube (Docker Sandboxes)
+# Redes y corridas en la nube (Docker Sandboxes)
+
+Las corridas del agente, que sí gastan cuota, están al final: [Corridas del agente con Figma](#corridas-del-agente-con-figma).
 
 Este documento explica cómo correr en paralelo las redes de feel-system, cada una en un sandbox de la nube, y qué
 pasa en cada paso. Por redes se entienden las suites de cada paquete, un `react-check` por cada app de la fixture
@@ -67,3 +69,41 @@ Un **lote** es una carpeta `D:/feel-eval/cloud-nets/<AAAAMMDD-HHMM>/`, o `~/feel
 - Cada red es la misma orden que en local (`npm run react-check -w @feel-system/feel-react -- --app store`). Un verde en la nube es un verde de esa orden en Linux.
 - `npm test` en Windows sigue siendo la referencia de lo que depende del sistema (rutas, CRLF).
 - Sin plantilla: cada sandbox instala Node y las librerías de Chromium al crearse (en torno a un minuto). La plantilla de keel lleva toolchains que aquí sobran.
+
+## Corridas del agente con Figma
+
+Una corrida ejecuta `/feel-generate-<generador>` con el MCP oficial de Figma dentro de un sandbox. Gasta la cuota de la
+suscripción. Cuáles están permitidas lo dice la skill `harden-feel-react`, en «Corridas».
+
+`claude -p` no puede abrir un navegador, así que la autorización se hace antes de lanzar el agente:
+
+```bash
+node scripts/cloud-runs/cloud-runs.js launch --workspace <ws> --app <app> --generator <generador> --figma
+node scripts/cloud-runs/cloud-runs.js authorize <corrida>   # enseña la URL; la abre el usuario
+node scripts/cloud-runs/cloud-runs.js start <corrida>       # lanza el agente y se queda en watch
+```
+
+| Paso | Qué hace | Estado al acabar |
+|---|---|---|
+| `launch --figma` | Crea el sandbox con la red abierta a Figma, la comprueba, prepara el proyecto y registra el MCP. Sin agente. | `awaiting-figma` |
+| `authorize` | Enseña la URL de Figma, recoge la vuelta, la canjea y comprueba que el MCP conecta. Se puede repetir. | `figma-ready` |
+| `start` | Vuelve a comprobar el MCP y lanza el agente. | `running` |
+| `watch` (lo hace `start`) | Espera, juzga sin el agente, trae y mide. Después cierra la sesión de Figma y borra el sandbox. | `done` |
+
+**La autorización:**
+- El usuario abre la URL en el navegador del **mismo equipo** en el que corre `authorize`. Tiene 10 minutos (`--minutes`).
+- Figma devuelve el navegador a `http://localhost:43117/callback`. El script escucha ahí y entrega la respuesta al sandbox en unos 4 segundos.
+- Si el puerto está ocupado, hay que lanzar `authorize` en una terminal y pegar la dirección a la que vuelva el navegador.
+- Las autorizaciones van de una en una: todas usan el mismo puerto.
+
+**La red:**
+- La política de la cuenta no cambia. Los dominios de Figma (`mcp.figma.com`, `www.figma.com` y `api.figma.com`) se abren solo en ese sandbox, con `--allow-network` al crearlo. Esta cuenta no admite añadirlos después: `policy allow --sandbox` se niega.
+- `launch` pasa también todos los dominios de la cuenta y comprueba que no falta ninguno. Si falta, se detiene antes de preparar nada.
+
+**La sesión de Figma:**
+- Vive en `~/.claude/.credentials.json` del sandbox, y el agente puede leerla. No se guarda en plantillas ni se copia entre sandboxes.
+- Lo que se trae es una lista cerrada de archivos, sin `~/.claude`. Antes de empaquetar, `redact-results.py` tapa los tokens que el agente haya copiado.
+- `watch` y `remove` la revocan con `claude mcp logout`. Si no pueden confirmarlo, avisan: entonces se quita el acceso en los ajustes de la cuenta de Figma.
+- Si se agota la cuota, el sandbox se conserva detenido con la sesión abierta, para poder reanudar. `remove` la cierra.
+
+**El tiempo:** el TTL (`--ttl`, 8 h) corre también mientras se espera la autorización. `sbx --cloud ttl +2h <sandbox>` lo alarga, hasta 24 h desde la creación.

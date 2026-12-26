@@ -44,22 +44,24 @@ El ciclo (plan y estado en `PLAN-FEEL-REACT.md`, «Robustez»; la nube en `CORRI
 
 ## Corridas
 
-**Las corridas de agente en la nube, solo las del plan de Astro.** El 2026-12-17 el usuario las descartó (sin MCP de Figma salían menos fieles y gastaban cuota); el 2026-12-26 aprobó `PLAN-FEEL-ASTRO.md`, que las recupera con el login de Figma asistido (N2) y un tope de **8** corridas en total. Hasta que N2 esté hecho no se lanza ninguna; fuera de ese plan, se pregunta antes. Una corrida en local, con el MCP de Figma, sigue valiendo: después se clasifica su proyecto con `feel-run-classifier` y se registra en `docs/corridas/`.
+**Las corridas de agente en la nube, solo las del plan de Astro.** El 2026-12-17 el usuario las descartó (sin MCP de Figma salían menos fieles y gastaban cuota); el 2026-12-26 aprobó `PLAN-FEEL-ASTRO.md`, que las recupera con el login de Figma asistido (N2) y un tope de **8** corridas en total. Fuera de ese plan, se pregunta antes. Una corrida en local, con el MCP de Figma, sigue valiendo: después se clasifica su proyecto con `feel-run-classifier` y se registra en `docs/corridas/`.
 
 ```bash
-node scripts/cloud-runs/cloud-runs.js launch --workspace <ws> --app <app> [--generator react|angular|astro] [--setup-only]   # sigue con watch
+node scripts/cloud-runs/cloud-runs.js launch --workspace <ws> --app <app> [--generator react|angular|astro] --figma
+node scripts/cloud-runs/cloud-runs.js authorize <corrida>  # el usuario abre la URL y autoriza; sin él no se sigue
+node scripts/cloud-runs/cloud-runs.js start <corrida>      # aquí empieza el gasto; sigue con watch
 node scripts/cloud-runs/cloud-runs.js status <corrida>
-node scripts/cloud-runs/cloud-runs.js remove <corrida>     # tras registrarla
+node scripts/cloud-runs/cloud-runs.js remove <corrida>     # si algo quedó vivo
 ```
 
-- `watch` (lo hace `launch` sin `--detach`) va por pasos:
+- `watch` (lo hace `start` sin `--detach`) va por pasos:
   1. espera al agente;
   2. lanza `judge-run.sh` (las puertas finales sin el agente);
   3. trae el proyecto y escribe `scorecard.json` y `scorecard.md`;
-  4. **detiene** el sandbox.
-- Si se agota la cuota, se para y conserva el sandbox: no se relanza a mano.
-- **Figma:** entra por el secreto `api-figma-com` de `sbx` (cabecera `X-Figma-Token`). En la nube no hay MCP de Figma: el builder usa la caché de frames y `feel-react figma export`.
-- **Registro:** `docs/corridas/README.md` (etiquetas fijas), **antes** de `remove`.
+  4. cierra la sesión de Figma y **borra** el sandbox (sin `--figma`, solo lo detiene).
+- Si se agota la cuota, se para y conserva el sandbox, con su sesión de Figma abierta: no se relanza a mano, y `remove` la cierra.
+- **Figma:** con `--figma`, el agente tiene el MCP oficial, autorizado por el usuario una vez por sandbox. Avísale solo cuando `launch` haya dejado la corrida en `awaiting-figma`. Paso a paso y límites: `CORRIDAS-EN-LA-NUBE.md`, «Corridas del agente con Figma». `feel-<generador> figma export` sigue entrando por el secreto `api-figma-com`.
+- **Registro:** `docs/corridas/README.md` (etiquetas fijas), sobre la carpeta traída.
 
 ## Lo que NO se hace
 
