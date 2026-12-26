@@ -2,6 +2,7 @@
 // guardas de acceso y los stores globales (sesión y preferencias de interfaz). Es lo único que
 // carga la primera vista: el código de los módulos llega en sus propios chunks.
 
+import { motionOf } from '@feel-system/feel-core/gen';
 import { authFiles, authOf } from './auth.js';
 import { OFFLINE_BANNER_FILE, notificationsRegion, offlineBanner, reportsErrors } from './errors.js';
 import { usesFeatures } from './features.js';
@@ -22,7 +23,7 @@ export function appFiles(model, { header }) {
   const main = `${header}import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Providers } from './app/providers';
-import './app/theme/theme.css';${authImport}
+import './app/theme/theme.css';${motionOf(model) ? "\nimport './app/theme/motion.gen.css';" : ''}${authImport}
 import { env } from './common/lib/env';
 
 // The backend answers from MSW mocks (VITE_API_MOCKS=true): loaded on demand, never in the shell chunk.

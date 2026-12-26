@@ -8,6 +8,7 @@ import { useSessionStore } from '../common/stores/session.store';
 import { MainLayout } from '../common/layouts/main-layout';
 import { routeErrorsWith } from '../common/lib/errors.gen';
 import { track } from '../common/lib/analytics.gen';
+import { MOVES_PAGES, pageMotion } from '../common/lib/motion.gen';
 import { requireAccess } from './guards';
 import { queryClient } from './query-client';
 import { RootLayout } from './root-layout';
@@ -180,6 +181,13 @@ export const router = createRouter({
   defaultPendingComponent: PendingView,
   defaultErrorComponent: lazyRouteComponent(() => import('../modules/storefront/pages/server-error/server-error-page'), 'ServerErrorPage'),
   scrollRestoration: true,
+  // The page changes inside a view transition when the design says how it comes in (motion).
+  defaultViewTransition: MOVES_PAGES && {
+    types: ({ fromLocation, toLocation }) => {
+      const motion = pageMotion(fromLocation?.pathname, toLocation.pathname);
+      return motion ? [`feel-${motion}`] : false;
+    },
+  },
 });
 
 // The error policy (errors) leaves for its pages and runs the guards again with this router.

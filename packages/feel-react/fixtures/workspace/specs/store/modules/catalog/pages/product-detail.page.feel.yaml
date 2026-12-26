@@ -3,6 +3,7 @@ title: Producto
 status: ready
 route: /:id
 params: [{ name: id }]
+motion: { enter: slide, why: Se baja de la lista a un producto }
 track: { event: product_viewed, props: { id: route.id } }
 reference: { figma: "https://www.figma.com/design/fixture/store?node-id=4-1" }
 sections:
@@ -27,6 +28,7 @@ sections:
         sections:
           - id: review-list
             type: list
+            motion: { enter: fade, why: Aparece al abrir su pestaña }
             operation: catalog.listProductReviews
             item: { title: author, subtitle: comment, badge: rating }
             pagination: { mode: infinite, pageSize: 1, cursor: { next: nextCursor } }

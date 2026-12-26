@@ -41,6 +41,22 @@ components use (`font-semibold` is 600).
 - If Figma uses a value the scale lacks, either round to the nearest step or add a token in `theme.css`
   (`@theme { --spacing-sidebar: 17rem }` → `w-sidebar`). Never hard-code it in the component.
 
+## Motion
+
+What the app animates is a decision of the design, not of a view: `motion` in `app.feel.yaml`, in a page or in a
+section. The generator draws it in `src/app/theme/motion.gen.css` (without it, the design adds none), so **a view never
+needs to do anything for it**, beyond keeping its `data-feel-*` anchors on an element that wraps the whole section.
+
+- The components of `@feel-system/ui` bring their own transitions (modals, menus, toasts, buttons). Do not add to them.
+- No animation library, no `@keyframes`, no `animate-*`, no `transition-all`. A hover or a pressed state you compose may
+  use `transition-colors`, `transition-opacity` or `transition-transform`, up to `duration-200`.
+- Never animate what the user waits for or repeats: typing, filtering, sorting, paging, an error.
+- Motion is never the only signal: a text, an icon or a color says it too, for who asked their system for less motion.
+- If Figma shows a motion the design does not declare, report it as a design gap (`/feel-motion` in the design
+  workspace); do not write it by hand.
+
+`npm run feel:check` (rule `motion`) enforces it.
+
 ## Light and dark
 
 Only when `theme.css` declares a dark theme (the design has one and `app.feel.yaml` declares `theme.dark`). The

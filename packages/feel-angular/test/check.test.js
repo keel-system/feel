@@ -54,6 +54,10 @@ test('cada regla tiene su error', () => {
   fails(html, add('<p [ngStyle]="x">x</p>'), 'inline style');
   fails(html, add('<p class="btn-{{ tone }}">x</p>'), '[classes]');
   fails(sectionFile, add('const c = `btn-${tone}`;'), '[classes]');
+  fails(html, add('<p class="p-4 transition-all">x</p>'), '[motion]');
+  fails(html, add('<p class="hover:animate-bounce">x</p>'), '[motion]');
+  fails(html, add('<p class="transition-opacity duration-700">x</p>'), '[motion]');
+  fails('src/modules/catalog/promo.css', () => '@keyframes promo { to { width: 10px } }\n', '[motion]');
   fails(html, add('<p class="sr-only" aria-hidden="true">x</p>'), '[hidden-text]');
   fails(sectionFile, add("import '../../../../admin/messages.gen';"), '[modules]');
   fails('src/common/lib/cn.ts', add("import '../../app/app';"), '[modules]');

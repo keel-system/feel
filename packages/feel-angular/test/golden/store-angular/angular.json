@@ -24,7 +24,8 @@
               "browser": ""
             },
             "styles": [
-              "src/app/theme/theme.css"
+              "src/app/theme/theme.css",
+              "src/app/theme/motion.gen.css"
             ],
             "assets": [
               {

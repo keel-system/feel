@@ -20,6 +20,7 @@ import { sectionFiles } from './sections.js';
 import { stateFiles } from './state.js';
 import { structureFile } from './structure.js';
 import { themeFiles } from './theme.js';
+import { motionFiles } from '@feel-system/feel-core/gen/code';
 
 function guardsTest(model) {
   const forbidden = model.routing.forbidden ? model.page(model.routing.forbidden)?.path : null;
@@ -111,6 +112,7 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     ...projectFiles(model, { header, uiDependency }),
     ...appFiles(model, { header }),
     ...(await themeFiles(model, { header })),
+    ...motionFiles(model, { header }),
     ...(await apiFiles(model)),
     ...mockFiles(model),
     ...routerFiles(model),

@@ -215,6 +215,23 @@ test('feel:check: colores, valores arbitrarios, estilos en línea y clases const
   assert.doesNotMatch(result.out, /promo\.tsx:7: /, 'un token con opacidad no es un valor arbitrario');
 });
 
+test('feel:check: el movimiento se declara en el diseño; una vista solo matiza colores, opacidad o posición', () => {
+  const file = 'src/modules/catalog/components/promo/promo.tsx';
+  const css = 'src/modules/catalog/components/promo/promo.css';
+  const line = (classes) => `export const x = '${classes}';`;
+  const result = violating([file, css], () => {
+    write(file, ['p-4 transition-all', 'hover:animate-bounce', 'transition-opacity duration-700', 'transition-colors duration-200 motion-reduce:animate-none'].map(line).join('\n'));
+    write(css, '/* @keyframes in a comment */\n@keyframes promo { to { width: 10px } }\n');
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.out, /\[motion\] .*promo\.tsx:1: "transition-all"/);
+  assert.match(result.out, /\[motion\] .*promo\.tsx:2: "animate-bounce"/);
+  assert.match(result.out, /\[motion\] .*promo\.tsx:3: "duration-700": over 500 ms/);
+  assert.doesNotMatch(result.out, /promo\.tsx:4/);
+  assert.match(result.out, /\[motion\] .*promo\.css:2: "@keyframes promo"/);
+  assert.doesNotMatch(result.out, /promo\.css:1/);
+});
+
 test('feel:check: el catálogo sigue a las variantes reales y feel:catalog lo sincroniza', () => {
   const variants = 'src/common/components/badge/badge.variants.ts';
   const extra = 'src/common/components/chip/chip.variants.ts';

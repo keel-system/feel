@@ -14,7 +14,7 @@ const GOLDEN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'golden',
 
 // Fuera del golden: el payload del agente (agent.test.js), el tema (sus tokens dependen de que @feel-system/ui esté
 // compilado) y el manifiesto (hashes de todo lo anterior).
-const EXCLUDED = /^(\.claude|\.opencode|docs)\/|^(CLAUDE|AGENTS)\.md$|^src\/app\/theme\/|^src\/common\/lib\/themes\.gen\.ts$|^feel-generated\.json$/;
+const EXCLUDED = /^(\.claude|\.opencode|docs)\/|^(CLAUDE|AGENTS)\.md$|^src\/app\/theme\/(?!motion\.gen\.css$)|^src\/common\/lib\/themes\.gen\.ts$|^feel-generated\.json$/;
 
 const ws = fixtureWorkspace();
 const built = feelAngular(ws, 'build', 'store', '--defaults');

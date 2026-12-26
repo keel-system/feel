@@ -13,6 +13,7 @@ contracts:
 theme:
   default: feel-light
   dark: feel-dark
+motion: { level: subtle, why: Que se note el cambio de página sin hacer esperar }
 routing:
   layout: main
   home: storefront/home

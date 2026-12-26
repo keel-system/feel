@@ -3,7 +3,8 @@
 // y sus textos viajan en chunks propios. Los layouts de la app van en el shell (se importan
 // estáticamente); los de un módulo, perezosos como sus páginas.
 
-import { childRoutes, parseExpression, pascalCase, trackOf } from '@feel-system/feel-core/gen';
+import { childRoutes, motionOf, parseExpression, pascalCase, trackOf } from '@feel-system/feel-core/gen';
+import { MOTION_LIB } from '@feel-system/feel-core/gen/code';
 import { featureCode, trackCall } from './features.js';
 import { Imports, pageLoader, pageSearch } from './pages.js';
 import { HEADER } from './render.js';
@@ -37,6 +38,7 @@ export function routerFiles(model) {
   // D10: una página con su flag apagada no existe (notFound); la que registra un evento lo hace al entrar (onEnter).
   const gatesPages = model.pages.some((p) => featureCode(p.spec));
   const tracksPages = model.pages.some((p) => trackOf(p.spec));
+  const motion = Boolean(motionOf(model)?.outlets.length);
   const imports = [
     `import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent${gatesPages ? ', notFound' : ''}${model.pages.some((p) => p.path === '/') && !model.routing.redirects.length ? '' : ', redirect'} } from '@tanstack/react-router';`,
     `import { z } from 'zod';`,
@@ -46,6 +48,7 @@ export function routerFiles(model) {
     model.errors ? `import { routeErrorsWith } from '../common/lib/errors.gen';` : null,
     tracksPages ? `import { track } from '../common/lib/analytics.gen';` : null,
     gatesPages ? `import { isOn } from '../common/lib/features.gen';` : null,
+    motion ? `import { MOVES_PAGES, pageMotion } from ${str(importFrom(MOTION_LIB))};` : null,
     `import { requireAccess } from './guards';`,
     `import { queryClient } from './query-client';`,
     `import { RootLayout } from './root-layout';`,
@@ -172,7 +175,18 @@ export const router = createRouter({
   defaultPreloadStaleTime: 0,
   defaultPendingComponent: PendingView,
   defaultErrorComponent: ${errorPage ? lazy(pageFile(errorPage), pageComponent(errorPage)) : 'ErrorView'},
-  scrollRestoration: true,
+  scrollRestoration: true,${
+    motion
+      ? `
+  // The page changes inside a view transition when the design says how it comes in (motion).
+  defaultViewTransition: MOVES_PAGES && {
+    types: ({ fromLocation, toLocation }) => {
+      const motion = pageMotion(fromLocation?.pathname, toLocation.pathname);
+      return motion ? [\`feel-\${motion}\`] : false;
+    },
+  },`
+      : ''
+  }
 });
 
 ${model.errors ? `// The error policy (errors) leaves for its pages and runs the guards again with this router.

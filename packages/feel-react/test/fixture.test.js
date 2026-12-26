@@ -16,7 +16,7 @@ const GOLDEN = path.join(here, 'golden', 'store-react');
 
 // Fuera del golden: el payload del agente (assets estáticos, cubiertos en agent.test.js), el tema (sus
 // tokens dependen de que @feel-system/ui esté compilado) y el manifiesto (hashes de todo lo anterior).
-const EXCLUDED = /^(\.claude|\.opencode|docs)\/|^(CLAUDE|AGENTS)\.md$|^src\/app\/theme\/|^src\/common\/lib\/themes\.gen\.ts$|^feel-generated\.json$/;
+const EXCLUDED = /^(\.claude|\.opencode|docs)\/|^(CLAUDE|AGENTS)\.md$|^src\/app\/theme\/(?!motion\.gen\.css$)|^src\/common\/lib\/themes\.gen\.ts$|^feel-generated\.json$/;
 
 const ws = fixtureWorkspace();
 const built = feelReact(ws, 'build', 'store', '--defaults');

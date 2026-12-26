@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Providers } from './app/providers';
 import './app/theme/theme.css';
+import './app/theme/motion.gen.css';
 import { restoreSession } from './common/lib/auth.gen';
 import { env } from './common/lib/env';
 

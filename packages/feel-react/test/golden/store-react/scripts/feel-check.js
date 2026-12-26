@@ -13,6 +13,8 @@
 //   theme          colors, radii and sizes live only in src/app/theme/theme.css: no hex/rgb/hsl/oklch,
 //                  no arbitrary Tailwind values (bg-[#fff], w-[13px]) and no style={{ … }} in src/
 //   classes        Tailwind only ships the classes it reads: never build one (`btn-${tone}`)
+//   motion         only opacity and transform move, briefly: no transition-all, no animate-*, nothing over 500 ms and no
+//                  @keyframes of your own; what the app animates is in the design (motion) and in motion.gen.css
 //   catalog        src/common/components/catalog.json lists every component and its real variants
 //   generated      files with the @generated header are not edited by hand (feel-generated.json)
 //   evolution      EVOLUTION.md is resolved and deleted (`--evolving`: only a warning, while a run resolves it)
@@ -129,6 +131,23 @@ for (const file of sources) {
   }
   for (const match of text.matchAll(BUILT_CLASS)) {
     fail('classes', `${file}:${lineOf(text, match.index)}`, 'class built at runtime: Tailwind will not ship it. Map each case to a literal class (a cva variant).');
+  }
+}
+
+// ── motion ──────────────────────────────────────────────────────────────────────────────────
+const MOTION_CLASS = /(?:^|[\s'"`])(?:[\w-]+:)*(transition-all|animate-(?!none\b)[a-z][\w-]*|(?:duration|delay)-(\d+))(?=[\s'"`]|$)/gm;
+for (const file of sources.filter((f) => !f.startsWith('src/test/'))) {
+  const text = stripComments(read(file));
+  for (const match of text.matchAll(MOTION_CLASS)) {
+    if (match[2] !== undefined && Number(match[2]) <= 500) continue;
+    const why = match[1] === 'transition-all' ? 'it also animates sizes, which lays the page out on every frame: name what moves (transition-colors, transition-opacity, transition-transform)' : match[2] ? 'over 500 ms a transition is a wait' : 'the components bring their own, and the rest is decided in the design (motion)';
+    fail('motion', `${file}:${lineOf(text, match.index)}`, `"${match[1]}": ${why}.`);
+  }
+}
+for (const file of walk('src').filter((f) => f.endsWith('.css') && !f.endsWith('.gen.css'))) {
+  const text = read(file).replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+  for (const match of text.matchAll(/@keyframes\s+[\w-]+|\btransition(?:-property)?:\s*all\b/g)) {
+    fail('motion', `${file}:${lineOf(text, match.index)}`, `"${match[0]}": what the app animates is declared in the design (motion) and drawn by src/app/theme/motion.gen.css.`);
   }
 }
 

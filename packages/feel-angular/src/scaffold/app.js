@@ -1,6 +1,7 @@
 // El shell de la app: arranque, configuración, componente raíz, QueryClient, entorno, guardas de acceso y los stores
 // globales. Es lo único que carga la primera vista: el código de los módulos llega en sus propios chunks.
 
+import { motionOf } from '@feel-system/feel-core/gen';
 import { authFiles, authOf } from './auth.js';
 import { NOT_FOUND_URL } from './router.js';
 import { ERRORS_FILE, OFFLINE_BANNER_FILE, notificationsRegion, offlineBanner, offlineToast, reportsErrors } from './errors.js';
@@ -10,8 +11,27 @@ import { SESSION_STORE_FILE, asset, component, generated, seed, str } from './re
 
 const noExt = (file) => file.replace(/^src\//, '').replace(/\.ts$/, '');
 
+/** Conecta las transiciones de página (D19) con el router: decide pageMotion, y Angular captura y cambia la página. */
+const viewTransitions = (header) => `${header}import type { ActivatedRouteSnapshot, ViewTransitionInfo } from '@angular/router';
+import { pageMotion } from '../common/lib/motion.gen';
+
+/** The address of a route tree, down to the subroute shown. */
+function addressOf(route: ActivatedRouteSnapshot): string {
+  const leaf = (at: ActivatedRouteSnapshot): ActivatedRouteSnapshot => (at.firstChild ? leaf(at.firstChild) : at);
+  return '/' + leaf(route).pathFromRoot.flatMap((at) => at.url.map((segment) => segment.path)).join('/');
+}
+
+/** Runs in every navigation: the page changes the way the design says (motion), or at once. */
+export function animatePage({ transition, from, to }: ViewTransitionInfo) {
+  const motion = pageMotion(addressOf(from.root), addressOf(to.root));
+  if (motion) (transition as { types?: Set<string> }).types?.add(\`feel-\${motion}\`);
+  else transition.skipTransition();
+}
+`;
+
 export function appFiles(model, { header }) {
   const auth = authOf(model);
+  const moves = Boolean(motionOf(model)?.outlets.length);
   const main = `${header}import { bootstrapApplication } from '@angular/platform-browser';
 import { App } from './app/app';
 import { appConfig } from './app/app.config';
@@ -54,18 +74,18 @@ ${component({
 
   const config = `${header}import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { type ApplicationConfig, ${auth?.ops.me ? 'inject, provideAppInitializer, ' : ''}provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withInMemoryScrolling, withNavigationErrorHandler } from '@angular/router';
+import { provideRouter, withInMemoryScrolling, withNavigationErrorHandler${moves ? ', withViewTransitions' : ''} } from '@angular/router';
 import { provideTanStackQuery } from '@tanstack/angular-query';
 ${auth?.ops.me ? "import { AuthService } from '../common/lib/auth.gen';\n" : ''}import { sessionInterceptor } from '../common/lib/session.interceptor';
 import { routes } from './app.routes.gen';
 import { navigationFailed } from './guards';
 import { createQueryClient } from './query-client';
-
+${moves ? "import { animatePage } from './view-transitions';\n" : ''}
 /** Zoneless (the default since Angular 21): signals say what to render again. */
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }), withNavigationErrorHandler(navigationFailed)),
+    provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }), withNavigationErrorHandler(navigationFailed)${moves ? ', withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: animatePage })' : ''}),
     provideHttpClient(withInterceptors([sessionInterceptor])),
     provideTanStackQuery(createQueryClient),${
       auth?.ops.me
@@ -180,6 +200,7 @@ window.scrollTo = () => {};
     generated('src/app/app.ts', app),
     generated('src/app/app.config.ts', config),
     generated('src/app/query-client.ts', queryClient),
+    ...(moves ? [generated('src/app/view-transitions.ts', viewTransitions(header))] : []),
     generated('src/app/guards.ts', guards),
     asset(model, 'src/app/start-mocks.ts'),
     ...(events ? [asset(model, 'src/app/page-events.ts')] : []),

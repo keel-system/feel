@@ -2,6 +2,7 @@
 // los tokens de los temas base de @feel-system/ui), así que check y build ven lo mismo.
 
 import { stackFileContent } from '@feel-system/feel-core/gen';
+import { motionFiles } from '@feel-system/feel-core/gen/code';
 import { GENERATOR } from '../lib/assets.js';
 import { acceptFiles } from './accept.js';
 import { agentFiles } from './agent.js';
@@ -65,6 +66,7 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     ...projectFiles(model, { header, uiDependency }),
     ...appFiles(model, { header }),
     ...(await themeFiles(model, { header })),
+    ...motionFiles(model, { header }),
     ...(await apiFiles(model)),
     ...mockFiles(model),
     ...routerFiles(model),

@@ -1,6 +1,7 @@
 // Archivos raíz del proyecto: package.json, angular.json, TypeScript, ESLint, PostCSS, entornos e index.html.
 
-import { MOCKS_PORT } from '@feel-system/feel-core/gen';
+import { MOCKS_PORT, motionOf } from '@feel-system/feel-core/gen';
+import { MOTION_CSS } from '@feel-system/feel-core/gen/code';
 import { DEPENDENCIES, DEV_DEPENDENCIES, versionsOf } from '../lib/stack-catalog.js';
 import { usesFeatures } from './features.js';
 import { multiLocale } from './i18n.js';
@@ -39,7 +40,7 @@ function angularJson(model) {
               index: 'src/index.html',
               tsConfig: 'tsconfig.app.json',
               outputPath: { base: 'dist', browser: '' },
-              styles: ['src/app/theme/theme.css'],
+              styles: ['src/app/theme/theme.css', ...(motionOf(model) ? [MOTION_CSS] : [])],
               assets: [publicAssets]
             },
             configurations: {
