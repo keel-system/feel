@@ -14,3 +14,5 @@ export { pageComponent, pageFile } from './scaffold/render.js';
 // navegador: descargas, subidas y tiempo real.
 export { downloadLibFile, uploadLibFile, viewParts } from './scaffold/pages.js';
 export { realtimeLibFile } from './scaffold/live.js';
+// Las acciones de las regiones de un layout: sus hooks y el componente de cada región. El layout es de cada generador.
+export { layoutActionFiles, regionActions } from './scaffold/layout-actions.js';

@@ -34,7 +34,7 @@ const EXPECTED = {
     'upload-path-params': 1
   },
   // Lo que rodea a las páginas: la acción custom, el idioma sin textos comunes y la región de avisos sin banner.
-  'shell-edge': { 'custom-action': 1, 'i18n-untranslated': 1, 'region-notifications': 1 }
+  'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 }
 };
 
 // Lo que hace compilar cada sonda (react-check lo juzga con tsc; aquí, barato y en cada `npm test`).

@@ -23,7 +23,7 @@ export const DEBOUNCE_FILE = 'src/common/hooks/use-debounced-value.ts';
 const routerOf = (ctx) => ctx.platform.router;
 const visibleHookName = (section) => `use${pascalCase(section.id)}Visible`;
 const childRouteVar = (child) => camelCase(`${child.id}-${child.kind}-route`);
-export const hookName = (section) => `use${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
+export const hookName = (section) => `use${pascalCase(section.id)}${{ tabs: 'Tabs', region: 'Region' }[section.type] ?? 'Section'}`;
 
 /** Las líneas que suscriben un hook a los stores de estos estados de cliente (D8): `const cartState = useCartStore();`. */
 function storeHooks(ctx, ids, imports) {
@@ -216,7 +216,7 @@ ${lines.join('\n')}${lines.length ? '\n' : ''}  return ${code};
 
 `;
     }
-    const hook = `${visibleHook}${schemaBlock}/** Section "${section.id}" (${summary})${modal ? ` in modal "${modal}"` : ''}. */
+    const hook = `${visibleHook}${schemaBlock}/** ${section.type === 'region' ? 'Region' : 'Section'} "${section.id}" (${section.type === 'region' ? 'its actions' : summary})${modal ? ` in modal "${modal}"` : ''}. */
 export function ${hookName(section)}(${signature}) {
 ${lines.join('\n')}${lines.length ? '\n' : ''}  return {
 ${returned}

@@ -1,0 +1,59 @@
+// La lógica de un layout: las acciones de sus regiones, con sus textos, su destino, el estado de cliente que cuentan o
+// cambian y su efecto. Se escribe con la lógica de las secciones (section.js), viendo el layout como una página sin ruta
+// cuyas secciones son sus regiones. Cada generador pone el archivo y la vista.
+
+import { camelCase, trackOf } from '../index.js';
+import { localizedLiteral } from './i18n.js';
+import { codeKeys } from './page.js';
+import { sectionLogic } from './section.js';
+
+/** Las regiones de un layout que declaran acciones. */
+const actionRegions = (layout) => layout.regions.filter((region) => region.type !== 'outlet' && region.actions?.length);
+
+// Un layout no tiene modales, formulario ni datos: lo que pide uno queda como acción por resolver, con lo que decía.
+const OUT_OF_PLACE = new Set(['open', 'submit', 'download']);
+const PAGE_ONLY = /"(route|query|item|form)\.|\b(route|query|item|form)\.\w/;
+
+/** Una acción de región tal como la entiende la lógica de una sección: la de otra clase o que lee una página, `custom`. */
+function regionAction(action) {
+  const { description, label, reference, ...rest } = action;
+  if (!OUT_OF_PLACE.has(action.kind) && !PAGE_ONLY.test(JSON.stringify(rest))) return action;
+  return { id: action.id, label, style: action.style, kind: 'custom', description: description ?? `${action.kind} ${action.to ?? action.operation ?? ''} from a layout`.trim() };
+}
+
+/** El layout visto como una página: sus regiones con acciones son secciones; no tiene ruta, parámetros ni modales. */
+export function layoutPage(layout) {
+  const sections = actionRegions(layout).map((region) => ({ id: region.id, type: 'region', description: region.description, reference: region.reference, actions: region.actions.map(regionAction) }));
+  return { id: `${layout.scope}/${layout.name}`, name: `${layout.name}-layout`, module: layout.scope === 'app' ? null : layout.scope, path: '/', routeParams: [], queryParams: [], login: false, layout: null, spec: { sections } };
+}
+
+export const usedLayouts = (model) => {
+  const used = new Set(model.pages.filter((p) => p.layout).map((p) => `${p.layout.scope}/${p.layout.name}`));
+  return model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`));
+};
+
+/** Los layouts en uso con acciones en sus regiones, como páginas: `{ layout, page }`. */
+export const layoutsWithActions = (model) => usedLayouts(model).filter((l) => actionRegions(l).length).map((layout) => ({ layout, page: layoutPage(layout) }));
+
+/** Los textos de las acciones de un layout, por región, en un idioma y con las claves del código. */
+function layoutMessages(layout, page, texts) {
+  const own = (layout.scope === 'app' ? texts.app : texts.modules[layout.scope]).layouts[layout.name];
+  return Object.fromEntries(page.spec.sections.map((region) => [camelCase(region.id), codeKeys(own[region.id], region)]));
+}
+
+/**
+ * La lógica de las regiones de un layout: `{ hooks, texts }`. `hooks` son los de `sectionLogic` y `texts`, el literal con sus
+ * textos en cada idioma (los declara el archivo como `texts`).
+ */
+export function layoutLogic(ctx, layout, imports) {
+  const { page, model } = ctx;
+  const hooks = page.spec.sections.map((section) => {
+    const entry = { section, modal: null, tab: null };
+    return { entry, ...sectionLogic(ctx, entry, imports) };
+  });
+  return { hooks, texts: localizedLiteral(model, (texts) => layoutMessages(layout, page, texts)) };
+}
+
+/** ¿Bastan enlaces para una región? Nada en ella responde en el navegador ni depende de él. */
+export const onlyLinks = (region) =>
+  region.actions.every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));

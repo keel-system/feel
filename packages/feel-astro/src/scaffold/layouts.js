@@ -3,9 +3,10 @@
 // páginas (generados).
 
 import { breadcrumbTrail, motionOf } from '@feel-system/feel-core/gen';
-import { MOTION_CSS, MOTION_LIB, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
-import { LOCALE_SELECT_FILE, OFFLINE_BANNER_FILE } from '@feel-system/feel-react/web';
-import { CONTEXT_FILE, PAGE_DATA_FILE, CRUMBS_FILE, DOCUMENT_ASTRO, HEADER, NAV_FILE, PAGES_FILE, SHELL_ISLANDS_FILE, generated, layoutFile, relativeImport, routePattern, seed, str } from './render.js';
+import { MOTION_CSS, MOTION_LIB, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, onlyLinks, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
+import { LOCALE_SELECT_FILE, OFFLINE_BANNER_FILE, layoutActionFiles, regionActions } from '@feel-system/feel-react/web';
+import { ASTRO_PLATFORM } from './router.js';
+import { CONTEXT_FILE, PAGE_DATA_FILE, CRUMBS_FILE, DOCUMENT_ASTRO, HEADER, ISLAND_FILE, NAV_FILE, PAGES_FILE, SHELL_ISLANDS_FILE, generated, layoutFile, relativeImport, routePattern, seed, str } from './render.js';
 
 const THEMES_FILE = 'src/common/lib/themes.gen.ts';
 const MOTION_SCRIPT = 'src/common/navigation/motion-script.gen.ts';
@@ -234,9 +235,18 @@ ${locales ? '\n/** Chooses the language (i18n.locales). */\nexport const LocaleS
   );
 }
 
+/** Añade a una región lo que pinta sus acciones (`use`, una línea): dentro de su elemento, al final; sin uno propio, detrás. */
+function withActions(markup, use) {
+  if (!use) return markup;
+  const close = /\n( *)<\/(?:header|aside|footer|nav|main)>$/;
+  return close.test(markup) ? markup.replace(close, (end, pad) => `\n${pad}  ${use}${end}`) : `${markup}\n${/^ */.exec(markup)[0]}  ${use}`;
+}
+
 /** El marcado de una región con su ancla (`data-feel-region`) en el elemento que la contiene; si no tiene uno propio, en un envoltorio `contents`. */
 function regionMarkup(region, nav) {
-  const markup = regionElement(region, nav);
+  const actions = regionActions(nav.layout, region);
+  // Una región de solo enlaces es HTML; si algo de ella responde en el navegador, su componente es una isla.
+  const markup = withActions(regionElement(region, nav), actions && `<${actions.name}${onlyLinks(region) ? '' : ' client:load'} />`);
   const anchor = `data-feel-region="${region.id}"`;
   if (/^\s*<(header|aside|footer|nav|main)\b/.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
   return `    <div class="contents" ${anchor}>\n  ${markup}\n    </div>`;
@@ -312,7 +322,7 @@ function layoutView(model, layout) {
   const has = (type) => regions.some((r) => r.type === type);
   const navigates = regions.some((r) => r.source === 'navigation') || has('header');
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner, layout };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const outlet = regions[outletIndex] ?? { id: 'content', type: 'outlet' };
   const [before, after] = [regions.slice(0, Math.max(outletIndex, 0)), regions.slice(outletIndex + 1)];
@@ -336,7 +346,9 @@ function layoutView(model, layout) {
   const items = navigates && uses('items.map');
   const from = (target) => str(relativeImport(file, target));
   const names = [uses('appTitle()') ? 'appTitle' : null, items ? 'navigationFor' : null].filter(Boolean);
+  const actions = regions.map((r) => regionActions(layout, r)).filter(Boolean);
   const imports = [
+    actions.length ? `import { ${actions.map((a) => a.name).sort().join(', ')} } from ${from(actions[0].file.replace(/\.tsx$/, ''))};` : null,
     islands.length ? `import { ${islands.join(', ')} } from ${from(SHELL_ISLANDS_FILE)};` : null,
     uses('crumbs.map') ? `import { breadcrumbsOf } from ${from(CRUMBS_FILE)};` : null,
     uses('{user &&') || items ? `import { requestContext } from ${from(CONTEXT_FILE)};` : null,
@@ -367,6 +379,9 @@ ${body}
   );
 }
 
+/** Las acciones de una región, como isla: el layout decide si se hidrata. */
+const asIsland = (name, code, imports) => `export const ${name} = ${imports.add(ISLAND_FILE, 'island')}(function ${name}${code});`;
+
 export function layoutFiles(model) {
   const used = new Set(model.pages.filter((p) => p.layout).map((p) => `${p.layout.scope}/${p.layout.name}`));
   return [
@@ -375,6 +390,7 @@ export function layoutFiles(model) {
     ...(motionOf(model) ? [motionScript(model)] : []),
     documentFile(model),
     shellIslands(model),
-    ...model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`)).map((l) => layoutView(model, l))
+    ...model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`)).map((l) => layoutView(model, l)),
+    ...layoutActionFiles(model, { platform: ASTRO_PLATFORM, generator: 'feel-astro', wrap: asIsland })
   ];
 }

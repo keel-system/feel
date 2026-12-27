@@ -32,7 +32,8 @@ module. ESLint (`eslint-plugin-boundaries`) and `npm run feel:check` enforce it.
 
 Logic lives in generated files and views live in your files: a page is `use-<page>.gen.ts` (one hook per
 section: queries, mutations, params, outcomes, form schema) plus `<page>-page.tsx` (the markup, yours). If a
-generated hook is wrong, the fix belongs in the design (`specs/`), not in the hook.
+generated hook is wrong, the fix belongs in the design (`specs/`), not in the hook. A layout whose regions declare actions
+works the same: `use-<layout>-layout.gen.ts` (one hook per region) plus `<layout>-layout-actions.tsx` (yours).
 
 ## Routing and loading
 

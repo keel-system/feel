@@ -1,0 +1,71 @@
+// Las acciones de las regiones de un layout (`regions[].actions`). Por cada layout que las declara:
+//   - <layout>-layout.logic.gen.ts (generado): una función por región, con los textos, el destino, el efecto y el contador de
+//     cada acción. Es la misma lógica que la de las acciones de una sección (feel-core, gen/code/layout.js).
+//   - <layout>-layout-actions.ts (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
+
+import { kebabCase, pascalCase } from '@feel-system/feel-core/gen';
+import { Imports, hooksInfo, layoutLogic, layoutsWithActions, multiLocale } from '@feel-system/feel-core/gen/code';
+import { I18N_FILE } from './i18n.js';
+import { logicName } from './logic.js';
+import { actionsSlot, view } from './pages.js';
+import { ANGULAR } from './platform.js';
+import { HEADER, component, generated, seed } from './render.js';
+
+const CORE = '@angular/core';
+const layoutDir = (layout) => (layout.scope === 'app' ? 'src/common/layouts' : `src/modules/${layout.scope}/layouts`);
+export const layoutLogicFile = (layout) => `${layoutDir(layout)}/${layout.name}-layout.logic.gen.ts`;
+const layoutActionsFile = (layout) => `${layoutDir(layout)}/${layout.name}-layout-actions.ts`;
+
+/** El componente de las acciones de una región de un layout (`{ name, selector, file }`), o null si no declara ninguna. */
+export function regionActions(layout, region) {
+  if (region.type === 'outlet' || !region.actions?.length) return null;
+  const scope = layout.scope === 'app' ? '' : `${layout.scope}-`;
+  return { name: `${pascalCase(region.id)}Actions`, selector: `app-${scope}${layout.name}-${kebabCase(region.id)}-actions`, file: layoutActionsFile(layout) };
+}
+
+/** Los archivos de las acciones de los layouts de la app. */
+export function layoutActionFiles(model) {
+  return layoutsWithActions(model).flatMap(({ layout, page }) => {
+    const file = layoutLogicFile(layout);
+    const imports = new Imports(file);
+    const ctx = { model, page, platform: ANGULAR, search: new Map(), needsReload: false, uses: {}, childApis: new Map() };
+    const { hooks, texts } = layoutLogic(ctx, layout, imports);
+    const multi = multiLocale(model);
+    if (multi) imports.add(I18N_FILE, 'localized');
+    const blocks = [`/** The texts of its actions, taken from the spec${multi ? ' and its translations' : ''}. */\nconst texts = ${texts}${multi ? '' : ' as const'};`];
+    if (ctx.needsReload) {
+      imports.add('@tanstack/angular-query', 'QueryClient');
+      blocks.push('/** on.success.reload: a layout reads nothing of its own, so refetch every active query. */\nconst reload = (queryClient: QueryClient) => queryClient.invalidateQueries();');
+    }
+    const logic = `${HEADER(model.name)}${[imports.render(), ...blocks, hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
+
+    const v = view(layoutActionsFile(layout));
+    v.imports.add(CORE, 'ChangeDetectionStrategy');
+    v.imports.add(CORE, 'Component');
+    const infoOf = hooksInfo(hooks);
+    const components = page.spec.sections.map((region) => {
+      v.imports.add(file, logicName(region));
+      v.used.clear();
+      const buttons = actionsSlot(ctx, v, region, 'actions', { info: infoOf.get(region) }).split('\n').slice(1, -1);
+      const { name, selector } = regionActions(layout, region);
+      return component({
+        doc: `/** The actions of region "${region.id}". */\n`,
+        selector,
+        imports: [...v.used],
+        template: ['    @let section = logic.view();', '    <div class="flex flex-wrap items-center gap-2">', ...buttons.map((l) => `    ${l}`), '    </div>'].join('\n'),
+        name,
+        body: `  protected readonly logic = ${logicName(region)}();`
+      });
+    });
+    const seeded = `${v.imports.render()}
+
+/*
+ * What the regions of layout "${layout.name}" do. Their look is yours: compose them as the design draws the layout (a menu, icons, a
+ * search box). Their texts, destinations and effects are generated in ./${layout.name}-layout.logic.gen.ts (rewritten by
+ * \`feel-angular build --refresh\`): use them from there, never copy an address or a text here.
+ */
+
+${components.join('\n')}`;
+    return [generated(file, logic), seed(layoutActionsFile(layout), seeded)];
+  });
+}

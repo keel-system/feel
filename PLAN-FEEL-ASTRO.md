@@ -52,7 +52,7 @@
 | S3 — páginas | hecho (2026-12-26) | datos leídos en el servidor, secciones, formularios, modales, mocks y aceptación; `store` pasa 112 de 112 |
 | S4 — puertas | hecho (2026-12-26) | `astro-check` en verde con `store` y las tres sondas; 78 pantallas iguales que en React |
 | S5 — agente y visor | hecho (2026-12-26) | payload completo en los dos harnesses; usado en la primera corrida de N3 |
-| N3 — evaluación | en curso: 1 de 8 corridas | `tienda` en Astro: puertas en verde y 11 huecos, 6 corregidos ([registro](docs/corridas/2026-12-26-tienda-astro.md)). Faltan F29–F33, repetirla y la comparación con React y Angular |
+| N3 — evaluación | en curso: 1 de 8 corridas | `tienda` en Astro: puertas en verde y 11 huecos, 7 corregidos y F30 en parte ([registro](docs/corridas/2026-12-26-tienda-astro.md)). Recién generada, `tienda` pasa sus 41 pruebas en React, Angular y Astro. Faltan F31–F33, lo que F30 pide al DSL, repetirla y la comparación con React y Angular |
 | S6 | pendiente | |
 
 ### Lo que midió S2

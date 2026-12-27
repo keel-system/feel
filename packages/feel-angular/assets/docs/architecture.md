@@ -38,6 +38,7 @@ Logic lives in generated files and views live in yours. A page is:
 | `<page>.logic.gen.ts` | One function per section, `inject<Section>Section()`: queries, mutations, params, outcomes, form schema. |
 | `<page>-page.ts` + `<page>-page.html` | The page: its title, the place of each section, tabs and modals. Yours. |
 | `sections/<section>.ts` | The component of each section: calls its logic and draws what it returns. Yours. |
+| `<layout>-layout.logic.gen.ts` + `<layout>-layout-actions.ts` | Only for a layout whose regions declare actions: one function per region, and the components that draw them. The second is yours. |
 
 The logic of a section returns `view`, a signal with everything the template needs (`undefined` until its data is there),
 and `load` for `<app-async-boundary>`. If generated logic is wrong, the fix belongs in the design (`specs/`).

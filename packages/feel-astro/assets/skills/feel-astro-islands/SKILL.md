@@ -15,7 +15,8 @@ remember: for API detail read the types under `node_modules/astro` or the docs o
 | Title, arrangement of the page, static images, ornaments | `<page>-page.astro` |
 | A section of the spec: its data, its actions, its modals | its block in `<page>-blocks.tsx` |
 | Header, footer, menu | the layout, `<name>-layout.astro` |
-| Something of a layout that answers (language, sign out, a cart count) | an island: those of `src/common/islands/shell-islands.tsx`, or a file of yours in `src/common/islands/` |
+| What the regions of a layout declare (`actions`) | `<name>-layout-actions.tsx`, with the hooks of `use-<name>-layout.gen.ts`; the layout puts `client:load` on the ones that answer |
+| Something else of a layout that answers (language, sign out, a cart count) | an island: those of `src/common/islands/shell-islands.tsx`, or a file of yours in `src/common/islands/` |
 
 HTML in an `.astro` file costs the visitor nothing. Prefer it for everything that does not answer.
 

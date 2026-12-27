@@ -61,7 +61,9 @@ variant over changing an existing one; when you must change one, check the other
    `<section>.texts.<id>`: a text the frame shows and the spec does not declare is a `designGaps` entry, not a
    text file of your own); keep the `AsyncBoundary` around each data section; links with typed
    `<Link>`; no logic that duplicates a hook (fetching, validation, navigation after submit). Shell first:
-   tokens in `theme.css`, then the app layouts. Only the themes `theme.css` declares: without a dark one, never
+   tokens in `theme.css`, then the app layouts. What a region of a layout does (its links with their params, a counter, a
+   menu entry) is in `use-<layout>-layout.gen.ts`, one hook per region, and `<layout>-layout-actions.tsx` already draws it:
+   compose from there, never write an address or a text of the spec by hand. Only the themes `theme.css` declares: without a dark one, never
    add a dark mode.
 5. **Pass the acceptance of your module.** `accept/<module>/*.accept.gen.ts` is generated from the spec and is
    the oracle: it finds things only by role, label, the spec's texts and the URL, so your markup is free as

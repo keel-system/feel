@@ -34,7 +34,7 @@ export function stateRead(model, page, raw, used) {
 
 /** ¿Usa la app estado con listas que cambian add o remove? Entonces se emite client-state.ts. */
 export const usesListChanges = (model) =>
-  model.pages.some((page) => JSON.stringify(page.spec).match(/"kind":"(add|remove)"/));
+  [...model.pages.map((page) => page.spec), ...model.layouts.map((layout) => layout.regions)].some((part) => /"kind":"(add|remove)"/.test(JSON.stringify(part)));
 
 export const singular = (word) => word.replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
 

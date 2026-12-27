@@ -8,7 +8,7 @@
 //     lo que devuelve cada hook; el agente la ajusta al diseño de Figma sin tocar la lógica.
 //   - messages.gen.ts del módulo: todos los textos del spec. Nunca hay literales visibles en JSX.
 //   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee
-//     una operación, su hook se genera como el de las demás secciones y el componente ya lo usa.
+//     una operación o declara acciones, su hook se genera como el de las demás secciones y el componente ya lo usa.
 
 import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, pageRecord, parseExpression, pascalCase, rowLinkOf, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
 import { conditionsFile, usesConditions } from './conditions.js';
@@ -18,7 +18,7 @@ import { optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime } from
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, hookName, REACT_LOGIC, UPLOAD_FILE } from './logic.js';
 import { WEB } from './platform.js';
 import { generated, HEADER, messagesFile, pageComponent, pageDir, pageFile, seed, str } from './render.js';
-import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hooksInfo, Imports, indentBlock, localModals, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
+import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hooksInfo, Imports, indentBlock, localModals, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
 export { hookName } from './logic.js';
 export { Imports, messagesFor, pageNeeds, pageSearch } from '@feel-system/feel-core/gen/code';
 
@@ -138,7 +138,7 @@ export function pageHook(model, page, { platform = WEB } = {}) {
   const imports = new Imports(file);
   const search = pageSearch(page);
   const ctx = { model, page, platform: { logic: REACT_LOGIC, ...platform }, search: new Map(search), needsReload: false, needsRoute: false, uses: {}, childApis: new Map() };
-  const entries = pageSections(page).filter(({ section }) => section.type !== 'custom' || readOf(ctx, section));
+  const entries = pageSections(page).filter(({ section }) => hasLogic(ctx, section));
   const hooks = entries.map((entry) => ({ entry, ...sectionLogic(ctx, entry, imports) }));
   imports.add(messagesFile(page.module), 'messages');
   const head = needsHead(model, page) ? headHook(ctx, imports) : '';
@@ -408,7 +408,7 @@ function actionJsx(ctx, action, key, opts) {
   return lines;
 }
 
-function actionsJsx(ctx, section, list, opts, indent) {
+export function actionsJsx(ctx, section, list, opts, indent) {
   const actions = section[list] ?? [];
   if (!actions.length) return null;
   const keys = actionKeys(actions);
@@ -594,7 +594,7 @@ ${body}
 }
 
 /**
- * El componente sembrado de una sección custom. Con hook (`info`: lee una operación), ya lo usa y cumple lo que el
+ * El componente sembrado de una sección custom. Con hook (`info`: lee una operación o declara acciones), ya lo usa y cumple lo que el
  * spec declara (título, acciones, estado vacío, visible): al agente solo le queda pintar los datos.
  */
 function customStub(ctx, section, info) {
@@ -615,8 +615,8 @@ function customStub(ctx, section, info) {
     if (section.title) attrs.push('      title={section.text.title}');
     const toolbar = actionsJsx(ctx, section, 'actions', { sectionVar: 'section', view, info, list: 'actions' }, '        ');
     if (toolbar) attrs.push(`      actions={\n${toolbar}\n      }`);
-    const { rows } = customReadOf(ctx.model.operations, section);
-    const empty = section.empty && rows;
+    const read = customReadOf(ctx.model.operations, section);
+    const empty = section.empty && read?.rows;
     if (empty) view.imports.add('src/common/components/empty-state/empty-state.tsx', 'EmptyState');
     const call = `${hookName(section)}(${info.close ? '{ close }' : ''})`;
     // Sin título, acciones ni vacío, nada del hook se usa aún: una variable sin leer no pasaría el lint.
@@ -627,7 +627,7 @@ function customStub(ctx, section, info) {
       body: `  ${used ? 'const section = ' : ''}${call};
   return (
     <Section${attrs.length ? `\n${attrs.join('\n')}\n    ` : ''}>
-      {/* TODO(feel): build it from common components and variants (src/common/components/catalog.json) with the ${rows ? 'rows (and data)' : 'data'} of ${hookName(section)}. */}${empty ? '\n      {section.rows.length === 0 ? <EmptyState message={section.text.empty} /> : null}' : ''}
+      {/* TODO(feel): build it from common components and variants (src/common/components/catalog.json) with the ${read ? (read.rows ? 'rows (and data)' : 'data') : 'texts and actions'} of ${hookName(section)}. */}${empty ? '\n      {section.rows.length === 0 ? <EmptyState message={section.text.empty} /> : null}' : ''}
     </Section>
   );`
     });
@@ -636,7 +636,7 @@ function customStub(ctx, section, info) {
   return seed(
     file,
     `${imports}/**
- * Section "${section.id}" of ${page.id} (custom): ${info ? `its look is yours; its data, texts and actions are generated in ${hookName(section)}` : 'the generator cannot derive it from the spec'}.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
+ * Section "${section.id}" of ${page.id} (custom): ${info ? `its look is yours; its ${section.operation ? 'data, ' : ''}texts and actions are generated in ${hookName(section)}` : 'the generator cannot derive it from the spec'}.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
  */
 ${component}`
   );

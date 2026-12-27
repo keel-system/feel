@@ -671,6 +671,9 @@ export function buildAppModel({ root, appDir }) {
     layout.mobile = mobileNavigation({ layout: { key: layoutKey(layout), regions: layout.regions, mobile: layout.spec?.mobile }, appMobile: manifest.mobile ?? null, entries });
   }
 
+  // Las operaciones que ejecutan las acciones de los layouts: no son de ninguna página.
+  for (const region of layouts.flatMap((l) => l.regions)) for (const action of region.actions ?? []) useOperation(action.operation, null);
+
   const auth = authModel(manifest, useOperation);
   const push = pushModel(manifest, Boolean(auth), useOperation);
   const i18n = i18nModel(manifest, loaded);

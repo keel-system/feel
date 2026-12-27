@@ -7,6 +7,7 @@ import { BREADCRUMBS_FILE } from './head.js';
 import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
 import { FEATURES_FILE, featureCode } from './features.js';
 import { I18N_FILE, LOCALE_SELECT_FILE, localizedLiteral, multiLocale } from './i18n.js';
+import { layoutActionFiles, regionActions } from './layout-actions.js';
 import { HEADER, generated, layoutComponent, layoutFile, relativeImport, seed, str } from './render.js';
 
 const NAV_FILE = 'src/common/navigation.gen.ts';
@@ -56,13 +57,21 @@ export const NAVIGATION: readonly NavigationItem[] = ${navigation};
   );
 }
 
+/** Añade a una región lo que pinta sus acciones (`use`, una línea): dentro de su elemento, al final; sin uno propio, detrás. */
+function withActions(markup, use) {
+  if (!use) return markup;
+  const close = /\n( *)<\/(?:header|aside|footer|nav|main)>$/;
+  return close.test(markup) ? markup.replace(close, (end, pad) => `\n${pad}  ${use}${end}`) : `${markup}\n${/^ */.exec(markup)[0]}  ${use}`;
+}
+
 /**
  * El marcado de una región con su ancla (`data-feel-region`, para las puertas de estructura y de fidelidad) en el
  * elemento que la contiene. Lo que no tiene uno propio (el aviso sin conexión, una región por componer) la lleva en un
  * envoltorio `contents`, que no crea caja.
  */
 function regionMarkup(region, nav) {
-  const markup = regionElement(region, nav);
+  const actions = regionActions(nav.layout, region);
+  const markup = withActions(regionElement(region, nav), actions && `<${actions.name} />`);
   const anchor = `data-feel-region="${region.id}"`;
   if (/^\s*<(header|aside|footer|nav|main)\b/.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
   return `      <div className="contents" ${anchor}>\n  ${markup}\n      </div>`;
@@ -153,7 +162,7 @@ function layoutView(model, layout) {
   const regions = layout.regions;
   const hasNav = regions.some((r) => r.type === 'header' || r.source === 'navigation');
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner, layout };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const before = regions.slice(0, outletIndex).filter((r) => r.type !== 'sidebar');
   const after = regions.slice(outletIndex + 1).filter((r) => r.type !== 'sidebar');
@@ -164,6 +173,7 @@ function layoutView(model, layout) {
   const usesHeader = regions.some((r) => r.type === 'header');
   const usesFooter = regions.some((r) => r.type === 'footer');
   const crumbs = regions.some((r) => r.type === 'breadcrumbs');
+  const actions = regions.map((r) => regionActions(layout, r)).filter(Boolean);
   const imports = [
     `import { ${hasNav || crumbs ? 'Link, ' : ''}Outlet } from '@tanstack/react-router';`,
     crumbs ? `import { useBreadcrumbs } from ${str(relativeImport(file, BREADCRUMBS_FILE))};` : null,
@@ -172,6 +182,7 @@ function layoutView(model, layout) {
       ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
     banner ? `import { OfflineBanner } from ${str(relativeImport(file, OFFLINE_BANNER_FILE))};` : null,
+    actions.length ? `import { ${actions.map((a) => a.name).sort().join(', ')} } from ${str(relativeImport(file, actions[0].file))};` : null,
     usesHeader && nav.locales ? `import { LocaleSelect } from ${str(relativeImport(file, LOCALE_SELECT_FILE))};` : null,
     usesHeader ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
     usesHeader || hasNav
@@ -212,5 +223,5 @@ ${body}
 
 export function layoutFiles(model) {
   const used = new Set(model.pages.filter((p) => p.layout).map((p) => `${p.layout.scope}/${p.layout.name}`));
-  return [navigationFile(model), ...model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`)).map((l) => layoutView(model, l))];
+  return [navigationFile(model), ...model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`)).map((l) => layoutView(model, l)), ...layoutActionFiles(model)];
 }

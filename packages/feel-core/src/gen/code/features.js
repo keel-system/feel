@@ -12,7 +12,7 @@ export const ANALYTICS_FILE = 'src/common/lib/analytics.ts';
 /** ¿Declara la app flags? Entonces hay features.gen.ts y VITE_FEATURES. */
 export const usesFeatures = (model) => (model.features?.length ?? 0) > 0;
 
-/** Cada sitio que registra un evento: la página, sus secciones (también de pestañas y modales) y sus acciones. */
+/** Cada sitio que registra un evento: la página, sus secciones (también de pestañas y modales) y sus acciones, y las de los layouts. */
 export function trackedNodes(model) {
   const nodes = [];
   const walk = (sections) => {
@@ -27,6 +27,7 @@ export function trackedNodes(model) {
     walk(page.spec.sections);
     for (const modal of page.spec.modals ?? []) walk(modal.sections);
   }
+  for (const layout of model.layouts) for (const region of layout.regions) nodes.push(...(region.actions ?? []));
   return nodes.filter((node) => trackOf(node));
 }
 

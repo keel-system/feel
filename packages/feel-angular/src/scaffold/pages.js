@@ -13,7 +13,7 @@ import { DOCUMENT_FILE, needsHead } from './head.js';
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, FORM_FILE, LOAD_FILE, UNSAVED_FILE, UPLOAD_FILE, childId, injections, logicName, queryFactory, scopeLines } from './logic.js';
 import { ANGULAR } from './platform.js';
 import { HEADER, NAVIGATION_FILE, SEARCH_FILE, asset, component, generated, messagesFile, pageComponent, pageDir, pageFile, pageLogicFile, pageTemplate, searchVar, seed, str } from './render.js';
-import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hooksInfo, indentBlock, infiniteOf, localModals, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
+import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hooksInfo, indentBlock, infiniteOf, localModals, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
 export { logicName } from './logic.js';
 
 const QUERY = '@tanstack/angular-query';
@@ -44,7 +44,7 @@ export function pageLogic(model, page) {
   const file = pageLogicFile(page);
   const imports = new Imports(file);
   const ctx = context(model, page);
-  const entries = pageSections(page).filter(({ section }) => section.type !== 'custom' || readOf(ctx, section));
+  const entries = pageSections(page).filter(({ section }) => hasLogic(ctx, section));
   const hooks = entries.map((entry) => ({ entry, ...sectionLogic(ctx, entry, imports) }));
   const head = needsHead(model, page) ? headLogic(ctx, imports) : '';
   const modals = childRoutes(page).filter((child) => child.kind === 'modal').map((child) => modalLogic(ctx, child, imports)).join('');
@@ -177,7 +177,7 @@ export function pagePrefetch(model, page, imports) {
 const attrs = (props) => Object.entries(props).map(([key, value]) => ` ${key}="${value}"`).join('');
 
 /** Una vista mientras se arma: sus importaciones, lo que usa su plantilla y los miembros de su clase. */
-function view(file) {
+export function view(file) {
   const imports = new Imports(file);
   const used = new Set();
   return {
@@ -265,7 +265,7 @@ function actionMarkup(ctx, v, action, key, { list, info, row }) {
 }
 
 /** `<ng-template #actions>` con los botones de una lista de acciones; '' si no hay. */
-function actionsSlot(ctx, v, section, list, { open, ...opts }) {
+export function actionsSlot(ctx, v, section, list, { open, ...opts }) {
   const actions = section[list] ?? [];
   if (!actions.length) return '';
   const keys = actionKeys(actions);
@@ -416,7 +416,7 @@ function sectionClass(ctx, v, section, info, markup, { doc = '' } = {}) {
 }
 
 /**
- * El componente sembrado de una sección custom. Con lógica (`info`: lee una operación), ya la usa y cumple lo que el spec
+ * El componente sembrado de una sección custom. Con lógica (`info`: lee una operación o declara acciones), ya la usa y cumple lo que el spec
  * declara (título, acciones, estado vacío, visible): al agente solo le queda pintar los datos.
  */
 function customStub(ctx, section, info) {
@@ -424,7 +424,7 @@ function customStub(ctx, section, info) {
   const v = view(customFile(page, section));
   const notes = [section.description, section.notes].filter(Boolean).map((t) => t.replace(/\*\//g, '* /'));
   const doc = `/**
- * Section "${section.id}" of ${page.id} (custom): ${info ? `its look is yours; its data, texts and actions are generated in ${logicName(section)}` : 'the generator cannot derive it from the spec'}.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
+ * Section "${section.id}" of ${page.id} (custom): ${info ? `its look is yours; its ${section.operation ? 'data, ' : ''}texts and actions are generated in ${logicName(section)}` : 'the generator cannot derive it from the spec'}.${notes.length ? `\n *\n${notes.map((n) => n.split('\n').map((l) => ` * ${l}`).join('\n')).join('\n *\n')}` : ''}${section.operation ? `\n *\n * Data: ${section.operation} (src/api/${section.operation.split('.')[0]}).` : ''}${section.reference?.figma ? `\n * Design: ${section.reference.figma}` : ''}
  */
 `;
   const todo = 'build it from common components and variants (src/common/components/catalog.json)';
@@ -432,11 +432,11 @@ function customStub(ctx, section, info) {
   if (info) {
     v.use('src/common/sections/section.ts', 'Section');
     const toolbar = actionsSlot(ctx, v, section, 'actions', { info });
-    const { rows } = customReadOf(ctx.model.operations, section);
+    const read = customReadOf(ctx.model.operations, section);
     const lines = [`<app-section${section.title ? ' [heading]="section.text.title"' : ''}>`];
     if (toolbar) lines.push(indentBlock(toolbar, '  '));
-    lines.push(`  <!-- TODO(feel): ${todo} with the ${rows ? 'rows (and data)' : 'data'} of ${logicName(section)}. -->`);
-    if (section.empty && rows) {
+    lines.push(`  <!-- TODO(feel): ${todo} with the ${read ? (read.rows ? 'rows (and data)' : 'data') : 'texts and actions'} of ${logicName(section)}. -->`);
+    if (section.empty && read?.rows) {
       v.use('src/common/components/empty-state/empty-state.ts', 'EmptyState');
       lines.push('  @if (section.rows.length === 0) {', '    <app-empty-state [message]="section.text.empty" />', '  }');
     }

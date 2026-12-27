@@ -105,3 +105,17 @@ test('las imágenes de los ejemplos de los contratos se sirven en desarrollo y e
   assert.match(media.get('astro.feel-media.mjs'), /FEEL_MEDIA === 'true'/);
   assert.match(media.get('playwright.config.ts'), /FEEL_MEDIA: 'true'/);
 });
+
+test('las acciones de un layout: con su lógica generada, isla solo si algo responde en el navegador', async () => {
+  const at = structuredClone(model.layouts.find((l) => l.name === 'main'));
+  at.regions.find((r) => r.id === 'header').actions = [{ id: 'cart', label: 'Carrito', kind: 'navigate', to: 'catalog/product-list', badge: 'state.cart.items.length' }];
+  at.regions.find((r) => r.id === 'footer').actions = [{ id: 'list', label: 'Catálogo', kind: 'navigate', to: 'catalog/product-list' }];
+  const actions = (id) => ({ [id === 'cart' ? 'header' : 'footer']: { actions: { [id]: { label: id } } } });
+  const texts = (base) => ({ ...base, app: { ...base.app, layouts: { main: { ...actions('cart'), ...actions('list') } } } });
+  const out = await emit({ ...model, layouts: model.layouts.map((l) => (l.name === 'main' ? at : l)), texts: texts(model.texts), textsIn: (locale) => texts(model.textsIn(locale)) });
+  const astro = out.get('src/common/layouts/main-layout.astro');
+  assert.match(astro, /<HeaderActions client:load \/>\n\s*<\/header>/);
+  assert.match(astro, /<FooterActions \/>\n\s*<\/footer>/);
+  assert.match(out.get('src/common/layouts/use-main-layout.gen.ts'), /badge: cartState\.items\.length/);
+  assert.match(out.get('src/common/layouts/main-layout-actions.tsx'), /export const HeaderActions = island\(function HeaderActions/);
+});

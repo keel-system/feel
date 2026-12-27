@@ -5,6 +5,32 @@ regions:
   - id: header
     type: header
     component: navbar
+    actions:
+      - id: ship
+        label: Preparar envío
+        kind: navigate
+        to: admin/shipping
+      - id: search-reports
+        label: Informes compactos
+        kind: navigate
+        to: public/login
+        params:
+          redirect: /admin
+        visible:
+          when: state.prefs.compact
+          eq: true
+      - id: compact-view
+        label: Modo compacto
+        kind: set
+        to: state.prefs.compact
+        value: true
+        on:
+          success:
+            toast: Modo compacto activado
+      - id: about
+        label: Acerca de
+        kind: custom
+        description: Destino pendiente de diseño.
   - id: notices
     type: custom
     source: notifications

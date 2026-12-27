@@ -2,11 +2,11 @@
 // de secciones, acciones, opciones y outcomes pasan todos por valueOf. La lógica de una sección lee la ruta, la query,
 // la sesión y el estado en constantes locales (params, search, user, <estado>State): las pone cada generador.
 
-import { SESSION_FIELDS, collectionOf, confirmOf, customReadOf, emptyValue, optimisticOf, parseExpression, recordKey, valueType } from '../index.js';
+import { SESSION_FIELDS, collectionOf, confirmOf, customReadOf, emptyValue, featureOf, optimisticOf, parseExpression, recordKey, valueType } from '../index.js';
 import { keysVar } from './api.js';
 import { inlineLiteral, objKey, prop } from './imports.js';
 import { OPTIMISTIC_FILE } from './live.js';
-import { COLLECTIONS, SORT_FILE, collectionOptions, pageSearch, pageSections, routeParamsOf, sortKey } from './page.js';
+import { COLLECTIONS, SORT_FILE, collectionOptions, conditional, pageSearch, pageSections, routeParamsOf, sortKey } from './page.js';
 import { literal, str } from './render.js';
 import { CLIENT_STATE_FILE, stateRead } from './state.js';
 
@@ -164,6 +164,17 @@ export function navigateTarget(ctx, ref, given = {}, scope = {}) {
 // ---------------------------------------------------------------------------------------------
 // Lógica: use-<page>.gen.ts
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * ¿Tiene la sección lógica que generar? Todas, salvo una `custom` que ni lee ni declara acciones ni condiciones: esa es entera
+ * del agente. Sin lectura, el mismo id en dos páginas del módulo comparte componente, y no puede llevar la de una sola.
+ */
+export function hasLogic(ctx, section) {
+  if (section.type !== 'custom' || readOf(ctx, section)) return true;
+  if (!section.actions?.length && !conditional(section.visible) && !featureOf(section)) return false;
+  const { page, model } = ctx;
+  return !model.pages.some((p) => p !== page && p.module === page.module && pageSections(p).some((e) => e.section.type === 'custom' && e.section.id === section.id));
+}
 
 /**
  * Qué carga una sección: su operación de lectura resuelta, sus params, dónde está la colección y una fila. Un

@@ -38,9 +38,10 @@ carrusel): Playwright reutilizaba el servidor que encontrase.
 | F26 | La tabla de unidades no cita los fragmentos: nadie leyó `product-detail` y se perdió ampliar la foto al pasar el ratón | generador | corregido |
 | F27 | El hook de una colección no da el tamaño de página: «Mostrando 23-33» en la última | generador | corregido: `pagination.pageSize` |
 | F28 | El mock dice 35 registros y una sola página | puerta | corregido: tantas páginas como registros declara el ejemplo |
-| F29 | Las acciones de una sección `custom` sin lectura llegan sin destino: el agente copió la URL y la ruta a mano | generador | pendiente |
-| F30 | El layout no recibe lógica ni textos: submenús, buscador e importe del carrito los escribió el agente | generador | pendiente |
+| F29 | Las acciones de una sección `custom` sin lectura llegan sin destino: el agente copió la URL y la ruta a mano | generador | corregido: toda sección `custom` con acciones lleva su hook, y su componente ya las pinta |
+| F30 | El layout no recibe lógica ni textos: submenús, buscador e importe del carrito los escribió el agente | generador (y DSL) | corregido lo que el diseño declara: textos, enlaces con sus parámetros, contadores y efectos de `regions[].actions`, un hook por región. Pendiente lo que solo está en prosa, porque el DSL no puede declararlo: los nombres de los submenús que salen de una operación, el buscador que lleva a otra página con `q` y el importe como suma |
 | F31 | La similitud de píxeles castiga una lista de filas finas que a la vista es igual | puerta | pendiente |
+| F34 | En React, un modal con dirección propia en la página de `/` no compila y, abierto, cae en el 404 (visto al generar `tienda` para la comparación) | generador | corregido |
 | F32 | La aceptación exige ver etiquetas que las `notes` dicen que no se pintan («Nombre», «Biografía») | puerta (o DSL) | pendiente: el DSL no puede declararlo |
 | F33 | La aceptación busca la etiqueta de un enlace que el diseño no dibuja («Ver producto»), y tapa el nombre accesible del producto | puerta (o DSL) | pendiente, como F32 |
 

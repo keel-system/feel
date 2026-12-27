@@ -21,7 +21,7 @@ export const LOAD_FILE = 'src/common/lib/section-load.ts';
 const QUERY = '@tanstack/angular-query';
 const CORE = '@angular/core';
 
-export const logicName = (section) => `inject${pascalCase(section.id)}${section.type === 'tabs' ? 'Tabs' : 'Section'}`;
+export const logicName = (section) => `inject${pascalCase(section.id)}${{ tabs: 'Tabs', region: 'Region' }[section.type] ?? 'Section'}`;
 const visibleName = (section) => `inject${pascalCase(section.id)}Visible`;
 export const childId = (child) => `${child.kind}:${child.id}`;
 const storeVar = (decl) => `${camelCase(decl.id)}Store`;
@@ -296,7 +296,7 @@ ${indent([...injections(ctx, signal, imports), signal].join('\n'), '  ')}
 `;
     }
     return {
-      code: `${visible}${schemaBlock}/** Section "${section.id}" (${summary})${modal ? ` in modal "${modal}"` : ''}. */
+      code: `${visible}${schemaBlock}/** ${section.type === 'region' ? 'Region' : 'Section'} "${section.id}" (${section.type === 'region' ? 'its actions' : summary})${modal ? ` in modal "${modal}"` : ''}. */
 export function ${logicName(section)}(${state.close ? 'options: { close: () => void }' : ''}) {
 ${indent([...services, code].join('\n'), '  ')}
 }

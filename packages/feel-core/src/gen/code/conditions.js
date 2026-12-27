@@ -32,6 +32,7 @@ export function usesConditions(model) {
         allFields(section.fields).some((f) => f.reset?.length || dependsOn(f).length) ||
         (section.tabs ?? []).some((tab) => walk(tab.sections))
     );
+  if (model.layouts.some((layout) => walk(layout.regions))) return true;
   return model.pages.some((page) => walk(page.spec.sections) || (page.spec.modals ?? []).some((m) => walk(m.sections)));
 }
 

@@ -3,8 +3,8 @@
 // validación de las traducciones (`specs/<app>/i18n/<locale>.yaml` tienen su misma forma) y de los catálogos
 // de mensajes de cada generador, que lo traducen con `localizeTexts` y le dan la forma de su código.
 //
-//   app:      { title, document?, errors?: { unauthorized|forbidden|server: { toast }, offline: { banner|toast } } }
-//   modules:  { <módulo>: { title, navigation?, pages: { <página>: { title, document?, breadcrumb?,
+//   app:      { title, document?, errors?: { unauthorized|forbidden|server: { toast }, offline: { banner|toast } }, layouts? }
+//   modules:  { <módulo>: { title, navigation?, layouts?, pages: { <página>: { title, document?, breadcrumb?,
 //               sections: { <sección>: … }, modals?: { <modal>: { title } } } } } }
 //
 // Las secciones van planas por página (las de pestañas y modales también: sus ids no se repiten).
@@ -139,6 +139,16 @@ export function pageTexts(name, spec) {
   return out;
 }
 
+/** Los textos de las acciones de los layouts, por layout y región; null si ninguno las tiene. */
+function layoutTexts(layouts) {
+  const out = {};
+  for (const layout of layouts ?? []) {
+    const regions = (layout.data?.regions ?? []).filter((r) => r?.id && r.type !== 'outlet' && r.actions?.length);
+    if (regions.length) out[layout.name] = Object.fromEntries(regions.map((r) => [r.id, { actions: actionTexts(r.actions) }]));
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /**
  * El árbol de textos de una app en su idioma por defecto. `app` es la app cargada (`loadApp`): su manifiesto y
  * sus módulos con sus páginas; lo que no se pudo leer no aporta textos.
@@ -149,12 +159,16 @@ export function appTexts(app) {
   if (manifest.document?.title) out.app.document = manifest.document.title;
   const errors = errorTexts(manifest.errors);
   if (errors) out.app.errors = errors;
+  const layouts = layoutTexts(app.layouts);
+  if (layouts) out.app.layouts = layouts;
   out.modules = Object.fromEntries(
     (app.modules ?? [])
       .filter((m) => m.data)
       .map((m) => {
         const module = { title: m.data.title ?? humanize(m.name) };
         if (m.data.navigation?.label) module.navigation = m.data.navigation.label;
+        const layouts = layoutTexts(m.layouts);
+        if (layouts) module.layouts = layouts;
         module.pages = Object.fromEntries(m.pages.filter((p) => p.data).map((p) => [p.name, pageTexts(p.name, p.data)]));
         return [m.name, module];
       })

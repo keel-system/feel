@@ -14,6 +14,7 @@ export * from './forms.js';
 export * from './head.js';
 export * from './i18n.js';
 export * from './imports.js';
+export * from './layout.js';
 export * from './live.js';
 export * from './mocks.js';
 export * from './motion.js';

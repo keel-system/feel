@@ -1,5 +1,26 @@
 app:
   title: 訳 app.title
+  layouts:
+    focus:
+      footer:
+        actions:
+          help:
+            label: 訳 app.layouts.focus.footer.actions.help.label
+          start:
+            label: 訳 app.layouts.focus.footer.actions.start.label
+    main:
+      header:
+        actions:
+          ship:
+            label: 訳 app.layouts.main.header.actions.ship.label
+          search-reports:
+            label: 訳 app.layouts.main.header.actions.search-reports.label
+          compact-view:
+            label: 訳 app.layouts.main.header.actions.compact-view.label
+            success:
+              toast: 訳 app.layouts.main.header.actions.compact-view.success.toast
+          about:
+            label: 訳 app.layouts.main.header.actions.about.label
 modules:
   admin:
     title: 訳 modules.admin.title
