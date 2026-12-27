@@ -77,6 +77,10 @@ test('una corrida es de un generador; sin decirlo, de react (las anteriores a la
   const angular = runGenerator('angular');
   assert.deepEqual([angular.name, angular.command, angular.project('tienda')], ['feel-angular', '/feel-generate-angular', 'tienda-angular']);
   assert.ok(fs.existsSync(angular.cli));
+  // El juez del sandbox lleva las mismas puertas propias.
+  const judge = fs.readFileSync(new URL('../judge-run.sh', import.meta.url), 'utf8');
+  assert.deepEqual(runGenerator('astro').gates, ['js:budget']);
+  assert.ok(judge.includes(`= astro ] && own=(${runGenerator('astro').gates.join(' ')})`));
   assert.throws(() => runGenerator('vue'), /usa react, angular, astro/);
   // La misma app con dos generadores a la vez: dos sandboxes.
   assert.notEqual(runSandboxName('tienda', 'react', '20261226-1010'), runSandboxName('tienda', 'angular', '20261226-1010'));

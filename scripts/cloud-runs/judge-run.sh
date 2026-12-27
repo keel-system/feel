@@ -21,7 +21,10 @@ getent hosts localhost >/dev/null || printf '127.0.0.1 localhost\n::1 localhost\
 pkill -f 'vite preview|vite.js preview|ng serve|dist/server/entry|mock-server|playwright' 2>/dev/null || true
 sleep 2
 cd "$PROJECT"
-for gate in typecheck lint feel:check test build accept design:fidelity; do
+# Las propias de un generador (lib/generators.js, OWN_GATES).
+own=()
+[ "$GENERATOR" = astro ] && own=(js:budget)
+for gate in typecheck lint feel:check test build accept design:fidelity ${own[@]+"${own[@]}"}; do
   log="$WORKSPACE/gates/${gate//:/-}.log"
   # La app terminada: sin secciones custom por dibujar.
   extra=()
