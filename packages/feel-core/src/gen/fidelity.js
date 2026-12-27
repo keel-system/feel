@@ -232,9 +232,10 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
 
 /**
  * Plan de la puerta, renders de los nodos y runner. Sin páginas con frame de Figma no se emite nada. `screens`
- * (screensPlan) da la URL de cada página con sus parámetros resueltos contra los mocks y cómo se abre cada modal.
+ * (screensPlan) da la URL de cada página con sus parámetros resueltos contra los mocks y cómo se abre cada modal. `served`
+ * ({ origin }): el servidor de la app decide las flags en cada petición, así que van en una cookie.
  */
-export function fidelityFiles(model, { header = '', screens = [] } = {}) {
+export function fidelityFiles(model, { header = '', screens = [], served = null } = {}) {
   const pages = model.pages.filter((page) => nodeIdOf(page.spec.reference?.figma));
   if (pages.length === 0) return [];
   const files = [];
@@ -280,8 +281,17 @@ export function fidelityFiles(model, { header = '', screens = [] } = {}) {
   });
   const plan = { thresholds: fidelityThresholds(model.fidelity), pages: entries };
   files.push({ path: FIDELITY_PLAN, content: `${JSON.stringify(plan, null, 2)}\n` });
-  files.push({ path: FIDELITY_TEST, content: `${header}${fs.readFileSync(path.join(here, 'fidelity-runner.ts.txt'), 'utf8')}` });
+  files.push({ path: FIDELITY_TEST, content: `${header}${runner(served)}` });
   return files;
+}
+
+const STORED_FLAGS = 'await page.addInitScript(({ key, ids }) => localStorage.setItem(key, JSON.stringify(ids)), entry.features);';
+
+function runner(served) {
+  const text = fs.readFileSync(path.join(here, 'fidelity-runner.ts.txt'), 'utf8');
+  if (!served) return text;
+  if (!text.includes(STORED_FLAGS)) throw new Error('fidelity-runner.ts.txt ya no guarda las flags como espera una app servida');
+  return text.replace(STORED_FLAGS, `await page.context().addCookies([{ name: entry.features.key, value: entry.features.ids.join('.'), url: '${served.origin}' }]);`);
 }
 
 /** El render del frame de una página como imagen de referencia para el revisor, o null. */

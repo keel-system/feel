@@ -1939,7 +1939,7 @@ export function acceptanceFiles(model, { header = '', dialect = null, served = n
     { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },
     { path: `${ACCEPT_DIR}/design-screens.gen.json`, content: `${JSON.stringify(screensIndex(model, screens, width), null, 2)}\n` },
     // La puerta de fidelidad mide el DOM de la web: una plataforma con otro dialecto no la lleva (aún).
-    ...(dialect ? [] : fidelityFiles(model, { header, screens }))
+    ...(dialect ? [] : fidelityFiles(model, { header, screens, served }))
   ];
 }
 
