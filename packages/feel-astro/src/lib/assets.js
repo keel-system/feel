@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** Carpeta de assets del paquete (payload del agente, S5). */
+/** Carpeta de assets del paquete (lo propio del payload del agente; el resto sale de feel-react). */
 export const assetsDir = path.join(packageRoot, 'assets');
 
 export const GENERATOR = 'feel-astro';

@@ -12,8 +12,9 @@ import { appDir, feelAstro, fixtureWorkspace, tree } from './helpers.js';
 
 const GOLDEN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'golden', 'store-astro');
 
-// Fuera del golden: el tema (sus tokens dependen de que @feel-system/ui esté compilado) y el manifiesto (hashes de todo).
-const EXCLUDED = /^src\/app\/theme\/(?!motion\.gen\.css$)|^src\/common\/lib\/themes\.gen\.ts$|^feel-generated\.json$/;
+// Fuera del golden: el payload del agente (agent.test.js), el tema (sus tokens dependen de que @feel-system/ui esté
+// compilado) y el manifiesto (hashes de todo).
+const EXCLUDED = /^(\.claude|\.opencode|docs)\/|^(CLAUDE|AGENTS)\.md$|^src\/app\/theme\/(?!motion\.gen\.css$)|^src\/common\/lib\/themes\.gen\.ts$|^feel-generated\.json$/;
 
 const ws = fixtureWorkspace();
 const built = feelAstro(ws, 'build', 'store', '--defaults');

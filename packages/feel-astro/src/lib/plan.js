@@ -8,11 +8,22 @@ import { checksPlan } from '@feel-system/feel-core/gen';
 import { stateStoreFile, workUnits } from '@feel-system/feel-react/shared';
 import { GENERATOR, packageVersion, projectDirFor } from './assets.js';
 import { byPlace, todosOf } from './todos.js';
-import { layoutFile } from '../scaffold/render.js';
+import { blocksFile } from '../scaffold/blocks.js';
+import { layoutFile, routeFile } from '../scaffold/render.js';
 import { contentOf, pagePlan } from '../scaffold/structure.js';
 
 const layoutId = (layout) => `${layout.scope}/${layout.name}`;
 const stateId = (state) => `${state.module ?? 'app'}/${state.id}`;
+
+/** El sitio de una página para el visor: además de lo que comprueba feel:check, su dirección (src/pages) y el archivo de sus bloques. */
+function placeOf(page, content) {
+  const place = pagePlan(page, content);
+  const route = routeFile(page.path);
+  const blocks = blocksFile(page);
+  if (content.has(route)) place.route = route;
+  if (content.has(blocks)) for (const section of Object.values(place.sections)) section.component = blocks;
+  return place;
+}
 
 /** El plan de los archivos de `scaffoldApp(model)`, listo para `writePlan`. */
 export function projectPlan(model, files, { workspace, stack }) {
@@ -26,7 +37,7 @@ export function projectPlan(model, files, { workspace, stack }) {
     stack,
     files: files.map(({ path: file, owner }) => ({ path: file, owner })).sort((a, b) => a.path.localeCompare(b.path)),
     modules: moduleDirs(model, files),
-    pages: Object.fromEntries(model.pages.map((page) => [page.id, pagePlan(page, content)])),
+    pages: Object.fromEntries(model.pages.map((page) => [page.id, placeOf(page, content)])),
     layouts: Object.fromEntries(model.layouts.filter((l) => content.has(layoutFile(l))).map((l) => [layoutId(l), layoutFile(l)])),
     state: Object.fromEntries(model.state.map((s) => [stateId(s), stateStoreFile(s)])),
     units: workUnits(model).map((u) => ({ id: u.id, layouts: u.layouts.map(layoutId), pages: u.pages.map((p) => p.id) })),

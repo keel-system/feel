@@ -16,7 +16,8 @@
     "parity-check": "node scripts/parity-check.js"
   },
   "files": [
-    "src"
+    "src",
+    "assets"
   ],
   "publishConfig": {
     "access": "public"

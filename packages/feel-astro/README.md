@@ -4,8 +4,8 @@ CLI `feel-astro`: genera `apps/<app>-astro/` desde un diseño feel validado (`fe
 página a página con Node, con islas de React donde hay interacción, la sesión en el servidor y `@feel-system/ui` sobre
 Tailwind CSS 4. Plan, estado y decisiones: [`PLAN-FEEL-ASTRO.md`](../../PLAN-FEEL-ASTRO.md).
 
-> **En construcción (S4 hecho).** El proyecto generado funciona entero, pasa sus puertas y se ve igual que el de React. Falta
-> `/feel-generate-astro`, que `build` ya nombra al terminar (S5).
+> **En construcción (S5 hecho).** El proyecto generado funciona entero, pasa sus puertas, se ve igual que el de React y lleva
+> `/feel-generate-astro`. Falta probarlo con una corrida real de agente (N3) y sus redes en la nube (S6).
 
 ```bash
 feel-astro plan specs/<app> --open         # no genera: enseña en el visor cómo quedará el proyecto
@@ -14,6 +14,8 @@ feel-astro build specs/<app> --ui vendor   # desde el workspace (vendor: mientra
 feel-astro build specs/<app> --refresh [--prune]
 cd apps/<app>-astro && npm install && npm run mocks   # y en otra terminal: npm run dev (http://localhost:4321)
 ```
+
+Después, abre tu agente en `apps/<app>-astro/` y ejecuta `/feel-generate-astro`: compone las vistas desde Figma.
 
 Las opciones son las de [feel-react](../feel-react/README.md): los comandos son los mismos (`feel-core`, `gen/code/commands.js`).
 
@@ -64,9 +66,11 @@ src/scaffold/             un renderizador por artefacto; render.js es el único 
   data.js                 lo que lee el servidor para cada página y cómo llega al navegador
   blocks.js               la vista de una página, del agente: marco y bloques
   accept.js               adaptador y configuración de la aceptación
+  agent.js                /feel-generate-astro, agentes, skills y docs: la orquestación y parte de los textos, de feel-react
   check.js · budget.js    feel:check (el de feel-react, adaptado) y el límite de JavaScript por página
   router.js · layouts.js · pages.js · project.js
 scripts/dump-store.mjs    vuelca la fixture para iterar
+assets/                   docs y skills escritas para Astro (islas, datos, direcciones, estado)
 scripts/astro-check.js    genera, instala y pasa todas las puertas de una app de la fixture
 scripts/parity-check.js   la misma app en React y en Astro, comparadas pantalla a pantalla
 scripts/server-check.mjs  sonda del servidor compilado: sesión, guardas, proxy, aislamiento y navegador

@@ -51,7 +51,8 @@
 | N2 — login de Figma asistido | hecho (2026-12-26), falta la primera autorización real | `launch --figma` → `authorize` → `start`; probado en un sandbox con un servidor OAuth de prueba |
 | S3 — páginas | hecho (2026-12-26) | datos leídos en el servidor, secciones, formularios, modales, mocks y aceptación; `store` pasa 112 de 112 |
 | S4 — puertas | hecho (2026-12-26) | `astro-check` en verde con `store` y las tres sondas; 78 pantallas iguales que en React |
-| S5, S6, N3 | pendiente | |
+| S5 — agente y visor | hecho (2026-12-26) | payload completo en los dos harnesses; sin probar con una corrida real de agente (N3) |
+| S6, N3 | pendiente | |
 
 ### Lo que midió S2
 - **Siete apps generadas** (las cuatro de la fixture, `shop` y dos sin `me`, `refresh` ni `signOut`): `astro check`, lint, tests y build en verde.
@@ -73,8 +74,15 @@
 - **Corregido en feel-core:** la prueba de un enlace de una página pública a una privada entraba sin sesión y fallaba en cualquier generador.
 
 ### Lo que queda para después
-- **S5:** `build` ya nombra `/feel-generate-astro`, que todavía no existe; `feel:check` remite a `docs/feel/conventions/`, que llega con él.
 - **S6:** el grupo `astro` de `nets.js`. La paridad de Astro ya entra sola en el grupo `parity`.
+
+### Cómo quedó el agente (S5)
+- **La orquestación es la de feel-react** (`agentPayload`): el mismo ciclo, los mismos jueces y el mismo informe; cada generador pone sus nombres, sus archivos y sus puertas. El payload de React no cambió ni un byte. Angular conserva su copia.
+- **Dos clases de texto:** arquitectura, islas, datos, direcciones y estado están escritos para Astro (`assets/`); agentes, formularios, idiomas, estilos y feel-ui se adaptan de los de feel-react con `patch`, que falla al generar si cambia el trozo que toca.
+- **`feel-astro-islands`** es la skill nueva: qué va en el marco y qué en un bloque, cuándo hace falta `client:load`, qué no puede quedar en un módulo y que una imagen importada es un objeto (`logo.src`), no un texto como en Vite.
+- **El límite de JavaScript** es una puerta de cada unidad y del final.
+- **Instrucciones probadas a mano en `store`:** una isla propia en el layout, imágenes en el marco y en una isla, dos secciones en rejilla y la sección `custom` dibujada pasan las puertas y responden en el navegador.
+- **Visor:** cada página enseña su dirección, su marco, su lógica y el archivo de sus bloques; `EVOLUTION.md`, también el de sus bloques.
 
 ### Lo que midió S4
 - **Paridad con React a 1280, 768 y 390 px:** 78 pantallas de `store` y las tres sondas, iguales en píxeles, cajas y árbol de accesibilidad; la peor cambia un 0,06 %. Con una variante saboteada, la red falla.

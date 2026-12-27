@@ -15,9 +15,10 @@ backend ┘                 contracts/<servicio>/openapi.yaml  (real, pedido con
                   ▼
             ② Generar     feel-react build specs/<app>  →  apps/<app>-react/        (determinista)
                           feel-angular build specs/<app> → apps/<app>-angular/
+                          feel-astro build specs/<app>   → apps/<app>-astro/      (en construcción)
                   │
                   ▼
-            ③ Completar   /feel-generate-react (o -angular)   constructor por módulo + revisión de código + de diseño
+            ③ Completar   /feel-generate-react (o -angular, -astro)   constructor por módulo + revisión de código + de diseño
                   │
                   ▼
             ④ Verificar   typecheck · lint · feel:check · test · build · accept (desde el spec)
@@ -28,7 +29,8 @@ backend ┘                 contracts/<servicio>/openapi.yaml  (real, pedido con
 ¿React o Angular? El mismo diseño da una app equivalente en cualquiera de los dos: en esta guía, cambia `feel-react` por
 `feel-angular` y `apps/<app>-react/` por `apps/<app>-angular/`. La equivalencia se mide con `parity-check`: la misma
 aceptación en las dos apps, y sus pantallas comparadas a tres anchos. Qué lleva cada una:
-[`packages/feel-angular/README.md`](packages/feel-angular/README.md).
+[`packages/feel-angular/README.md`](packages/feel-angular/README.md). Para una web servida página a página, `feel-astro`:
+[`packages/feel-astro/README.md`](packages/feel-astro/README.md).
 
 ¿Una app móvil (Android + iOS) desde el mismo diseño? Sigue [GUIA-FEEL-EXPO.md](GUIA-FEEL-EXPO.md): de `feel-expo build`
 a la app en el teléfono y en las tiendas, con Expo y EAS.
@@ -51,7 +53,7 @@ completar la interfaz, un agente (Claude Code u opencode) con el **servidor MCP 
 git clone <este repo> feel-system && cd feel-system
 npm install
 npm run build                                          # compila @feel-system/ui
-npm link -w packages/feel-core -w packages/feel-react -w packages/feel-angular  # comandos globales
+npm link -w packages/feel-core -w packages/feel-react -w packages/feel-angular -w packages/feel-astro  # comandos globales
 ```
 
 En Git Bash sobre Windows, `export MSYS_NO_PATHCONV=1`: si no, `--route /` se convierte en una ruta de Windows.
@@ -207,7 +209,7 @@ La aceptación sigue usando su servidor de mocks: comprueba la interfaz, no el b
 | workspace | `feel contract add\|list\|fake` · `feel needs` | Contratos y demandas al backend |
 | workspace | `/feel-motion [specs/<app>]` | Proponer las animaciones y transiciones de la app, o ninguna |
 | workspace | `/feel-sync-contract <servicio> <origen>` | Sincronizar el diseño con un contrato |
-| workspace | `feel-react plan <app> [--figma] [--open]` (igual `feel-angular plan` y `feel-expo plan`) | Ver en el visor cómo quedará el proyecto y qué se comprobará de él, sin generarlo. Con `--figma`, todos los frames del diseño y la cobertura real de la puerta |
+| workspace | `feel-react plan <app> [--figma] [--open]` (igual `feel-angular plan`, `feel-astro plan` y `feel-expo plan`) | Ver en el visor cómo quedará el proyecto y qué se comprobará de él, sin generarlo. Con `--figma`, todos los frames del diseño y la cobertura real de la puerta |
 | workspace | `feel approve [app] [--check]` | Aprobar el plano del visor |
 | workspace | `feel-react check\|build specs/<app> [--refresh] [--prune]` | Generar o actualizar el proyecto |
 | proyecto | `/feel-generate-react` | Completar la interfaz (o resolver `EVOLUTION.md`) |
