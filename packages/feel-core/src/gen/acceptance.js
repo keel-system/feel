@@ -1270,7 +1270,9 @@ export function acceptancePlan(model) {
           gap(name, 'es una acción custom: su lógica la escribe el agente y no hay de dónde derivar qué esperar');
         } else if (action.kind === 'navigate') {
           const target = navigatePath(model, action, onRow ? row : null, values);
-          if (target) add(`«${action.label}» navega`, [press, { path: target }]);
+          // De una página pública a una privada: sin sesión, la guarda la desviaría.
+          const entry = signIn ?? (model.page(action.to) ? sessionFor(model.page(action.to)) : null);
+          if (target) add(`«${action.label}» navega`, [press, { path: target }], { signIn: entry });
           else gap(name, 'su destino pide un parámetro que la prueba no conoce');
         } else if (action.kind === 'open') {
           const modal = (page.spec.modals ?? []).find((m) => m.id === action.to);
