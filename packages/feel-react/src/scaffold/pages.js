@@ -45,7 +45,7 @@ function viewName(section) {
   return RENDERERS.has(name) ? `Page${name}` : name;
 }
 
-function downloadLibFile(model) {
+export function downloadLibFile(model) {
   return generated(
     DOWNLOAD_FILE,
     `${HEADER(model.name)}import { useSessionStore } from '../stores/session.store';
@@ -87,7 +87,7 @@ export async function downloadFile(path: string, params: DownloadParams, filenam
 }
 
 /** src/common/lib/upload.ts: XHR (fetch no informa del progreso de una subida), con la sesión y el error del cliente. */
-function uploadLibFile(model) {
+export function uploadLibFile(model) {
   return generated(
     UPLOAD_FILE,
     `${HEADER(model.name)}import { useSessionStore } from '../stores/session.store';
@@ -660,11 +660,12 @@ export function customSectionFiles(model, page, hooks, { platform = WEB } = {}) 
 }
 
 /**
- * La vista sembrada de una página (\`<página>-page.tsx\` en la web). Con \`platform\` (feel-react/shared), sus
- * piezas de plataforma (\`platform.view\`): \`file\` es el archivo de la vista y \`component\` su nombre. Si la
- * plataforma pinta los modales con route como pantallas aparte, devuelve también el JSX de cada uno en \`screens\`.
+ * Las piezas de la vista de una página, para componerla: `components` (el código del componente de cada sección que no es
+ * custom), `view.usage(section)` (el JSX que la pinta, con su ancla y su AsyncBoundary) y `overlay(modal)` (el JSX de un
+ * modal con sus secciones). Ese JSX usa del componente que lo contiene `setModal` y `modal`, si la página tiene modales
+ * locales, y la variable de cada modal con route (`routed`: id → nombre). `imports` se rellena al pedirlas.
  */
-export function pageView(model, page, hooks, { platform = WEB, file = pageFile(page), component = pageComponent(page) } = {}) {
+export function viewParts(model, page, hooks, { platform = WEB, file = pageFile(page) } = {}) {
   const imports = new Imports(file);
   const ctx = { model, page, platform, search: new Map(pageSearch(page)), uses: {} };
   const V = viewOf(ctx);
@@ -706,17 +707,12 @@ export function pageView(model, page, hooks, { platform = WEB, file = pageFile(p
   for (const { section } of sections) {
     if (section.type === 'custom') imports.add(customFile(page, section), pascalCase(section.id));
   }
-  imports.add(messagesFile(page.module), 'messages');
-
-  const needsModalState = local.length > 0;
-  if (needsModalState) imports.add('react', 'useState');
-  const inPage = modals.filter((m) => !screenModals.includes(m));
-  for (const m of inPage) imports.add(V.overlay(m).file, V.overlay(m).tag);
   const pageTexts = `messages.pages${prop(camelCase(page.name))}`;
-  const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '));
-  const modalBlocks = inPage.map((m) => {
+  const overlay = (m) => {
     const inner = sections.filter((e) => e.modal === m.id && e.tab === null).map((e) => indentBlock(view.usage(e.section), '          '));
-    const { tag, extra } = V.overlay(m);
+    const { tag, extra, file: from } = V.overlay(m);
+    imports.add(from, tag);
+    imports.add(messagesFile(page.module), 'messages');
     const name = routed.get(m.id);
     const isOpen = name ? `${name}.open` : `modal === ${str(m.id)}`;
     return `      <${tag}${extra} open={${isOpen}} onClose={${name ? `${name}.close` : '() => setModal(null)'}} title={${pageTexts}.modals${prop(camelCase(m.id))}.title}>
@@ -726,7 +722,25 @@ ${inner.join('\n')}
           </>
         ) : null}
       </${tag}>`;
-  });
+  };
+  const modalType = local.length ? `type ModalId = ${local.map((m) => str(m.id)).join(' | ')};\n\n` : '';
+  return { imports, ctx, V, view, infoOf, sections, modals, routed, local, screenModals, components, overlay, modalType, pageTexts };
+}
+
+/**
+ * La vista sembrada de una página (\`<página>-page.tsx\` en la web). Con \`platform\` (feel-react/shared), sus
+ * piezas de plataforma (\`platform.view\`): \`file\` es el archivo de la vista y \`component\` su nombre. Si la
+ * plataforma pinta los modales con route como pantallas aparte, devuelve también el JSX de cada uno en \`screens\`.
+ */
+export function pageView(model, page, hooks, { platform = WEB, file = pageFile(page), component = pageComponent(page) } = {}) {
+  const { imports, ctx, V, view, sections, modals, routed, local, screenModals, components, overlay, modalType, pageTexts } = viewParts(model, page, hooks, { platform, file });
+  imports.add(messagesFile(page.module), 'messages');
+
+  const needsModalState = local.length > 0;
+  if (needsModalState) imports.add('react', 'useState');
+  const inPage = modals.filter((m) => !screenModals.includes(m));
+  const top = sections.filter((e) => e.modal === null && e.tab === null).map((e) => indentBlock(view.usage(e.section), '      '));
+  const modalBlocks = inPage.map(overlay);
   const screens = screenModals.map((m) => ({
     modal: m,
     title: `${pageTexts}.modals${prop(camelCase(m.id))}.title`,
@@ -738,7 +752,6 @@ ${inner.join('\n')}
     imports.add(pageHookFile(page), headHookName(page));
     headCall = `  ${headHookName(page)}();\n`;
   }
-  const modalType = needsModalState ? `type ModalId = ${local.map((m) => str(m.id)).join(' | ')};\n\n` : '';
   for (const [id, name] of routed) {
     if (screenModals.some((m) => m.id === id)) continue;
     imports.add(pageHookFile(page), modalHookName(childOf(page, 'modal', id)));

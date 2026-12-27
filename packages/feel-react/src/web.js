@@ -10,3 +10,7 @@ export { sectionFiles } from './scaffold/sections.js';
 export { OFFLINE_BANNER_FILE, ONLINE_FILE, errorsFiles } from './scaffold/errors.js';
 export { LOCALE_SELECT_FILE } from './scaffold/i18n.js';
 export { pageComponent, pageFile } from './scaffold/render.js';
+// La vista de una página por piezas (componentes de sección, uso y modales), y las librerías de los hooks que hablan con el
+// navegador: descargas, subidas y tiempo real.
+export { downloadLibFile, uploadLibFile, viewParts } from './scaffold/pages.js';
+export { realtimeLibFile } from './scaffold/live.js';
