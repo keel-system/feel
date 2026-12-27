@@ -2,7 +2,7 @@
 
 Este repositorio es un **workspace de diseño de aplicaciones web**. Aquí no se escribe código de framework:
 se escribe el diseño de cada app en YAML (`specs/<app>/`), sin tecnología dentro, y un generador
-(`feel-react build`, `feel-angular build`) lo convierte después en un proyecto en `apps/<app>-<tech>/`.
+(`feel-react build`, `feel-angular build`, `feel-astro build`) lo convierte después en un proyecto en `apps/<app>-<tech>/`.
 
 Es el gemelo frontend de **keel**: keel diseña y genera los servicios de backend; feel consume sus contratos
 (`openapi.yaml`) y diseña la interfaz que los usa.
@@ -76,7 +76,7 @@ feel i18n extract [app] [--locale <idioma>]      # traducciones al día → spec
 feel describe [app] [--frames]                   # --frames: lo que ya cita el spec, por archivo de Figma
 feel design add <url-del-archivo> [--scope …]    # otro archivo de Figma (entregas)
 feel preview [app] [--figma] [--open]            # jerarquía por página (sobre Figma) → specs/<app>/.preview/
-feel-react plan <app> [--figma] [--open]         # (o feel-angular plan) el visor con el plano del proyecto: archivos, dueños, por resolver
+feel-react plan <app> [--figma] [--open]         # (o feel-angular, feel-astro) el visor con el plano del proyecto: archivos, dueños, por resolver
 feel approve [app] [--check]                     # lo ejecuta el desarrollador: da por bueno el plano del visor
 feel preview --all                               # todas las apps + índice → specs/.preview/index.html
 ```

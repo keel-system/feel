@@ -5,6 +5,7 @@
 // Las rutas y el nombre del generador son de un `target`, que pone cada uno:
 //   generator    su nombre
 //   page         (page) → la vista de una página; `logic`, su lógica generada; `custom` (page, sección), su componente
+//   sections     (page) → el archivo con las secciones de la página, si no están en su vista (opcional)
 //   hook         (sección) → el nombre de la función generada de una sección
 //   layout       (layout) → su archivo; `layoutSeeded`: ¿es una vista del agente o un archivo del generador?
 //   theme, navigation  el archivo del tema y el de la navegación
@@ -20,6 +21,7 @@ const layoutOf = (key) => {
   return { scope, name };
 };
 const code = (text) => `\`${text}\``;
+const viewOf = (page, target) => code(target.page(page)) + (target.sections ? ` (its sections, in ${code(target.sections(page))})` : '');
 const sectionLabel = (s) => `${code(s.id)} (${s.type ?? 'section'}, ${code(s.where)})`;
 
 function pageChanges(change, target) {
@@ -39,7 +41,7 @@ function pageChanges(change, target) {
   if (change.layout) lines.push(`  - Layout ${code(change.layout.from ?? 'none')} → ${code(change.layout.to ?? 'none')}.`);
   if (change.access) lines.push('  - Access or roles changed: the route guard was regenerated; check role-dependent markup.');
   if (change.other) lines.push('  - The page spec changed (title, params, modals…): check the view against the spec.');
-  return [`- ${code(change.id)} → ${code(target.page(page))}`, ...lines];
+  return [`- ${code(change.id)} → ${viewOf(page, target)}`, ...lines];
 }
 
 /** Un servicio cuyo contrato cambió: la capa src/api ya se regeneró; las vistas de esas páginas, no. */
@@ -67,7 +69,7 @@ export function evolutionEntry({ diff, plan, version, date = new Date(), target 
   if (diff.known) {
     add(
       'New pages',
-      diff.pages.added.map((id) => `- ${code(id)} → ${code(target.page(pageOf(id)))} was seeded: compose it from its Figma reference.`)
+      diff.pages.added.map((id) => `- ${code(id)} → ${viewOf(pageOf(id), target)} was seeded: compose it from its Figma reference.`)
     );
     add('Changed pages', diff.pages.changed.flatMap((change) => pageChanges(change, target)));
     add(

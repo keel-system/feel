@@ -1,4 +1,4 @@
-// API pública de feel-core: lo que consumen los generadores (feel-react, feel-angular).
+// API pública de feel-core: lo que consumen los generadores (feel-react, feel-angular, feel-astro, feel-expo).
 export {
   APP_FILE,
   MODULE_FILE,

@@ -236,7 +236,7 @@ export function renderPageDecisions(blueprint, plans, id, approval = null) {
   const files = plans.flatMap((plan) => {
     const place = plan.pages?.[id];
     if (!place) return [];
-    const files_ = new Set([place.view, place.logic, ...Object.values(place.sections).map((s) => s.file)].filter(Boolean));
+    const files_ = new Set([place.view, place.logic, ...Object.values(place.sections).flatMap((s) => [s.file, s.component])].filter(Boolean));
     const todos = plan.todos.filter((t) => files_.has(t.file));
     return [
       [`archivos (${plan.generator})`, `${code(place.view)} ${muted('la vista: la compone el agente')}${place.logic ? `<br>${code(place.logic)} ${muted('la lógica: del generador, se reescribe')}` : ''}${place.route ? `<br>${code(place.route)} ${muted('la ruta: del generador, se reescribe')}` : ''}`],

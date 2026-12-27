@@ -51,11 +51,12 @@ export const CUSTOMIZABLE_PAYLOAD = [
 export const KNOWN_GENERATORS = {
   react: '@feel-system/feel-react',
   expo: '@feel-system/feel-expo',
-  angular: '@feel-system/feel-angular'
+  angular: '@feel-system/feel-angular',
+  astro: '@feel-system/feel-astro'
 };
 
 /** Los generadores con `plan <app>`: enseñan en el visor los archivos del proyecto sin generarlo. */
-export const PLANNERS = ['react', 'angular', 'expo'].map((tech) => KNOWN_GENERATORS[tech].split('/')[1]);
+export const PLANNERS = ['react', 'angular', 'astro', 'expo'].map((tech) => KNOWN_GENERATORS[tech].split('/')[1]);
 
 export function isFeelWorkspace(dir) {
   return fs.existsSync(path.join(dir, 'schema', 'app.schema.json'));
