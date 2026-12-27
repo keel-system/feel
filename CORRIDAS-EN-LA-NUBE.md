@@ -104,6 +104,7 @@ node scripts/cloud-runs/cloud-runs.js start <corrida>       # lanza el agente y 
 - Vive en `~/.claude/.credentials.json` del sandbox, y el agente puede leerla. No se guarda en plantillas ni se copia entre sandboxes.
 - Lo que se trae es una lista cerrada de archivos, sin `~/.claude`. Antes de empaquetar, `redact-results.py` tapa los tokens que el agente haya copiado.
 - `watch` y `remove` la revocan con `claude mcp logout`. Si no pueden confirmarlo, avisan: entonces se quita el acceso en los ajustes de la cuenta de Figma.
+- La pasarela MCP de Docker (una autorización para todos los sandboxes) no sirve con Figma: probada el 2026-12-27, no conecta. Lo probable es que Figma solo admita clientes de su lista, y Claude Code está en ella.
 - Si se agota la cuota, el sandbox se conserva detenido con la sesión abierta, para poder reanudar. `remove` la cierra.
 
 **El tiempo:** el TTL (`--ttl`, 8 h) corre también mientras se espera la autorización. `sbx --cloud ttl +2h <sandbox>` lo alarga, hasta 24 h desde la creación.
