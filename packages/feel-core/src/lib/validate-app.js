@@ -681,6 +681,45 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     return [...(module?.layouts ?? []), ...model.layouts].filter((l) => valid.has(l));
   };
 
+  // D20: el submenú de una entrada, la caja de búsqueda y el total, propios de la región de un layout.
+  const LAYOUT_ONLY = (action) => [action.kind === 'search' ? 'kind: search' : null, action.menu ? 'menu' : null, action.total ? 'total' : null].filter(Boolean);
+  const searchOf = (page) => {
+    const names = new Set((page.data.params ?? []).filter((p) => p.in === 'query').map((p) => p.name));
+    walkSections(page.data, (section) => {
+      for (const filter of section.filters ?? []) names.add(filter.name);
+      if (section.search) names.add(typeof section.search === 'object' && section.search.param ? section.search.param : 'q');
+    });
+    return names;
+  };
+  function checkLayoutKeys(action, region, module, file, at) {
+    const used = LAYOUT_ONLY(action);
+    if (!used.length) return;
+    if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', file, `${at}: usa ${used.join(', ')}, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+    if (action.kind === 'search') {
+      const target = pages.get(action.to);
+      const param = action.param ?? 'q';
+      if (!target) ref('REF-PAGE', file, `${at}: la página «${action.to}» no existe`);
+      else if (!searchOf(target.doc).has(param)) add('errors', 'CHK-LAYOUT-SEARCH', file, `${at}: ${action.to} no lee «${param}» de su dirección: lo escrito se perdería (params con in: query, un filtro o search en esa página)`);
+    }
+    if (action.menu && action.kind !== 'navigate') add('errors', 'CHK-LAYOUT-MENU', file, `${at}.menu: un submenú cuelga de una acción navigate, y esta es ${action.kind}`);
+    if (Array.isArray(action.menu)) {
+      for (const id of action.menu) {
+        const item = region.actions.find((a) => a.id === id);
+        if (!item) add('errors', 'CHK-LAYOUT-MENU', file, `${at}.menu: «${id}» no es una acción de la región ${region.id}`);
+        else if (item === action || item.menu || !['navigate', 'link'].includes(item.kind)) add('errors', 'CHK-LAYOUT-MENU', file, `${at}.menu: «${id}» tiene que ser otra acción navigate o link, sin submenú`);
+      }
+    } else if (action.menu) {
+      if (!pages.has(action.menu.to)) ref('REF-PAGE', file, `${at}.menu: la página «${action.menu.to}» no existe`);
+      resolveOperation(action.menu.operation, file, `${at}.menu`);
+    }
+    if (action.total) {
+      const read = readState(states, module, action.total.list);
+      if (read.error) ref('REF-STATE', file, `${at}.total.list: ${read.error}`);
+      else if (read.type.type !== 'list' || read.type.of.type !== 'object') ref('REF-STATE', file, `${at}.total.list: ${stateText(read)} no es una lista de objetos`);
+      else for (const name of action.total.sum) if (read.type.of.fields[name]?.type !== 'number') ref('REF-STATE', file, `${at}.total.sum: «${name}» no es un number de los elementos de ${stateText(read)}`);
+    }
+  }
+
   const layoutModules = new Map(modules.flatMap((m) => m.layouts.map((l) => [l, m.name])));
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
     const outlets = layout.data.regions.filter((r) => r.type === 'outlet').length;
@@ -698,6 +737,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         const module = layoutModules.get(layout) ?? null;
         checkStateChange(action, { module, route: new Set(), path: '(layout)' }, layout.file, at);
         if (action.badge) checkBadge(action.badge, module, layout.file, `${at}.badge`);
+        checkLayoutKeys(action, region, module, layout.file, at);
       }
     }
   }
@@ -951,6 +991,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           checkComparisons(checkCondition(action[key], conditionScope, file, `${at}.${key}`), formFieldList, resolved, file, `${at}.${key}`);
         }
         // D8: lo que cambian en el estado de cliente y lo que cuentan en su badge.
+        if (LAYOUT_ONLY(action).length) add('errors', 'CHK-LAYOUT-ONLY', file, `${at}: ${LAYOUT_ONLY(action).join(', ')} solo vale en las acciones de una región de un layout`);
         checkStateChange(action, conditionScope, file, at);
         checkFeature(action, file, at);
         checkTrack(action, conditionScope, file, at);

@@ -18,7 +18,7 @@ import { optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime } from
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, hookName, REACT_LOGIC, UPLOAD_FILE } from './logic.js';
 import { WEB } from './platform.js';
 import { generated, HEADER, messagesFile, pageComponent, pageDir, pageFile, seed, str } from './render.js';
-import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hooksInfo, Imports, indentBlock, localModals, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
+import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
 export { hookName } from './logic.js';
 export { Imports, messagesFor, pageNeeds, pageSearch } from '@feel-system/feel-core/gen/code';
 
@@ -307,6 +307,36 @@ const linkModule = (platform) => (platform?.router ?? WEB.router).module;
 
 const viewOf = (ctx) => ctx.platform?.view ?? WEB_VIEW;
 
+/**
+ * Una entrada con submenú (menu, D20): su enlace y, al lado, lo que lo abre. Es un `details`: se abre sin JavaScript y no
+ * tapa el enlace. Lo que lo abre se llama como la entrada: es como lo busca la aceptación.
+ */
+const CLOSE = "onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}";
+function menuJsx(ctx, action, ref, lines, { view, list, sectionVar, section }) {
+  view.imports.add(view.router, 'Link');
+  const items = Array.isArray(action.menu)
+    ? section.actions.flatMap((item, i) => {
+        if (!action.menu.includes(item.id)) return [];
+        const entry = `${sectionVar}.${list}${prop(actionKeys(section.actions)[i])}`;
+        const link = item.kind === 'link' ? `<a href={${entry}.href} target="_blank" rel="noreferrer" ${CLOSE}>{${entry}.label}</a>` : `<Link {...${entry}.link} ${CLOSE}>{${entry}.label}</Link>`;
+        return [`<li>${link}</li>`];
+      })
+    : [`{${ref}.menu.map((item, index) => (`, '  <li key={index}>', `    <Link {...item.link} ${CLOSE}>{item.label}</Link>`, '  </li>', '))}'];
+  return [
+    '<div className="flex items-center">',
+    ...lines.map((l) => `  ${l}`),
+    '  <details className="dropdown dropdown-end">',
+    `    <summary className="btn btn-square btn-ghost btn-sm" aria-label={${ref}.label}>`,
+    '      <span aria-hidden="true">▾</span>',
+    '    </summary>',
+    '    <ul className="menu dropdown-content z-10 mt-1 w-52 rounded-box bg-base-100 text-base-content shadow-sm">',
+    ...items.map((l) => `      ${l}`),
+    '    </ul>',
+    '  </details>',
+    '</div>'
+  ];
+}
+
 function actionJsx(ctx, action, key, opts) {
   const { list, sectionVar, row, view, info } = opts;
   const V = viewOf(ctx);
@@ -340,6 +370,21 @@ function actionJsx(ctx, action, key, opts) {
       } else lines.push(...link);
       break;
     }
+    case 'search':
+      // search (D20): una caja con el nombre de la acción; al enviarla, la página de destino.
+      view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Input');
+      lines.push(
+        '<form',
+        '  role="search"',
+        '  onSubmit={(event) => {',
+        '    event.preventDefault();',
+        `    ${ref}.run(String(new FormData(event.currentTarget).get('text') ?? ''));`,
+        '  }}',
+        '>',
+        `  <Input name="text" type="search" aria-label={${ref}.label} placeholder={${ref}.label} />`,
+        '</form>'
+      );
+      break;
     case 'open':
       if (childOf(ctx.page, 'modal', action.to)) {
         // Con dirección propia: un enlace, como una navegación.
@@ -377,13 +422,19 @@ function actionJsx(ctx, action, key, opts) {
       } else lines.push(V.submit(attrs(props), `${sectionVar}.pending`), `  ${label}`, '</Button>');
       break;
     default:
-      lines.push(
+      // Desactivada siempre (un destino por diseñar): no hay nada que resolver.
+      if (action.disabled === true) lines.push(`<Button${attrs(props)}>`, `  ${label}`, '</Button>');
+      else lines.push(
         `<Button${attrs(props)} ${press}={() => undefined /* TODO(feel): ${(action.description ?? 'custom action').replace(/\*\//g, '* /')} */}>`,
         `  ${label}`,
         '</Button>'
       );
   }
   if (lines.some((l) => /^\s*<Button[ >]/.test(l))) view.imports.add('src/common/components/button/button.tsx', 'Button');
+  if (flags.total) {
+    // total (D20): la suma tras la etiqueta, dentro del enlace o botón (forma parte de su nombre).
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].trim() === label) lines[i] = lines[i].replace(label, `${label} {${ref}.total}`);
+  }
   if (flags.badge) {
     // badge (D8): el número tras la etiqueta, dentro del botón o enlace (forma parte de su nombre); con 0 no se ve.
     view.imports.add('src/common/components/badge/badge.tsx', 'Badge');
@@ -404,15 +455,17 @@ function actionJsx(ctx, action, key, opts) {
       else if (handler.test(line)) lines[i] = line.replace(handler, `${press}={() => { ${call}; $1; }}>`);
     }
   }
-  if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...lines.map((l) => `  ${l}`), ') : null}'];
-  return lines;
+  const shown = action.menu ? menuJsx(ctx, action, ref, lines, opts) : lines;
+  if (flags.visible) return [`{${ref}.visible${flags.rowVisible ? '(row)' : ''} ? (`, ...shown.map((l) => `  ${l}`), ') : null}'];
+  return shown;
 }
 
 export function actionsJsx(ctx, section, list, opts, indent) {
   const actions = section[list] ?? [];
   if (!actions.length) return null;
   const keys = actionKeys(actions);
-  const lines = actions.flatMap((action, i) => actionJsx(ctx, action, keys[i], { list, ...opts }));
+  const inMenu = menuItems(actions);
+  const lines = actions.flatMap((action, i) => (inMenu.has(action.id) ? [] : actionJsx(ctx, action, keys[i], { list, ...opts, section })));
   if (opts.wizard) {
     // «Anterior» antes de los botones del formulario, salvo en el primer paso.
     opts.view.imports.add('src/common/components/button/button.tsx', 'Button');

@@ -41,6 +41,7 @@ export function useProductSection() {
       { name: 'price', label: texts.product.fields.price.label, format: 'currency' },
       { name: 'description', label: texts.product.fields.description.label },
     ] satisfies DisplayField[],
+    // getProduct also returns: categoryId, subcategoryId, featured, promoText, tags, dimensions, variants, availability, relatedId, imageId.
     record,
     actions: {
       goProductList: {

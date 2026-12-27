@@ -13,7 +13,7 @@ import { DOCUMENT_FILE, needsHead } from './head.js';
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, FORM_FILE, LOAD_FILE, UNSAVED_FILE, UPLOAD_FILE, childId, injections, logicName, queryFactory, scopeLines } from './logic.js';
 import { ANGULAR } from './platform.js';
 import { HEADER, NAVIGATION_FILE, SEARCH_FILE, asset, component, generated, messagesFile, pageComponent, pageDir, pageFile, pageLogicFile, pageTemplate, searchVar, seed, str } from './render.js';
-import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hooksInfo, indentBlock, infiniteOf, localModals, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
+import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hooksInfo, indentBlock, infiniteOf, localModals, menuItems, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
 export { logicName } from './logic.js';
 
 const QUERY = '@tanstack/angular-query';
@@ -192,7 +192,35 @@ export function view(file) {
   };
 }
 
-function actionMarkup(ctx, v, action, key, { list, info, row }) {
+/**
+ * Una entrada con submenú (menu, D20): su enlace y, al lado, lo que lo abre. Es un `details`: no tapa el enlace. Lo que lo
+ * abre se llama como la entrada: es como lo busca la aceptación.
+ */
+function menuMarkup(v, action, ref, lines, { section, list }) {
+  v.use('@angular/router', 'RouterLink');
+  const box = `${ref.split('.').pop()}Menu`.replace(/\W/g, '');
+  const items = Array.isArray(action.menu)
+    ? section.actions.flatMap((item, i) => {
+        if (!action.menu.includes(item.id)) return [];
+        const entry = `section.${list}${prop(actionKeys(section.actions)[i])}`;
+        const to = item.kind === 'link' ? `[href]="${entry}.href" target="_blank" rel="noreferrer"` : `[routerLink]="${entry}.link"`;
+        return [`<li><a ${to} (click)="${box}.open = false">{{ ${entry}.label }}</a></li>`];
+      })
+    : [`@for (item of ${ref}.menu; track $index) {`, `  <li><a [routerLink]="item.link" (click)="${box}.open = false">{{ item.label }}</a></li>`, '}'];
+  return [
+    '<div class="flex items-center">',
+    ...lines.map((l) => `  ${l}`),
+    `  <details #${box} class="dropdown dropdown-end">`,
+    `    <summary class="btn btn-square btn-ghost btn-sm" [attr.aria-label]="${ref}.label"><span aria-hidden="true">▾</span></summary>`,
+    '    <ul class="menu dropdown-content z-10 mt-1 w-52 rounded-box bg-base-100 text-base-content shadow-sm">',
+    ...items.map((l) => `      ${l}`),
+    '    </ul>',
+    '  </details>',
+    '</div>'
+  ];
+}
+
+function actionMarkup(ctx, v, action, key, { list, info, row, section }) {
   const ref = `section.${list}${prop(key)}`;
   const op = action.operation ? ctx.model.operations.get(action.operation) : null;
   const flags = info?.actionFlags?.get(`${list}.${key}`) ?? {};
@@ -202,7 +230,7 @@ function actionMarkup(ctx, v, action, key, { list, info, row }) {
   const track = flags.track ? `${ref}.track(${flags.trackRow ? 'row' : ''}); ` : '';
   const label = `{{ ${ref}.label }}`;
   // badge (D8): un número del estado de cliente junto a la etiqueta.
-  const inside = [label, ...(flags.badge ? [`@if (${ref}.badge) {`, `  <span appBadge size="sm">{{ ${ref}.badge }}</span>`, '}'] : [])];
+  const inside = [flags.total ? `${label} {{ ${ref}.total }}` : label, ...(flags.badge ? [`@if (${ref}.badge) {`, `  <span appBadge size="sm">{{ ${ref}.badge }}</span>`, '}'] : [])];
   if (flags.badge) v.use('src/common/components/badge/badge.ts', 'Badge');
   const button = (extra, press, { type = '' } = {}) => {
     v.use('src/common/components/button/button.ts', 'Button');
@@ -232,6 +260,15 @@ function actionMarkup(ctx, v, action, key, { list, info, row }) {
     case 'link':
       lines.push(...link(`${ref}.href`, { external: true }));
       break;
+    case 'search':
+      // search (D20): una caja con el nombre de la acción; al enviarla, la página de destino.
+      v.use('src/common/components/form-controls/form-controls.ts', 'Input');
+      lines.push(
+        `<form role="search" (submit)="$event.preventDefault(); ${ref}.run(box.value)">`,
+        `  <input #box appInput name="text" type="search" [attr.aria-label]="${ref}.label" [placeholder]="${ref}.label" />`,
+        '</form>'
+      );
+      break;
     case 'open':
       if (childOf(ctx.page, 'modal', action.to)) lines.push(...link(`${ref}.link${passRow ? '(row)' : ''}`));
       else {
@@ -258,10 +295,13 @@ function actionMarkup(ctx, v, action, key, { list, info, row }) {
       lines.push(...button('', `${ref}.run(${passRow})`));
       break;
     default:
-      lines.push(`<!-- TODO(feel): custom action${action.description ? `: ${action.description.replace(/--+/g, '—')}` : ''} -->`, ...button('', null));
+      // Desactivada siempre (un destino por diseñar): no hay nada que resolver.
+      if (action.disabled === true) lines.push(...button('', null));
+      else lines.push(`<!-- TODO(feel): custom action${action.description ? `: ${action.description.replace(/--+/g, '—')}` : ''} -->`, ...button('', null));
   }
-  if (flags.visible) return [`@if (${ref}.visible${flags.rowVisible ? '(row)' : ''}) {`, ...lines.map((l) => `  ${l}`), '}'];
-  return lines;
+  const shown = action.menu ? menuMarkup(v, action, ref, lines, { section, list }) : lines;
+  if (flags.visible) return [`@if (${ref}.visible${flags.rowVisible ? '(row)' : ''}) {`, ...shown.map((l) => `  ${l}`), '}'];
+  return shown;
 }
 
 /** `<ng-template #actions>` con los botones de una lista de acciones; '' si no hay. */
@@ -269,7 +309,8 @@ export function actionsSlot(ctx, v, section, list, { open, ...opts }) {
   const actions = section[list] ?? [];
   if (!actions.length) return '';
   const keys = actionKeys(actions);
-  const lines = actions.flatMap((action, i) => actionMarkup(ctx, v, action, keys[i], { list, ...opts }));
+  const inMenu = menuItems(actions);
+  const lines = actions.flatMap((action, i) => (inMenu.has(action.id) ? [] : actionMarkup(ctx, v, action, keys[i], { list, ...opts, section })));
   if (list === 'actions' && opts.info?.wizard) {
     // «Anterior» antes de los botones del formulario, salvo en el primer paso.
     v.common = true;

@@ -527,9 +527,10 @@
             "download",
             "set",
             "add",
-            "remove"
+            "remove",
+            "search"
           ],
-          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login. · download (DSL 0.2): descarga lo que devuelve una lectura (operation) como archivo. · set, add, remove (DSL 0.2): cambian el estado de cliente (to: state.<estado>.<campo>): set pone value (sin value, lo vacía), add añade value a una lista y remove quita de ella el elemento cuyo key vale value."
+          "description": "submit: envía el formulario · navigate: va a otra página · operation: llama a una operación · open: abre un modal · link: URL externa · custom: lógica que escribe el agente · signOut: cierra la sesión (auth.signOut) y vuelve a routing.login. · download (DSL 0.2): descarga lo que devuelve una lectura (operation) como archivo. · set, add, remove (DSL 0.2): cambian el estado de cliente (to: state.<estado>.<campo>): set pone value (sin value, lo vacía), add añade value a una lista y remove quita de ella el elemento cuyo key vale value. · search (DSL 0.3, solo en una región de un layout): una caja de búsqueda; al enviarla va a la página to con lo escrito en su search param (param)."
         },
         "style": {
           "type": "string",
@@ -598,6 +599,36 @@
         },
         "track": {
           "$ref": "#/definitions/track"
+        },
+        "param": { "$ref": "#/definitions/fieldName", "description": "search (DSL 0.3): el search param de la página de destino que recibe lo escrito. Por defecto, q." },
+        "menu": {
+          "description": "navigate en una región de un layout (DSL 0.3): el submenú de la entrada. Una lista de ids de acciones navigate o link de la misma región (se ven dentro del submenú y no sueltas) o una lectura: un elemento por fila, con su etiqueta y su destino.",
+          "oneOf": [
+            { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/name" } },
+            {
+              "type": "object",
+              "required": ["operation", "label", "to"],
+              "additionalProperties": false,
+              "properties": {
+                "operation": { "$ref": "#/definitions/operationRef" },
+                "query": { "$ref": "#/definitions/params", "description": "Parámetros de la lectura." },
+                "label": { "$ref": "#/definitions/fieldName", "description": "Campo de la fila que se lee en el submenú." },
+                "to": { "$ref": "#/definitions/pageRef" },
+                "params": { "$ref": "#/definitions/params", "description": "Parámetros del destino (item.<campo> es la fila)." }
+              }
+            }
+          ]
+        },
+        "total": {
+          "type": "object",
+          "description": "Una suma del estado de cliente junto a la etiqueta (DSL 0.3, en una región de un layout): por cada elemento de la lista, el producto de los campos de sum. El importe del carrito: { list: state.cart.items, sum: [price, quantity], format: currency }. Se ve también con 0.",
+          "required": ["list", "sum"],
+          "additionalProperties": false,
+          "properties": {
+            "list": { "$ref": "#/definitions/stateRead" },
+            "sum": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/fieldName" } },
+            "format": { "enum": ["number", "currency"] }
+          }
         },
         "badge": {
           "$ref": "#/definitions/stateRead",
@@ -700,6 +731,20 @@
             "properties": {
               "kind": {
                 "const": "link"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "to"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "search"
               }
             }
           },

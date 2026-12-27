@@ -55,7 +55,7 @@ const LABELS = {
   sort: 'orden', search: 'búsqueda', pagination: 'paginación', item: 'cada elemento', filters: 'filtros', refresh: 'se refresca', cache: 'caché',
   realtime: 'tiempo real', defaults: 'valores iniciales', unsaved: 'salir con cambios', steps: 'pasos', selection: 'selección', feature: 'flag',
   track: 'evento', rowLink: 'cada fila lleva a', needs: 'espera contrato', source: 'origen', notes: 'notas', optimistic: 'cambio optimista',
-  upload: 'subida', document: 'documento', breadcrumb: 'miga', value: 'valor', key: 'clave', reset: 'se vacía al cambiar', badge: 'contador',
+  upload: 'subida', document: 'documento', breadcrumb: 'miga', value: 'valor', key: 'clave', reset: 'se vacía al cambiar', badge: 'contador', menu: 'submenú', total: 'suma', param: 'parámetro',
   hidden: 'oculta', toggleable: 'se puede mostrar', sortable: 'ordena', route: 'dirección', kind: 'tipo', format: 'formato', on: 'al terminar', component: 'componente'
 };
 

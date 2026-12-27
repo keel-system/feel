@@ -24,6 +24,7 @@ export function useKpisSection() {
       { name: 'products', label: texts.kpis.fields.products.label, format: 'number' },
       { name: 'revenue', label: texts.kpis.fields.revenue.label, format: 'currency' },
     ] satisfies DisplayField[],
+    // getCatalogStats also returns: categories.
     record,
   };
 }

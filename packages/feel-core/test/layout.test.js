@@ -1,7 +1,7 @@
 // La lógica de las regiones de un layout (gen/code/layout.js) y la de las secciones custom sin lectura (hasLogic).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLogic, layoutPage, layoutsWithActions, onlyLinks, usesConditions, usesListChanges, usesTracking } from '../src/gen/code/index.js';
+import { hasLogic, layoutPage, layoutsWithActions, menuItems, onlyLinks, usesConditions, usesListChanges, usesTracking } from '../src/gen/code/index.js';
 import { appTexts } from '../src/gen/index.js';
 
 const region = (id, actions, type = 'header') => ({ id, type, actions });
@@ -58,4 +58,15 @@ test('una sección custom con acciones tiene lógica; sin ellas, o repetida en e
   assert.equal(logic(social), true);
   assert.equal(logic({ id: 'viewer', type: 'custom' }), false);
   assert.equal(logic(social, [page('about', { ...social })]), false);
+});
+
+test('D20: el submenú y el total llegan a la región; una lectura necesita el navegador', () => {
+  const entry = { id: 'products', label: 'Productos', kind: 'navigate', to: 'catalog/list', menu: ['hats'] };
+  const hats = { id: 'hats', label: 'Gorros', kind: 'navigate', to: 'catalog/list', params: { category: 'hat' } };
+  const [header] = layoutPage(layout([region('header', [entry, hats])])).spec.sections;
+  assert.deepEqual(header.actions[0].menu, ['hats']);
+  assert.deepEqual([...menuItems(header.actions)], ['hats']);
+  assert.equal(onlyLinks(header), true);
+  assert.equal(onlyLinks({ ...header, actions: [{ ...entry, menu: { operation: 'a.b', label: 'name', to: 'x/y' } }] }), false);
+  assert.equal(onlyLinks({ ...header, actions: [{ ...hats, total: { list: 'state.cart.items', sum: ['price'] } }] }), false);
 });

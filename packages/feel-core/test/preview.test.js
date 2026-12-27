@@ -445,3 +445,23 @@ test('con varias apps, preview pide cuál (o --all) y cada app tiene su preview 
   // Los comandos que eligen la app con --app lo siguen diciendo así.
   assert.match(feel(ws, 'add', 'module', 'blog').out, /Indica cuál: --app <app>/);
 });
+
+test('D20: el visor dice el submenú, la búsqueda y la suma de la cabecera', () => {
+  const ws = workspace();
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+    app.feel = '0.3';
+    app.state = [{ id: 'cart', shape: { items: [{ id: 'string', price: 'number' }] } }];
+  });
+  editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
+    l.regions.find((r) => r.type === 'header').actions = [
+      { id: 'list', label: 'Lista', kind: 'navigate', to: 'catalog/product-list', menu: ['again'], total: { list: 'state.cart.items', sum: ['price'] } },
+      { id: 'again', label: 'Otra vez', kind: 'navigate', to: 'catalog/product-list' },
+      { id: 'find', label: 'Buscar', kind: 'search', to: 'catalog/product-list' }
+    ];
+  });
+  const { status, out } = feel(ws, 'preview', 'shop');
+  assert.equal(status, 0, out);
+  const html = fs.readFileSync(path.join(appDir(ws), '.preview', 'index.html'), 'utf8');
+  assert.match(html, /submenú: again · suma de price en state\.cart\.items/);
+  assert.match(html, /catalog\/product-list\?q=…/);
+});

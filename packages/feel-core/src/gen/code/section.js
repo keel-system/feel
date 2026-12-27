@@ -200,6 +200,16 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
       fields.push(usesRow ? `link: (${rowArg}) => (${link})` : `link: ${link}`);
       break;
     }
+    case 'search': {
+      // search (D20): a la página de destino, con lo escrito en su search param; vacío, sin él.
+      const target = navigateTarget(ctx, action.to, action.params, scope);
+      if (!target) break;
+      state.navigate = true;
+      const search = [...(target.search ? [target.search.slice(2, -2)] : []), `${objKey(action.param ?? 'q')}: text.trim() || undefined`].join(', ');
+      if (target.todo.length) fields.push(`// TODO(feel): resolve ${target.todo.join(', ')}.`);
+      fields.push(`run: (text: string) => void navigate({ to: ${target.to}${target.params ? `, params: ${target.params}` : ''}, search: { ${search} } })`);
+      break;
+    }
     case 'link':
       fields.push(`href: ${str(action.to)}`);
       break;
@@ -300,6 +310,30 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
       fields.push(`track: (${usesRow ? rowArg : ''}) => ${call.slice(0, -1)}`);
     }
   }
+  // menu (D20): el submenú de una entrada. El de acciones de la región no pide nada: cada una tiene ya su enlace. El de una
+  // lectura no retiene la cabecera: mientras llega, está vacío.
+  if (action.menu && !Array.isArray(action.menu)) {
+    const op = ctx.model.operations.get(action.menu.operation);
+    const collection = op?.kind === 'query' ? collectionOf(op.success.body) : null;
+    if (!collection?.found) fields.push(`// TODO(feel): ${action.menu.operation} returns no collection: fill the submenu from the view.`);
+    else {
+      const name = `${key}Menu`;
+      const args = operationArgs(ctx, op, action.menu.query, {});
+      D.optionsQuery(state, imports, { name, call: `${D.queryCall(op, imports, { infinite: false })}(${args.params ?? ''})`, enabled: 'true', todo: args.todo, indent: '  ' });
+      const target = navigateTarget(ctx, action.menu.to, action.menu.params, { row: 'row', sample: collection.row });
+      const rows = collection.path ? `(${name}?${prop(collection.path)} ?? [])` : `(${name} ?? [])`;
+      const label = `${imports.add('src/common/lib/record.ts', 'textOf')}(${imports.add('src/common/lib/record.ts', 'fieldValue')}(row, ${str(action.menu.label)}))`;
+      if (target?.todo.length) fields.push(`// TODO(feel): resolve ${target.todo.join(', ')}.`);
+      if (target) fields.push(`menu: ${rows}.map((row) => ({ label: ${label}, link: ${D.link(target, imports)} }))`);
+    }
+  }
+  // total (D20): la suma de los elementos de una lista del estado, ya con su formato.
+  const list$ = action.total ? stateRead(ctx.model, ctx.page, action.total.list, (ctx.uses.state ??= new Set())) : null;
+  if (list$) {
+    flags.total = true;
+    const sum = `${list$}.reduce((sum, line) => sum + ${action.total.sum.map((name) => `line${prop(name)}`).join(' * ')}, 0)`;
+    fields.push(`total: ${imports.add('src/common/lib/format.ts', 'formatValue')}(${sum}, ${str(action.total.format ?? 'number')})`);
+  }
   // badge (D8): un número del estado de cliente junto a la etiqueta.
   const badge = action.badge ? stateRead(ctx.model, ctx.page, action.badge, (ctx.uses.state ??= new Set())) : null;
   if (badge) {
@@ -308,6 +342,9 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
   }
   return `${indent}${key}: {\n${fields.map((f) => `${i2}${literalEntry(f)}`).join('\n')}\n${indent}},`;
 }
+
+/** Los ids de las acciones de una región que se ven dentro del submenú de otra (menu): sueltas no se pintan. */
+export const menuItems = (actions) => new Set((actions ?? []).flatMap((action) => (Array.isArray(action.menu) ? action.menu : [])));
 
 export function actionsBlock(ctx, state, section, list, { textBase, scope, imports, indent }) {
   const actions = section[list] ?? [];
@@ -645,6 +682,11 @@ export function sectionLogic(ctx, entry, imports) {
       return `${I}  ${shownIf(f.visible, `{ ${parts.join(', ')} }`)},`;
     });
     ret.push(`fields: [\n${fields.join('\n')}\n${I}] satisfies DisplayField[]`);
+    // Lo que la lectura trae y la sección no nombra (una galería, un recuento): nadie lo supondría mirando sus campos.
+    const known = JSON.stringify([section.fields ?? [], section.visible ?? null]);
+    const body$ = read?.op.success?.body;
+    const extra = body$ && typeof body$ === 'object' && !Array.isArray(body$) ? Object.keys(body$).filter((name) => name !== 'id' && !new RegExp(`"(item\\.)?${name}[".]`).test(known)) : [];
+    if (extra.length) ret.push(`// ${read.op.operationId} also returns: ${extra.join(', ')}.`);
     ret.push('record');
   }
 
@@ -887,6 +929,12 @@ export function sectionLogic(ctx, entry, imports) {
     }
   }
 
+  // Una acción custom que habla de la ruta (route.<param>) la necesita en la vista: sin esto, la leería por su cuenta.
+  const named = (section.actions ?? []).filter((a) => a.kind === 'custom' && a.disabled !== true).flatMap((a) => [...(a.description ?? '').matchAll(/\broute\.([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]));
+  if (named.some((name) => routeParamsOf(ctx).includes(name))) {
+    ctx.uses.params = true;
+    ret.push('params');
+  }
   const actions = actionsBlock(ctx, state, section, 'actions', { textBase, scope: section.type === 'form' ? { form: true } : {}, imports, indent: I });
   const rowActions = COLLECTIONS.has(section.type) ? actionsBlock(ctx, state, section, 'rowActions', { textBase, scope: rowScope, imports, indent: I }) : null;
   const selecting = section.type === 'table' && section.selection && section.selection !== 'none';

@@ -16,7 +16,8 @@ const PAGE_ONLY = /"(route|query|item|form)\.|\b(route|query|item|form)\.\w/;
 
 /** Una acción de región tal como la entiende la lógica de una sección: la de otra clase o que lee una página, `custom`. */
 function regionAction(action) {
-  const { description, label, reference, ...rest } = action;
+  // Las filas de un submenú son suyas, no de una página.
+  const { description, label, reference, menu, ...rest } = action;
   if (!OUT_OF_PLACE.has(action.kind) && !PAGE_ONLY.test(JSON.stringify(rest))) return action;
   return { id: action.id, label, style: action.style, kind: 'custom', description: description ?? `${action.kind} ${action.to ?? action.operation ?? ''} from a layout`.trim() };
 }
@@ -56,4 +57,4 @@ export function layoutLogic(ctx, layout, imports) {
 
 /** ¿Bastan enlaces para una región? Nada en ella responde en el navegador ni depende de él. */
 export const onlyLinks = (region) =>
-  region.actions.every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));
+  region.actions.every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && !a.total && (!a.menu || Array.isArray(a.menu)) && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));

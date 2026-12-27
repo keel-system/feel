@@ -1,4 +1,4 @@
-feel: "0.2"
+feel: "0.3"
 app:
   name: contract-edge
   title: Contract edge
@@ -11,3 +11,12 @@ theme:
 routing:
   layout: main
   home: stock/items
+state:
+  - id: basket
+    description: Lo apartado para reponer.
+    persist: local
+    shape:
+      lines:
+        - id: string
+          price: number
+          quantity: number

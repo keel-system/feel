@@ -243,6 +243,7 @@ export function usePreviewDetailSection() {
       { name: 'name', label: texts.previewDetail.fields.name.label },
       { name: 'price', label: texts.previewDetail.fields.price.label, format: 'currency' },
     ] satisfies DisplayField[],
+    // getProduct also returns: description, categoryId, subcategoryId, featured, promoText, tags, dimensions, variants, availability, relatedId, imageId.
     record,
   };
 }

@@ -166,3 +166,31 @@ test('aceptación: confirmar con su título y su botón, fallos según la polít
   const failing = acceptancePlan(buildAppModel({ root: ws, appDir: appDir(ws) })).find((p) => p.page === 'catalog/product-list');
   assert.deepEqual(failing.cases.find((c) => c.title === '«products» con error del servidor lo avisa')?.steps.slice(1), [{ path: '/catalog/oops' }]);
 });
+
+test('D20: menu, search y total se comprueban contra la región, la página y el estado', () => {
+  const ws = errorsWorkspace({ notifications: false });
+  const check = (actions, extra = () => {}) => {
+    editYaml(manifest(ws), (data) => {
+      data.feel = '0.3';
+      data.state = [{ id: 'cart', shape: { items: [{ id: 'string', name: 'string', price: 'number' }] } }];
+      extra(data);
+    });
+    editYaml(layoutFile(ws), (data) => {
+      data.regions.find((r) => r.type === 'header').actions = actions;
+    });
+    return feel(ws, 'validate', 'shop').out;
+  };
+  const list = { label: 'Lista', kind: 'navigate', to: 'catalog/product-list' };
+  assert.match(check([{ id: 'a', ...list, menu: ['nope'] }]), /CHK-LAYOUT-MENU/);
+  assert.match(check([{ id: 'a', label: 'Buscar', kind: 'search', to: 'catalog/product-list', param: 'zzz' }]), /CHK-LAYOUT-SEARCH/);
+  assert.match(check([{ id: 'a', label: 'Buscar', kind: 'search' }]), /SCHEMA/);
+  assert.match(check([{ id: 'a', ...list, total: { list: 'state.cart.items', sum: ['name'] } }]), /REF-STATE/);
+  const good = [{ id: 'a', ...list, menu: ['b'], total: { list: 'state.cart.items', sum: ['price'] } }, { id: 'b', ...list }];
+  assert.doesNotMatch(check(good), /CHK-LAYOUT-|REF-STATE|SCHEMA|CHK-DSL-VERSION/);
+  assert.match(check(good, (data) => (data.feel = '0.2')), /CHK-DSL-VERSION/);
+  assert.match(check(good, () => {
+    editYaml(pageFile(ws, 'catalog', 'product-list'), (page) => {
+      page.sections[0].actions = [{ id: 'x', label: 'Buscar', kind: 'search', to: 'catalog/product-list' }];
+    });
+  }), /CHK-LAYOUT-ONLY/);
+});

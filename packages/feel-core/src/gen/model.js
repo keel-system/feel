@@ -672,7 +672,10 @@ export function buildAppModel({ root, appDir }) {
   }
 
   // Las operaciones que ejecutan las acciones de los layouts: no son de ninguna página.
-  for (const region of layouts.flatMap((l) => l.regions)) for (const action of region.actions ?? []) useOperation(action.operation, null);
+  for (const region of layouts.flatMap((l) => l.regions)) for (const action of region.actions ?? []) {
+    useOperation(action.operation, null);
+    useOperation(Array.isArray(action.menu) ? null : action.menu?.operation, null);
+  }
 
   const auth = authModel(manifest, useOperation);
   const push = pushModel(manifest, Boolean(auth), useOperation);

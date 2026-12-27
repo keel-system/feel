@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { layoutTests, responseRows } from './layout-acceptance.js';
 import { fidelityFiles, frameImageOf } from './fidelity.js';
 import { motionJourney } from './motion.js';
 import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.js';
@@ -1934,6 +1935,8 @@ export function acceptanceFiles(model, { header = '', dialect = null, served = n
     ...plans
       .filter((plan) => !dialect || casesOf(plan, dialect).length > 0)
       .map((plan) => ({ path: `${ACCEPT_DIR}/${plan.module}/${plan.name}.accept.gen.ts`, content: pageTest(plan, header, dialect, dialect ? [] : structureCases(model, model.page(plan.page), screens), served) })),
+    // Lo que declaran las regiones de los layouts (D20).
+    ...(dialect ? [] : layoutTests(model, { header, screens, signInCode, rowsOf: (ref, query) => responseRows(sectionBody(model, createMockState(mockData(model)), { operation: ref, params: query }, {})) })),
     // El movimiento (D19) se dibuja en la web con las anclas del plano: una plataforma con otro dialecto tiene el suyo.
     ...(dialect ? [] : motionTest(model, header, served)),
     { path: `${ACCEPT_DIR}/design-screens.gen.ts`, content: screensTest(screens, header, width) },

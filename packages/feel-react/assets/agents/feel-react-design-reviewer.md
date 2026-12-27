@@ -28,7 +28,8 @@ once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
    and how much (geometry, images, similarity, typography; modals, tab sections and the states the spec declares
    in `reference.states` too). Every failing metric is a finding of yours unless an
    exception covers it; judge each exception of the unit in `accept/design-fidelity.exceptions.json`: it holds
-   only when the app cannot match the frame (data the contract cannot have, a font without a license). One
+   only when the app cannot match the frame (data the contract cannot have, a font without a license). When it blames the contract, open the
+   generated type in `src/api/**` and look for the field yourself: if it is there, the exception is false and `blocking`. One
    that hides a view problem is a `blocking` finding.
 1. **The frame.** With the Figma MCP server: `get_metadata` on the frame (node id from `node-id=` in the URL,
    `12-34` → `12:34`) for its width, then `get_screenshot` of it. Without Figma, use `image` (the render in

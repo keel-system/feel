@@ -76,6 +76,7 @@ const actionsOf = (section) => sectionActions(section).map(({ action }, i) => ({
 /** A dónde lleva una acción: { href, text } o null si no navega. */
 function ctaTarget(action) {
   if (action.kind === 'navigate' && action.to) return { href: pageHash(...action.to.split('/')), text: action.to };
+  if (action.kind === 'search' && action.to) return { href: pageHash(...action.to.split('/')), text: `${action.to}?${action.param ?? 'q'}=…` };
   if (action.kind === 'link' && action.to) return { href: action.to, text: action.to, external: true };
   if (action.kind === 'open' && action.to) return { href: null, text: `modal ${action.to}`, node: `M:${action.to}` };
   if (action.kind === 'signOut') return { href: null, text: 'cierra la sesión' };
@@ -84,10 +85,20 @@ function ctaTarget(action) {
   return null;
 }
 
+/** Lo que una acción de la cabecera lleva dentro (D20): su submenú y su suma. */
+function layoutKeys(action) {
+  const { menu, total } = action;
+  const parts = [];
+  if (Array.isArray(menu)) parts.push(`submenú: ${menu.join(', ')}`);
+  else if (menu) parts.push(`submenú: ${menu.label} de ${menu.operation} → ${menu.to}`);
+  if (total) parts.push(`suma de ${total.sum.join(' × ')} en ${total.list}`);
+  return parts.length ? ` <small>${esc(parts.join(' · '))}</small>` : '';
+}
+
 /** Un CTA como enlace (o chip si no navega). En el lienzo de Figma, `style` lo coloca sobre su nodo. */
 function renderCta(action, node, cls = 'fp-cta', style = '') {
   const target = ctaTarget(action);
-  const label = `${esc(action.label)}${target ? ` <b>→ ${esc(target.text)}</b>` : ''}`;
+  const label = `${esc(action.label)}${layoutKeys(action)}${target ? ` <b>→ ${esc(target.text)}</b>` : ''}`;
   const title = esc([action.kind, action.operation, action.needs && `needs: ${action.needs.description}`, action.confirm && `confirma: ${typeof action.confirm === 'string' ? action.confirm : action.confirm.message}`].filter(Boolean).join(' · '));
   const data = `data-node="${node}"${target?.node ? ` data-also="${target.node}"` : ''}${style ? ` style="${style}"` : ''}`;
   if (target?.href) {

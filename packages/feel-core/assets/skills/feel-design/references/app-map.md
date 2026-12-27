@@ -74,6 +74,9 @@ dónde estaba.
   - usado por más de un módulo → `specs/<app>/layouts/` (de la app);
   - usado por un solo módulo → `modules/<módulo>/layouts/` (del módulo);
   - el más usado de la app → `routing.layout`; el de un módulo, `layout` de su `module.feel.yaml`.
+- **La cabecera y el pie se declaran, no se describen:** sus enlaces, submenús (`menu`), buscador (`kind: search`), contador (`badge`)
+  e importe (`total`) son `actions` de su región. En `notes` cada generación los resolvería a su manera. Un enlace dibujado sin
+  destino conocido se pregunta; mientras no lo tenga, `kind: custom` con `disabled: true`.
 - Pantallas **sin chrome** (impresión, pantalla completa, un visor) → `layout: none` en la página.
 - Las pantallas de `auth` suelen tener su propio layout (centrado, sin navegación): `auth`, del módulo `auth`
   salvo que lo use otro módulo.

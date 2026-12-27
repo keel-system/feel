@@ -48,8 +48,8 @@ variant over changing an existing one; when you must change one, check the other
    from the design workspace's `.env`), or download it from `get_design_context`. Export each picture by itself
    (not a row of photos as one image) and let the command pick the format and scale: svg for vectors, jpg for
    opaque photos, png only when it needs transparency; `feel:check` warns of images over 400 KB. A
-   static link whose destination the spec does not declare is drawn inert (a `button` without action or a
-   `span`) **and** listed in `designGaps`. Data images (cards, rows) come from the mocks: the contract's
+   static link whose destination the spec does not declare is drawn **disabled** (a `button disabled`, or a
+   `span` with the library's disabled look), never as a live link that does nothing, **and** listed in `designGaps`. Data images (cards, rows) come from the mocks: the contract's
    examples already carry the design's pictures (`/feel-media/…`).
 3. **Map before writing.** For each element of each frame decide: which section renderer, which common
    component and which variant (`src/common/components/catalog.json`), which `@feel-system/ui` class when no
@@ -98,11 +98,12 @@ variant over changing an existing one; when you must change one, check the other
    A state the spec declares in a section's `reference.states` (the menu open, three boxes checked) needs no
    anchor of its own: the gate takes the steps of its `when` (by the labels of the spec, so keep the accessible
    names) and measures the section's anchor in that state or, with `part: popup`, what the last step opened
-   (`role="listbox"`, `menu` or `dialog`). It shows in the gate as `state <section>@<id>`.
+   (`role="listbox"`, `menu`, `dialog`, or what a button with `aria-expanded` and `aria-controls` unfolds in its place). It shows in the gate as `state <section>@<id>`.
    Read `accept/design-fidelity/<page>/report.json` and the frame | app crops, fix
    the view and run it again until it passes. When the app cannot match the frame (data the contract does not
    have, a font without a license), add an exception to `accept/design-fidelity.exceptions.json`
-   (`{ "page", "anchor", "metric", "reason" }`) and report it: the design review decides whether it holds.
+   (`{ "page", "anchor", "metric", "reason" }`) and report it. A reason that blames the contract («the API gives one photo»)
+   names the generated type you read in `src/api/**` and its fields: the hook of a detail lists what else its operation returns: the design review decides whether it holds.
    Then `FEEL_SCREEN_WIDTH=<frame width> npm run design:screens -- -g "<module>/"` to look at the screens
    yourself; the verdict is `feel-react-design-reviewer`'s.
 7. **Gates** for what you touched: `npm run typecheck`, `npm run lint`, `npm run feel:check`
@@ -134,6 +135,9 @@ variant over changing an existing one; when you must change one, check the other
   through the generated store of the `state` (`use<Id>Store.getState().update(…)`), read it back to draw its result (a filled
   heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
   not say what it does; then draw it `disabled`, never live and inert.
+- **Submenus and search of a layout.** An entry with a submenu stays a link to its own page, and what opens the submenu is a `button`
+  or a `summary` whose `aria-label` is the entry's label; the open submenu never covers that link. If the design collapses the
+  search box, a `button` with the label of the action shows it. `accept/layouts/` checks both.
 - **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
   or somebody left a server: stop it by its PID. Never `pkill -f <pattern>`: the pattern is in your own command line, and it kills
   your shell before the server.

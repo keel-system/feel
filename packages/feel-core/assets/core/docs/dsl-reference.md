@@ -313,6 +313,35 @@ Tipos de región: `header`, `sidebar`, `footer`, `outlet`, `breadcrumbs`, `custo
 con la navegación de los módulos; `source: notifications` (DSL 0.2) es donde va el aviso sin conexión
 (`errors.offline: banner`).
 
+Una región puede llevar `actions`, como una sección. Tres cosas solo valen ahí (DSL 0.3):
+
+```yaml
+- id: header
+  type: header
+  actions:
+    - { id: products, label: Productos, kind: navigate, to: catalog/product-list, menu: [hats, bags] }   # submenú fijo
+    - { id: hats, label: Gorros, kind: navigate, to: catalog/product-list, params: { category: hat } }
+    - { id: bags, label: Bolsos, kind: navigate, to: catalog/product-list, params: { category: bag } }
+    - id: collections
+      label: Colecciones
+      kind: navigate
+      to: collections/collection-list
+      menu: { operation: catalog.listCollections, label: name, to: catalog/product-list, params: { collection: item.id } }
+    - { id: search, label: Buscar productos, kind: search, to: catalog/product-list }   # param: q por defecto
+    - { id: cart, label: Carrito, kind: navigate, to: storefront/cart, badge: state.cart.items.length,
+        total: { list: state.cart.items, sum: [price, quantity], format: currency } }
+    - { id: about, label: Sobre nosotros, kind: custom, disabled: true, description: Su página aún no está diseñada. }
+```
+
+| Clave | Qué hace |
+|---|---|
+| `menu` | El submenú de una acción `navigate`: los `id` de otras acciones `navigate` o `link` de la región (se ven dentro, no sueltas) o una lectura, con un elemento por fila (`label` es un campo; `item.<campo>`, la fila). La entrada sigue siendo un enlace a su página: el submenú no la tapa. |
+| `kind: search` | Una caja de búsqueda: al enviarla va a `to` con lo escrito en `param` (`q` por defecto), que esa página tiene que leer (`search`, un filtro o un `params` con `in: query`). |
+| `total` | Una suma del estado junto a la etiqueta: por cada elemento de `list`, el producto de los campos de `sum`. Se ve también con 0, al revés que `badge`. |
+
+Un destino que aún no está diseñado se declara `kind: custom` con `disabled: true`: se ve deshabilitado, no como un enlace
+que no hace nada.
+
 **Qué layout usa una página**: el suyo (`layout` de la página, o `none`), si no el de su módulo (`layout` de
 `module.feel.yaml`), si no el de la app (`routing.layout`). El nombre se busca primero entre los layouts del
 módulo (`modules/<m>/layouts/`) y después entre los de la app (`layouts/`). `feel describe` muestra el layout
@@ -1015,6 +1044,9 @@ Es un derivado: se regenera y no se edita.
 | `SCHEMA` | error | El archivo no cumple su JSON Schema (o no es YAML válido). |
 | `CHK-NAME` | error | `app.name`, `module`, `layout` o `page` no coincide con su carpeta o archivo. |
 | `CHK-OUTLET` | error | Un layout no tiene exactamente una región `outlet`. |
+| `CHK-LAYOUT-ONLY` | error | DSL 0.3: `kind: search`, `menu` o `total` fuera de las acciones de una región de un layout. |
+| `CHK-LAYOUT-MENU` | error | DSL 0.3: un `menu` en una acción que no es `navigate`, o que cita algo que no es otra acción `navigate` o `link` de su región. |
+| `CHK-LAYOUT-SEARCH` | error | DSL 0.3: la página de destino de un `kind: search` no lee ese parámetro de su dirección. |
 | `CHK-ROUTE-DUP` | error | Dos páginas resuelven a la misma ruta, o una redirección (`routing.redirects`) tapa la de una página, se repite o lleva parámetros. |
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |
 | `CHK-ROUTE-PARAM` | aviso | La ruta usa `:param` y no está en `params`. |
