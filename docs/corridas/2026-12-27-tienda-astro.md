@@ -41,15 +41,15 @@ La fidelidad bajó en Productos (0,873 → 0,714) y en el modal (0,859 → 0,630
 
 | # | Qué | Clase | Estado |
 |---|---|---|---|
-| F35 | `getProduct` devuelve `galleryUrls` y nada lo señala: el agente creyó que solo había `imageUrl`, lo excusó y los dos revisores lo aceptaron | generador | pendiente: anotar en el hook los campos de la respuesta que la sección no usa; una excepción que culpe al contrato cita su tipo |
-| F36 | El hook de una sección con acciones `custom` lee los parámetros de la ruta y no los devuelve: tres vistas repiten la dirección a mano | generador | pendiente |
-| F37 | La puerta no reconoce un filtro que se despliega en su sitio y no como ventana emergente | puerta | pendiente: aceptar lo que señala `aria-controls` de un botón abierto |
-| F38 | Una página sin frame de Figma no pasa la medida de desborde, y el carrito solo se prueba vacío | puerta | pendiente |
-| F39 | Ninguna puerta prueba los submenús de la cabecera: uno que tapa su propio enlace sale en verde | puerta | pendiente |
-| F40 | La puerta lee el tamaño de letra declarado: `font-size-adjust` dibuja a unos 26 px lo que mide como 36 | puerta | pendiente |
-| F41 | El spec quiere visibles los enlaces sin destino y el agente del proyecto los pide deshabilitados: quedaron activos y sin efecto | generador | pendiente: decidir cuál manda |
+| F35 | `getProduct` devuelve `galleryUrls` y nada lo señala: el agente creyó que solo había `imageUrl`, lo excusó y los dos revisores lo aceptaron | generador | hecho: el hook de un detalle anota lo que su lectura también devuelve; una excepción que culpe al contrato cita su tipo y el revisor de diseño lo comprueba |
+| F36 | El hook de una sección con acciones `custom` lee los parámetros de la ruta y no los devuelve: tres vistas repiten la dirección a mano | generador | hecho: el hook devuelve `params` si una acción `custom` habla de `route.<param>` |
+| F37 | La puerta no reconoce un filtro que se despliega en su sitio y no como ventana emergente | puerta | hecho: también lo que señala `aria-controls` de un botón abierto y un `details` |
+| F38 | Una página sin frame de Figma no pasa la medida de desborde, y el carrito solo se prueba vacío | puerta | hecho: toda página entra en la medida, y las listas del estado guardadas llevan una fila |
+| F39 | Ninguna puerta prueba los submenús de la cabecera: uno que tapa su propio enlace sale en verde | puerta | hecho: `accept/layouts/` (D20) |
+| F40 | La puerta lee el tamaño de letra declarado: `font-size-adjust` dibuja a unos 26 px lo que mide como 36 | puerta | hecho: se mide el tamaño que se ve |
+| F41 | El spec quiere visibles los enlaces sin destino y el agente del proyecto los pide deshabilitados: quedaron activos y sin efecto | generador | hecho: manda lo deshabilitado (decidido por el usuario); el spec lo dice con `disabled: true` |
 
-Siguen de la primera: F30 (lo que solo está en prosa: submenús, importe y buscador), F31, F32 y F33.
+De la primera, F30 queda cerrado con D20 (submenús, importe y buscador se declaran). Siguen F31, F32 y F33.
 
 ## Para el diseño de `tienda`
 

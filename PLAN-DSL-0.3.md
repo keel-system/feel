@@ -80,6 +80,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D16 — textos y confirmaciones | hecho (2026-12-25) | `unsaved` con su propia pregunta (título, mensaje, botones, tono), `texts` en una sección y `tabs[].detail` (texto fijo). En React, Angular y Expo; la aceptación pulsa el botón y lee el título declarados. La sonda `forms-edge` usa las tres: iguales en `parity-check`, con 18 casos de aceptación |
 | D18 — sumar en la lista | hecho (2026-12-26) | `increment` en un `add` con `key`: suma ese campo al del elemento que ya está. En React, Angular y Expo, con `REF-STATE` y `CHK-DSL-VERSION`; la aceptación lo añade dos veces y lee la cantidad. La fixture `store` pasa a 0.3 para usarlo |
 | D19 — movimiento | hecho (2026-12-26) | `motion` en la app (nivel y navegación), en una página (`enter`) y en una sección (`enter`, `shared`), siempre con su `why`; `CHK-MOTION-*`. La skill `/feel-motion` lo propone y el diseñador decide. En React y Angular, una hoja y una función idénticas (`gen/code/motion.js`) sobre View Transitions; regla `motion` en `feel:check` y `accept/motion.accept.gen.ts` con y sin movimiento reducido. En Expo, solo la transición de pantallas. Medido en `store`: 200–310 ms por navegación también con la CPU a un cuarto, sin tareas largas y con CLS 0 |
+| D20 — la cabecera se declara | hecho (2026-12-27) | En las acciones de una región de un layout: `menu` (submenú fijo o de una lectura), `kind: search` y `total` (suma de una lista del estado). En React, Angular y Astro, con `CHK-LAYOUT-*` y una aceptación propia por layout (`accept/layouts/`). La sonda `contract-edge` los usa |
 | Ajustes de `tienda` | hecho (2026-12-26) | `pagination.total` en la lógica generada (y en los mocks), la regla `spec-texts` de `feel:check`, y las regiones del layout medidas en el frame de cada página. En una copia de `tienda`: fidelidad 16 de 16 (4 páginas fallaban en falso), el pie de 0,57–0,74 a 0,98–0,99, y añadir una unidad a una línea de 3 deja 4 |
 
 ## Decisiones tomadas durante la implementación
@@ -137,3 +138,16 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **En Expo se respeta la transición de cada plataforma,** unida al gesto de volver: `fade` y `slide` de la app no la cambian;
   `none` la quita y una página puede pedir `fade` o `none`. `enter` y `shared` de una sección aún no se generan. Sin probar en
   un dispositivo.
+
+### D20
+
+- **Nace de dos corridas de `tienda`:** los submenús, el buscador y el importe del carrito estaban en prosa y cada corrida los
+  resolvió de otra forma, una de ellas sin dos de los tres submenús y con todas las puertas en verde.
+- **La entrada sigue siendo un enlace.** El submenú va al lado, en un `details` que se abre sin JavaScript; la aceptación pulsa
+  la entrada con el ratón después de pasar por lo que abre el submenú, para que uno que la tape falle.
+- **Los elementos fijos de un submenú son acciones de la región,** no una lista nueva: así conservan destino, textos y traducción.
+- **`total` multiplica los campos de `sum`** y suma los elementos: cubre el importe de un carrito sin un lenguaje de fórmulas. Se
+  ve también con 0, al revés que `badge`, porque así lo dibujan los diseños.
+- **Solo en regiones de layout** (`CHK-LAYOUT-ONLY`): una página ya tiene `search`, filtros y secciones.
+- **Un destino sin diseñar es `custom` con `disabled: true`:** no deja `TODO(feel)` y se ve deshabilitado.
+- **En Expo no se dibujan:** su navegación no sale de las regiones.
