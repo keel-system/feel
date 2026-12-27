@@ -17,9 +17,19 @@ mkdir -p "$WORKSPACE/gates"
 # aceptación no arrancan; medido el 2026-12-17).
 getent hosts localhost >/dev/null || printf '127.0.0.1 localhost\n::1 localhost\n' | sudo tee /etc/hosts >/dev/null
 # El agente puede dejar vivos servidores de sus pruebas (vite preview, el servidor de mocks): con los puertos 4317 y 4318
-# ocupados, la aceptación y la puerta no arrancan (offering, 2026-12-17). El juez empieza limpio.
-pkill -f 'vite preview|vite.js preview|ng serve|dist/server/entry|mock-server|playwright' 2>/dev/null || true
+# ocupados, la aceptación y la puerta no arrancan (offering, 2026-12-17). El juez empieza limpio: para todo proceso que
+# trabaje dentro del proyecto, se llame como se llame (una lista de nombres dejó vivo el de Astro; tienda, 2026-12-26).
+for proc in /proc/[0-9]*; do
+  case "$(readlink "$proc/cwd" 2>/dev/null)" in
+    "$PROJECT" | "$PROJECT"/*) kill -9 "${proc#/proc/}" 2>/dev/null || true ;;
+  esac
+done
 sleep 2
+for port in 4317 4318; do
+  if (exec 3<> "/dev/tcp/localhost/$port") 2>/dev/null; then
+    echo "AVISO: el puerto $port sigue ocupado: accept, design:fidelity y js:budget no miden la app"
+  fi
+done
 cd "$PROJECT"
 # Las propias de un generador (lib/generators.js, OWN_GATES).
 own=()

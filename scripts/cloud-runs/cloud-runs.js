@@ -203,7 +203,7 @@ async function start(options) {
 const STATUS_SCRIPT = `W=${REMOTE_WORKSPACE}
 echo "alive=$(pgrep -f '[c]laude -p' >/dev/null && echo yes || echo no)"
 echo "startedAt=$(cat $W/agent.start 2>/dev/null)"
-echo "endedAt=$(cat $W/agent.end 2>/dev/null)"
+echo "endedAt=$(cat $W/agent.end 2>/dev/null || { pgrep -f '[c]laude -p' >/dev/null || date -u -r $W/agent.jsonl +%FT%TZ 2>/dev/null; })"
 echo "exitCode=$(cat $W/agent.exit 2>/dev/null)"
 echo "judged=$(grep -q 'juicio terminado' $W/judge.log 2>/dev/null && echo yes || echo no)"
 echo "judging=$(pgrep -f '[j]udge-run.sh' >/dev/null && echo yes || echo no)"

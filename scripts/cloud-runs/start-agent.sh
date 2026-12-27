@@ -40,14 +40,22 @@ done' > "$WORKSPACE/resources.log" 2>/dev/null < /dev/null & disown
 
 step "agente: /feel-generate-$GENERATOR ($MODEL)"
 date -u +%FT%TZ > "$WORKSPACE/agent.start"
-# setsid + nohup: el agente sobrevive al cierre de la sesión de `sbx exec`. CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0: si el
-# orquestador cierra su turno con un subagente aún en marcha, `claude -p` espera a que termine (keel-system, 2026-12-09).
+# En un archivo, no en la línea de órdenes: el agente para sus servidores con `pgrep -f "astro.*dev"`, y ese patrón encontraba
+# aquí «…-astro … < /dev/null» y mataba este envoltorio, sin código de salida ni hora de fin (tienda, 2026-12-26).
+# CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0: si el orquestador cierra su turno con un subagente aún en marcha, `claude -p`
+# espera a que termine (keel-system, 2026-12-09).
 # ENABLE_CLAUDEAI_MCP_SERVERS=false: sin los conectores de claude.ai de la cuenta (correo, Drive…), que el agente podría usar
 # sin pedir permiso; el MCP de Figma está registrado aparte y sigue.
-setsid nohup bash -lc "cd '$PWD' && export TMPDIR='$TMPDIR' CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 ENABLE_CLAUDEAI_MCP_SERVERS=false && \
-  claude -p '/feel-generate-$GENERATOR' --dangerously-skip-permissions --model '$MODEL' --output-format stream-json --verbose \
-    < /dev/null > '$WORKSPACE/agent.jsonl' 2> '$WORKSPACE/agent.err'; \
-  echo \$? > '$WORKSPACE/agent.exit'; date -u +%FT%TZ > '$WORKSPACE/agent.end'" > /dev/null 2>&1 < /dev/null & disown
+cat > "$WORKSPACE/run-agent.sh" <<EOF
+cd '$PWD'
+export TMPDIR='$TMPDIR' CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 ENABLE_CLAUDEAI_MCP_SERVERS=false
+claude -p '/feel-generate-$GENERATOR' --dangerously-skip-permissions --model '$MODEL' --output-format stream-json --verbose \
+  < /dev/null > '$WORKSPACE/agent.jsonl' 2> '$WORKSPACE/agent.err'
+echo \$? > '$WORKSPACE/agent.exit'
+date -u +%FT%TZ > '$WORKSPACE/agent.end'
+EOF
+# setsid + nohup: el agente sobrevive al cierre de la sesión de `sbx exec`. El envoltorio trabaja fuera del proyecto.
+(cd "$WORKSPACE" && setsid nohup bash -l run-agent.sh > /dev/null 2>&1 < /dev/null & disown)
 sleep 5
 if pgrep -f "claude -p" > /dev/null; then
   echo "agente en marcha"
