@@ -1,6 +1,6 @@
 // La aceptación generada, repartida: el proyecto la ejecuta con un solo worker porque el servidor de mocks guarda estado, así
 // que cada parte tiene su propia copia de la app construida, su servidor de mocks y sus puertos. Sirve para cualquier app web
-// de feel (React o Angular): los puertos 4317/4318 van escritos en lo construido y se cambian en la copia.
+// de feel: los puertos 4317/4318 van escritos en lo construido (o en las pruebas) y se cambian en la copia.
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -47,9 +47,10 @@ const run = (command, args, options) =>
 /**
  * Ejecuta `project` de la configuración de Playwright de `app` en `count` partes. `dist`: la app construida contra los mocks con
  * estado. Devuelve `{ passed, failed, out }`; `failed`, los títulos («módulo/página › caso»). `prepare(dir)`: qué
- * cambiar en la copia de cada parte antes de ejecutarla.
+ * cambiar en la copia de cada parte antes de ejecutarla. `serve(dir, ports)`: `{ args, env }` con que Node sirve la app; sin él,
+ * es una SPA y basta con sus archivos.
  */
-export async function runShards(app, { dist, count = 4, project = 'acceptance', args = [], env = {}, prepare = () => {} }) {
+export async function runShards(app, { dist, count = 4, project = 'acceptance', args = [], env = {}, prepare = () => {}, serve = (dir, { app: port }) => ({ args: [SERVE, path.join(dir, 'dist'), String(port)] }) }) {
   const root = path.join(app, '.shards');
   fs.rmSync(root, { recursive: true, force: true });
   const servers = [];
@@ -63,7 +64,8 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
         for (const part of ['accept', 'src']) fs.cpSync(path.join(app, part), path.join(dir, part), { recursive: true });
         for (const file of [...files(path.join(dir, 'dist')), ...files(path.join(dir, 'accept'))].filter((f) => /\.(js|mjs|ts|html|json)$/.test(f))) {
           const text = fs.readFileSync(file, 'utf8');
-          if (text.includes(String(MOCKS_PORT))) fs.writeFileSync(file, text.replaceAll(`localhost:${MOCKS_PORT}`, `localhost:${mocksPort}`));
+          const moved = text.replaceAll(`localhost:${MOCKS_PORT}`, `localhost:${mocksPort}`).replaceAll(`localhost:${APP_PORT}`, `localhost:${appPort}`);
+          if (moved !== text) fs.writeFileSync(file, moved);
         }
         prepare(dir);
         // La configuración del proyecto, con la dirección de esta parte y sin sus servidores: ya están arriba.
@@ -73,7 +75,8 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
           `${config.replace('export default defineConfig(', 'const base = defineConfig(').replaceAll(`localhost:${APP_PORT}`, `localhost:${appPort}`)}\nexport default { ...base, webServer: undefined, outputDir: './results' };\n`
         );
         servers.push(spawn(process.execPath, [path.join(dir, 'accept', 'mock-server.mjs'), String(mocksPort)], { stdio: 'ignore' }));
-        servers.push(spawn(process.execPath, [SERVE, path.join(dir, 'dist'), String(appPort)], { stdio: 'ignore' }));
+        const own = serve(dir, { app: appPort, mocks: mocksPort });
+        servers.push(spawn(process.execPath, own.args, { stdio: 'ignore', env: { ...process.env, ...own.env } }));
         await Promise.all([listening(appPort), listening(mocksPort)]);
         const configFile = path.relative(app, path.join(dir, 'playwright.config.ts')).split(path.sep).join('/');
         const result = await run('npx', ['playwright', 'test', '-c', configFile, '--project', project, `--shard=${i + 1}/${count}`, ...args], { cwd: app, env: { ...process.env, CI: '1', ...env } });

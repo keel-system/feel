@@ -4,7 +4,33 @@
 //
 // No juzga el aspecto (design:fidelity) ni los flujos (la aceptación): dice si la app está armada como el plano.
 
+import path from 'node:path';
+import { walkSections } from '../lib/app.js';
+
 export const STRUCTURE_PLAN = 'accept/structure.gen.json';
+
+/**
+ * El plano para la regla `structure` de feel:check: dónde está cada layout, página y sección en el proyecto. `content` son los
+ * archivos que se escriben (ruta → texto); `layoutFile` y `pagePlan` los da cada generador.
+ */
+export function structurePlan(model, content, { layoutFile, pagePlan }) {
+  return {
+    modules: model.modules.map((m) => m.name),
+    layouts: model.layouts
+      .filter((l) => content.has(layoutFile(l)))
+      .map((l) => ({ id: `${l.scope}/${l.name}`, file: layoutFile(l), regions: l.regions.map((r) => r.id) })),
+    pages: model.pages.map((page) => {
+      const { view, sections } = pagePlan(page, content);
+      const ids = new Map();
+      const texts = new Map();
+      walkSections(page.spec, (section, where) => {
+        ids.set(where, section.id);
+        if (section.texts) texts.set(where, { texts: Object.keys(section.texts) });
+      });
+      return { id: page.id, dir: path.posix.dirname(view), view, sections: Object.entries(sections).map(([where, piece]) => ({ where, id: ids.get(where), ...piece, ...texts.get(where) })) };
+    })
+  };
+}
 
 /** Tipos que siempre pintan algo aunque no haya datos (su vacío también es texto): un ancla vacía es un hueco. */
 const ALWAYS_SHOWN = new Set(['table', 'list', 'cards', 'form', 'detail', 'tabs']);

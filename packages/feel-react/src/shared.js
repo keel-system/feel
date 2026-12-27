@@ -50,5 +50,7 @@ export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';
 // Las unidades de trabajo de la orquestación (/feel-generate-<generador>): el shell y cada módulo, en el orden en que se
 // componen. El orden y el reparto en tandas son del diseño, no de la plataforma.
 export { MAX_PAGES_PER_UNIT, workUnits } from './scaffold/agent.js';
+// Las reglas de `feel:check`: feel-astro las adapta a sus archivos .astro.
+export { feelCheckSource } from './scaffold/agent.js';
 // EVOLUTION.md tras un --refresh: el otro generador pasa su `target` (rutas de sus vistas y su nombre).
 export { EVOLUTION_FILE, evolutionEntry, evolutionHeader } from '@feel-system/feel-core/gen/code';

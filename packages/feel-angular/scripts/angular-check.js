@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { appDir, feelAngular, fixtureWorkspace } from '../test/helpers.js';
 import { todoInventory } from '../src/lib/todos.js';
-import { runShards } from './lib/shards.js';
+import { runShards } from '../../feel-react/scripts/lib/shards.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uiDir = path.resolve(here, '..', '..', 'feel-ui');

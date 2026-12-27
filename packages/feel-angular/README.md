@@ -37,7 +37,7 @@ src/cli.js · src/lib/        entry, versiones exactas (stack-catalog.js), evolu
 src/scaffold/                un renderizador por artefacto; render.js es el único mapa de rutas y nombres
 assets/src/common/           componentes, secciones y librerías que se siembran tal cual
 assets/{agents,skills,docs}/ payload del agente (/feel-generate-angular); assets/project/feel-check.js, sus reglas
-scripts/                     angular-check, parity-check y dump-store (vuelca la fixture para iterar)
+scripts/                     angular-check, parity-check (lo compartido, en ../feel-react/scripts/lib) y dump-store
 test/                        node --test; test/golden/store-angular/ es lo que se emite para la fixture de feel-react
 ```
 

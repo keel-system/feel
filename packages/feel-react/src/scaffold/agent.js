@@ -282,14 +282,15 @@ function harnessArtifacts(model, harness, skills) {
   });
 }
 
+/** `feel:check`, sin la cabecera @generated (quien la ponga: un checkout CRLF, autocrlf en Windows, no debe perderla). */
+export const feelCheckSource = () => fs.readFileSync(path.join(assetsDir, 'project', 'feel-check.js'), 'utf8');
+
 export function agentFiles(model, stack) {
   // feel-react-i18n solo si la app ofrece varios idiomas (D7): toca cada vista y no cabe en otra skill.
   const skills = [...stackSkills(stack), ...(multiLocale(model) ? ['feel-react-i18n'] : [])];
   const files = [generated(`${DOCS_DIR}/architecture.md`, docContent('architecture.md')), generated(`${DOCS_DIR}/ui-classes.md`, uiClassesDoc())];
   for (const name of CONVENTIONS) files.push(generated(`${DOCS_DIR}/conventions/${name}`, docContent(`conventions/${name}`)));
   for (const harness of HARNESSES) files.push(...harnessArtifacts(model, harness, skills));
-  const check = fs.readFileSync(path.join(assetsDir, 'project', 'feel-check.js'), 'utf8');
-  // \r?: con un checkout CRLF (autocrlf en Windows) la cabecera @generated no debe perderse.
-  files.push(generated('scripts/feel-check.js', check.replace(/^(#!.*\r?\n)/, `$1${HEADER(model.name)}`)));
+  files.push(generated('scripts/feel-check.js', feelCheckSource().replace(/^(#!.*\r?\n)/, `$1${HEADER(model.name)}`)));
   return files;
 }

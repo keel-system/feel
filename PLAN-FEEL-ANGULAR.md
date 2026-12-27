@@ -244,5 +244,5 @@ Grupos `angular` y `parity` en `scripts/cloud-runs/lib/net-catalog.js`, visor si
 - **`parity-check` mide más de lo previsto y de otra forma:** al pintarlas el mismo navegador, las dos apps se comparan píxel a
   píxel, no con el parecido de la puerta de fidelidad, y además por su árbol de accesibilidad. No cuentan como diferencia las
   direcciones de los enlaces ni la opción vacía de un `select` cuyo valor no está en la lista.
-- **La aceptación se reparte** (`scripts/lib/shards.js`): un servidor de mocks con estado y una copia de la app por parte. De 8
+- **La aceptación se reparte** (`feel-react/scripts/lib/shards.js`): un servidor de mocks con estado y una copia de la app por parte. De 8
   minutos a uno y medio.
