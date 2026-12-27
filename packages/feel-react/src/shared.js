@@ -18,7 +18,7 @@
 // (`commonMessagesContent`).
 
 export { TANSTACK_ROUTER, WEB } from './scaffold/platform.js';
-export { HEADER, apiFile, generated, literal, messagesFile, rebrand, relativeImport, seed, str } from './scaffold/render.js';
+export { HEADER, apiFile, generated, literal, messagesFile, provisionalNote, rebrand, relativeImport, seed, str } from './scaffold/render.js';
 export { apiFiles, keysVar, mutationName, probeQuery, queryName } from './scaffold/api.js';
 export { mediaFiles } from './scaffold/mocks.js';
 export { SESSION_STORE_FILE, sessionStoreFile } from './scaffold/app.js';
@@ -50,6 +50,9 @@ export { DEPENDENCIES as REACT_DEPENDENCIES } from './lib/stack-catalog.js';
 // Las unidades de trabajo de la orquestación (/feel-generate-<generador>): el shell y cada módulo, en el orden en que se
 // componen. El orden y el reparto en tandas son del diseño, no de la plataforma.
 export { MAX_PAGES_PER_UNIT, workUnits } from './scaffold/agent.js';
+// El payload del agente con el kit de cada generador, y los textos de feel-react de los que parte el de feel-astro.
+export { DOCS_DIR, agentPayload, assetText } from './scaffold/agent.js';
+export { multiLocale } from './scaffold/i18n.js';
 // Las reglas de `feel:check`: feel-astro las adapta a sus archivos .astro.
 export { feelCheckSource } from './scaffold/agent.js';
 // EVOLUTION.md tras un --refresh: el otro generador pasa su `target` (rutas de sus vistas y su nombre).

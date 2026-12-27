@@ -200,15 +200,16 @@ const MARKDOWN = /\.md$/;
  * El SKILL.md se re-escribe con el frontmatter del harness; el resto solo recibe
  * la sustitución de tokens.
  */
-function emitSkill(skillDir, harness, tokens) {
-  const name = path.basename(skillDir);
+function emitSkill(skill, harness, tokens) {
+  const inline = typeof skill === 'object';
+  const name = inline ? skill.name : path.basename(skill);
   const files = [];
 
-  for (const rel of skillEntries(skillDir)) {
-    const source = fs.readFileSync(path.join(skillDir, rel), 'utf8');
+  for (const rel of inline ? ['SKILL.md'] : skillEntries(skill)) {
+    const source = inline ? skill.content : fs.readFileSync(path.join(skill, rel), 'utf8');
     if (rel === 'SKILL.md') {
       const split = splitFrontmatter(source);
-      if (!split.meta) throw new Error(`${skillDir}/SKILL.md no tiene frontmatter.`);
+      if (!split.meta) throw new Error(`${name}/SKILL.md no tiene frontmatter.`);
       files.push({
         path: harness.skillPath(name, rel),
         content: applyTokens(withFrontmatter(harness.skillFrontmatter(split.meta), split.body), tokens)
@@ -222,10 +223,11 @@ function emitSkill(skillDir, harness, tokens) {
 }
 
 /** Proyecta un agente (un .md con frontmatter neutral) sobre un harness. */
-function emitAgent(file, harness, tokens) {
-  const name = path.basename(file, '.md');
-  const { meta, body } = splitFrontmatter(fs.readFileSync(file, 'utf8'));
-  if (!meta) throw new Error(`${file} no tiene frontmatter.`);
+function emitAgent(agent, harness, tokens) {
+  const inline = typeof agent === 'object';
+  const name = inline ? agent.name : path.basename(agent, '.md');
+  const { meta, body } = splitFrontmatter(inline ? agent.content : fs.readFileSync(agent, 'utf8'));
+  if (!meta) throw new Error(`${name} no tiene frontmatter.`);
   return {
     path: harness.agentPath(name),
     content: applyTokens(withFrontmatter(harness.agentFrontmatter({ ...meta, name }), body), tokens)
@@ -239,6 +241,7 @@ function emitAgent(file, harness, tokens) {
  *   harnesses las exponen ya con `/` por su nombre, así que no hay nada que
  *   declarar sobre si una skill es invocable a mano.
  * - `agents`: rutas a archivos .md de subagente con frontmatter neutral.
+ *   En las dos listas vale también `{ name, content }`: el texto ya en memoria (feel-astro adapta los de feel-react).
  * - `context`: `{ content, shared }` del texto de contexto del repo.
  *   Con `shared: true` el texto no cita rutas de harness y se emite **una sola
  *   vez** (AGENTS.md) más un import de una línea por cada otro harness: así el
@@ -261,8 +264,8 @@ export function emitHarnessFiles({
 
   for (const harness of harnesses) {
     const tokens = { ...harness.tokens, ...extraTokens };
-    for (const skillDir of skills) files.push(...emitSkill(skillDir, harness, tokens));
-    for (const agentFile of agents) files.push(emitAgent(agentFile, harness, tokens));
+    for (const skill of skills) files.push(...emitSkill(skill, harness, tokens));
+    for (const agent of agents) files.push(emitAgent(agent, harness, tokens));
   }
 
   if (context) files.push(...emitContext(context, harnesses, extraTokens));

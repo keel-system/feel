@@ -27,12 +27,12 @@ export const layoutRouteVar = (layout) => `${camelCase(`layout-${layout.scope}-$
 export const layoutRouteId = (layout) => `layout-${layout.scope}-${layout.name}`;
 
 /** Aviso de contratos provisionales (feel contract fake) para el README y el contexto del agente; '' si no hay. */
-export function provisionalNote(model) {
+export function provisionalNote(model, generator = 'feel-react') {
   if (!model.provisionalServices?.length) return '';
   const list = model.provisionalServices.map((s) => `\`${s}\``).join(', ');
   return `
 > **Provisional contract${model.provisionalServices.length > 1 ? 's' : ''}: ${list}.** Derived from the design with \`feel contract fake\`: the
 > API layer, the mocks and the acceptance follow a proposal, not the backend. When the real contract arrives,
-> \`/feel-sync-contract\` replaces it in the design workspace and \`feel-react build --refresh\` lists what to update.
+> \`/feel-sync-contract\` replaces it in the design workspace and \`${generator} build --refresh\` lists what to update.
 `;
 }

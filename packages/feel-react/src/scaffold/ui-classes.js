@@ -4,4 +4,4 @@ import { GENERATOR } from '../lib/assets.js';
 import { locateUi } from '../lib/ui-source.js';
 
 export const uiComponents = (uiDir = locateUi().dir) => componentsOf(uiDir);
-export const uiClassesDoc = (uiDir = locateUi().dir) => classesDoc(uiDir, { generator: GENERATOR });
+export const uiClassesDoc = (generator = GENERATOR) => classesDoc(locateUi().dir, { generator });
