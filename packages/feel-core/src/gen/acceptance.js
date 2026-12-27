@@ -1758,8 +1758,11 @@ export const badged = (scope: Page | Locator, label: string, count?: number) => 
   return scope.getByRole('button', { name }).or(scope.getByRole('link', { name })).filter({ visible: true }).first();
 };
 
+/** The header and the menus may name a button like a field (what opens a submenu): it is not the field. */
+const NOT_CHROME = ':not(summary, [data-feel-region]:not(:has([data-feel-section])) button)';
+
 /** The visible control labelled with this text. */
-export const field = (scope: Page | Locator, label: string) => scope.getByLabel(named(label)).filter({ visible: true }).first();
+export const field = (scope: Page | Locator, label: string) => scope.getByLabel(named(label)).and(scope.locator(NOT_CHROME)).filter({ visible: true }).first();
 
 /** The visible group (fieldset) with this name: a group or repeater field, or a row of a repeater ("Variants 1"). */
 export const group = (scope: Page | Locator, label: string) =>
