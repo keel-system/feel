@@ -5,7 +5,7 @@
 // la cuota de la suscripción: se lanza con el visto bueno del usuario. Guía: CORRIDAS-EN-LA-NUBE.md.
 //
 //   node scripts/cloud-runs/cloud-runs.js launch --workspace <dir> --app <app> [--generator react|angular|astro]
-//        [--model <id>] [--size medium] [--ttl 8h] [--setup-only] [--figma] [--dir <carpeta de corridas>] [--verbose] [--replace]
+//        [--model <id>] [--size medium] [--ttl 8h] [--setup-only] [--figma] [--dir <carpeta de corridas>] [--verbose] [--replace] [--accept-unapproved]
 //   node scripts/cloud-runs/cloud-runs.js authorize <corrida> [--minutes 10]   con --figma: enseña la URL de Figma, canjea la vuelta y comprueba el MCP
 //   node scripts/cloud-runs/cloud-runs.js start  <corrida> [--detach]        lanza el agente de una corrida preparada
 //   node scripts/cloud-runs/cloud-runs.js status <corrida>
@@ -130,6 +130,7 @@ async function launch(options) {
     sandbox: runSandboxName(app, generator.id, stamp),
     // Con Figma se para siempre antes del agente: falta la autorización.
     setupOnly: Boolean(options['setup-only'] || options.figma),
+    acceptUnapproved: Boolean(options['accept-unapproved']), // el diseño cambió después de feel approve, a sabiendas
     figma: Boolean(options.figma),
     createdAt: new Date().toISOString(),
     state: STATE.setup
@@ -144,7 +145,7 @@ async function launch(options) {
     if (run.figma) await checkNetwork(run.sandbox, allowNetwork);
     await uploadFiles(run.sandbox, runDir, ['feel-system.tgz', 'design.tgz', ...REMOTE_FILES].map((file) => [file, file]));
     await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && bash ${PROVISION_SCRIPT} ${playwrightVersion()}`, { prefix, quiet: !options.verbose });
-    const flags = [`--model ${run.model}`, run.setupOnly ? '--setup-only' : ''].filter(Boolean).join(' ');
+    const flags = [`--model ${run.model}`, run.setupOnly ? '--setup-only' : '', run.acceptUnapproved ? '--accept-unapproved' : ''].filter(Boolean).join(' ');
     await execInSandbox(run.sandbox, `cd ${REMOTE_WORKSPACE} && bash ${RUN_SCRIPT} ${app} --generator ${generator.id} ${flags}`, { prefix, quiet: !options.verbose });
     if (run.figma) {
       const { mcp } = await addFigma(run.sandbox);

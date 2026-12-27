@@ -3,7 +3,7 @@
 # scripts/cloud-runs/cloud-runs.js; no está pensado para lanzarlo a mano. Antes, provision-sandbox.sh deja Node y las
 # librerías de Chromium. Sin --setup-only, acaba lanzando el agente con start-agent.sh.
 #
-#   bash provision-run.sh <app> [--generator react|angular|astro] [--model <id>] [--setup-only]
+#   bash provision-run.sh <app> [--generator react|angular|astro] [--model <id>] [--setup-only] [--accept-unapproved]
 #
 # Espera en ~/workspace, subidos por cloud-runs.js:
 #   feel-system.tgz   el árbol de feel-system del host
@@ -20,11 +20,13 @@ shift
 MODEL="claude-sonnet-5-5"
 SETUP_ONLY=0
 GENERATOR="react"
+ACCEPT=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --model) MODEL="$2"; shift 2 ;;
     --generator) GENERATOR="$2"; shift 2 ;;
     --setup-only) SETUP_ONLY=1; shift ;;
+    --accept-unapproved) ACCEPT=(--accept-unapproved); shift ;; # el diseño cambió después de feel approve, a sabiendas
     *) echo "argumento desconocido: $1" >&2; exit 2 ;;
   esac
 done
@@ -50,7 +52,7 @@ step "workspace de diseño y proyecto ($APP)"
 rm -rf design && mkdir design && tar -xzf design.tgz -C design
 cd design
 feel validate "$APP" --ready
-"feel-$GENERATOR" build "$APP" --ui vendor --defaults
+"feel-$GENERATOR" build "$APP" --ui vendor --defaults "${ACCEPT[@]}"
 cd "apps/$APP-$GENERATOR"
 npm install --no-audit --no-fund >/dev/null
 npx playwright install chromium >/dev/null
