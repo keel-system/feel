@@ -124,6 +124,25 @@
       "url": "/cart",
       "signIn": null,
       "features": null,
+      "stored": [
+        {
+          "area": "localStorage",
+          "key": "store.cart",
+          "value": {
+            "state": {
+              "items": [
+                {
+                  "productId": "feel-1",
+                  "name": "Muestra de texto",
+                  "price": 1,
+                  "quantity": 1
+                }
+              ]
+            },
+            "version": 0
+          }
+        }
+      ],
       "frame": null,
       "width": null,
       "height": null,

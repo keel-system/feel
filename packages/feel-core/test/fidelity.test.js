@@ -316,6 +316,27 @@ test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las sal
   assert.deepEqual(fidelityFiles(buildAppModel({ root: ws, appDir: appDir(ws) })), []);
 });
 
+test('F38: una página sin frame entra a medir su desborde, y un carrito guardado, con una fila', () => {
+  const ws = withFrames();
+  assert.equal(feel(ws, 'add', 'page', 'catalog/cart', '--route', '/cart').status, 0);
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+    app.feel = '0.3';
+    app.state = [{ id: 'cart', persist: 'local', shape: { items: [{ productId: 'string', name: 'string', price: 'number' }], note: 'string' } }];
+  });
+  editYaml(pageFile(ws, 'catalog', 'cart'), (page) => {
+    delete page.reference;
+    page.sections = [{ id: 'lines', type: 'table', source: 'state.cart.items', columns: [{ field: 'name', label: 'Producto' }] }];
+  });
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+  const cart = plan.pages.find((page) => page.id === 'catalog/cart');
+  assert.equal(cart.frame, null);
+  assert.deepEqual(cart.stored, [
+    { area: 'localStorage', key: `${model.name}.cart`, value: { state: { items: [{ productId: 'feel-1', name: 'Muestra de texto', price: 1 }], note: '' }, version: 0 } }
+  ]);
+  assert.equal(plan.pages.find((page) => page.id === 'catalog/product-list').stored, undefined);
+});
+
 test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () => {
   const ws = workspace();
   editYaml(path.join(appDir(ws), 'app.feel.yaml'), (a) => {
@@ -449,7 +470,7 @@ test('runner: espera el popup que abre un estado, no espera imágenes que no se 
   // sola vez (fallaba a ratos); una imagen perezosa oculta a ese ancho agotaba 15 s en cada prueba; y los recortes de una
   // sección eliminada seguían en la carpeta como si fueran medidas de hoy.
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
-  assert.match(runner, /\.waitForFunction\(\s+\(\{ popups, id \}\) => \{[\s\S]+?!el\.hasAttribute\('data-feel-before'\)[\s\S]+?\{ timeout: 5_000 \}/);
+  assert.match(runner, /\.waitForFunction\(\s+\(\{ popups, id, height \}\) => \{[\s\S]+?!el\.hasAttribute\('data-feel-before'\)[\s\S]+?\{ timeout: 5_000 \}/);
   assert.match(runner, /image\.complete \|\| image\.getClientRects\(\)\.length === 0/);
   assert.match(runner, /if \(!image\.complete && image\.loading === 'lazy'\) image\.loading = 'eager'/);
   assert.match(runner, /test\.beforeAll\(\(\) => \{[\s\S]+?if \(!exact\.has\(name\) && !starts\.some\(\(start\) => name\.startsWith\(start\)\)\) fs\.rmSync/);

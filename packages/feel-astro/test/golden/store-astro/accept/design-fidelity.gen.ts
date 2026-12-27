@@ -38,7 +38,7 @@ interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: An
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -256,7 +256,16 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         // the color already dimmed.
         let opacity = 1;
         for (let up: Element | null = hit.node; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity) || 1;
-        return { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity) };
+        // font-size-adjust draws the letters at another size than the one declared: the size that is seen counts.
+        let size = parseFloat(cs.fontSize);
+        const adjust = parseFloat(/[\d.]+/.exec(cs.getPropertyValue('font-size-adjust'))?.[0] ?? '');
+        const pen = Number.isFinite(adjust) ? document.createElement('canvas').getContext('2d') : null;
+        if (pen) {
+          pen.font = `${cs.fontWeight} 100px ${cs.fontFamily}`;
+          const aspect = pen.measureText('x').actualBoundingBoxAscent / 100;
+          if (aspect > 0) size *= adjust / aspect;
+        }
+        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity) };
       });
       if (!box) return { box: null, images: 0, broken: 0, styles };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles };
@@ -321,7 +330,7 @@ const control = (page: Page, name: string) =>
   field(page, name).or(page.getByRole('combobox', { name, exact: true })).or(page.getByRole('button', { name, exact: true })).first();
 
 /** What a control can open over the page. */
-const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], dialog[open], [role="tooltip"], [popover]';
+const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], dialog[open], [role="tooltip"], [popover], details[open] > :not(summary)';
 
 /** Takes the page to a state the design draws (reference.states): its steps, in order, as a person would. */
 async function perform(page: Page, steps: Step[]) {
@@ -566,7 +575,9 @@ test.describe('design-fidelity', () => {
           // What is already open before the steps (the dialog the state lives in) is not what they open.
           if (state.part === 'popup') {
             await page.evaluate((popups) => {
-              for (const el of document.querySelectorAll(popups)) {
+              const controlled = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-controls]')).map((el) => document.getElementById(el.getAttribute('aria-controls') ?? ''));
+              for (const el of [...Array.from(document.querySelectorAll(popups)), ...controlled]) {
+                if (!el) continue;
                 const r = el.getBoundingClientRect();
                 if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden') el.setAttribute('data-feel-before', '');
               }
@@ -579,11 +590,23 @@ test.describe('design-fidelity', () => {
             // outside the page and cannot be.
             const opened = await page
               .waitForFunction(
-                ({ popups, id }) => {
-                  const shown = Array.from(document.querySelectorAll(popups)).filter((el) => {
-                    const r = el.getBoundingClientRect();
-                    return !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+                ({ popups, id, height }) => {
+                  const fresh = (el: Element | null): el is Element => {
+                    const r = el?.getBoundingClientRect();
+                    return el !== null && r !== undefined && !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+                  };
+                  const popped = Array.from(document.querySelectorAll(popups)).filter(fresh);
+                  // Nothing over the page: a group that unfolds in its place (a button with aria-expanded and aria-controls).
+                  // The node draws it with its button or without it: of the two, the one whose height is nearest.
+                  const unfolded = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-controls]')).flatMap((button) => {
+                    const panel = document.getElementById(button.getAttribute('aria-controls') ?? '');
+                    if (!fresh(panel)) return [];
+                    let group: Element = panel;
+                    while (!group.contains(button) && group.parentElement) group = group.parentElement;
+                    const off = (el: Element) => Math.abs(el.getBoundingClientRect().height - height);
+                    return [off(group) < off(panel) ? group : panel];
                   });
+                  const shown = popped.length ? popped : unfolded;
                   // A dialog that covers the whole window (backdrop included) is measured by its panel: its largest
                   // child that does not.
                   const covers = (r: DOMRect) => r.width >= window.innerWidth * 0.95 && r.height >= window.innerHeight * 0.95;
@@ -599,12 +622,12 @@ test.describe('design-fidelity', () => {
                   el?.setAttribute('data-feel-state', id);
                   return shown.length > 0;
                 },
-                { popups: POPUPS, id: state.id },
+                { popups: POPUPS, id: state.id, height: state.anchors[0]!.box.h },
                 { timeout: 5_000 }
               )
               .then(() => true, () => false);
             if (opened) await ready(page);
-            if (!opened) findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog)', actual: 'nothing opened' });
+            if (!opened) findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog, what a button with aria-expanded and aria-controls unfolds)', actual: 'nothing opened' });
           }
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
           await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix, findings, report }, { geometryX: false, order: false });
@@ -631,6 +654,12 @@ test.describe('design-fidelity', () => {
         const report: Record<string, unknown>[] = [];
         await withFeatures(page, entry);
         if (entry.signIn) await signIn(page, entry.signIn.roles, entry.signIn.permissions);
+        // A list kept in the browser (a cart) is measured with rows in it: empty, it always fits.
+        if (entry.stored?.length) {
+          await page.addInitScript((stored) => {
+            for (const { area, key, value } of stored) window[area].setItem(key, JSON.stringify(value));
+          }, entry.stored);
+        }
         for (const width of t.widths) {
           await page.setViewportSize({ width, height: 900 });
           await page.goto(entry.url);
