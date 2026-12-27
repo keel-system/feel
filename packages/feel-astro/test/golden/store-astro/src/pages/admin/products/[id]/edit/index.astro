@@ -3,11 +3,18 @@
 // admin/product-edit (/admin/products/:id/edit). Who may see it: src/middleware.ts.
 import Document from '../../../../../common/layouts/document.astro';
 import AdminShellLayout from '../../../../../modules/admin/layouts/admin-shell-layout.astro';
+import { PageHead } from '../../../../../modules/admin/pages/product-edit/product-edit-head.gen';
 import ProductEditPage from '../../../../../modules/admin/pages/product-edit/product-edit-page.astro';
+import { readProductEdit } from '../../../../../modules/admin/pages/product-edit/read-product-edit.gen';
+
+const { title, crumb, forbidden } = await readProductEdit(Astro.url);
+// The backend refused what the page shows (errors.403).
+if (forbidden) return Astro.redirect('/auth/forbidden');
 ---
 
-<Document>
-  <AdminShellLayout>
+<Document title={title}>
+  <AdminShellLayout crumb={crumb}>
     <ProductEditPage />
   </AdminShellLayout>
+  <PageHead client:load />
 </Document>

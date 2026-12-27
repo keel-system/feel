@@ -2,7 +2,9 @@
   "extends": "astro/tsconfigs/strict",
   "include": [
     ".astro/types.d.ts",
-    "src"
+    "src",
+    "accept",
+    "playwright.config.ts"
   ],
   "compilerOptions": {
     "jsx": "react-jsx",

@@ -152,6 +152,12 @@ function readSearch(href: string): Search {
   return Object.fromEntries(entries);
 }
 
+/** The params of a route in the address of a request. */
+export const paramsAt = <Id extends RouteId>(_id: Id, url: URL): RouteParams<Id> => (placeAt(url.pathname)?.params ?? {}) as RouteParams<Id>;
+
+/** The search params of a route in the address of a request. */
+export const searchAt = <Id extends RouteId>(_id: Id, url: URL): RouteSearch[Id] => readSearch(url.pathname + url.search) as RouteSearch[Id];
+
 function writeSearch(search: Readonly<Search>): string {
   const entries = Object.entries(search).filter(([, value]) => value !== undefined && value !== null && value !== '');
   const query = new URLSearchParams(entries.map(([key, value]) => [key, String(value)])).toString();
@@ -307,20 +313,33 @@ export function useBlocker({ shouldBlockFn, enableBeforeUnload }: BlockerOptions
 const islandFile = (model) =>
   generated(
     ISLAND_FILE,
-    `${HEADER(model.name)}import { type DehydratedState, HydrationBoundary, QueryClientProvider } from '@tanstack/react-query';
+    `${HEADER(model.name)}import { type QueryClient, QueryClientProvider, hydrate } from '@tanstack/react-query';
 import { type ComponentType, useState } from 'react';
-${model.errors ? "import { routeErrorsWith } from '../lib/errors.gen';\n" : ''}import { createQueryClient } from '../lib/query-client';
+${model.errors ? "import { routeErrorsWith } from '../lib/errors.gen';\n" : ''}import { PAGE_START, type PageStart } from '../lib/page-data';
+import { createQueryClient } from '../lib/query-client';
+import { requestContext } from '../lib/request-context';
 import { AddressContext${model.errors ? ', go' : ''} } from './router';
 
-/** What the server hands to an island: the address of the page and what it read for it. */
-export interface Boot {
+interface Page {
   href: string;
-  state?: DehydratedState;
+  client: QueryClient;
 }
 
 const inBrowser = typeof document !== 'undefined';
-/** The islands of a page share one cache; on the server each render has its own. */
-const pageClient = inBrowser ? createQueryClient() : null;
+
+/** The page as the server left it in the document: its address and what it read. */
+function pageOfDocument(): Page {
+  const client = createQueryClient();
+  const text = document.getElementById(PAGE_START)?.textContent;
+  if (!text) return { href: '/', client };
+  const start = JSON.parse(text) as PageStart;
+  hydrate(client, start.state);
+  return { href: start.href, client };
+}
+
+/** The islands of a page share one cache; on the server it is the one of the request. */
+const pageInBrowser = inBrowser ? pageOfDocument() : null;
+const currentPage = (): Page => pageInBrowser ?? requestContext()?.page ?? { href: '/', client: createQueryClient() };
 ${model.errors ? `
 // The error policy (errors) leaves for its pages with this router, and runs the guards again by asking for the page.
 if (inBrowser) {
@@ -330,16 +349,14 @@ if (inBrowser) {
   });
 }
 ` : ''}
-/** A component as an island: <CartIsland client:load boot={boot} />. */
+/** A component as an island: <CartBlock client:load />. Without client:load it is only its HTML. */
 export function island<Props extends object>(Component: ComponentType<Props>) {
-  return function Island({ boot, ...props }: Props & { boot: Boot }) {
-    const [client] = useState(() => pageClient ?? createQueryClient());
+  return function Island(props: Props) {
+    const [{ href, client }] = useState(currentPage);
     return (
-      <AddressContext value={boot.href}>
+      <AddressContext value={href}>
         <QueryClientProvider client={client}>
-          <HydrationBoundary state={boot.state}>
-            <Component {...(props as unknown as Props)} />
-          </HydrationBoundary>
+          <Component {...props} />
         </QueryClientProvider>
       </AddressContext>
     );

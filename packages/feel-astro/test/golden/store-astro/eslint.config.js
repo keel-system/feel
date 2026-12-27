@@ -9,7 +9,7 @@ import tseslint from 'typescript-eslint';
 
 // Architecture boundaries: pages → modules → common → api. A module never imports another module.
 export default tseslint.config(
-  { ignores: ['dist', '.astro', 'coverage'] },
+  { ignores: ['dist', 'dist-accept', '.astro', 'test-results', 'accept/mock-server.mjs', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,

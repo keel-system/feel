@@ -6,6 +6,7 @@ import '../../app/theme/motion.gen.css';
 import { NoticesIsland } from '../islands/shell-islands';
 import { enabledFeatures } from '../lib/features.gen';
 import { currentLocale } from '../lib/i18n';
+import { PAGE_START, openPage, pageStart } from '../lib/page-data';
 import { requestContext } from '../lib/request-context';
 import { THEMES } from '../lib/themes.gen';
 import { MOTION_RULE, MOTION_SCRIPT } from '../navigation/motion-script.gen';
@@ -18,7 +19,8 @@ interface Props {
 }
 
 const title = Astro.props.title ?? pageAt(Astro.routePattern)?.title() ?? appTitle();
-const boot = { href: Astro.url.pathname + Astro.url.search };
+// Its islands need the page also when it reads nothing.
+if (!requestContext()?.page) await openPage(Astro.url);
 // The theme the user chose, before the first paint; without one, the system decides.
 const themeScript = `try{const t=${JSON.stringify(THEMES)}[JSON.parse(localStorage.getItem('store.ui')).state.theme];if(t)document.documentElement.dataset.theme=t}catch{}`;
 ---
@@ -29,12 +31,13 @@ const themeScript = `try{const t=${JSON.stringify(THEMES)}[JSON.parse(localStora
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
+    <script is:inline type="application/json" id={PAGE_START} set:html={pageStart()} />
     <script is:inline set:html={themeScript} />
     <style is:inline set:html={MOTION_RULE} />
     <script is:inline set:html={MOTION_SCRIPT} />
   </head>
   <body class="bg-base-100 text-base-content">
     <slot />
-    <NoticesIsland client:load boot={boot} />
+    <NoticesIsland client:load />
   </body>
 </html>

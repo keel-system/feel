@@ -4,6 +4,11 @@
 import Document from '../common/layouts/document.astro';
 import MainLayout from '../common/layouts/main-layout.astro';
 import HomePage from '../modules/storefront/pages/home/home-page.astro';
+import { readHome } from '../modules/storefront/pages/home/read-home.gen';
+
+const { forbidden } = await readHome(Astro.url);
+// The backend refused what the page shows (errors.403).
+if (forbidden) return Astro.redirect('/auth/forbidden');
 ---
 
 <Document>

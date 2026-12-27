@@ -37,6 +37,7 @@ export const DEV_DEPENDENCIES = {
   globals: mit('17.14.0'),
   vitest: mit('5.1.2'),
   jsdom: mit('31.0.1'),
+  '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' },
   '@testing-library/react': mit('16.3.3'),
   '@testing-library/jest-dom': mit('7.0.1'),
   '@testing-library/user-event': mit('14.6.12')

@@ -5,7 +5,7 @@
 import { breadcrumbTrail, motionOf } from '@feel-system/feel-core/gen';
 import { MOTION_CSS, MOTION_LIB, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
 import { LOCALE_SELECT_FILE, OFFLINE_BANNER_FILE } from '@feel-system/feel-react/web';
-import { CONTEXT_FILE, CRUMBS_FILE, DOCUMENT_ASTRO, HEADER, NAV_FILE, PAGES_FILE, SHELL_ISLANDS_FILE, generated, layoutFile, relativeImport, routePattern, seed, str } from './render.js';
+import { CONTEXT_FILE, PAGE_DATA_FILE, CRUMBS_FILE, DOCUMENT_ASTRO, HEADER, NAV_FILE, PAGES_FILE, SHELL_ISLANDS_FILE, generated, layoutFile, relativeImport, routePattern, seed, str } from './render.js';
 
 const THEMES_FILE = 'src/common/lib/themes.gen.ts';
 const MOTION_SCRIPT = 'src/common/navigation/motion-script.gen.ts';
@@ -157,7 +157,8 @@ function documentFile(model) {
 ${HEADER(model.name)}// The document around every page: its title, what the browser needs to paint the same as the server, and the notices.
 import '../../app/theme/theme.css';
 ${motion ? `import '${relativeImport(DOCUMENT_ASTRO, MOTION_CSS)}';\n` : ''}import { NoticesIsland${banner ? ', OfflineIsland' : ''} } from ${from(SHELL_ISLANDS_FILE)};
-${flags ? "import { enabledFeatures } from '../lib/features.gen';\n" : ''}${model.i18n ? "import { currentLocale } from '../lib/i18n';\n" : ''}import { requestContext } from ${from(CONTEXT_FILE)};
+${flags ? "import { enabledFeatures } from '../lib/features.gen';\n" : ''}${model.i18n ? "import { currentLocale } from '../lib/i18n';\n" : ''}import { PAGE_START, openPage, pageStart } from ${from(PAGE_DATA_FILE)};
+import { requestContext } from ${from(CONTEXT_FILE)};
 import { THEMES } from ${from(THEMES_FILE)};
 ${motion ? `import { MOTION_RULE, MOTION_SCRIPT } from ${from(MOTION_SCRIPT)};\n` : ''}import { appTitle } from ${from(NAV_FILE)};
 import { pageAt } from ${from(PAGES_FILE)};
@@ -168,7 +169,8 @@ interface Props {
 }
 
 const title = Astro.props.title ?? pageAt(Astro.routePattern)?.title() ?? appTitle();
-const boot = { href: Astro.url.pathname + Astro.url.search };
+// Its islands need the page also when it reads nothing.
+if (!requestContext()?.page) await openPage(Astro.url);
 // The theme the user chose, before the first paint; without one, the system decides.
 const themeScript = \`try{const t=\${JSON.stringify(THEMES)}[JSON.parse(localStorage.getItem('${model.name}.ui')).state.theme];if(t)document.documentElement.dataset.theme=t}catch{}\`;
 ---
@@ -179,13 +181,14 @@ const themeScript = \`try{const t=\${JSON.stringify(THEMES)}[JSON.parse(localSto
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
+    <script is:inline type="application/json" id={PAGE_START} set:html={pageStart()} />
     <script is:inline set:html={themeScript} />${motion ? `
     <style is:inline set:html={MOTION_RULE} />
     <script is:inline set:html={MOTION_SCRIPT} />` : ''}
   </head>
-  <body class="bg-base-100 text-base-content">${banner ? '\n    <OfflineIsland client:idle boot={boot} />' : ''}
+  <body class="bg-base-100 text-base-content">${banner ? '\n    <OfflineIsland client:idle />' : ''}
     <slot />
-    <NoticesIsland client:load boot={boot} />
+    <NoticesIsland client:load />
   </body>
 </html>
 `
@@ -255,7 +258,7 @@ function regionElement(region, nav) {
   const todo = (text) => `    {/* TODO(feel): ${text} */}`;
   const described = `region "${region.id}"${region.description ? ` — ${region.description}` : ''}`;
   if (region.source === 'notifications') {
-    return nav.banner ? '    <OfflineIsland client:idle boot={boot} />' : todo(`region "${region.id}" — notifications, with nothing to show (errors.offline is not banner)`);
+    return nav.banner ? '    <OfflineIsland client:idle />' : todo(`region "${region.id}" — notifications, with nothing to show (errors.offline is not banner)`);
   }
   switch (region.type) {
     case 'header':
@@ -269,8 +272,8 @@ function regionElement(region, nav) {
         ${navList('menu menu-horizontal px-1', '        ')}
       </nav>`
           : ''
-      }${nav.locales ? '\n      <LocaleSelectIsland client:idle boot={boot} />' : ''}
-      {user && <SignOutIsland client:idle boot={boot} />}
+      }${nav.locales ? '\n      <LocaleSelectIsland client:idle />' : ''}
+      {user && <SignOutIsland client:idle />}
     </header>`;
     case 'sidebar':
       return `      <aside class="w-64 shrink-0 bg-base-200">${
@@ -343,8 +346,7 @@ function layoutView(model, layout) {
   const lines = [
     uses('{user &&') || items ? 'const user = requestContext()?.user ?? null;' : null,
     items ? 'const items = navigationFor(user, Astro.url.pathname);' : null,
-    uses('crumbs.map') ? 'const crumbs = breadcrumbsOf(Astro.routePattern, Astro.params, Astro.props.crumb);' : null,
-    islands.length ? 'const boot = { href: Astro.url.pathname + Astro.url.search };' : null
+    uses('crumbs.map') ? 'const crumbs = breadcrumbsOf(Astro.routePattern, Astro.params, Astro.props.crumb);' : null
   ].filter(Boolean);
   return seed(
     file,

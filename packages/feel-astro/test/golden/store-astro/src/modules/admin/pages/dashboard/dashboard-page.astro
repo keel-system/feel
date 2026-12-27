@@ -4,16 +4,18 @@
  * Design: https://www.figma.com/design/fixture/store?node-id=5-1
  *
  * The view is yours: compose it to match the design. Its texts are in ../../messages.gen.ts.
+ * A block with client:load answers in the browser; one without it is only HTML: if you give it something that reacts, add it.
  */
+import { pageFailed } from '../../../../common/lib/page-data';
 import { messages } from '../../messages.gen';
+import { KpisBlock, SalesBlock } from './dashboard-blocks';
+
+// A read that failed shows its error, with Retry, in the browser.
+const failed = pageFailed();
 ---
 
 <section class="flex flex-col gap-6">
   <h1 class="text-2xl font-semibold">{messages.pages.dashboard.title}</h1>
-  <div class="contents" data-feel-section="kpis">
-    {/* TODO(feel): section "kpis" (stats) */}
-  </div>
-  <div class="contents" data-feel-section="sales">
-    {/* TODO(feel): section "sales" (chart) */}
-  </div>
+  <KpisBlock client:load />
+  {failed ? <SalesBlock client:load /> : <SalesBlock />}
 </section>

@@ -3,11 +3,18 @@
 // /catalog/:id/reviews: part of catalog/product-detail, with its own address.
 import Document from '../../../../common/layouts/document.astro';
 import MainLayout from '../../../../common/layouts/main-layout.astro';
+import { PageHead } from '../../../../modules/catalog/pages/product-detail/product-detail-head.gen';
 import ProductDetailPage from '../../../../modules/catalog/pages/product-detail/product-detail-page.astro';
+import { readProductDetail } from '../../../../modules/catalog/pages/product-detail/read-product-detail.gen';
+
+const { forbidden } = await readProductDetail(Astro.url);
+// The backend refused what the page shows (errors.403).
+if (forbidden) return Astro.redirect('/auth/forbidden');
 ---
 
 <Document>
   <MainLayout>
     <ProductDetailPage />
   </MainLayout>
+  <PageHead client:load />
 </Document>

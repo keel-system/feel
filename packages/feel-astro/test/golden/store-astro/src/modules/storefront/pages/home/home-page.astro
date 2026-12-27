@@ -4,25 +4,21 @@
  * Design: https://www.figma.com/design/fixture/store?node-id=2-1
  *
  * The view is yours: compose it to match the design. Its texts are in ../../messages.gen.ts.
+ * A block with client:load answers in the browser; one without it is only HTML: if you give it something that reacts, add it.
  */
+import { pageFailed } from '../../../../common/lib/page-data';
 import { messages } from '../../messages.gen';
+import { AboutBlock, FeaturedBlock, HighlightsBlock, LatestReviewsBlock, WelcomeBlock } from './home-blocks';
+
+// A read that failed shows its error, with Retry, in the browser.
+const failed = pageFailed();
 ---
 
 <section class="flex flex-col gap-6">
   <h1 class="text-2xl font-semibold">{messages.pages.home.title}</h1>
-  <div class="contents" data-feel-section="welcome">
-    {/* TODO(feel): section "welcome" (hero) */}
-  </div>
-  <div class="contents" data-feel-section="highlights">
-    {/* TODO(feel): section "highlights" (stats) */}
-  </div>
-  <div class="contents" data-feel-section="featured">
-    {/* TODO(feel): section "featured" (cards) */}
-  </div>
-  <div class="contents" data-feel-section="latest-reviews">
-    {/* TODO(feel): section "latest-reviews" (list) */}
-  </div>
-  <div class="contents" data-feel-section="about">
-    {/* TODO(feel): section "about" (content) */}
-  </div>
+  <WelcomeBlock />
+  {failed ? <HighlightsBlock client:load /> : <HighlightsBlock />}
+  <FeaturedBlock client:load />
+  {failed ? <LatestReviewsBlock client:load /> : <LatestReviewsBlock />}
+  <AboutBlock />
 </section>

@@ -13,6 +13,7 @@ export const PAGES_FILE = 'src/common/pages.gen.ts';
 export const NAV_FILE = 'src/common/navigation.gen.ts';
 export const CRUMBS_FILE = 'src/common/breadcrumbs.gen.ts';
 export const CONTEXT_FILE = 'src/common/lib/request-context.ts';
+export const PAGE_DATA_FILE = 'src/common/lib/page-data.ts';
 export const ROUTER_FILE = 'src/common/navigation/router.tsx';
 export const ROUTES_FILE = 'src/common/navigation/routes.gen.ts';
 export const ISLAND_FILE = 'src/common/navigation/island.tsx';

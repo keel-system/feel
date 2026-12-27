@@ -66,10 +66,12 @@ test('sesión en una cookie del backend: se adopta y al backend solo llegan las 
 test('sin auth no hay sesión que guardar, y las guardas siguen', () => {
   for (const app of ['contract-edge', 'forms-edge', 'shop']) {
     assert.equal(out[app].has('src/server/session.ts'), false, app);
-    assert.match(text(app, 'src/middleware.ts'), /user: null/, app);
+    assert.match(text(app, 'src/middleware.ts'), app === 'shop' ? /user: rememberedUser\(request\)/ : /user: null/, app);
     assert.doesNotMatch(text(app, 'src/pages/api/[...path].ts'), /credentials/, app);
   }
   assert.match(text('shop', 'src/server/guards.ts'), /LOGIN_PATH: string \| null = '\/catalog'/);
+  // Sin `auth`, quién entró lo dice una cookie: la lee una expresión con su punto escapado.
+  assert.ok(text('shop', 'src/server/guards.ts').includes(String.raw`shop\.user=`));
 });
 
 test('auth sin me, refresh ni signOut: el usuario es el del login y salir es olvidar', async () => {
@@ -97,7 +99,7 @@ test('nada de la petición se decide al cargar un módulo', () => {
 
 test('cada layout, región y sección lleva su ancla', () => {
   const model = modelOf(ws, 'store');
-  const files = [...out.store].filter(([file]) => /-(layout|page)\.astro$/.test(file)).map(([, f]) => f.content).join('\n');
+  const files = [...out.store].filter(([file]) => /-(layout|page)\.astro$|-blocks\.tsx$/.test(file)).map(([, f]) => f.content).join('\n');
   for (const layout of model.layouts) {
     assert.ok(files.includes(`data-feel-layout="${layout.scope}/${layout.name}"`), layout.name);
     for (const region of layout.regions) assert.ok(files.includes(`data-feel-region="${region.id}"`), region.id);

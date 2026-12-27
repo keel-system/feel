@@ -4,6 +4,11 @@
 import Document from '../../common/layouts/document.astro';
 import MainLayout from '../../common/layouts/main-layout.astro';
 import ProductListPage from '../../modules/catalog/pages/product-list/product-list-page.astro';
+import { readProductList } from '../../modules/catalog/pages/product-list/read-product-list.gen';
+
+const { forbidden } = await readProductList(Astro.url);
+// The backend refused what the page shows (errors.403).
+if (forbidden) return Astro.redirect('/auth/forbidden');
 ---
 
 <Document>

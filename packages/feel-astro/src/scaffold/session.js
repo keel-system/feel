@@ -35,6 +35,12 @@ export function browserModel(model) {
   return { ...model, auth: { ...auth, token: { ...auth.token, storage: 'cookie' } } };
 }
 
+/** La cookie con quién entró: con `auth` sin `me`, la escribe el proxy; sin `auth`, lo que el proyecto añada para entrar. */
+export const userCookieName = (model) => `${model.name}.user`;
+
+/** ¿Hay páginas privadas en un diseño que no dice cómo se entra (sin bloque `auth`)? */
+export const guardsWithoutAuth = (model) => !authOf(model) && model.pages.some((page) => page.access === 'authenticated');
+
 const FORGET = '/api/__session';
 
 function sessionFile(model, auth) {
@@ -369,7 +375,21 @@ export function isOwnRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
   return origin !== null && URL.canParse(origin) && new URL(origin).host === request.headers.get('host');
 }
-`
+${guardsWithoutAuth(model) ? `
+/**
+ * Who is visiting. The design declares no \`auth\`, so nothing here signs anyone in: whoever does writes this cookie, a
+ * SessionUser as JSON (encodeURIComponent). It only decides what to show: the backend has to protect the data.
+ */
+export function rememberedUser(request: Request): SessionUser | null {
+  const kept = /(?:^|;\\s*)${userCookieName(model).replaceAll('.', String.raw`\.`)}=([^;]*)/.exec(request.headers.get('cookie') ?? '')?.[1];
+  if (!kept) return null;
+  try {
+    return JSON.parse(decodeURIComponent(kept)) as SessionUser;
+  } catch {
+    return null;
+  }
+}
+` : ''}`
   );
 }
 
@@ -383,7 +403,7 @@ function middlewareFile(model, auth) {
     locales ? `import { requestedLocale } from './common/lib/i18n';` : null,
     `import { type RequestContext, provideRequestContext } from './common/lib/request-context';`,
     `import { pageAt } from './common/pages.gen';`,
-    `import { guard, isOwnRequest } from './server/guards';`,
+    `import { guard, isOwnRequest${guardsWithoutAuth(model) ? ', rememberedUser' : ''} } from './server/guards';`,
     auth ? `import { openSession } from './server/session';` : null
   ].filter(Boolean);
   return generated(
@@ -400,7 +420,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (url.pathname.startsWith('/api/')) return next();
 
   ${auth ? 'const session = await openSession(request);\n  ' : ''}const visit: RequestContext = {
-    user: ${auth ? 'session.user' : 'null'},
+    user: ${auth ? 'session.user' : guardsWithoutAuth(model) ? 'rememberedUser(request)' : 'null'},
     credentials: ${auth ? 'session.credentials' : 'null'},
     locale: ${locales ? 'requestedLocale(request)' : 'null'},
     features: ${flags ? 'requestedFeatures(request)' : '[]'},

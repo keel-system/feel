@@ -4,7 +4,7 @@
 
 ## Arquitectura propuesta
 - **HTML en el servidor, JavaScript solo donde hace falta.** Rutas y layouts en `.astro`; **todas las secciones son los componentes React de feel-react**. Una de solo lectura se pinta en el servidor sin hidratar (no carga JavaScript); formularios, tablas con filtros y modales son islas.
-- **Islas en React,** para reutilizar la lógica y los componentes de feel-react. Se hidratan con `client:load`, `client:idle` o `client:visible` según la sección. Una sección y los modales locales que abre van en la misma isla.
+- **Islas en React,** para reutilizar la lógica y los componentes de feel-react. Se hidratan con `client:load`: con `client:visible`, una sección oculta no respondería nunca (corregido en S3). Una sección y los modales locales que abre van en la misma isla.
 - **Render bajo demanda** con `@astrojs/node`, en todas las páginas: menú, sesión, idioma y flags dependen de la petición. Prerenderizar queda para apps sin nada de eso.
 - **Sesión en el servidor:** cookie `httpOnly`, middleware para las guardas y un proxy hacia la API. El token no llega al navegador.
 - **Estado:** la URL para filtros y página; TanStack Query para datos dentro de las islas; los stores de Zustand de feel-react para lo compartido entre islas (carrito, avisos): las islas de una página comparten el módulo, así que Nanostores no hace falta.
@@ -49,16 +49,30 @@
 | N1 — corridas de cualquier generador | hecho (2026-12-26) | `--generator` en `cloud-runs.js` y `local-run.js`; probado con tests, aún sin una corrida real |
 | S2 — base | hecho (2026-12-26) | paquete, CLI, tema, layouts, rutas, guardas, sesión, idioma y flags; las páginas llevan título y anclas, sin secciones. Golden `store-astro` |
 | N2 — login de Figma asistido | hecho (2026-12-26), falta la primera autorización real | `launch --figma` → `authorize` → `start`; probado en un sandbox con un servidor OAuth de prueba |
-| S3–S6, N3 | pendiente | |
+| S3 — páginas | hecho (2026-12-26) | datos leídos en el servidor, secciones, formularios, modales, mocks y aceptación; `store` pasa 112 de 112 |
+| S4–S6, N3 | pendiente | |
 
 ### Lo que midió S2
 - **Siete apps generadas** (las cuatro de la fixture, `shop` y dos sin `me`, `refresh` ni `signOut`): `astro check`, lint, tests y build en verde.
 - **`scripts/server-check.mjs`** contra `store` (token) y `shell-edge` (cookies del backend): guardas, proxy, 404 y 500, y 300 peticiones que mezclan idioma, sesión y flags sin un cruce. Ocho peticiones con la sesión caducada la renuevan una sola vez. En Chromium, sin errores de hidratación.
 - **Corregido respecto al prototipo:** detrás de un dominio real, Astro cree estar en `localhost` y habría rechazado todos los envíos; el origen se comprueba con `Sec-Fetch-Site` o con `Origin` y `Host`. El proxy pasa la ruta sin decodificar.
 
-### Lo que S2 deja para después
-- **S3:** registrar las credenciales en los clientes de la API del servidor, y la lectura previa de datos.
-- **S4:** el proyecto aún no lleva Playwright ni `feel:check`; `server-check` lo toma de otra carpeta.
+### Lo que midió S3
+- **Aceptación derivada del diseño,** la misma que en React: `store` 112 de 112, `shell-edge` 25 de 25, `forms-edge` 18 de 18, `shop` 20 de 20 y las dos variantes con la autenticación mínima, enteras. `contract-edge`, 28 de 33: los cinco que faltan son los de `probes.accept-known.json`, que en React tampoco pasan hasta que el agente resuelve sus `TODO(feel)`.
+- **Siete apps** con tipos, lint, tests y build en verde.
+- **Aislamiento de lo leído:** 150 fichas simultáneas de tres visitantes, cada una con la suya, también en el título (`server-check.mjs`).
+- **JavaScript por página de `store`:** de 89 kB (sin permiso) a 149 kB gz (tabla con filtros, formulario y modales), sin contar los datos.
+
+### Cómo quedaron las páginas (S3)
+- **Los datos viajan una vez en el documento** y todas las islas comparten la caché, en vez de una copia por isla.
+- **Lo que un visitante no ve no se lee por él:** la lectura lleva la condición de su sección (flag, sesión, dirección). Lo que depende del estado del navegador lo pide el navegador.
+- **Un bloque es solo HTML** si nada de él responde y la página no escribe. Si su lectura falla, se hidrata para ofrecer Reintentar.
+- **Un modal local vive en la isla que lo abre;** uno con dirección, en la suya.
+- **Diseño sin `auth` con páginas privadas:** quién entró lo dice la cookie `<app>.user`, que escribe lo que el proyecto añada para entrar. Solo decide qué se enseña, como `localStorage` en React: los datos los protege el backend.
+- **Corregido en feel-core:** la prueba de un enlace de una página pública a una privada entraba sin sesión y fallaba en cualquier generador.
+
+### Lo que queda para después
+- **S4:** `feel:check`, fidelidad con Figma (sus archivos aún no se emiten) y el presupuesto de JavaScript; `astro-check` y paridad con React.
 - **S5:** `build` ya nombra `/feel-generate-astro`, que todavía no existe.
 
 ### Lo que hay que saber de N2
@@ -83,4 +97,4 @@
 8. **La analítica de entrada** a una página, que en React lanza el router, va en una isla.
 9. **Transiciones** con `@view-transition` y `pagereveal`.
 
-El prototipo está en `D:/feel-eval/astro-s0` (sin `node_modules`). Se borra al cerrar S3.
+El prototipo se borró al cerrar S3.

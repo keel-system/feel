@@ -5,8 +5,10 @@ Query, Zustand, React Hook Form + Zod and `@feel-system/ui` on Tailwind CSS 4.
 
 ```bash
 npm install
-API_URL=https://api.example.com npm run dev      # http://localhost:4321
+npm run mocks                                    # the API of the contracts with example data, at http://localhost:4318
+npm run dev                                      # http://localhost:4321, against API_URL (by default, the mocks)
 npm run typecheck && npm run lint && npm test && npm run build
+npm run accept                                   # the acceptance derived from the spec, against the mocks
 API_URL=https://api.example.com npm start        # the built server; PORT and HOST choose where it listens
 ```
 
@@ -20,6 +22,9 @@ API_URL=https://api.example.com npm start        # the built server; PORT and HO
 | `src/common/` | Everything shared by two or more modules: components with variants, layouts, stores, hooks. |
 | `src/api/<service>/` | Typed client and queries of each backend contract. |
 | `src/modules/<module>/` | One folder per module: pages, own components, own stores, texts. |
+
+A page is `<page>-page.astro` (its frame) and `<page>-blocks.tsx` (its sections). A block with `client:load` is an island; one
+without it is only HTML. What the server reads for the page travels once in the document, and every island shares it.
 
 One server process answers every visitor: nothing of a request may live in a module variable. Read the user, the language and
 the flags inside a function (`requestContext()`, `currentLocale()`, `isOn()`).

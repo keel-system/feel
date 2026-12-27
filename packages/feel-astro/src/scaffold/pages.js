@@ -1,10 +1,14 @@
-// Las rutas (src/pages, generadas): una por dirección del diseño, que solo compone documento, layout y página. Y la tabla de
-// páginas que leen las guardas y el documento. La página es del agente y vive en su módulo; en S2 lleva su título y el sitio
-// de cada sección: las secciones llegan en S3.
+// Las rutas (src/pages, generadas): una por dirección del diseño, que lee los datos de la página y solo compone documento,
+// layout y página. Y la tabla de páginas que leen las guardas y el documento. La página es del agente y vive en su módulo
+// (blocks.js).
 
 import { camelCase, templateParts } from '@feel-system/feel-core/gen';
 import { featureCode, localizedLiteral, multiLocale } from '@feel-system/feel-core/gen/code';
-import { DOCUMENT_ASTRO, HEADER, PAGES_FILE, ROUTES_DIR, addresses, bySpecificity, generated, layoutComponent, layoutFile, messagesFile, pageComponent, pageFile, relativeImport, routeFile, routePattern, seed, str } from './render.js';
+import { customSectionFiles, pageHook } from '@feel-system/feel-react/shared';
+import { pageViewFiles } from './blocks.js';
+import { hasCrumb, hasHeadIsland, headFile, pageRead, readFile, readName } from './data.js';
+import { ASTRO_PLATFORM } from './router.js';
+import { DOCUMENT_ASTRO, HEADER, PAGES_FILE, ROUTES_DIR, addresses, bySpecificity, generated, layoutComponent, layoutFile, pageComponent, pageFile, relativeImport, routeFile, routePattern, str } from './render.js';
 
 /** El título del documento de una página en un idioma, sin los valores de su registro (esos los pone la ruta). */
 function documentTitle(page, texts) {
@@ -55,21 +59,35 @@ export const pageAt = (routePattern: string): PageInfo | undefined => (Object.ha
   );
 }
 
-/** Una ruta: el documento, el layout de la página y la página. */
+/** La página a la que lleva un 403 al leer (errors.403), si no es esta. */
+function refusedPath(model, page) {
+  const target = model.errors?.forbidden?.navigate ? model.page(model.errors.forbidden.navigate) : null;
+  return target && target !== page ? target.path : null;
+}
+
+/** Una ruta: lee la página y pone el documento, el layout y la página. */
 function routeOf(model, page, file, note) {
   const from = (target) => str(relativeImport(file, target));
   const view = pageComponent(page);
   const layout = page.layout ? layoutComponent(page.layout) : null;
-  const lines = layout ? [`  <${layout}>`, `    <${view} />`, `  </${layout}>`] : [`  <${view} />`];
+  const read = pageRead(model, page);
+  const head = hasHeadIsland(model, page);
+  const title = Boolean(read?.title);
+  const crumb = Boolean(read?.crumb) && hasCrumb(model, page);
+  const refused = read ? refusedPath(model, page) : null;
+  const names = [title ? 'title' : null, crumb ? 'crumb' : null, refused ? 'forbidden' : null].filter(Boolean);
+  const opened = read ? `\n${names.length ? `const { ${names.join(', ')} } = ` : ''}await ${readName(page)}(Astro.url);${refused ? `\n// The backend refused what the page shows (errors.403).\nif (forbidden) return Astro.redirect(${str(refused)});` : ''}` : '';
+  const inner = layout ? [`  <${layout}${crumb ? ' crumb={crumb}' : ''}>`, `    <${view} />`, `  </${layout}>`] : [`  <${view} />`];
+  const lines = [...inner, ...(head ? ['  <PageHead client:load />'] : [])];
   return generated(
     file,
     `---
 ${HEADER(model.name)}// ${note}
 import Document from ${from(DOCUMENT_ASTRO)};
-${layout ? `import ${layout} from ${from(layoutFile(page.layout))};\n` : ''}import ${view} from ${from(pageFile(page))};
----
+${layout ? `import ${layout} from ${from(layoutFile(page.layout))};\n` : ''}${head ? `import { PageHead } from ${from(headFile(page).replace(/\.tsx$/, ''))};\n` : ''}import ${view} from ${from(pageFile(page))};
+${read ? `import { ${readName(page)} } from ${from(readFile(page))};\n` : ''}${opened}${opened ? '\n' : ''}---
 
-<Document>
+<Document${title ? ' title={title}' : ''}>
 ${lines.join('\n')}
 </Document>
 `
@@ -93,26 +111,10 @@ ${body}
   );
 }
 
-function pageView(model, page) {
-  const file = pageFile(page);
-  const texts = `messages.pages.${camelCase(page.name)}`;
-  const titled = Boolean(page.spec.title);
-  const sections = (page.spec.sections ?? []).map((section) => `  <div class="contents" data-feel-section="${section.id}">\n    {/* TODO(feel): section "${section.id}" (${section.type}) */}\n  </div>`);
-  return seed(
-    file,
-    `---
-/**
- * Page ${page.id} — ${page.path}${page.spec.reference?.figma ? `\n * Design: ${page.spec.reference.figma}` : ''}
- *
- * The view is yours: compose it to match the design. Its texts are in ../../messages.gen.ts.
- */${titled ? `\nimport { messages } from ${str(relativeImport(file, messagesFile(page.module)))};` : ''}
----
-
-<section class="flex flex-col gap-6">
-${[...(titled ? [`  <h1 class="text-2xl font-semibold">{${texts}.title}</h1>`] : []), ...sections].join('\n')}
-</section>
-`
-  );
+/** La lógica de una página (la de feel-react, con el router de aquí), su vista y sus secciones custom. */
+function pageParts(model, page) {
+  const { file, hooks } = pageHook(model, page, { platform: ASTRO_PLATFORM });
+  return [file, ...pageViewFiles(model, page, hooks), ...customSectionFiles(model, page, hooks, { platform: ASTRO_PLATFORM })];
 }
 
 /** Las direcciones que solo llevan a otra (astro.config.mjs): '/' sin página propia y las antiguas de routing.redirects. */
@@ -145,6 +147,6 @@ export function pageFiles(model) {
     error
       ? routeOf(model, error, `${ROUTES_DIR}/500.astro`, `The server failed (routing.error): ${error.id}.`)
       : plainRoute(model, `${ROUTES_DIR}/500.astro`, `  <main role="alert" class="alert alert-error m-4">\n    <span>{messages.error}</span>\n    <a href="" class="btn btn-sm">{messages.retry}</a>\n  </main>`, 'The server failed.'),
-    ...model.pages.map((page) => pageView(model, page))
+    ...model.pages.flatMap((page) => pageParts(model, page))
   ];
 }

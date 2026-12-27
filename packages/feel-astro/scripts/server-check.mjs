@@ -1,12 +1,15 @@
 // Sonda del servidor de una app generada y compilada (npm run build): abre `store` (sesión con token) y `shell-edge` (sesión en
 // cookies del backend) contra un backend propio que controla la caducidad, da cada renovación una sola vez y se puede caer.
 // Comprueba guardas, proxy, renovación, aislamiento entre peticiones simultáneas y, en Chromium, hidratación, idioma, tema
-// y salida. Tarda unos segundos. Uso: node scripts/server-check.mjs <store-astro> <shell-edge-astro> [<proyecto con @playwright/test>]
-// (el proyecto generado no lo lleva hasta S4).
+// y salida. Lo que se lee sale de los ejemplos de los contratos (accept/mocks.gen.json) y cada visitante recibe una ficha con su
+// nombre: así se ve si lo leído para uno acaba en la página de otro. Tarda unos segundos.
+// Uso: node scripts/server-check.mjs <store-astro> <shell-edge-astro> [<otro proyecto con @playwright/test>]
+import fs from 'node:fs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { createMockState, mockRespond } from '@feel-system/feel-core/gen';
 
 const [storeDir, shellDir, playwrightDir = storeDir] = process.argv.slice(2).map((dir) => path.resolve(dir));
 if (!storeDir || !shellDir) {
@@ -20,7 +23,9 @@ const ok = (name, cond, extra = '') => {
   console.log(cond ? '  ok ' : 'FALLO', name, cond ? '' : extra);
 };
 // Backend: tokens de vida controlada; cada refresh vale una vez.
-const st = { valid: new Map(), down: false, refreshes: 0, seen: [], cookie: false, n: 0 };
+const examples = (dir) => ({ ...createMockState(JSON.parse(fs.readFileSync(path.join(dir, 'accept/mocks.gen.json'), 'utf8'))), auth: null });
+const mocks = { store: examples(storeDir), shell: examples(shellDir) };
+const st = { valid: new Map(), down: false, answer: null, refreshes: 0, seen: [], cookie: false, n: 0 };
 const user = (roles) => ({ id: 'u1', fullName: 'Ada <"\'>', roles, permissions: ['catalog:write'] });
 const back = http.createServer(async (q, r) => {
   let b = '';
@@ -64,7 +69,17 @@ const back = http.createServer(async (q, r) => {
   }
   if (q.url === '/me') return s?.live ? send(200, user(s.roles)) : send(401, null);
   if (!s?.live && q.url.startsWith('/private')) return send(401, null);
-  send(200, { url: q.url, method: q.method });
+  const { pathname, searchParams } = new URL(q.url, 'http://back');
+  if (pathname.startsWith('/events/')) {
+    r.writeHead(200, { 'content-type': 'text/event-stream' });
+    return r.end('retry: 60000\n\n');
+  }
+  const forced = q.method === 'GET' ? st.answer?.(pathname) : null;
+  if (forced) return send(forced, { title: 'forzado' });
+  const example = q.method === 'GET' ? mockRespond(st.cookie ? mocks.shell : mocks.store, { method: 'GET', pathname, query: Object.fromEntries(searchParams), body: null }) : null;
+  if (example?.status !== 200) return send(200, { url: q.url, method: q.method });
+  // La ficha de un producto lleva el nombre de quien la pide, con un cierre de script dentro.
+  send(200, /^\/products\/[^/]+$/.test(pathname) ? { ...example.body, name: `ficha-${tok ?? 'anonima'}-fin</script><b>` } : example.body);
 });
 await new Promise((z) => back.listen(4590, z));
 const kids = [];
@@ -251,6 +266,34 @@ try {
     Object.values(bad).every((n) => n === 0),
     JSON.stringify(bad)
   );
+  // lo leído
+  r = await get(A + '/catalog');
+  t = await r.text();
+  const first = mocks.store.collections.get('/products')?.rows[0]?.name;
+  ok('la lista llega en el HTML', Boolean(first) && t.replace(/<script[\s\S]*?<\/script>/g, '').includes(first), first);
+  const owners = await Promise.all([1, 2, 3].map(async () => cookieOf(await login(A, 'admin@x'))));
+  const crossed = [];
+  await Promise.all(
+    Array.from({ length: 150 }, async (_, i) => {
+      const own = /session=([^;]+)/.exec(owners[i % 3])[1];
+      const h = await (await get(A + '/admin/products/p-1/edit', owners[i % 3])).text();
+      const names = new Set([...h.matchAll(/ficha-(\w+)-fin/g)].map((m) => m[1]));
+      if (names.size !== 1 || !names.has(own)) crossed.push([own, ...names].join('/'));
+      if (h.includes('</script><b>')) crossed.push('sin escapar');
+      if (!new RegExp(`<title>[^<]*ficha-${own}-fin`).test(h)) crossed.push('título');
+    })
+  );
+  ok('150 fichas simultáneas: cada visitante, la suya, también en el título y escapada', !crossed.length, crossed.slice(0, 5).join(' '));
+  st.answer = (p) => (p === '/products' ? 403 : null);
+  r = await get(A + '/catalog');
+  ok('403 al leer → la página de prohibido', r.status === 302 && r.headers.get('location') === '/auth/forbidden', r.status);
+  r = await get(A + '/');
+  const island = (h) => /<astro-island[^>]*component-export="HighlightsBlock"/.test(h);
+  const calm = island(await r.text());
+  st.answer = (p) => (p === '/stats' ? 500 : null);
+  r = await get(A + '/');
+  ok('una lectura fallida no tumba la página: su bloque se hidrata para reintentar', r.status === 200 && !calm && island(await r.text()), calm);
+  st.answer = null;
   console.log('— shell-edge (cookie, flag, notFound)');
   st.cookie = true;
   r = await login(C, 'admin@x');

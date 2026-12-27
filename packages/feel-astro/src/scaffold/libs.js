@@ -12,6 +12,7 @@ const contextFile = (model) =>
   generated(
     CONTEXT_FILE,
     `${HEADER(model.name)}import type { SessionUser } from '../stores/session.store';
+import type { PageData } from './page-data';
 
 /** What the server knows of the request it is rendering. In the browser there is none. */
 export interface RequestContext {
@@ -20,6 +21,8 @@ export interface RequestContext {
   credentials: Readonly<Record<string, string>> | null;
   locale: string | null;
   features: readonly string[];
+  /** What it read for the page (openPage). */
+  page?: PageData;
 }
 
 let read: (() => RequestContext | undefined) | null = null;
@@ -370,8 +373,21 @@ if (typeof document !== 'undefined') {
 }
 `;
 
+/** Cada cliente de la API pregunta con la sesión de la petición: en el servidor va directo al backend, sin el proxy. */
+const onServer = (content) =>
+  patch(
+    content,
+    [
+      ["import { env } from './env';\n", "import { env } from './env';\nimport { requestContext } from './request-context';\n"],
+      ["  onRequest({ request, id }) {\n", "  onRequest({ request, id }) {\n    // On the server, the session of the visitor (never the one of the process); in the browser, the proxy adds it.\n    for (const [name, value] of Object.entries(requestContext()?.credentials ?? {})) request.headers.set(name, value);\n"],
+      ['  onResponse({ response }) {\n', "  onResponse({ response }) {\n    // On the server there is no session of the app to end: the middleware already asked whose this one is.\n    if (typeof document === 'undefined') return undefined;\n"]
+    ],
+    'http.ts'
+  );
+
 /** Los archivos de feel-react que aquí cambian, por ruta: el resto se emite igual. */
 export const overrides = (model) => ({
   ...(model.i18n ? { 'src/common/lib/format.ts': perLocale } : {}),
+  'src/common/lib/http.ts': onServer,
   'src/common/stores/toast.store.ts': acrossPages(model)
 });

@@ -6,11 +6,10 @@
  * The view is yours: compose it to match the design. Its texts are in ../../messages.gen.ts.
  */
 import { messages } from '../../messages.gen';
+import { ProductFormBlock } from './product-edit-blocks';
 ---
 
 <section class="flex flex-col gap-6">
   <h1 class="text-2xl font-semibold">{messages.pages.productEdit.title}</h1>
-  <div class="contents" data-feel-section="product-form">
-    {/* TODO(feel): section "product-form" (form) */}
-  </div>
+  <ProductFormBlock client:load />
 </section>

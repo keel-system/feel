@@ -12,7 +12,10 @@
     "start": "node dist/server/entry.mjs",
     "typecheck": "astro check",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mocks": "node accept/mock-server.mjs 4318",
+    "accept": "playwright test --project=acceptance",
+    "design:screens": "playwright test --project=design-screens"
   },
   "dependencies": {
     "@astrojs/node": "11.2.2",
@@ -33,6 +36,7 @@
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

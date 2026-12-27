@@ -4,13 +4,13 @@
  * Design: https://www.figma.com/design/fixture/store?node-id=2-9
  *
  * The view is yours: compose it to match the design. Its texts are in ../../messages.gen.ts.
+ * Its blocks are only HTML: if you give one something that reacts in the browser, add client:load to it.
  */
 import { messages } from '../../messages.gen';
+import { MainBlock } from './server-error-blocks';
 ---
 
 <section class="flex flex-col gap-6">
   <h1 class="text-2xl font-semibold">{messages.pages.serverError.title}</h1>
-  <div class="contents" data-feel-section="main">
-    {/* TODO(feel): section "main" (content) */}
-  </div>
+  <MainBlock />
 </section>

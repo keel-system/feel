@@ -2,6 +2,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { useSessionStore } from '../stores/session.store';
 import { env } from './env';
+import { requestContext } from './request-context';
 
 /** Every request is aborted after this long, besides when its query is cancelled. */
 const TIMEOUT_MS = 30_000;
@@ -42,12 +43,16 @@ function endSession(): void {
 
 const session: Middleware = {
   onRequest({ request, id }) {
+    // On the server, the session of the visitor (never the one of the process); in the browser, the proxy adds it.
+    for (const [name, value] of Object.entries(requestContext()?.credentials ?? {})) request.headers.set(name, value);
     const { token } = useSessionStore.getState();
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
     request.headers.set('X-Request-Id', id);
     return request;
   },
   onResponse({ response }) {
+    // On the server there is no session of the app to end: the middleware already asked whose this one is.
+    if (typeof document === 'undefined') return undefined;
     // An expired or revoked session: drop it, so the guards send the user to the login page.
     if (response.status === 401) endSession();
     return undefined;

@@ -1,5 +1,9 @@
 node_modules
 dist
+dist-accept
+test-results
+playwright-report
+accept/design-screens
 .astro
 coverage
 *.local

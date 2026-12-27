@@ -90,6 +90,12 @@ function readSearch(href: string): Search {
   return Object.fromEntries(entries);
 }
 
+/** The params of a route in the address of a request. */
+export const paramsAt = <Id extends RouteId>(_id: Id, url: URL): RouteParams<Id> => (placeAt(url.pathname)?.params ?? {}) as RouteParams<Id>;
+
+/** The search params of a route in the address of a request. */
+export const searchAt = <Id extends RouteId>(_id: Id, url: URL): RouteSearch[Id] => readSearch(url.pathname + url.search) as RouteSearch[Id];
+
 function writeSearch(search: Readonly<Search>): string {
   const entries = Object.entries(search).filter(([, value]) => value !== undefined && value !== null && value !== '');
   const query = new URLSearchParams(entries.map(([key, value]) => [key, String(value)])).toString();

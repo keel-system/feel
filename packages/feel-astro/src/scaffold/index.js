@@ -1,14 +1,13 @@
 // Todo lo que `feel-astro build` escribe, como `[{ path, content, owner }]`. Puro: no toca disco (salvo leer los tokens de
 // los temas base de @feel-system/ui), así que check y build ven lo mismo.
-//
-// S2 de PLAN-FEEL-ASTRO.md: la base (proyecto, tema, layouts, rutas, guardas, sesión y lo que comparte con feel-react). Las
-// secciones de las páginas, los mocks y las puertas llegan en S3 y S4.
 
 import { stackFileContent } from '@feel-system/feel-core/gen';
 import { analyticsAdapter, motionFiles, themeFiles as emitTheme } from '@feel-system/feel-core/gen/code';
-import { analyticsLib, apiFiles, commonMessagesContent, pageSupportFiles, stateFiles, usesTracking } from '@feel-system/feel-react/shared';
-import { commonFiles, errorsFiles, sectionFiles } from '@feel-system/feel-react/web';
+import { analyticsLib, apiFiles, commonMessagesContent, pageNeeds, pageSupportFiles, stateFiles, usesTracking } from '@feel-system/feel-react/shared';
+import { commonFiles, downloadLibFile, errorsFiles, realtimeLibFile, sectionFiles, uploadLibFile } from '@feel-system/feel-react/web';
 import { GENERATOR } from '../lib/assets.js';
+import { acceptFiles } from './accept.js';
+import { dataFiles } from './data.js';
 import { layoutFiles } from './layouts.js';
 import { libFiles, overrides } from './libs.js';
 import { pageFiles } from './pages.js';
@@ -35,8 +34,10 @@ Query, Zustand, React Hook Form + Zod and \`@feel-system/ui\` on Tailwind CSS 4.
 
 \`\`\`bash
 npm install
-API_URL=https://api.example.com npm run dev      # http://localhost:4321
+npm run mocks                                    # the API of the contracts with example data, at http://localhost:4318
+npm run dev                                      # http://localhost:4321, against API_URL (by default, the mocks)
 npm run typecheck && npm run lint && npm test && npm run build
+npm run accept                                   # the acceptance derived from the spec, against the mocks
 API_URL=https://api.example.com npm start        # the built server; PORT and HOST choose where it listens
 \`\`\`
 
@@ -51,6 +52,9 @@ API_URL=https://api.example.com npm start        # the built server; PORT and HO
 | \`src/api/<service>/\` | Typed client and queries of each backend contract. |
 | \`src/modules/<module>/\` | One folder per module: pages, own components, own stores, texts. |
 
+A page is \`<page>-page.astro\` (its frame) and \`<page>-blocks.tsx\` (its sections). A block with \`client:load\` is an island; one
+without it is only HTML. What the server reads for the page travels once in the document, and every island shares it.
+
 One server process answers every visitor: nothing of a request may live in a module variable. Read the user, the language and
 the flags inside a function (\`requestContext()\`, \`currentLocale()\`, \`isOn()\`).
 
@@ -64,14 +68,18 @@ A module never imports another module: share code by moving it to \`src/common\`
 /** Lo de feel-react que vale tal cual, con los pocos cambios que pide un servidor (`overrides`). */
 async function sharedFiles(model) {
   const header = HEADER(model.name);
+  const needs = pageNeeds(model);
   const files = [
-    // Los mocks de msw son del navegador: aquí la API la atiende un servidor (S3).
+    // Los mocks de msw son del navegador: aquí la API la atiende un servidor, el de la aceptación (`npm run mocks`).
     ...(await apiFiles(browserModel(model))).filter((f) => !/\/mocks\.gen\.ts$/.test(f.path)),
     ...commonFiles(model, { header }),
     ...sectionFiles(),
     ...errorsFiles(model),
     ...stateFiles(model, { platform: ASTRO_PLATFORM }),
     ...pageSupportFiles(model),
+    ...(needs.download ? [downloadLibFile(model)] : []),
+    ...(needs.upload ? [uploadLibFile(model)] : []),
+    ...(needs.realtime ? [realtimeLibFile(model)] : []),
     ...(usesTracking(model) ? [analyticsLib(model), analyticsAdapter()] : [])
   ].filter(Boolean);
   const changes = overrides(model);
@@ -91,7 +99,9 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     ...sessionFiles(model),
     ...routerFiles(model),
     ...layoutFiles(model),
+    ...dataFiles(model),
     ...pageFiles(model),
+    ...acceptFiles(model),
     readme(model),
     generated('feel-stack.json', stackFileContent(stack))
   ];

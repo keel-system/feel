@@ -1,5 +1,6 @@
 // Archivos raíz del proyecto: package.json, astro.config.mjs, TypeScript, ESLint, entorno y la prueba de las guardas.
 
+import { MOCKS_PORT } from '@feel-system/feel-core/gen';
 import { DEPENDENCIES, DEV_DEPENDENCIES, versionsOf } from '../lib/stack-catalog.js';
 import { usesFeatures } from '@feel-system/feel-core/gen/code';
 import { redirects } from './pages.js';
@@ -20,7 +21,10 @@ function packageJson(model, uiDependency) {
       start: 'node dist/server/entry.mjs',
       typecheck: 'astro check',
       lint: 'eslint .',
-      test: 'vitest run'
+      test: 'vitest run',
+      mocks: `node accept/mock-server.mjs ${MOCKS_PORT}`,
+      accept: 'playwright test --project=acceptance',
+      'design:screens': 'playwright test --project=design-screens'
     },
     dependencies: { ...versionsOf(DEPENDENCIES), ...(uiDependency ? { '@feel-system/ui': uiDependency } : {}) },
     devDependencies: versionsOf(DEV_DEPENDENCIES)
@@ -29,7 +33,7 @@ function packageJson(model, uiDependency) {
 
 const tsconfig = {
   extends: 'astro/tsconfigs/strict',
-  include: ['.astro/types.d.ts', 'src'],
+  include: ['.astro/types.d.ts', 'src', 'accept', 'playwright.config.ts'],
   compilerOptions: {
     jsx: 'react-jsx',
     jsxImportSource: 'react',
@@ -41,16 +45,17 @@ const tsconfig = {
 
 function astroConfig(model) {
   const moved = Object.entries(redirects(model));
+  const media = model.media?.length > 0;
   return `${HEADER(model.name)}import node from '@astrojs/node';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
-
+${media ? "import { feelMedia } from './astro.feel-media.mjs';\n" : ''}
 export default defineConfig({
   // The menu, the session, the language and the flags are of each request: every page renders on demand.
   output: 'server',
   adapter: node({ mode: 'standalone' }),
-  integrations: [react()],
+  integrations: [react()${media ? ', feelMedia()' : ''}],
   devToolbar: { enabled: false },
   // src/middleware.ts checks where a request comes from (isOwnRequest). The check of Astro compares with its own address,
   // which behind a proxy is localhost: it would refuse the uploads of the app.
@@ -63,6 +68,39 @@ ${moved.map(([from, to]) => `    ${str(from)}: { status: 302, destination: ${str
 `;
 }
 
+/** Las imágenes de los ejemplos de los contratos: se sirven en desarrollo y en la aceptación, y nunca se publican. */
+const mediaIntegration = (header) => `${header}import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { URL, fileURLToPath } from 'node:url';
+
+const MEDIA = fileURLToPath(new URL('./mocks/feel-media', import.meta.url));
+const TYPES = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif' };
+
+/**
+ * The images of the contract examples (/feel-media/<service>/<file>), which the mocks name: served in development, and copied
+ * to the build only for the acceptance (FEEL_MEDIA=true). A normal build never publishes them.
+ */
+export function feelMedia() {
+  return {
+    name: 'feel-media',
+    hooks: {
+      'astro:server:setup': ({ server }) => {
+        server.middlewares.use('/feel-media', (request, response, next) => {
+          const file = path.join(MEDIA, decodeURIComponent((request.url ?? '').split('?')[0]));
+          if (!file.startsWith(MEDIA + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
+          response.setHeader('content-type', TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
+          fs.createReadStream(file).pipe(response);
+        });
+      },
+      'astro:build:done': ({ dir }) => {
+        if (process.env.FEEL_MEDIA === 'true') fs.cpSync(MEDIA, path.join(fileURLToPath(dir), 'feel-media'), { recursive: true });
+      },
+    },
+  };
+}
+`;
+
 const eslintConfig = (model) => `${HEADER(model.name)}import js from '@eslint/js';
 import astro from 'eslint-plugin-astro';
 import boundaries from 'eslint-plugin-boundaries';
@@ -73,7 +111,7 @@ import tseslint from 'typescript-eslint';
 
 // Architecture boundaries: pages → modules → common → api. A module never imports another module.
 export default tseslint.config(
-  { ignores: ['dist', '.astro', 'coverage'] },
+  { ignores: ['dist', 'dist-accept', '.astro', 'test-results', 'accept/mock-server.mjs', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,
@@ -180,6 +218,7 @@ export function projectFiles(model, { uiDependency = null } = {}) {
     generated('tsconfig.json', json(tsconfig)),
     generated('astro.config.mjs', astroConfig(model)),
     generated('eslint.config.js', eslintConfig(model)),
+    ...(model.media?.length ? [generated('astro.feel-media.mjs', mediaIntegration(header))] : []),
     generated('vitest.config.ts', `${header}import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -194,7 +233,7 @@ afterEach(cleanup);
 `),
     generated('src/env.d.ts', `${header}/// <reference types="astro/client" />\n`),
     generated('src/test/guards.test.ts', guardsTest(model)),
-    generated('.gitignore', 'node_modules\ndist\n.astro\ncoverage\n*.local\n.env\n'),
+    generated('.gitignore', 'node_modules\ndist\ndist-accept\ntest-results\nplaywright-report\naccept/design-screens\n.astro\ncoverage\n*.local\n.env\n'),
     generated('.env.example', `# Base URL of the backend APIs (each contract path is appended to it). Only the server reads it.
 API_URL=http://localhost:4318
 ${usesFeatures(model) ? '# Feature flags on in this deployment, comma-separated ids; without it, the defaults of the design.\n# FEATURES=\n' : ''}`)
