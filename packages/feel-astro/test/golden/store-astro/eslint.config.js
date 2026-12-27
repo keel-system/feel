@@ -9,13 +9,14 @@ import tseslint from 'typescript-eslint';
 
 // Architecture boundaries: pages → modules → common → api. A module never imports another module.
 export default tseslint.config(
-  { ignores: ['dist', 'dist-accept', '.astro', 'test-results', 'accept/mock-server.mjs', 'coverage'] },
+  { ignores: ['dist', 'dist-accept', '.astro', 'test-results', 'accept/mock-server.mjs', 'accept/design-fidelity', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,
   { rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] } },
   // TypeScript already knows which names exist, also those of the browser and of Node.
   { files: ['src/**/*.{ts,tsx,astro}'], rules: { 'no-undef': 'off' } },
+  { files: ['scripts/**/*.js', '*.{js,mjs}'], languageOptions: { globals: globals.node } },
   { files: ['src/**/*.{ts,tsx}'], ...reactHooks.configs.flat.recommended },
   { files: ['src/**/*.tsx'], ...jsxA11y.configs.recommended },
   {

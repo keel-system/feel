@@ -4,6 +4,7 @@ dist-accept
 test-results
 playwright-report
 accept/design-screens
+accept/design-fidelity
 .astro
 coverage
 *.local

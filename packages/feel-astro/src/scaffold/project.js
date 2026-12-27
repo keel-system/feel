@@ -19,12 +19,21 @@ function packageJson(model, uiDependency) {
       dev: 'astro dev',
       build: 'npm run typecheck && astro build',
       start: 'node dist/server/entry.mjs',
-      typecheck: 'astro check',
+      typecheck: 'astro check && tsc --noEmit -p tsconfig.accept.json',
       lint: 'eslint .',
       test: 'vitest run',
       mocks: `node accept/mock-server.mjs ${MOCKS_PORT}`,
-      accept: 'playwright test --project=acceptance',
-      'design:screens': 'playwright test --project=design-screens'
+      'feel:check': 'node scripts/feel-check.js',
+      'feel:catalog': 'node scripts/feel-check.js --write-catalog',
+      // El navegador no es un paquete npm: lo descarga la primera ejecución (después, `install` sale al momento).
+      preaccept: 'playwright install chromium',
+      accept: 'playwright test --project acceptance',
+      'predesign:screens': 'playwright install chromium',
+      'design:screens': 'playwright test --project design-screens',
+      'predesign:fidelity': 'playwright install chromium',
+      'design:fidelity': 'playwright test --project design-fidelity',
+      'prejs:budget': 'playwright install chromium',
+      'js:budget': 'playwright test --project javascript-budget'
     },
     dependencies: { ...versionsOf(DEPENDENCIES), ...(uiDependency ? { '@feel-system/ui': uiDependency } : {}) },
     devDependencies: versionsOf(DEV_DEPENDENCIES)
@@ -33,7 +42,7 @@ function packageJson(model, uiDependency) {
 
 const tsconfig = {
   extends: 'astro/tsconfigs/strict',
-  include: ['.astro/types.d.ts', 'src', 'accept', 'playwright.config.ts'],
+  include: ['.astro/types.d.ts', 'src'],
   compilerOptions: {
     jsx: 'react-jsx',
     jsxImportSource: 'react',
@@ -41,6 +50,13 @@ const tsconfig = {
     noUnusedLocals: true,
     noFallthroughCasesInSwitch: true
   }
+};
+
+/** Las pruebas de la aceptación son de Node y del navegador, y las comparten todos los generadores web. */
+const tsconfigAccept = {
+  extends: 'astro/tsconfigs/strict',
+  include: ['.astro/types.d.ts', 'accept/**/*.ts', 'playwright.config.ts'],
+  compilerOptions: { jsx: 'react-jsx', jsxImportSource: 'react', types: ['node'] }
 };
 
 function astroConfig(model) {
@@ -111,13 +127,14 @@ import tseslint from 'typescript-eslint';
 
 // Architecture boundaries: pages → modules → common → api. A module never imports another module.
 export default tseslint.config(
-  { ignores: ['dist', 'dist-accept', '.astro', 'test-results', 'accept/mock-server.mjs', 'coverage'] },
+  { ignores: ['dist', 'dist-accept', '.astro', 'test-results', 'accept/mock-server.mjs', 'accept/design-fidelity', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...astro.configs.recommended,
   { rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] } },
   // TypeScript already knows which names exist, also those of the browser and of Node.
   { files: ['src/**/*.{ts,tsx,astro}'], rules: { 'no-undef': 'off' } },
+  { files: ['scripts/**/*.js', '*.{js,mjs}'], languageOptions: { globals: globals.node } },
   { files: ['src/**/*.{ts,tsx}'], ...reactHooks.configs.flat.recommended },
   { files: ['src/**/*.tsx'], ...jsxA11y.configs.recommended },
   {
@@ -216,6 +233,7 @@ export function projectFiles(model, { uiDependency = null } = {}) {
   return [
     generated('package.json', json(packageJson(model, uiDependency))),
     generated('tsconfig.json', json(tsconfig)),
+    generated('tsconfig.accept.json', json(tsconfigAccept)),
     generated('astro.config.mjs', astroConfig(model)),
     generated('eslint.config.js', eslintConfig(model)),
     ...(model.media?.length ? [generated('astro.feel-media.mjs', mediaIntegration(header))] : []),
@@ -233,7 +251,7 @@ afterEach(cleanup);
 `),
     generated('src/env.d.ts', `${header}/// <reference types="astro/client" />\n`),
     generated('src/test/guards.test.ts', guardsTest(model)),
-    generated('.gitignore', 'node_modules\ndist\ndist-accept\ntest-results\nplaywright-report\naccept/design-screens\n.astro\ncoverage\n*.local\n.env\n'),
+    generated('.gitignore', 'node_modules\ndist\ndist-accept\ntest-results\nplaywright-report\naccept/design-screens\naccept/design-fidelity\n.astro\ncoverage\n*.local\n.env\n'),
     generated('.env.example', `# Base URL of the backend APIs (each contract path is appended to it). Only the server reads it.
 API_URL=http://localhost:4318
 ${usesFeatures(model) ? '# Feature flags on in this deployment, comma-separated ids; without it, the defaults of the design.\n# FEATURES=\n' : ''}`)

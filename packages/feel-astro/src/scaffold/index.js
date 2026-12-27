@@ -7,6 +7,7 @@ import { analyticsLib, apiFiles, commonMessagesContent, pageNeeds, pageSupportFi
 import { commonFiles, downloadLibFile, errorsFiles, realtimeLibFile, sectionFiles, uploadLibFile } from '@feel-system/feel-react/web';
 import { GENERATOR } from '../lib/assets.js';
 import { acceptFiles } from './accept.js';
+import { feelCheckFile } from './check.js';
 import { dataFiles } from './data.js';
 import { layoutFiles } from './layouts.js';
 import { libFiles, overrides } from './libs.js';
@@ -15,6 +16,7 @@ import { projectFiles } from './project.js';
 import { HEADER, generated, rebrand, seed } from './render.js';
 import { ASTRO_PLATFORM, routerFiles } from './router.js';
 import { browserModel, sessionFiles } from './session.js';
+import { structureFile } from './structure.js';
 
 async function baseThemes() {
   try {
@@ -36,8 +38,10 @@ Query, Zustand, React Hook Form + Zod and \`@feel-system/ui\` on Tailwind CSS 4.
 npm install
 npm run mocks                                    # the API of the contracts with example data, at http://localhost:4318
 npm run dev                                      # http://localhost:4321, against API_URL (by default, the mocks)
-npm run typecheck && npm run lint && npm test && npm run build
+npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
 npm run accept                                   # the acceptance derived from the spec, against the mocks
+npm run js:budget                                # the JavaScript each page downloads
+npm run design:fidelity                          # each page against its Figma frame, section by section
 API_URL=https://api.example.com npm start        # the built server; PORT and HOST choose where it listens
 \`\`\`
 
@@ -105,5 +109,6 @@ export async function scaffoldApp(model, { stack, uiDependency = null }) {
     readme(model),
     generated('feel-stack.json', stackFileContent(stack))
   ];
-  return rebrand(files, model.name, GENERATOR);
+  files.push(feelCheckFile(model));
+  return rebrand([...files, structureFile(model, files)], model.name, GENERATOR);
 }

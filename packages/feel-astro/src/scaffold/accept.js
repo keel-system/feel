@@ -2,11 +2,12 @@
 // con `served`: la app la sirve un servidor propio que pide a la API bajo /api. Aquí va lo de Astro: el adaptador (cuándo
 // responden las islas, cómo se entra con una sesión) y la configuración de Playwright, que compila la app y la arranca.
 
-import { ACCEPT_DIR, MOCKS_PORT, acceptanceFiles, acceptanceLabels } from '@feel-system/feel-core/gen';
+import { ACCEPT_DIR, FIDELITY_EXCEPTIONS, FIDELITY_PLAN, MOCKS_PORT, acceptanceFiles, acceptanceLabels } from '@feel-system/feel-core/gen';
 import { multiLocale } from '@feel-system/feel-core/gen/code';
 import { mediaFiles } from '@feel-system/feel-react/shared';
+import { budgetFiles } from './budget.js';
 import { guardsWithoutAuth, serverAuth, userCookieName } from './session.js';
-import { HEADER, generated, str } from './render.js';
+import { HEADER, generated, seed, str } from './render.js';
 
 export const ACCEPT_PORT = 4317;
 const ORIGIN = `http://localhost:${ACCEPT_PORT}`;
@@ -79,6 +80,10 @@ export default defineConfig({
   projects: [
     { name: 'acceptance', testMatch: '**/*.accept.gen.ts', use: { ...devices['Desktop Chrome'] } },
     { name: 'design-screens', testMatch: 'design-screens.gen.ts', use: { ...devices['Desktop Chrome'] } },
+    // The design fidelity gate: each page against its Figma frame, section by section (accept/design-fidelity/).
+    { name: 'design-fidelity', testMatch: 'design-fidelity.gen.ts', timeout: 120_000, use: { ...devices['Desktop Chrome'] } },
+    // The JavaScript each page downloads (accept/javascript-budget.exceptions.json).
+    { name: 'javascript-budget', testMatch: 'javascript-budget.gen.ts', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: [
     {
@@ -100,9 +105,10 @@ export default defineConfig({
 
 export function acceptFiles(model) {
   // feel-core pone la cabecera @generated en todo menos en los JSON (no admiten comentarios) y los PNG de los frames.
-  // La puerta de fidelidad llega con las demás puertas (S4 de PLAN-FEEL-ASTRO.md).
+  // feel-core pone la cabecera @generated en todo menos en los JSON (no admiten comentarios) y los PNG de los frames.
   const neutral = acceptanceFiles(model, { header: HEADER(model.name), served: { api: '/api', origin: ORIGIN } })
-    .filter((file) => !file.path.startsWith(`${ACCEPT_DIR}/design-fidelity`))
     .map((file) => generated(file.path, file.content));
-  return [...neutral, adapterFile(model), configFile(model), ...mediaFiles(model)];
+  // Las excepciones de la puerta de fidelidad son del agente: cada una, con su motivo (las revisa el revisor de diseño).
+  const exceptions = neutral.some((file) => file.path === FIDELITY_PLAN) ? [seed(FIDELITY_EXCEPTIONS, '{\n  "exceptions": []\n}\n')] : [];
+  return [...neutral, adapterFile(model), configFile(model), ...exceptions, ...budgetFiles(model), ...mediaFiles(model)];
 }

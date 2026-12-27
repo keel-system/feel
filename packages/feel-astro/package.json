@@ -11,7 +11,9 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "astro-check": "node scripts/astro-check.js",
+    "parity-check": "node scripts/parity-check.js"
   },
   "files": [
     "src"

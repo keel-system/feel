@@ -38,6 +38,9 @@ export const DEV_DEPENDENCIES = {
   vitest: mit('5.1.2'),
   jsdom: mit('31.0.1'),
   '@playwright/test': { version: '1.64.1', license: 'Apache-2.0' },
+  // Puerta de fidelidad: descodifica el frame y la captura para compararlos.
+  pngjs: mit('7.0.0'),
+  '@types/pngjs': mit('6.0.5'),
   '@testing-library/react': mit('16.3.3'),
   '@testing-library/jest-dom': mit('7.0.1'),
   '@testing-library/user-event': mit('14.6.12')

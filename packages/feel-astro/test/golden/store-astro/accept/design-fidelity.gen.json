@@ -1,0 +1,156 @@
+{
+  "thresholds": {
+    "level": "default",
+    "geometry": {
+      "ratio": 0.1,
+      "px": 24
+    },
+    "similarity": 0.6,
+    "pageSimilarity": 0.55,
+    "height": 0.15,
+    "typography": {
+      "size": {
+        "ratio": 0.1,
+        "px": 1
+      },
+      "weight": 100,
+      "color": 0.12
+    },
+    "widths": [
+      1280,
+      768,
+      390
+    ]
+  },
+  "pages": [
+    {
+      "id": "admin/dashboard",
+      "url": "/admin",
+      "signIn": {
+        "roles": [
+          "admin"
+        ],
+        "permissions": []
+      },
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "admin/product-edit",
+      "url": "/admin/products/1/edit",
+      "signIn": {
+        "roles": [
+          "admin"
+        ],
+        "permissions": [
+          "catalog:write"
+        ]
+      },
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "admin/product-new",
+      "url": "/admin/products/new",
+      "signIn": {
+        "roles": [
+          "admin"
+        ],
+        "permissions": [
+          "catalog:write"
+        ]
+      },
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "auth/forbidden",
+      "url": "/auth/forbidden",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "auth/login",
+      "url": "/auth/login",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "catalog/product-detail",
+      "url": "/catalog/p-1",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "catalog/product-list",
+      "url": "/catalog",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "storefront/cart",
+      "url": "/cart",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "storefront/home",
+      "url": "/",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    },
+    {
+      "id": "storefront/server-error",
+      "url": "/error",
+      "signIn": null,
+      "features": null,
+      "frame": null,
+      "width": null,
+      "height": null,
+      "anchors": [],
+      "states": []
+    }
+  ]
+}

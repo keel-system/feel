@@ -249,6 +249,8 @@ UPDATE_GOLDEN=1 npm test -w @feel-system/feel-react   # regenera lo que se emite
 npm run react-check -w @feel-system/feel-react   # con red, ~6 min: genera, instala, puertas, aceptación
 npm run angular-check -w @feel-system/feel-angular   # lo mismo para Angular
 npm run parity-check -w @feel-system/feel-angular    # la misma app en React y en Angular, comparadas
+npm run astro-check -w @feel-system/feel-astro      # lo mismo para Astro
+npm run parity-check -w @feel-system/feel-astro      # la misma app en React y en Astro, comparadas
 ```
 
 ### @feel-system/ui y Tailwind

@@ -50,7 +50,8 @@
 | S2 — base | hecho (2026-12-26) | paquete, CLI, tema, layouts, rutas, guardas, sesión, idioma y flags; las páginas llevan título y anclas, sin secciones. Golden `store-astro` |
 | N2 — login de Figma asistido | hecho (2026-12-26), falta la primera autorización real | `launch --figma` → `authorize` → `start`; probado en un sandbox con un servidor OAuth de prueba |
 | S3 — páginas | hecho (2026-12-26) | datos leídos en el servidor, secciones, formularios, modales, mocks y aceptación; `store` pasa 112 de 112 |
-| S4–S6, N3 | pendiente | |
+| S4 — puertas | hecho (2026-12-26) | `astro-check` en verde con `store` y las tres sondas; 78 pantallas iguales que en React |
+| S5, S6, N3 | pendiente | |
 
 ### Lo que midió S2
 - **Siete apps generadas** (las cuatro de la fixture, `shop` y dos sin `me`, `refresh` ni `signOut`): `astro check`, lint, tests y build en verde.
@@ -72,8 +73,19 @@
 - **Corregido en feel-core:** la prueba de un enlace de una página pública a una privada entraba sin sesión y fallaba en cualquier generador.
 
 ### Lo que queda para después
-- **S4:** `feel:check`, fidelidad con Figma (sus archivos aún no se emiten) y el presupuesto de JavaScript; `astro-check` y paridad con React.
-- **S5:** `build` ya nombra `/feel-generate-astro`, que todavía no existe.
+- **S5:** `build` ya nombra `/feel-generate-astro`, que todavía no existe; `feel:check` remite a `docs/feel/conventions/`, que llega con él.
+- **S6:** el grupo `astro` de `nets.js`. La paridad de Astro ya entra sola en el grupo `parity`.
+
+### Lo que midió S4
+- **Paridad con React a 1280, 768 y 390 px:** 78 pantallas de `store` y las tres sondas, iguales en píxeles, cajas y árbol de accesibilidad; la peor cambia un 0,06 %. Con una variante saboteada, la red falla.
+- **JavaScript por página:** de 86 a 149 kB gz en las cuatro apps. El límite es **175 kB**; una página puede pasarlo con un motivo en `accept/javascript-budget.exceptions.json`.
+- **Fidelidad:** probada con capturas de la propia app como frames: pasa intacta y falla en la sección que se quita. Falta verla con un frame real de Figma (N3).
+
+### Cómo quedaron las puertas (S4)
+- **`feel:check` es el de feel-react,** adaptado a `.astro` al generar (`scaffold/check.js`), con dos reglas propias: `request` (ninguna variable de módulo) e `islands` (ni `client:visible`, ni `media`, ni `only`). Un archivo de `src/pages/` que no salga del diseño es un error: sería una dirección de más.
+- **Compartido con Angular:** el reparto de la aceptación y la comparación con React (`feel-react/scripts/lib/`), y el plano de la regla `structure` (`feel-core`).
+- **Corregido en feel-core:** la puerta de fidelidad encendía las flags en `localStorage`; en una app servida habría medido la página equivocada.
+- **Las vistas sembradas se desbordan a 390 px** en algunas páginas de la fixture, igual que en React: lo ajusta el agente contra el diseño.
 
 ### Lo que hay que saber de N2
 - **La red de un sandbox solo se fija al crearlo.** Sin medir: si `--allow-network` suma a la política de la cuenta o la sustituye; por eso se pasan todos los dominios y se comprueban antes de preparar nada.

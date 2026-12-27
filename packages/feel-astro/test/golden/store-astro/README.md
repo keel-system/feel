@@ -7,8 +7,10 @@ Query, Zustand, React Hook Form + Zod and `@feel-system/ui` on Tailwind CSS 4.
 npm install
 npm run mocks                                    # the API of the contracts with example data, at http://localhost:4318
 npm run dev                                      # http://localhost:4321, against API_URL (by default, the mocks)
-npm run typecheck && npm run lint && npm test && npm run build
+npm run typecheck && npm run lint && npm run feel:check && npm test && npm run build
 npm run accept                                   # the acceptance derived from the spec, against the mocks
+npm run js:budget                                # the JavaScript each page downloads
+npm run design:fidelity                          # each page against its Figma frame, section by section
 API_URL=https://api.example.com npm start        # the built server; PORT and HOST choose where it listens
 ```
 
