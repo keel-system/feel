@@ -5,7 +5,7 @@
 //   - generated(): del generador. Llevan la cabecera @generated y se reescriben con --refresh.
 //   - seed():      del agente. Se escriben una vez y no se vuelven a tocar.
 
-import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
+import { camelCase, childRoutes, pascalCase } from '@feel-system/feel-core/gen';
 import { HEADER as sharedHeader, pageDir } from '@feel-system/feel-core/gen/code';
 export { apiFile, generated, literal, messagesFile, pageDir, rebrand, relativeImport, seed, str } from '@feel-system/feel-core/gen/code';
 
@@ -13,6 +13,13 @@ export const HEADER = (app, generator = 'feel-react') => sharedHeader(app, gener
 
 /** Ruta del DSL (/catalog/:id) a ruta de TanStack Router (/catalog/$id). */
 export const routerPath = (path) => path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, '$$$1');
+
+/**
+ * La página de `/` con subrutas (un modal o una pestaña con dirección): TanStack Router no encuentra las hijas de una ruta
+ * `path: '/'`, así que la suya va sin dirección (`id`) y `/` es una hija más.
+ */
+export const rootWithChildren = (page) => page.path === '/' && childRoutes(page).length > 0;
+export const rootRouteId = (page) => `page-${page.module}-${page.name}`;
 
 export const pageComponent = (page) => `${pascalCase(page.name)}Page`;
 export const pageFile = (page) => `${pageDir(page)}/${page.name}-page.tsx`;

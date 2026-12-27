@@ -123,3 +123,13 @@ test('web: las vistas toman el Link del router de la plataforma y conservan sus 
 test('web: los componentes y las secciones no dependen del router', () => {
   for (const file of [...web.commonFiles(model), ...web.sectionFiles()]) assert.doesNotMatch(file.content, /@tanstack\/react-router/, file.path);
 });
+
+test('la página de / con subrutas lleva una ruta sin dirección, y sus hijas cuelgan de ella', () => {
+  const { routeId, childRouteId } = shared.TANSTACK_ROUTER;
+  const home = (layout, route) => ({ path: '/', module: 'shop', name: 'home', layout, spec: { modals: route ? [{ id: 'm', route }] : [] } });
+  const main = { scope: 'app', name: 'main' };
+  assert.equal(routeId(home(main, 'product/:id')), '/layout-app-main/page-shop-home');
+  assert.equal(childRouteId(home(main, 'product/:id'), { segment: 'product/:id' }), '/layout-app-main/page-shop-home/product/$id');
+  assert.equal(routeId(home(null, 'cart')), '/page-shop-home');
+  assert.equal(routeId(home(main, null)), '/layout-app-main/', 'sin subrutas, su dirección de siempre');
+});

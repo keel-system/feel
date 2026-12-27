@@ -8,7 +8,7 @@
 // generador emite su archivo con la misma API.
 
 import { REACT_LOGIC } from './logic.js';
-import { layoutRouteId, routerPath } from './render.js';
+import { layoutRouteId, rootRouteId, rootWithChildren, routerPath } from './render.js';
 
 const WEB_STORAGE = {
   local: { expression: 'localStorage', from: null, kept: 'kept in localStorage between visits' },
@@ -20,7 +20,7 @@ const WEB_STORAGE = {
  * `useBlocker` (con la API de TanStack Router), cómo se escribe una ruta del DSL en un `to` y el id de la ruta de
  * una página y de una de sus subrutas (D5: modal con route, pestaña routed).
  */
-const pageRouteId = (page) => (page.layout ? `/${layoutRouteId(page.layout)}${routerPath(page.path)}` : routerPath(page.path));
+const pageRouteId = (page) => `${page.layout ? `/${layoutRouteId(page.layout)}` : ''}${rootWithChildren(page) ? `/${rootRouteId(page)}` : routerPath(page.path)}`;
 
 export const TANSTACK_ROUTER = {
   module: '@tanstack/react-router',

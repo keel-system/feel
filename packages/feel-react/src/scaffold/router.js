@@ -17,6 +17,8 @@ import {
   pageComponent,
   pageFile,
   relativeImport,
+  rootRouteId,
+  rootWithChildren,
   routeVar,
   routerPath,
   str
@@ -117,13 +119,15 @@ const indexRoute = createRoute({
     const enter = call ? `\n  onEnter: (${call.includes('match.') ? 'match' : ''}) => track(${call}),` : '';
     blocks.push(`const ${routeVar(page)} = createRoute({
   getParentRoute: () => ${parent},
-  path: ${str(routerPath(page.path))},${search}
+  ${rootWithChildren(page) ? `id: ${str(rootRouteId(page))}` : `path: ${str(routerPath(page.path))}`},${search}
   ${guard}${load}${enter}
   component: ${lazy(pageFile(page), pageComponent(page))},
 });`);
     // Subrutas (D5): un modal con route o una pestaña routed. Sin componente: la página ve si coinciden y pinta el
     // modal o la pestaña; heredan su guarda y sus search params.
-    const children = childRoutes(page).map((child) => {
+    // En `/`, la dirección de la propia página es otra hija (rootWithChildren).
+    const own = rootWithChildren(page) ? [{ id: 'own', kind: 'address', segment: '/' }] : [];
+    const children = [...own, ...childRoutes(page)].map((child) => {
       const name = `${routeVar(page)}${pascalCase(`${child.id}-${child.kind}`)}`;
       blocks.push(`const ${name} = createRoute({
   getParentRoute: () => ${routeVar(page)},
