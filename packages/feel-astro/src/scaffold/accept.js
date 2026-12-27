@@ -89,14 +89,14 @@ export default defineConfig({
     {
       command: 'node ${ACCEPT_DIR}/mock-server.mjs ${MOCKS_PORT}',
       port: ${MOCKS_PORT},
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
     {
       command: 'npx astro build --outDir dist-accept && node dist-accept/server/entry.mjs',
       port: ${ACCEPT_PORT},
       env: { PORT: '${ACCEPT_PORT}', HOST: 'localhost', API_URL: 'http://localhost:${MOCKS_PORT}'${model.media?.length ? ", FEEL_MEDIA: 'true'" : ''} },
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
   ],
 });

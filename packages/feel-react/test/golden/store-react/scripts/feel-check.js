@@ -407,6 +407,13 @@ if (exists('feel-generated.json')) {
   if (pending.length) console.warn(`! custom sections not drawn yet (${pending.length}): ${pending.join(', ')} — \`npm run feel:check -- --complete\` fails while they are.`);
 }
 
+// ── todos (a warning, never a failure) ──────────────────────────────────────────────────────
+// What the generator left to the views: an action whose description says what it does and still does nothing.
+const todos = sources
+  .filter((file) => !/\.gen\.[a-z]+$/.test(file))
+  .flatMap((file) => read(file).split('\n').flatMap((line, index) => (/TODO\(feel\)(?!: build it from common components)/.test(line) ? [`${file}:${index + 1}`] : [])));
+if (todos.length) console.warn(`! TODO(feel) left (${todos.length}): ${todos.join(', ')} — write what the spec describes; what it does not say is a design gap.`);
+
 // ── spec-texts (a warning; an error with --complete) ────────────────────────────────────────
 // The texts a section declares (`texts` of the spec) are what the design shows: a view that reads none of them forgot one.
 const missing = unshown.filter(({ file }) => complete && (!completeModule || moduleOf(file) === completeModule));

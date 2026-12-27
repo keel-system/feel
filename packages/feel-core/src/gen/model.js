@@ -610,6 +610,8 @@ export function buildAppModel({ root, appDir }) {
             module: m.name,
             name: p.name,
             file: p.file,
+            // Los fragmentos que usa: su spec también está en esos archivos.
+            fragments: (p.fragmentsUsed ?? []).map((name) => loaded.fragments.find((f) => f.name === name)?.file).filter(Boolean),
             title: page.title ?? null,
             route,
             path: fullRoute(data.basePath, route),

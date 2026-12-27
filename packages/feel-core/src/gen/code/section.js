@@ -625,6 +625,8 @@ export function sectionLogic(ctx, entry, imports) {
       else lines.push('// TODO(feel): the contract returns no page count: next stays enabled while the page has rows.', 'hasNext: rows.length > 0');
       // Cuántos registros hay en todas las páginas, si la respuesta lo dice: lo que lee un «1-12 de 35».
       if (read?.collection.count) lines.push(`total: data${prop(read.collection.count)}`);
+      // Cuántas caben en una página: con la última a medias, «25-35 de 35» no sale de contar las filas.
+      if (paging.pageSize) lines.push(`pageSize: ${paging.pageSize}`);
       lines.push(`onPageChange: (page: number) => {\n${I}    void navigateSearch({ search: (prev) => ({ ...prev, ${pageKey(section)}: page }) });\n${I}  }`);
       ret.push(`pagination: {\n${lines.map((l) => `${I}  ${l}${l.startsWith('//') ? '' : ','}`).join('\n')}\n${I}}`);
     }

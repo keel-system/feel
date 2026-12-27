@@ -72,7 +72,7 @@ test('payload del agente: skill por app, agentes, skills y contexto en cada harn
   const skill = read('.claude/skills/feel-generate-expo/SKILL.md');
   assert.match(skill, /^---\nname: feel-generate-expo\n/);
   assert.match(skill, /in this order: `shell` → `module storefront` → `module catalog` → `module admin` → `module auth`/);
-  assert.match(skill, /\| `module catalog` \| `page catalog\/product-list` \| `\.\.\/\.\.\/specs\/store\/modules\/catalog\/pages\/product-list\.page\.feel\.yaml` \| `src\/modules\/catalog\/pages\/product-list\/product-list-screen\.tsx` \| `src\/modules\/catalog\/pages\/product-list\/use-product-list\.gen\.ts` \| https:\/\/www\.figma\.com\/design\/fixture\/store\?node-id=3-1 \|/);
+  assert.match(skill, /\| `module catalog` \| `page catalog\/product-list` \| `\.\.\/\.\.\/specs\/store\/modules\/catalog\/pages\/product-list\.page\.feel\.yaml`, `\.\.\/\.\.\/specs\/store\/fragments\/product-fields\.fragment\.feel\.yaml` \| `src\/modules\/catalog\/pages\/product-list\/product-list-screen\.tsx` \| `src\/modules\/catalog\/pages\/product-list\/use-product-list\.gen\.ts` \| https:\/\/www\.figma\.com\/design\/fixture\/store\?node-id=3-1 \|/);
   // El layout en drawer lo viste el menú (del agente); el de pila, solo el tema.
   assert.match(skill, /\| `shell` \| `layout app\/main` \(drawer\) \| .* \| `src\/common\/navigation\/navigation-menu\.tsx` \| `src\/app\/\(main\)\/_layout\.tsx` \|/);
   assert.match(skill, /\| `module admin` \| `layout admin\/admin-shell` \(stack\) \| .* \| — \(generated navigator: theme only\) \|/);

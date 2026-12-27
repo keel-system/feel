@@ -47,6 +47,9 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 7. **Logic stays generated.** Screens do not fetch, validate, navigate after submit or show toasts on their own:
    they call the section hooks. No server data in Zustand, no URL state in `useState`, no `useEffect` syncing one
    state into another, no new package with native code.
+   The exception is a `kind: custom` action (and what the `notes` ask of a view): the generator gives no logic for it, so
+   the view writes it, changing client state only through the `update` of its generated store. One whose `description` says
+   what it does and is left without effect, or `disabled`, is `blocking`.
 8. **Texts.** No user-visible literal in JSX; everything from `messages`.
 9. **Accessibility.** Every pressable has a role and a name; icon-only buttons an `aria-label`; images `alt` or
    hidden; touch targets of at least 44 pt (`h-11`) for primary actions. The accessibility contract of

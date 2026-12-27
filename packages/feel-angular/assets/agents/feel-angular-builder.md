@@ -127,6 +127,14 @@ variant over changing an existing one; when you must change one, check the other
 - Never edit `*.gen.*`, `src/api/**`, `accept/**` (but the exceptions of your module), stores or `feel-generated.json`. If the
   generated logic is wrong or something is missing in the spec, report it in `designGaps`: the designer fixes
   the spec.
+- **Every `kind: custom` action works.** The generator only gives its label and leaves `TODO(feel)` with its `description`:
+  that behavior is **yours to write**, in the view, and it is not «logic the view must not own». Change client state only
+  through the generated store of the `state` (its `update`), read it back to draw its result (a filled
+  heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
+  not say what it does; then draw it `disabled`, never live and inert.
+- **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
+  or somebody left a server: stop it by its PID. Never `pkill -f <pattern>`: the pattern is in your own command line, and it kills
+  your shell before the server.
 - Modern Angular only: standalone components, `input()`/`output()`/`model()`, `computed`, `@if`/`@for`, `inject()`, `OnPush`.
   No NgModules, decorators for inputs, `*ngIf`, zone.js, or `effect()` to copy one state into another. Accessible markup (labels, alt, aria for icon buttons).
 - **Every modal opens.** A modal that no `kind: open` action opens and has no `route` is opened by what its

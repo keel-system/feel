@@ -44,6 +44,9 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
 5. **Logic stays generated.** Views do not fetch, validate, navigate after submit or show toasts on their
    own: they call the section hooks. No server data in Zustand, no URL state in `useState`, no
    `useEffect` syncing one state into another.
+   The exception is a `kind: custom` action (and what the `notes` ask of a view): the generator gives no logic for it, so
+   the view writes it, changing client state only through the `update` of its generated store. One whose `description` says
+   what it does and is left without effect, or `disabled`, is `blocking`.
 6. **Texts.** No user-visible literal in JSX; everything from `messages`.
 7. **Accessibility.** Labels, `alt`, `aria-label` on icon-only buttons, headings in order, focus visible,
    interactive elements are buttons or links (not `div onClick`).

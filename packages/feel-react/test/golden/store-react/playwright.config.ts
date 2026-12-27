@@ -22,14 +22,14 @@ export default defineConfig({
     {
       command: 'node accept/mock-server.mjs 4318',
       port: 4318,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
     {
       command: 'npx vite build --outDir dist-accept --emptyOutDir && npx vite preview --outDir dist-accept --port 4317 --strictPort',
       url: 'http://localhost:4317',
       env: { VITE_API_BASE_URL: 'http://localhost:4318', VITE_API_MOCKS: 'false' },
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
   ],
 });

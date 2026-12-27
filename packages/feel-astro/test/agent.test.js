@@ -39,6 +39,8 @@ test('skill de la app, agentes, skills de la pila y contexto en cada harness; la
 test('la orquestación: cada página con su marco y sus bloques, y el límite de JavaScript entre las puertas', () => {
   const skill = read('.claude/skills/feel-generate-astro/SKILL.md');
   assert.match(skill, /`page catalog\/product-list` .*product-list-page\.astro`, `[^`]*product-list-blocks\.tsx` \| `[^`]*use-product-list\.gen\.ts`/);
+  // El spec de una página también está en los fragmentos que usa (F26).
+  assert.match(skill, /product-list\.page\.feel\.yaml`, `[^`]*fragments\/product-fields\.fragment\.feel\.yaml`/);
   assert.match(skill, /in this order: `shell` → /);
   assert.equal(skill.match(/npm run js:budget/g).length, 2, 'en cada unidad y al final');
   assert.match(skill, /A page over its JavaScript budget \| the unit/);

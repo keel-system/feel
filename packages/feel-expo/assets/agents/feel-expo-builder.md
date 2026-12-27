@@ -92,6 +92,14 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
 - Never edit `src/app/**`, `*.gen.*`, `src/api/**`, `accept/**`, `.maestro/**`, stores, `app.config.ts` or
   `feel-generated.json`. If the generated logic is wrong or something is missing in the spec, report it in
   `designGaps`: the designer fixes the spec.
+- **Every `kind: custom` action works.** The generator only gives its label and leaves `TODO(feel)` with its `description`:
+  that behavior is **yours to write**, in the view, and it is not «logic the view must not own». Change client state only
+  through the generated store of the `state` (`use<Id>Store.getState().update(…)`), read it back to draw its result (a filled
+  heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
+  not say what it does; then draw it `disabled`, never live and inert.
+- **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
+  or somebody left a server: stop it by its PID. Never `pkill -f <pattern>`: the pattern is in your own command line, and it kills
+  your shell before the server.
 - Never add a package with native code (`npx expo install …`): it needs a new build on every phone. If the design
   needs one, it is a `blockers` entry for the user.
 - No `useMemo`/`useCallback`/`memo` (React Compiler).

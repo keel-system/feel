@@ -360,6 +360,11 @@ test('el total de registros: el del ejemplo, hasta que algo cambia cuántos hay'
   const state = createMockState(data);
   const total = () => mockRespond(state, { method: 'GET', pathname: '/products', query: {} }).body.total;
   assert.equal(total(), 35);
+  // Y tantas páginas como registros dice tener, con filas en todas (tienda, 2026-12-26: 35 registros y una página).
+  const page = (query) => mockRespond(state, { method: 'GET', pathname: '/products', query }).body;
+  const size = page({}).items.length;
+  assert.equal(page({}).totalPages, Math.ceil(35 / size));
+  assert.equal(page({ page: String(Math.ceil(35 / size)) }).items.length, 35 % size || size);
   state.scenarios.set('GET /products', { empty: true });
   assert.equal(total(), 0);
   assert.equal(collectionOf({ items: [], totalElements: 35, totalPages: 3 }).count, 'totalElements');

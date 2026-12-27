@@ -84,13 +84,13 @@ export default defineConfig({
     {
       command: 'node ${ACCEPT_DIR}/mock-server.mjs ${MOCKS_PORT}',
       port: ${MOCKS_PORT},
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
     {
       command: 'npx ng serve --configuration accept',
       url: 'http://localhost:${ACCEPT_PORT}',
       timeout: 180_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
   ],
 });

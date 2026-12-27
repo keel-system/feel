@@ -666,6 +666,8 @@ export interface PaginationProps extends PaginationVariants {
   hasNext?: boolean;
   /** Records in all the pages, when the operation returns it: what a "1-12 of 35" reads. */
   total?: number;
+  /** Records per page: the range shown is (page - 1) * pageSize + 1 to min(page * pageSize, total). */
+  pageSize?: number;
   onPageChange: (page: number) => void;
 }
 

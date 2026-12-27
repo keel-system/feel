@@ -81,7 +81,7 @@ function unitsTable(model) {
     for (const page of unit.pages) {
       const customs = page.sections.filter((s) => s.type === 'custom').map((s) => `custom ${code(s.id)}`);
       rows.push(
-        `| ${code(unit.id)} | ${code(`page ${page.id}`)} | ${code(specPath(model, page.file))} | ${code(pageFile(page))} | ${code(pageLogicFile(page))}${customs.length ? `, ${customs.join(', ')}` : ''} | ${figmaOf(page.spec.reference)} |`
+        `| ${code(unit.id)} | ${code(`page ${page.id}`)} | ${[page.file, ...page.fragments].map((file) => code(specPath(model, file))).join(', ')} | ${code(pageFile(page))} | ${code(pageLogicFile(page))}${customs.length ? `, ${customs.join(', ')}` : ''} | ${figmaOf(page.spec.reference)} |`
       );
     }
   }
@@ -161,7 +161,9 @@ ${unitsTable(model)}
       \`\`\`
 
       (the shell has no pages: lint and plain \`feel:check\` only; a module split into batches takes \`--complete\` in its
-      last one). \`--complete\` fails while a \`custom\` section of the module is still its stub.
+      last one). \`--complete\` fails while a \`custom\` section of the module is still its stub, and lists the \`TODO(feel)\` left
+      in the views: an action whose \`description\` in the spec says what it does goes back to its builder.
+      Never run a gate while an agent works: they share the ports and the mock data.
       The acceptance is the oracle of the functionality:
       it is generated from the spec, never written by the builder. Arbitrate each failure:
 

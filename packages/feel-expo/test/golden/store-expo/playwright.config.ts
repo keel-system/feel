@@ -24,14 +24,14 @@ export default defineConfig({
     {
       command: 'node accept/mock-server.mjs 4318',
       port: 4318,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
     {
       command: 'npx expo export -p web --output-dir dist-accept && node accept/web-server.mjs dist-accept 4317',
       url: 'http://localhost:4317',
       env: { EXPO_PUBLIC_API_BASE_URL: 'http://localhost:4318', EXPO_PUBLIC_API_MOCKS: 'false' },
       timeout: 300_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
   ],
 });

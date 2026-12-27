@@ -158,6 +158,11 @@ function paged(rows, paging, query) {
   return { rows: rows.slice(start, start + size), next: start + size < rows.length ? String(start + size) : null, pages: Math.max(1, Math.ceil(rows.length / size)) };
 }
 
+const TOTAL_KEYS = ['total', 'totalItems', 'totalElements', 'totalCount', 'count'];
+
+/** Cuántos registros dice tener el ejemplo de una colección en un sobre; 0 si no lo dice. */
+const declaredTotal = (sample, at) => (at === null ? 0 : TOTAL_KEYS.map((key) => sample?.[key]).find((value) => typeof value === 'number') ?? 0);
+
 /** Respuesta a una petición, sin red: la usan el servidor y el generador de las pruebas (sus expectativas). */
 export function mockRespond(state, { method, pathname, query = {}, body = null }) {
   const verb = method.toUpperCase();
@@ -203,14 +208,17 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
     // Con un ejemplo para estos parámetros, sus filas; si no, las de la colección (con lo creado y lo borrado).
     const rows = variant ? ((at ? sample?.[at] : sample) ?? []) : clone(own.rows);
     const found = scenario?.empty ? [] : queried(rows, op.query, query);
-    const page = paged(found, op.query?.page, query);
+    const shown = ((at ? sample?.[at] : sample) ?? []).length;
+    // Sin filtros ni cambios, tantas páginas como dice el ejemplo (35 registros aunque traiga 12): sus filas se repiten.
+    const declared = found.length === shown && !op.query?.page?.cursor ? declaredTotal(sample, at) : 0;
+    const page = paged(declared > shown && shown ? Array.from({ length: declared }, (_, i) => found[i % shown]) : found, op.query?.page, query);
     if (at === null) return json(status, page.rows);
     const out = { ...sample, [at]: page.rows };
     if (op.query?.page?.cursor) setPath(out, op.query.page.cursor, page.next);
     else if (op.query?.page) for (const key of ['totalPages', 'pageCount', 'pages']) if (typeof out[key] === 'number') out[key] = page.pages;
     // Cuántos registros hay: lo que dice el ejemplo (35, aunque traiga 12) hasta que un filtro, un alta o una baja lo cambia.
-    if (found.length !== ((at ? sample?.[at] : sample) ?? []).length) {
-      for (const key of ['total', 'totalItems', 'totalElements', 'totalCount', 'count']) if (typeof out[key] === 'number') out[key] = found.length;
+    if (found.length !== shown) {
+      for (const key of TOTAL_KEYS) if (typeof out[key] === 'number') out[key] = found.length;
     }
     return json(status, out);
   }

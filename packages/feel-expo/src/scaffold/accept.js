@@ -212,14 +212,14 @@ export default defineConfig({
     {
       command: 'node ${ACCEPT_DIR}/mock-server.mjs ${MOCKS_PORT}',
       port: ${MOCKS_PORT},
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
     {
       command: 'npx expo export -p web --output-dir ${ACCEPT_DIST} && node ${ACCEPT_DIR}/web-server.mjs ${ACCEPT_DIST} ${ACCEPT_PORT}',
       url: 'http://localhost:${ACCEPT_PORT}',
       env: { EXPO_PUBLIC_API_BASE_URL: 'http://localhost:${MOCKS_PORT}', EXPO_PUBLIC_API_MOCKS: 'false' },
       timeout: 300_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false, // a server left running answers with an older build
     },
   ],
 });
