@@ -46,13 +46,14 @@
 |---|---|---|
 | S0 — prueba técnica | hecho (2026-12-26) | `store` con sus hooks y vistas intactos sobre Astro 7.5.3 y Node 22.23.4 |
 | S1 — compartir | hecho (2026-12-26) | `feel-react/web`, el `Link` de las vistas por plataforma y la opción `served` de la aceptación; goldens sin cambios |
-| N1 — corridas de cualquier generador | hecho (2026-12-26) | `--generator` en `cloud-runs.js` y `local-run.js`; probado con tests, aún sin una corrida real |
+| N1 — corridas de cualquier generador | hecho (2026-12-26) | `--generator` en `cloud-runs.js` y `local-run.js`; usado en la primera corrida de N3 |
 | S2 — base | hecho (2026-12-26) | paquete, CLI, tema, layouts, rutas, guardas, sesión, idioma y flags; las páginas llevan título y anclas, sin secciones. Golden `store-astro` |
-| N2 — login de Figma asistido | hecho (2026-12-26), falta la primera autorización real | `launch --figma` → `authorize` → `start`; probado en un sandbox con un servidor OAuth de prueba |
+| N2 — login de Figma asistido | hecho (2026-12-26) | `launch --figma` → `authorize` → `start`; usado con Figma real en la primera corrida de N3 |
 | S3 — páginas | hecho (2026-12-26) | datos leídos en el servidor, secciones, formularios, modales, mocks y aceptación; `store` pasa 112 de 112 |
 | S4 — puertas | hecho (2026-12-26) | `astro-check` en verde con `store` y las tres sondas; 78 pantallas iguales que en React |
-| S5 — agente y visor | hecho (2026-12-26) | payload completo en los dos harnesses; sin probar con una corrida real de agente (N3) |
-| S6, N3 | pendiente | |
+| S5 — agente y visor | hecho (2026-12-26) | payload completo en los dos harnesses; usado en la primera corrida de N3 |
+| N3 — evaluación | en curso: 1 de 8 corridas | `tienda` en Astro: puertas en verde y 11 huecos, 6 corregidos ([registro](docs/corridas/2026-12-26-tienda-astro.md)). Faltan F29–F33, repetirla y la comparación con React y Angular |
+| S6 | pendiente | |
 
 ### Lo que midió S2
 - **Siete apps generadas** (las cuatro de la fixture, `shop` y dos sin `me`, `refresh` ni `signOut`): `astro check`, lint, tests y build en verde.
@@ -96,8 +97,8 @@
 - **Las vistas sembradas se desbordan a 390 px** en algunas páginas de la fixture, igual que en React: lo ajusta el agente contra el diseño.
 
 ### Lo que hay que saber de N2
-- **La red de un sandbox solo se fija al crearlo.** Sin medir: si `--allow-network` suma a la política de la cuenta o la sustituye; por eso se pasan todos los dominios y se comprueban antes de preparar nada.
-- **Los conectores de claude.ai de la cuenta** (Google Drive, entre otros) aparecían conectados en el sandbox, con el agente sin pedir permisos. Se apagan al lanzarlo (`ENABLE_CLAUDEAI_MCP_SERVERS=false`); falta verlo en una corrida real.
+- **La red de un sandbox solo se fija al crearlo.** Se pasan todos los dominios de la cuenta más los de Figma y se comprueban antes de preparar nada; así funcionó en la primera corrida.
+- **Los conectores de claude.ai de la cuenta** (Google Drive, entre otros) aparecían conectados en el sandbox, con el agente sin pedir permisos. Se apagan al lanzarlo (`ENABLE_CLAUDEAI_MCP_SERVERS=false`): en la primera corrida solo estaba `figma`.
 - **Si se agota la cuota,** el sandbox se detiene con la sesión de Figma abierta para poder seguir; `remove` la cierra.
 
 ### Lo que midió S0
