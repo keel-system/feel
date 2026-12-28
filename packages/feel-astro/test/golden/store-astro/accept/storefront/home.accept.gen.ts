@@ -112,6 +112,34 @@ test.describe("storefront/home", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
   });
 
+  test("atrás y adelante entre esta página y «catalog/product-list»", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await action(page, "Ver catálogo").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(page.getByRole('heading', { level: 1, name: "Productos" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect(page.getByRole('heading', { level: 1, name: "Bienvenido" })).toBeVisible();
+    await expect(page.getByText("Todo lo que necesitas para tu escritorio.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(action(page, "Ver catálogo")).toBeVisible();
+    await expect(page.getByText("En cifras", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Productos", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Categorías", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Destacados", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Opiniones recientes", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Author 1", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Sobre nosotros", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Una tienda de prueba para el generador.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page).toHaveTitle("Bienvenido · Store");
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(page.getByRole('heading', { level: 1, name: "Productos" })).toBeVisible();
+  });
+
   test("«Ver» navega", async ({ page }) => {
     await page.goto("/");
     await ready(page);

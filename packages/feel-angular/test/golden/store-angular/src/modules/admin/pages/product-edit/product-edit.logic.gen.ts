@@ -10,6 +10,7 @@ import { fillTemplate, syncPageHead } from '../../../../common/lib/document';
 import { injectForm } from '../../../../common/lib/form';
 import { dateRange, number, optional, text } from '../../../../common/lib/form-schema';
 import { injectLink, injectNavigate, injectPageRoute } from '../../../../common/lib/navigation';
+import { once } from '../../../../common/lib/once';
 import { fieldValue, textOf, valueOr } from '../../../../common/lib/record';
 import { sectionLoad } from '../../../../common/lib/section-load';
 import { guardUnsaved } from '../../../../common/lib/unsaved';
@@ -123,16 +124,18 @@ export function injectProductFormSection() {
       ] as const,
       pending: mutation.isPending(),
       submit: async (values: z.output<ReturnType<typeof productFormSchema>>) => {
-        setAlert(null);
-        try {
-          await mutation.mutateAsync({ params: { path: { id: params.id } }, body: values });
-        } catch {
-          setAlert(texts.productForm.on.error.alert);
-          return;
-        }
-        form.reset();
-        toasts.show(texts.productForm.on.success.toast);
-        await navigate({ to: '/admin' });
+        await once('admin/product-edit/product-form', async () => {
+          setAlert(null);
+          try {
+            await mutation.mutateAsync({ params: { path: { id: params.id } }, body: values });
+          } catch {
+            setAlert(texts.productForm.on.error.alert);
+            return;
+          }
+          form.reset();
+          toasts.show(texts.productForm.on.success.toast);
+          await navigate({ to: '/admin' });
+        });
       },
       alert,
       actions: {

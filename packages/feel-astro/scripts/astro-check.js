@@ -60,7 +60,9 @@ async function checkAcceptance(app) {
   const { passed, failed, out } = await runShards(app, { dist, count: shards, serve });
   // Los casos que solo pasan cuando el agente completa los TODO(feel) de una sonda son del diseño: la lista es la de feel-react.
   // Falla uno que no está y también uno de la lista que ya pasa.
-  const known = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', 'feel-react', 'test', 'probes.accept-known.json'), 'utf8'))[appName] ?? [];
+  const known = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', 'feel-react', 'test', 'probes.accept-known.json'), 'utf8'))[appName]
+    // Su página llega ya con los datos: ese caso no existe en Astro (acceptance.js, `web: 'client'`).
+    ?.filter((title) => !title.endsWith('mientras el servidor tarda dice que está cargando')) ?? [];
   const unexpected = failed.filter((title) => !known.includes(title));
   const fixed = known.filter((title) => !failed.includes(title));
   report.measures.acceptance = { passed, failed: failed.length, known: known.length };

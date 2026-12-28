@@ -79,6 +79,18 @@ test.describe("admin/dashboard", () => {
     await expect(toast(page, "Tu sesión ha caducado; vuelve a entrar.")).toBeVisible();
   });
 
+  test("mientras el servidor tarda dice que está cargando", async ({ page }) => {
+    await mocks.scenario({"operation":"GET /stats","delay":3000});
+    await signIn(page, ["admin"]);
+    await page.goto("/admin", { waitUntil: 'commit' });
+    await expect(page.getByRole('status').or(page.locator('[aria-busy="true"]')).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: "Panel" })).toBeVisible();
+    await expect(page.getByText("Productos", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Ingresos", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Ventas por mes", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page).toHaveTitle("Panel · Store");
+  });
+
   test("«kpis» se vuelve a pedir cada 1m", async ({ page }) => {
     await signIn(page, ["admin"]);
     await page.clock.install();

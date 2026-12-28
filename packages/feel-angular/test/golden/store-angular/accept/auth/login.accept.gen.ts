@@ -29,6 +29,30 @@ test.describe("auth/login", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
   });
 
+  test("«sign-in» se envía con Intro", async ({ page }) => {
+    await mocks.session({"roles":["admin"],"permissions":[]});
+    await page.goto("/auth/login");
+    await ready(page);
+    await field(page, "Email").fill("prueba@example.com");
+    await field(page, "Contraseña").fill("Prueba password");
+    await field(page, "Contraseña").press('Enter');
+    await expect(toast(page, "Bienvenido")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+  });
+
+  test("tras entrar, recargar conserva la sesión", async ({ page }) => {
+    await mocks.session({"roles":["admin"],"permissions":[]});
+    await page.goto("/auth/login");
+    await ready(page);
+    await field(page, "Email").fill("prueba@example.com");
+    await field(page, "Contraseña").fill("Prueba password");
+    await action(page, "Entrar").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await page.reload();
+    await ready(page);
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+  });
+
   test("«sign-in» vuelve a la página de ?redirect", async ({ page }) => {
     await mocks.session({"roles":["admin"],"permissions":[]});
     await page.goto("/auth/login?redirect=%2Fadmin");
@@ -54,6 +78,7 @@ test.describe("auth/login", () => {
     await ready(page);
     await action(page, "Entrar").click();
     await expect(field(page, "Email")).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, "Email")).toBeFocused();
   });
 
   test("está armada como el plano", async ({ page }) => {

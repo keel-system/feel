@@ -16,6 +16,7 @@ import { usePageHead } from '../../../../common/lib/document';
 import { downloadFile } from '../../../../common/lib/download';
 import { reportError } from '../../../../common/lib/errors.gen';
 import { dateRange, number, text } from '../../../../common/lib/form-schema';
+import { once } from '../../../../common/lib/once';
 import { changeRows, withoutRow } from '../../../../common/lib/optimistic';
 import { useRealtime } from '../../../../common/lib/realtime';
 import { fieldValue, textOf } from '../../../../common/lib/record';
@@ -145,16 +146,18 @@ export function useProductsSection() {
         pending: deleteProduct.isPending,
         run: async (row: (typeof rows)[number]) => {
           if (!(await confirm(texts.products.rowActions.deleteProduct.confirm, 'error'))) return;
-          const undo = await changeRows(queryClient, [...catalogKeys.all, 'listProducts'], '', withoutRow('id', String(row.id)));
-          try {
-            await deleteProduct.mutateAsync({ params: { path: { id: String(row.id) } } });
-          } catch (error) {
-            undo();
-            reportError(error);
-            return;
-          }
-          await reload(queryClient);
-          useToastStore.getState().show(texts.products.rowActions.deleteProduct.success.toast);
+          await once('catalog/product-list/products/deleteProduct', async () => {
+            const undo = await changeRows(queryClient, [...catalogKeys.all, 'listProducts'], '', withoutRow('id', String(row.id)));
+            try {
+              await deleteProduct.mutateAsync({ params: { path: { id: String(row.id) } } });
+            } catch (error) {
+              undo();
+              reportError(error);
+              return;
+            }
+            await reload(queryClient);
+            useToastStore.getState().show(texts.products.rowActions.deleteProduct.success.toast);
+          });
         },
       },
     },
@@ -164,15 +167,17 @@ export function useProductsSection() {
         pending: archiveProducts.isPending,
         run: async () => {
           if (!(await confirm(texts.products.bulkActions.archiveProducts.confirm))) return;
-          try {
-            await archiveProducts.mutateAsync({ body: { ids: selected } });
-          } catch (error) {
-            reportError(error);
-            return;
-          }
-          setSelected([]);
-          await reload(queryClient);
-          useToastStore.getState().show(texts.products.bulkActions.archiveProducts.success.toast);
+          await once('catalog/product-list/products/archiveProducts', async () => {
+            try {
+              await archiveProducts.mutateAsync({ body: { ids: selected } });
+            } catch (error) {
+              reportError(error);
+              return;
+            }
+            setSelected([]);
+            await reload(queryClient);
+            useToastStore.getState().show(texts.products.bulkActions.archiveProducts.success.toast);
+          });
         },
       },
     },
@@ -213,16 +218,18 @@ export function useQuickFormSection(options: { close: () => void }) {
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof quickFormSchema>) => {
-      setAlert(null);
-      try {
-        await mutation.mutateAsync({ body: values });
-      } catch {
-        setAlert(texts.quickForm.on.error.alert);
-        return;
-      }
-      await reload(queryClient);
-      useToastStore.getState().show(texts.quickForm.on.success.toast);
-      options.close();
+      await once('catalog/product-list/quick-form', async () => {
+        setAlert(null);
+        try {
+          await mutation.mutateAsync({ body: values });
+        } catch {
+          setAlert(texts.quickForm.on.error.alert);
+          return;
+        }
+        await reload(queryClient);
+        useToastStore.getState().show(texts.quickForm.on.success.toast);
+        options.close();
+      });
     },
     alert,
     actions: {

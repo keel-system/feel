@@ -529,7 +529,7 @@ test('maestro: un flujo por caso traducible, con el servidor de mocks por script
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
   const { files, skipped } = maestroFlows(model, { appId: 'com.example.shop', link: (p) => `shop://${p.slice(1)}`, labels: { next: 'Next', confirm: 'OK' }, header: '# gen\n' });
   const flows = files.filter((f) => /^\.maestro\/[^/]+\/[^/]+\/\d\d-.+\.yaml$/.test(f.path));
-  const total = acceptancePlan(model).flatMap((p) => p.cases).length;
+  const total = acceptancePlan(model).flatMap((p) => p.cases.filter((c) => !c.web)).length;
   assert.equal(flows.length + skipped.length, total, 'cada caso es un flujo o se dice por qué no');
   for (const flow of flows) {
     const docs = parseAllDocuments(flow.content);

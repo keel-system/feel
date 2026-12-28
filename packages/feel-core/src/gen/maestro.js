@@ -101,7 +101,7 @@ function stepCommands(step, { link, labels }) {
  */
 function loginSteps(model, plans) {
   const login = model.routing.login ? plans.find((plan) => plan.page === model.routing.login) : null;
-  const sent = login?.cases.find((c) => !c.signIn && !c.mocks.length && c.steps.some((s) => s.fill) && c.steps.some((s) => s.press));
+  const sent = login?.cases.find((c) => !c.web && !c.signIn && !c.mocks.length && c.steps.some((s) => s.fill) && c.steps.some((s) => s.press));
   if (!sent) return null;
   const last = sent.steps.findLastIndex((s) => s.press);
   return sent.steps.slice(0, last + 1);
@@ -120,7 +120,7 @@ function caseFlow(c, ctx) {
       for (const step of ctx.login) lines.push(...stepCommands(step, ctx));
       lines.push('- waitForAnimationToEnd');
     }
-    for (const step of c.steps) lines.push(...stepCommands(step, ctx));
+    for (const step of c.steps.filter((s) => !s.web)) lines.push(...stepCommands(step, ctx));
     return { lines };
   } catch (error) {
     if (error instanceof Untranslatable) return { skipped: error.message };
@@ -159,7 +159,7 @@ export function maestroFlows(model, { appId, link, labels = {}, header = '' }) {
   const skipped = [];
   for (const plan of plans) {
     let n = 0;
-    for (const c of plan.cases) {
+    for (const c of plan.cases.filter((x) => !x.web)) {
       const flow = caseFlow(c, ctx);
       if (flow.skipped) {
         skipped.push({ page: plan.page, case: c.title, why: flow.skipped });

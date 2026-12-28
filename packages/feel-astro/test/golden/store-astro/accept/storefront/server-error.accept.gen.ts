@@ -25,6 +25,25 @@ test.describe("storefront/server-error", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   });
 
+  test("atrás y adelante entre esta página y «storefront/home»", async ({ page }) => {
+    await page.goto("/error");
+    await ready(page);
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await action(page, "Ir al inicio").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect(page.getByRole('heading', { level: 1, name: "Bienvenido" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/error");
+    await expect(page.getByRole('heading', { level: 1, name: "Algo falló" })).toBeVisible();
+    await expect(page.getByText("Vuelve a intentarlo en unos minutos.", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(action(page, "Ir al inicio")).toBeVisible();
+    await expect(page).toHaveTitle("Algo falló · Store");
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    await expect(page.getByRole('heading', { level: 1, name: "Bienvenido" })).toBeVisible();
+  });
+
   test("está armada como el plano", async ({ page }) => {
     await page.goto("/error");
     await ready(page);

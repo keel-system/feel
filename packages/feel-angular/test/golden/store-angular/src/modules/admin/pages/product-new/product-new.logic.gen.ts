@@ -9,6 +9,7 @@ import { syncPageHead } from '../../../../common/lib/document';
 import { injectForm } from '../../../../common/lib/form';
 import { number, optional, remoteValid, text } from '../../../../common/lib/form-schema';
 import { injectLink, injectNavigate, injectPageRoute } from '../../../../common/lib/navigation';
+import { once } from '../../../../common/lib/once';
 import { fieldValue, textOf } from '../../../../common/lib/record';
 import { sectionLoad } from '../../../../common/lib/section-load';
 import { guardUnsaved } from '../../../../common/lib/unsaved';
@@ -94,16 +95,18 @@ export function injectNewProductSection() {
       },
       pending: mutation.isPending(),
       submit: async (values: z.output<ReturnType<typeof newProductSchema>>) => {
-        setAlert(null);
-        try {
-          await mutation.mutateAsync({ body: values });
-        } catch {
-          setAlert(texts.newProduct.on.error.alert);
-          return;
-        }
-        form.reset();
-        toasts.show(texts.newProduct.on.success.toast);
-        await navigate({ to: '/admin' });
+        await once('admin/product-new/new-product', async () => {
+          setAlert(null);
+          try {
+            await mutation.mutateAsync({ body: values });
+          } catch {
+            setAlert(texts.newProduct.on.error.alert);
+            return;
+          }
+          form.reset();
+          toasts.show(texts.newProduct.on.success.toast);
+          await navigate({ to: '/admin' });
+        });
       },
       alert,
       actions: {

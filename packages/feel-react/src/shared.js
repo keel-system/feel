@@ -26,7 +26,7 @@ export { CLIENT_STATE_FILE, stateFiles, stateHookName, stateStoreFile } from './
 export { CONDITIONS_FILE, conditionsFile } from './scaffold/conditions.js';
 export { PAGING_FILE, infiniteQueryName, pagingLibFile } from './scaffold/paging.js';
 export { OPTIMISTIC_FILE, optimisticLibFile } from './scaffold/live.js';
-export { RECORD_FILE, commonInfrastructure, recordLibFile } from './scaffold/common.js';
+export { RECORD_FILE, commonInfrastructure, onceLibFile, recordLibFile } from './scaffold/common.js';
 export { commonMessagesContent, commonTexts } from './scaffold/i18n.js';
 export { AUTH_FILE, SIGN_OUT_FILE, authLibFile, authOf, signedOutPath } from './scaffold/auth.js';
 export { ERRORS_FILE, errorsLib, reportsErrors } from './scaffold/errors.js';

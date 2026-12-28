@@ -134,7 +134,10 @@ export function injectForm<Values extends object, Schema extends z.ZodType>({
 
   const field = <T>(name: string): FieldTree<T> => at<FieldTree<T>>(tree, name);
   const focusFirst = (issues: readonly z.core.$ZodIssue[]) => {
-    const first = issues[0];
+    // In the order of the form: a rule the server checks comes last, wherever its field is.
+    const order = untracked(() => leavesOf(model()));
+    const place = ({ path }: z.core.$ZodIssue) => order.indexOf(path.filter((key) => typeof key !== 'number').join('.'));
+    const first = [...issues].sort((a, b) => place(a) - place(b))[0];
     if (first?.path.length) field(first.path.join('.'))?.()?.focusBoundControl();
   };
   const check = () => input.safeParseAsync(untracked(model));

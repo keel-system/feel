@@ -10,6 +10,7 @@ import { listCategoriesQuery } from '../../../../api/catalog/queries.gen';
 import { usePageHead } from '../../../../common/lib/document';
 import { number, optional, remoteValid, text } from '../../../../common/lib/form-schema';
 import { request } from '../../../../common/lib/http';
+import { once } from '../../../../common/lib/once';
 import { fieldValue, textOf } from '../../../../common/lib/record';
 import { uploadFile } from '../../../../common/lib/upload';
 import { messages as common } from '../../../../common/messages';
@@ -81,7 +82,7 @@ export function useNewProductSection() {
       last: stepAt === stepOrder.length - 1,
       next: async () => {
         const following = stepOrder[stepAt + 1];
-        if (following && (await form.trigger([...stepFields[step]]))) void navigateSearch({ search: (prev) => ({ ...prev, newProductStep: following }) });
+        if (following && (await form.trigger([...stepFields[step]], { shouldFocus: true }))) void navigateSearch({ search: (prev) => ({ ...prev, newProductStep: following }) });
       },
       back: () => {
         const previous = stepOrder[stepAt - 1];
@@ -90,18 +91,20 @@ export function useNewProductSection() {
     },
     pending: mutation.isPending,
     submit: async (values: z.output<typeof newProductSchema>) => {
-      setAlert(null);
-      try {
-        await mutation.mutateAsync({ body: values });
-      } catch {
-        setAlert(texts.newProduct.on.error.alert);
-        return;
-      }
-      sent.current = true;
-      useToastStore.getState().show(texts.newProduct.on.success.toast);
-      await navigate({ to: '/admin' });
-      form.reset(form.getValues());
-      sent.current = false;
+      await once('admin/product-new/new-product', async () => {
+        setAlert(null);
+        try {
+          await mutation.mutateAsync({ body: values });
+        } catch {
+          setAlert(texts.newProduct.on.error.alert);
+          return;
+        }
+        sent.current = true;
+        useToastStore.getState().show(texts.newProduct.on.success.toast);
+        await navigate({ to: '/admin' });
+        form.reset(form.getValues());
+        sent.current = false;
+      });
     },
     alert,
     actions: {

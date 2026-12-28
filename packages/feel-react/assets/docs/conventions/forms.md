@@ -37,7 +37,9 @@ out of the request body.
 - Render forms with `FormSection` / `FormField` and the form controls of
   `src/common/components/form-controls`; they wire `register`, labels, errors and `aria-*`.
 - Read errors through `useFormState` (not `form.formState` directly: the React Compiler memoizes it).
-- The submit button shows `loading` while the mutation is pending and is disabled to avoid double submits.
+- The submit button shows `loading` while the mutation is pending and is disabled. That alone does not stop a double click (the
+  second one arrives before it is painted): what is generated sends through `once(name, send)` (`common/lib/once.ts`), and so must
+  anything you write that sends something to the server. The acceptance double-clicks it.
 - Never validate in the view (`if (!name) …`): a missing rule belongs in the design (`validation`) so both
   the generated schema and every generator agree.
 

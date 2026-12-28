@@ -64,6 +64,38 @@ test.describe("admin/product-edit", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
   });
 
+  test("atrás y adelante entre esta página y «admin/dashboard»", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await action(page, "Cancelar").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await expect(page.getByRole('heading', { level: 1, name: "Panel" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/products/1/edit");
+    await expect(page.getByRole('heading', { level: 1, name: "Editar producto" })).toBeVisible();
+    await expect(group(page, "Medidas")).toBeVisible();
+    await expect(field(page, "Nombre")).toBeVisible();
+    await expect(field(page, "Precio")).toBeVisible();
+    await expect(field(page, "Categoría")).toBeVisible();
+    await expect(field(page, "Subcategoría")).toBeVisible();
+    await expect(field(page, "Destacado")).toBeVisible();
+    await expect(field(page, "Descripción")).toBeVisible();
+    await expect(field(page, "Etiquetas")).toBeVisible();
+    await expect(field(page, "Ancho")).toBeVisible();
+    await expect(field(page, "Alto")).toBeVisible();
+    await expect(group(page, "Variantes")).toBeVisible();
+    await expect(field(page, "Disponibilidad")).toBeVisible();
+    await expect(field(page, "Producto relacionado")).toBeVisible();
+    await expect(action(page, "Cancelar")).toBeVisible();
+    await expect(page).toHaveTitle("Editar Name 1 · Store");
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await expect(page.getByRole('heading', { level: 1, name: "Panel" })).toBeVisible();
+  });
+
   test("al elegir «Destacado» aparece «Texto de la promoción»", async ({ page }) => {
     await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/1/edit");
@@ -109,6 +141,76 @@ test.describe("admin/product-edit", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
   });
 
+  test("«product-form» se envía una sola vez aunque se pulse dos", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await mocks.scenario({"operation":"PUT /products/{id}","delay":800});
+    await field(page, "Nombre").fill("Prueba name");
+    await field(page, "Precio").fill("1");
+    await field(page, "Destacado").check();
+    await field(page, "Texto de la promoción").fill("Prueba promoText");
+    await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Ancho").fill("1");
+    await field(page, "Alto").fill("1");
+    await action(page, "Guardar").dblclick();
+    await expect(toast(page, "Producto guardado")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await ready(page);
+    expect(await mocks.count("PUT", "/products/{id}")).toBe(1);
+  });
+
+  test("«product-form» se envía con Intro", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await field(page, "Nombre").fill("Prueba name");
+    await field(page, "Precio").fill("1");
+    await field(page, "Destacado").check();
+    await field(page, "Texto de la promoción").fill("Prueba promoText");
+    await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Ancho").fill("1");
+    await field(page, "Alto").fill("1");
+    await field(page, "Alto").press('Enter');
+    await expect(toast(page, "Producto guardado")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+  });
+
+  test("«product-form» sigue adelante si la sesión caduca y se renueva", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await field(page, "Nombre").fill("Prueba name");
+    await field(page, "Precio").fill("1");
+    await field(page, "Destacado").check();
+    await field(page, "Texto de la promoción").fill("Prueba promoText");
+    await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Ancho").fill("1");
+    await field(page, "Alto").fill("1");
+    await mocks.scenario({"operation":"PUT /products/{id}","status":401,"times":1});
+    await action(page, "Guardar").click();
+    await expect(toast(page, "Producto guardado")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+  });
+
+  test("«product-form» con la sesión caducada lleva al login", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/1/edit");
+    await ready(page);
+    await field(page, "Nombre").fill("Prueba name");
+    await field(page, "Precio").fill("1");
+    await field(page, "Destacado").check();
+    await field(page, "Texto de la promoción").fill("Prueba promoText");
+    await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Ancho").fill("1");
+    await field(page, "Alto").fill("1");
+    await mocks.scenario({"operation":"PUT /products/{id}","status":401});
+    await mocks.scenario({"operation":"POST /auth/refresh","status":401});
+    await action(page, "Guardar").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/auth/login");
+    await expect.poll(() => new URL(page.url()).searchParams.has("redirect")).toBe(true);
+  });
+
   test("«product-form» con error del servidor lo avisa", async ({ page }) => {
     await mocks.scenario({"operation":"PUT /products/{id}","status":500});
     await signIn(page, ["admin"], ["catalog:write"]);
@@ -132,6 +234,7 @@ test.describe("admin/product-edit", () => {
     await field(page, "Nombre").fill('');
     await action(page, "Guardar").click();
     await expect(field(page, "Nombre")).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, "Nombre")).toBeFocused();
   });
 
   test("«product-form» pide confirmación al salir con cambios", async ({ page }) => {

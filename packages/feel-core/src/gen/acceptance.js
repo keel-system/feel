@@ -852,6 +852,7 @@ export function acceptancePlan(model) {
   const deniedPage = failedPage(403);
   const expired = model.errors?.unauthorized && model.auth?.signIn && login ? model.errors.unauthorized : null;
   let expiredDone = false;
+  let expiredMidway = false;
   const offline = model.errors?.offline ?? null;
   const offlinePage = offline ? (model.routing.home ? model.page(model.routing.home) : null) ?? model.pages[0] : null;
   // Flags (D10): cada página se prueba como se ve con las de por defecto y, si la suya está apagada, encendiéndola.
@@ -995,6 +996,11 @@ export function acceptancePlan(model) {
       });
     }
 
+    // Uso real (P4): mientras la lectura tarda la página dice que está cargando, y después enseña lo suyo.
+    if (firstRead) {
+      cases.push({ title: 'mientras el servidor tarda dice que está cargando', signIn, mocks: [{ operation: opKey(firstRead), delay: 3000 }], web: 'client', steps: [{ enter: url }, { loading: true }, ...load] });
+    }
+
     // Sin conexión (D9): el aviso (banner) aparece al perder la red y se va al volver; un toast, al perderla.
     if (offlinePage?.id === page.id) {
       const notice = { offlineNotice: offline.banner ?? offline.toast ?? null };
@@ -1079,6 +1085,19 @@ export function acceptancePlan(model) {
           ...(shown ? [{ text: shown, scope: 'page' }] : []),
           ...(gone ? [{ gone }] : [])
         ]);
+        if (gone && shown) {
+          const box = { term, label: section.search.label ?? null };
+          const searched = [{ search: term, label: box.label, submit: !search.live }, { query: search.param }, { text: shown, scope: 'page' }, { gone }];
+          const kept = [{ searched: term, label: box.label }, { text: shown, scope: 'page' }, { gone }];
+          add(`recargar conserva la búsqueda «${term}»`, [...searched, { reload: true }, ...kept], { web: true });
+          // Fuera de orden: la primera búsqueda tarda más que la segunda, y manda la segunda.
+          const slow = { search: gone, label: box.label, submit: !search.live };
+          add('una búsqueda lenta no pisa a la siguiente', [{ mock: { operation: opKey(op), delay: [1500, 0] } }, { asks: op.path, during: slow }, ...searched, { wait: 1800 }, ...kept], { web: true });
+          const into = rowLinkOf(section);
+          const row = search.found ? rowsWith({ ...initial, [search.param]: term })[0] : null;
+          const target = into?.to && row ? navigatePath(model, { to: into.to, params: rowLinkParams(model, into, section) }, row, values) : null;
+          if (target && !section.item?.titleHidden) add('atrás vuelve a la búsqueda que había', [...searched, { openRow: shown }, { path: target }, { back: true }, { path: url.split('?')[0] }, ...kept], { web: true });
+        }
       }
       const link = rowLinkOf(section);
       if (link) {
@@ -1145,6 +1164,23 @@ export function acceptancePlan(model) {
     });
 
     // Acciones de la página y de sus filas.
+    // La sesión que caduca a mitad (P4), con la página ya cargada: si se renueva, lo que se hacía sigue; si no, al login.
+    const midway = (name, op, before, press, success) => {
+      if (!signIn || !expired || expiredMidway) return;
+      expiredMidway = true;
+      const refresh = model.auth.refresh ? model.operations.get(model.auth.refresh) : null;
+      if (refresh) {
+        add(`${name} sigue adelante si la sesión caduca y se renueva`, [...before, { mock: { operation: opKey(op), status: 401, times: 1 } }, ...press, ...(success.length ? success : unseenOutcome(op))], { web: true });
+      }
+      add(`${name} con la sesión caducada lleva al login`, [
+        ...before,
+        ...[op, ...(refresh ? [refresh] : [])].map((o) => ({ mock: { operation: opKey(o), status: 401 } })),
+        ...press,
+        { path: login.path },
+        { query: 'redirect' }
+      ], { web: true });
+    };
+
     const formCases = (section, scope, prefix) => {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
@@ -1171,6 +1207,19 @@ export function acceptancePlan(model) {
       add(`«${section.id}» se envía`, [...prefix, ...filled.steps, { press: submit.label, scope }, ...(success.length ? success : unseenOutcome(op))], {
         session: destination ? sessionFor(destination) : null
       });
+      // Uso real (P4): pulsar dos veces mientras el servidor tarda envía una; Intro en un campo de texto envía.
+      if (!signsIn) {
+        add(`«${section.id}» se envía una sola vez aunque se pulse dos`, [...prefix, { mock: { operation: opKey(op), delay: 800 } }, ...filled.steps, { press: submit.label, scope, twice: true }, ...(success.length ? success : unseenOutcome(op)), { once: { method: op.method, path: op.path } }], { web: true });
+      }
+      const typed = filled.steps.filter((s) => s.fill && s.kind === 'text' && !s.within && formFields(section.fields).some((f) => (f.label ?? f.name) === s.fill && (f.widget ?? 'input') === 'input')).at(-1);
+      if (typed && !section.steps?.length) {
+        add(`«${section.id}» se envía con Intro`, [...prefix, ...filled.steps, { enterIn: typed.fill, scope }, ...(success.length ? success : unseenOutcome(op))], { session: destination ? sessionFor(destination) : null, web: true });
+      }
+      if (signsIn && destination) {
+        const inside = fill(destination.path, routeValues(model, state, destination));
+        add('tras entrar, recargar conserva la sesión', [...prefix, ...filled.steps, { press: submit.label, scope }, { path: inside }, { reload: true }, { path: inside }], { session: sessionFor(destination), web: true });
+      }
+      midway(`«${section.id}»`, op, [...prefix, ...filled.steps], [{ press: submit.label, scope }], success);
       if (signsIn && page.login) {
         const back = model.pages.find((p) => p.access !== 'public' && p.routeParams.length === 0 && p.id !== page.id);
         if (back) {
@@ -1209,7 +1258,9 @@ export function acceptancePlan(model) {
           ...prefix,
           ...(filledAt(initial, required) ? [{ clear: label, scope }] : []),
           stepOf ? { nextStep: true, scope } : { press: submit.label, scope },
-          { invalid: label, scope }
+          { invalid: label, scope },
+          // El foco va al primer error, si es este.
+          ...(TEXT_WIDGETS.has(required.widget ?? 'input') && !formFields(section.fields).slice(0, formFields(section.fields).indexOf(required)).some((f) => rulesFor(section)(f.name).required) ? [{ focusedField: label, scope, web: true }] : [])
         ]);
       }
 
@@ -1253,6 +1304,7 @@ export function acceptancePlan(model) {
       }
     };
 
+    let travelled = false;
     // Un modal abierto desde donde el diseño lo abre: con dirección propia, atrás lo cierra y la dirección lo abre.
     const modalCases = (id, title, press, action, row) => {
       const modal = (page.spec.modals ?? []).find((m) => m.id === id);
@@ -1262,6 +1314,17 @@ export function acceptancePlan(model) {
       const open = [press, { dialog: modal.title ?? null }, ...(address ? [{ path: address }] : [])];
       add(title, open);
       opened.add(modal.id);
+      if (press.press) {
+        add(`el modal «${modal.title ?? modal.id}» se abre y se cierra con el teclado`, [
+          { ...press, key: true },
+          { dialog: modal.title ?? null },
+          { focusInside: true },
+          { escape: true },
+          { dialogClosed: true },
+          ...(address ? [{ path: url.split('?')[0] }] : []),
+          { focusedAction: press.press }
+        ], { web: true });
+      }
       if (address) {
         add(`atrás cierra el modal «${modal.title ?? modal.id}»`, [...open, { back: true }, { dialogClosed: true }, { path: url.split('?')[0] }]);
         cases.push({ title: `el modal «${modal.title ?? modal.id}» se abre desde su dirección`, signIn, mocks: [], steps: [{ goto: address }, { dialog: modal.title ?? null }] });
@@ -1297,6 +1360,12 @@ export function acceptancePlan(model) {
           // De una página pública a una privada: sin sesión, la guarda la desviaría.
           const entry = signIn ?? (model.page(action.to) ? sessionFor(model.page(action.to)) : null);
           if (target) add(`«${action.label}» navega`, [press, { path: target }], { signIn: entry });
+          const there = target ? model.page(action.to) : null;
+          if (there && there.id !== page.id && !travelled && !signIn === !sessionFor(there)) {
+            travelled = true;
+            const title = there.spec.title && !there.spec.title.includes('{') ? [{ heading: there.spec.title }] : [];
+            add(`atrás y adelante entre esta página y «${there.id}»`, [{ short: true }, press, { path: target }, ...title, { atTop: true }, { back: true }, { path: url.split('?')[0] }, ...load, { forward: true }, { path: target }, ...title], { web: true });
+          }
           else gap(name, 'su destino pide un parámetro que la prueba no conoce');
         } else if (action.kind === 'open') {
           modalCases(action.to, `«${action.label}» abre el modal`, press, action, onRow ? row : null);
@@ -1307,6 +1376,9 @@ export function acceptancePlan(model) {
           const sameList = op.method === 'DELETE' && onRow && model.operations.get(section.operation)?.path === op.path.replace(/\/\{[^}]+\}$/, '');
           const success = outcomeSteps(model, action.on?.success, { scope: 'page', values, rowGone: sameList ? label : null });
           add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : unseenOutcome(op))]);
+          const twice = confirm.length ? [press, ...confirm.map((step) => ({ ...step, twice: true }))] : [{ ...press, twice: true }];
+          add(`«${action.label}» se ejecuta una sola vez aunque se pulse dos`, [{ mock: { operation: opKey(op), delay: 800 } }, ...twice, ...(success.length ? success : unseenOutcome(op)), { once: { method: op.method, path: op.path } }], { web: true });
+          midway(`«${action.label}»`, op, [], [press, ...confirm], success);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : failureSteps(model, 500, 'page');
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
           // optimistic (D6): la fila se va antes de que responda el servidor (que tarda) y vuelve cuando falla. Si el fallo saca de
@@ -1521,7 +1593,26 @@ function stepCode(step, dialect = null, served = null) {
     await expect(page.getByRole('tab', { name: ${q(step.selectTab)}, exact: true })).toHaveAttribute('aria-selected', 'true');`;
   }
   if (step.action) return `await expect(action(${scopeOf(step)}, ${q(step.action)})).toBeVisible();`;
-  if (step.press) return `await ${step.badged ? 'badged' : 'action'}(${scopeOf(step)}, ${q(step.press)}).click();`;
+  if (step.press) {
+    const button = `${step.badged ? 'badged' : 'action'}(${scopeOf(step)}, ${q(step.press)})`;
+    return step.key ? `await ${button}.press('Enter');` : `await ${button}.${step.twice ? 'dblclick' : 'click'}();`;
+  }
+  // Uso real de una app (P4).
+  if (step.enter) return `await page.goto(${q(step.enter)}, { waitUntil: 'commit' });`;
+  if (step.loading) return "await expect(page.getByRole('status').or(page.locator('[aria-busy=\"true\"]')).filter({ visible: true }).first()).toBeVisible();";
+  if (step.mock) return `await mocks.scenario(${q(step.mock)});`;
+  if (step.once) return `await ready(page);\n    expect(await mocks.count(${q(step.once.method)}, ${q(step.once.path)})).toBe(1);`;
+  if (step.asks) return `const asked = page.waitForRequest((request) => new RegExp(${q(pathPattern(step.asks, served))}).test(new URL(request.url()).pathname));\n    ${stepCode(step.during, dialect, served)}\n    await asked;`;
+  if (step.wait) return `await page.waitForTimeout(${step.wait});`;
+  if (step.searched) return `await expect(page.getByRole('searchbox', { name: ${step.label ? q(step.label) : 'labels.search'}, exact: true })).toHaveValue(${q(step.searched)});`;
+  if (step.short) return 'await page.setViewportSize({ width: 1280, height: 400 });';
+  if (step.atTop) return 'await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);';
+  if (step.forward) return 'await page.goForward();';
+  if (step.escape) return "await page.keyboard.press('Escape');";
+  if (step.enterIn) return `await field(${scopeOf(step)}, ${q(step.enterIn)}).press('Enter');`;
+  if (step.focusInside) return "await expect(dialog(page).locator(':focus')).toHaveCount(1);";
+  if (step.focusedAction) return `await expect(action(page, ${q(step.focusedAction)})).toBeFocused();`;
+  if (step.focusedField) return `await expect(field(${scopeOf(step)}, ${q(step.focusedField)})).toBeFocused();`;
   if (step.badge) return `await expect(badged(${scopeOf(step)}, ${q(step.badge)}, ${step.count})).toBeVisible();`;
   if (step.fill) {
     const field = `field(${scopeOf(step)}, ${q(step.fill)})`;
@@ -1560,10 +1651,7 @@ function stepCode(step, dialect = null, served = null) {
   if (step.clock) return `await page.clock.install();`;
   if (step.refetch) {
     // La lectura otra vez: tras el intervalo (el reloj salta) o tras un evento del servidor.
-    const pattern = `^${served?.api ?? ''}${step.refetch
-      .split('/')
-      .map((segment) => (/^\{[^}]+\}$/.test(segment) ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-      .join('/')}$`;
+    const pattern = pathPattern(step.refetch, served);
     const trigger = step.tick ? `await page.clock.fastForward(${step.tick});` : `await mocks.emit(${q(step.emit)}, ${q(step.event)});`;
     return `const refetched = page.waitForRequest((request) => request.method() === 'GET' && new RegExp(${q(pattern)}).test(new URL(request.url()).pathname));
     ${trigger}
@@ -1620,10 +1708,17 @@ function stepCode(step, dialect = null, served = null) {
   if ('confirm' in step) {
     const asked = step.dialogTitle ? `page.getByRole('dialog', { name: ${q(step.dialogTitle)} })` : 'dialog(page)';
     const text = step.confirm ? `\n    await expect(${asked}.getByText(${q(step.confirm)})).toBeVisible();` : '';
-    return `await expect(${asked}).toBeVisible();${text}\n    await ${asked}.getByRole('button', { name: ${step.button ? q(step.button) : 'labels.confirm'}, exact: true }).click();`;
+    return `await expect(${asked}).toBeVisible();${text}\n    await ${asked}.getByRole('button', { name: ${step.button ? q(step.button) : 'labels.confirm'}, exact: true }).${step.twice ? 'dblclick' : 'click'}();`;
   }
   throw new Error(`paso de aceptación desconocido: ${JSON.stringify(step)}`);
 }
+
+/** La ruta de una operación como expresión regular de la petición del navegador. */
+const pathPattern = (path, served) =>
+  `^${served?.api ?? ''}${path
+    .split('/')
+    .map((segment) => (/^\{[^}]+\}$/.test(segment) ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    .join('/')}$`;
 
 /** Entrar con una sesión: los permisos solo si los hay (el adaptador los toma como opcionales). */
 const signInCode = (session) => `await signIn(page, ${q(session.roles)}${session.permissions.length ? `, ${q(session.permissions)}` : ''});`;
@@ -1636,13 +1731,16 @@ function caseCode(c, dialect = null, served = null) {
     ...(c.session ? [`await mocks.session(${q(c.session)});`] : []),
     ...(c.signIn ? [signInCode(c.signIn)] : [])
   ];
-  const steps = c.steps.map((step) => stepCode(step, dialect, served)).filter((code) => code !== null);
+  const steps = c.steps.filter((step) => !dialect || !step.web).map((step) => stepCode(step, dialect, served)).filter((code) => code !== null);
   const body = [...setup, ...steps].map((line) => `    ${line}`).join('\n');
   return `  test(${q(c.title)}, async ({ page }) => {\n${body}\n  });`;
 }
 
-/** Los casos de una página que valen en la plataforma del dialecto (`dialect.skipCase`: los que no tienen equivalente). */
-const casesOf = (plan, dialect) => plan.cases.filter((c) => !dialect?.skipCase?.(c));
+/**
+ * Los casos de una página que valen en la plataforma del dialecto (`dialect.skipCase`: los que no tienen equivalente). `web`: los de
+ * uso real en un navegador (P4); `client`, solo de una app que lee desde él, no de una que espera a los datos para servir la página.
+ */
+const casesOf = (plan, dialect, served = null) => plan.cases.filter((c) => !(c.web && dialect) && !(c.web === 'client' && served) && !dialect?.skipCase?.(c));
 
 /** Cómo se abre un modal desde su página ya cargada (screensPlan) y se espera a que acabe de cargar. */
 const openCode = (open) => {
@@ -1675,7 +1773,7 @@ function structureCases(model, page, screens) {
 }
 
 function pageTest(plan, header, dialect = null, structure = [], served = null) {
-  const cases = [...casesOf(plan, dialect).map((c) => caseCode(c, dialect, served)), ...structure].join('\n\n');
+  const cases = [...casesOf(plan, dialect, served).map((c) => caseCode(c, dialect, served)), ...structure].join('\n\n');
   // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
@@ -1738,7 +1836,7 @@ export const mocks = {
   async reset() {
     await fetch(\`\${MOCKS_URL}/__feel/reset\`, { method: 'POST' });
   },
-  async scenario(scenario: { operation: string; status?: number; empty?: boolean; delay?: number }) {
+  async scenario(scenario: { operation: string; status?: number; empty?: boolean; times?: number; delay?: number | number[] }) {
     await fetch(\`\${MOCKS_URL}/__feel/scenario\`, { method: 'POST', body: JSON.stringify(scenario) });
   },
   /** An event on a server-sent event stream: the app hears it when it reconnects (within a second). */
@@ -1747,9 +1845,13 @@ export const mocks = {
   },
   /** Whether the app sent this operation since the last reset ('POST', '/offers/{id}'): an outcome nothing shows. */
   async sent(method: string, path: string) {
+    return (await mocks.count(method, path)) > 0;
+  },
+  /** How many times the app has sent this operation since the last reset. */
+  async count(method: string, path: string) {
     const requests: string[] = await (await fetch(\`\${MOCKS_URL}/__feel/requests\`)).json();
     const pattern = new RegExp(\`^\${method} (?:/[^ ]*)?\${path.replace(/\\{[^}]+\\}/g, '[^/]+')}$\`);
-    return requests.some((request) => pattern.test(request));
+    return requests.filter((request) => pattern.test(request)).length;
   },${session}
 };
 

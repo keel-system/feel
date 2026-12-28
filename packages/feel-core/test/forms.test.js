@@ -204,7 +204,7 @@ test('aceptación: prellenado, grupos, filas, búsqueda y rango', () => {
 
   // «No se envía sin Nombre»: prellenado, la prueba lo vacía antes.
   const invalid = find('«product-form» no se envía sin «Nombre»').steps.slice(1);
-  assert.deepEqual(invalid.map((s) => Object.keys(s)[0]), ['clear', 'press', 'invalid']);
+  assert.deepEqual(invalid.map((s) => Object.keys(s)[0]), ['clear', 'press', 'invalid', 'focusedField']);
 });
 
 // D3b: asistente por pasos y cambios sin guardar.
@@ -267,7 +267,7 @@ test('aceptación de un asistente: paso a paso, no avanza con errores, confirma 
   const sent = find('«new-product» se envía').steps.slice(1).map((s) => (s.nextStep ? 'next' : (s.fill ?? s.press ?? Object.keys(s)[0])));
   assert.deepEqual(sent.slice(0, 5), ['Nombre', 'Ancho', 'next', 'Periodo', 'Crear']);
 
-  assert.deepEqual(find('«new-product» no pasa de «Datos» sin «Nombre»').steps.slice(1).map((s) => Object.keys(s)[0]), ['nextStep', 'invalid']);
+  assert.deepEqual(find('«new-product» no pasa de «Datos» sin «Nombre»').steps.slice(1).map((s) => Object.keys(s)[0]), ['nextStep', 'invalid', 'focusedField']);
   assert.equal(find('«new-product» no se envía sin «Nombre»'), undefined);
 
   const leave = find('«new-product» pide confirmación al salir con cambios').steps.slice(1);

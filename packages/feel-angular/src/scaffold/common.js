@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assetsDir } from '../lib/assets.js';
 import { HEADER, asset, generated, seed } from './render.js';
-import { COMPONENTS, catalog, componentDir, displayFiles, recordLibFile, variantsFile } from '@feel-system/feel-core/gen/code';
+import { COMPONENTS, catalog, componentDir, displayFiles, onceLibFile, recordLibFile, variantsFile } from '@feel-system/feel-core/gen/code';
 export { COMPONENTS, SECTION_TYPES, catalog, componentDir, resolveComponent, styleToVariants } from '@feel-system/feel-core/gen/code';
 
 /** De ellos solo es del generador la frontera de carga; los demás los adapta el agente al diseño. */
@@ -22,6 +22,7 @@ export function commonFiles(model, { header = HEADER(model.name) } = {}) {
     ...LIBS.map((name) => asset(model, `src/common/lib/${name}.ts`)),
     generated('src/common/lib/format.ts', format),
     ...(model.i18n ? [] : [seed('src/common/lib/locale.ts', locale)]),
+    onceLibFile(header),
     recordLibFile(header),
     generated('src/common/sections/section-types.ts', sectionTypes),
     // Del agente: `npm run feel:catalog` lo mantiene al día con los *.variants.ts reales.

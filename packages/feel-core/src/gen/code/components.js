@@ -325,6 +325,31 @@ export function resolveComponent(suggested) {
   return COMPONENTS.find((c) => c.name === name || c.aliases.includes(name))?.name ?? null;
 }
 
+export const ONCE_FILE = 'src/common/lib/once.ts';
+
+/** src/common/lib/once.ts: lo que se envía al servidor no se envía dos veces por pulsar dos (P4). Sin DOM ni framework. */
+export function onceLibFile(header) {
+  return generated(
+    ONCE_FILE,
+    `${header}const running = new Set<string>();
+
+/**
+ * Runs what sends something to the server, unless that same thing is still being sent: two quick presses are one. A button
+ * disabled while it waits is not enough, because the second press arrives before it is painted.
+ */
+export async function once(name: string, send: () => Promise<void>): Promise<void> {
+  if (running.has(name)) return;
+  running.add(name);
+  try {
+    await send();
+  } finally {
+    running.delete(name);
+  }
+}
+`
+  );
+}
+
 export const RECORD_FILE = 'src/common/lib/record.ts';
 
 /** src/common/lib/record.ts: leer campos de un registro por su ruta (sin DOM: se comparte con feel-expo). */

@@ -11,6 +11,7 @@ import {
   optimisticLibFile,
   pagingLibFile,
   rebrand,
+  onceLibFile,
   recordLibFile,
   sessionStoreFile,
   stateFiles
@@ -25,6 +26,7 @@ export async function sharedFiles(model) {
     conditionsFile(model),
     pagingLibFile(model),
     optimisticLibFile(model),
+    onceLibFile(REACT_HEADER(model.name)),
     recordLibFile(REACT_HEADER(model.name)),
     // Las imágenes de los ejemplos de los contratos, en public/: Expo las sirve en la web (aceptación y capturas).
     ...mediaFiles(model, { dir: 'public/feel-media' })

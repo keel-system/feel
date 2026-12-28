@@ -75,6 +75,53 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
   });
 
+  test("recargar conserva la búsqueda «Notebook»", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await page.getByRole('searchbox', { name: "Buscar", exact: true }).fill("Notebook");
+    await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(true);
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+    await page.reload();
+    await ready(page);
+    await expect(page.getByRole('searchbox', { name: "Buscar", exact: true })).toHaveValue("Notebook");
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+  });
+
+  test("una búsqueda lenta no pisa a la siguiente", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await mocks.scenario({"operation":"GET /products","delay":[1500,0]});
+    const asked = page.waitForRequest((request) => new RegExp("^/api/products$").test(new URL(request.url()).pathname));
+    await page.getByRole('searchbox', { name: "Buscar", exact: true }).fill("Desk lamp");
+    await asked;
+    await page.getByRole('searchbox', { name: "Buscar", exact: true }).fill("Notebook");
+    await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(true);
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+    await page.waitForTimeout(1800);
+    await expect(page.getByRole('searchbox', { name: "Buscar", exact: true })).toHaveValue("Notebook");
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+  });
+
+  test("atrás vuelve a la búsqueda que había", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await page.getByRole('searchbox', { name: "Buscar", exact: true }).fill("Notebook");
+    await expect.poll(() => new URL(page.url()).searchParams.has("q")).toBe(true);
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+    await page.getByText("Notebook", { exact: true }).filter({ visible: true }).first().click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-2");
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(page.getByRole('searchbox', { name: "Buscar", exact: true })).toHaveValue("Notebook");
+    await expect(page.getByText("Notebook", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+  });
+
   test("un clic en «Desk lamp» lleva a su página", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
@@ -121,6 +168,17 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
   });
 
+  test("el modal «Alta rápida» se abre y se cierra con el teclado", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Alta rápida").press('Enter');
+    await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
+    await expect(dialog(page).locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(action(page, "Alta rápida")).toBeFocused();
+  });
+
   test("«quick-form» se envía", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
@@ -133,6 +191,43 @@ test.describe("catalog/product-list", () => {
     await field(dialog(page), `${"Disponibilidad"} ${labels.until}`).fill("2026-01-20");
     await pickOption(field(dialog(page), "Producto relacionado"));
     await action(dialog(page), "Crear").click();
+    await expect(toast(page, "Producto creado")).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByText("Prueba name", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test("«quick-form» se envía una sola vez aunque se pulse dos", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Alta rápida").click();
+    await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
+    await mocks.scenario({"operation":"POST /products","delay":800});
+    await field(dialog(page), "Nombre").fill("Prueba name");
+    await field(dialog(page), "Precio").fill("1");
+    await pickOption(field(dialog(page), "Categoría"));
+    await field(dialog(page), "Disponibilidad").fill("2026-01-15");
+    await field(dialog(page), `${"Disponibilidad"} ${labels.until}`).fill("2026-01-20");
+    await pickOption(field(dialog(page), "Producto relacionado"));
+    await action(dialog(page), "Crear").dblclick();
+    await expect(toast(page, "Producto creado")).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByText("Prueba name", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await ready(page);
+    expect(await mocks.count("POST", "/products")).toBe(1);
+  });
+
+  test("«quick-form» se envía con Intro", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Alta rápida").click();
+    await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
+    await field(dialog(page), "Nombre").fill("Prueba name");
+    await field(dialog(page), "Precio").fill("1");
+    await pickOption(field(dialog(page), "Categoría"));
+    await field(dialog(page), "Disponibilidad").fill("2026-01-15");
+    await field(dialog(page), `${"Disponibilidad"} ${labels.until}`).fill("2026-01-20");
+    await pickOption(field(dialog(page), "Producto relacionado"));
+    await field(dialog(page), "Precio").press('Enter');
     await expect(toast(page, "Producto creado")).toBeVisible();
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByText("Prueba name", { exact: true }).filter({ visible: true }).first()).toBeVisible();
@@ -161,6 +256,7 @@ test.describe("catalog/product-list", () => {
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
     await action(dialog(page), "Crear").click();
     await expect(field(dialog(page), "Nombre")).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(dialog(page), "Nombre")).toBeFocused();
   });
 
   test("«Exportar» descarga el archivo", async ({ page }) => {
@@ -178,6 +274,29 @@ test.describe("catalog/product-list", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/cart");
   });
 
+  test("atrás y adelante entre esta página y «storefront/cart»", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await action(page, "Carrito").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/cart");
+    await expect(page.getByRole('heading', { level: 1, name: "Carrito" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(page.getByRole('heading', { level: 1, name: "Productos" })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: "Nombre", exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: "Precio", exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: "Desk lamp", exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(action(page, "Alta rápida")).toBeVisible();
+    await expect(action(page, "Exportar")).toBeVisible();
+    await expect(action(page, "Carrito")).toBeVisible();
+    await expect(page).toHaveTitle("Productos · Store");
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/cart");
+    await expect(page.getByRole('heading', { level: 1, name: "Carrito" })).toBeVisible();
+  });
+
   test("«Ver» navega", async ({ page }) => {
     await page.goto("/catalog");
     await ready(page);
@@ -191,6 +310,18 @@ test.describe("catalog/product-list", () => {
     await action(page, "Vista rápida").click();
     await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/preview/p-1");
+  });
+
+  test("el modal «Vista rápida» se abre y se cierra con el teclado", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await action(page, "Vista rápida").press('Enter');
+    await expect(page.getByRole('dialog', { name: "Vista rápida" })).toBeVisible();
+    await expect(dialog(page).locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(action(page, "Vista rápida")).toBeFocused();
   });
 
   test("atrás cierra el modal «Vista rápida»", async ({ page }) => {
@@ -219,6 +350,20 @@ test.describe("catalog/product-list", () => {
     await page.getByRole('dialog', { name: "Borrar producto" }).getByRole('button', { name: "Sí, borrar", exact: true }).click();
     await expect(toast(page, "Producto borrado")).toBeVisible();
     await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+  });
+
+  test("«Borrar» se ejecuta una sola vez aunque se pulse dos", async ({ page }) => {
+    await page.goto("/catalog");
+    await ready(page);
+    await mocks.scenario({"operation":"DELETE /products/{id}","delay":800});
+    await action(page, "Borrar").click();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: "Borrar producto" }).getByText("¿Borrar el producto? No se puede deshacer.")).toBeVisible();
+    await page.getByRole('dialog', { name: "Borrar producto" }).getByRole('button', { name: "Sí, borrar", exact: true }).dblclick();
+    await expect(toast(page, "Producto borrado")).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true })).toHaveCount(0);
+    await ready(page);
+    expect(await mocks.count("DELETE", "/products/{id}")).toBe(1);
   });
 
   test("«Borrar» con error del servidor lo avisa", async ({ page }) => {

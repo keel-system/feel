@@ -10,6 +10,7 @@ import { useDebouncedValue } from '../../../../common/hooks/use-debounced-value'
 import { isEmpty, same } from '../../../../common/lib/conditions';
 import { fillTemplate, usePageHead } from '../../../../common/lib/document';
 import { dateRange, number, optional, text } from '../../../../common/lib/form-schema';
+import { once } from '../../../../common/lib/once';
 import { fieldValue, textOf, valueOr } from '../../../../common/lib/record';
 import { messages as common } from '../../../../common/messages';
 import { getRouteApi, useBlocker, useNavigate } from '../../../../common/navigation/router';
@@ -105,18 +106,20 @@ export function useProductFormSection() {
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof productFormSchema>) => {
-      setAlert(null);
-      try {
-        await mutation.mutateAsync({ params: { path: { id: params.id } }, body: values });
-      } catch {
-        setAlert(texts.productForm.on.error.alert);
-        return;
-      }
-      sent.current = true;
-      useToastStore.getState().show(texts.productForm.on.success.toast);
-      await navigate({ to: '/admin' });
-      form.reset(form.getValues());
-      sent.current = false;
+      await once('admin/product-edit/product-form', async () => {
+        setAlert(null);
+        try {
+          await mutation.mutateAsync({ params: { path: { id: params.id } }, body: values });
+        } catch {
+          setAlert(texts.productForm.on.error.alert);
+          return;
+        }
+        sent.current = true;
+        useToastStore.getState().show(texts.productForm.on.success.toast);
+        await navigate({ to: '/admin' });
+        form.reset(form.getValues());
+        sent.current = false;
+      });
     },
     alert,
     actions: {

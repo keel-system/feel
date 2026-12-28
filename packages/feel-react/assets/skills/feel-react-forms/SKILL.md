@@ -42,7 +42,7 @@ the types under `node_modules/<package>` or the docs of exactly that version; ne
 ## Rules
 
 - Read errors with `useFormState`, not `form.formState` (the React Compiler memoizes it).
-- The submit button shows `loading` while the mutation is pending.
+- The submit button shows `loading` while the mutation is pending; what you send yourself goes through `once()` (`common/lib/once.ts`).
 - An empty input is `undefined`, never `''` (helpers in `src/common/lib/form-schema.ts`).
 - Every field has its label and `aria-invalid="true"` when invalid: the acceptance relies on it.
 - Texts come from `messages.gen.ts`; generic messages from `src/common/messages.ts`.

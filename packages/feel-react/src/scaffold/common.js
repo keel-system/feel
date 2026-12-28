@@ -8,8 +8,8 @@
 // reales; la infraestructura (stores, formato, AsyncBoundary), del generador.
 
 import { generated, HEADER, seed } from './render.js';
-import { catalog, componentDir, COMPONENTS, displayFiles, recordLibFile, variantsFile } from '@feel-system/feel-core/gen/code';
-export { COMPONENTS, RECORD_FILE, SECTION_TYPES, catalog, recordLibFile, resolveComponent, styleToVariants } from '@feel-system/feel-core/gen/code';
+import { catalog, componentDir, COMPONENTS, displayFiles, onceLibFile, recordLibFile, variantsFile } from '@feel-system/feel-core/gen/code';
+export { COMPONENTS, RECORD_FILE, SECTION_TYPES, catalog, onceLibFile, recordLibFile, resolveComponent, styleToVariants } from '@feel-system/feel-core/gen/code';
 
 // ---------------------------------------------------------------------------------------------
 // Vistas de los componentes (sembradas: del agente).
@@ -1464,6 +1464,7 @@ function infrastructure(header, model) {
   return [
     parts.format,
     ...(parts.locale ? [parts.locale] : []),
+    onceLibFile(header),
     recordLibFile(header),
     parts.sectionTypes,
     parts.toastStore,

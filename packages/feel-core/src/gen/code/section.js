@@ -16,7 +16,7 @@
 import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
 import { AUTH_FILE, authOf } from './auth.js';
 import { STATE_ACTIONS, readsFormValue } from '../state.js';
-import { styleToVariants } from './components.js';
+import { ONCE_FILE, styleToVariants } from './components.js';
 import { conditionCode, conditionUses, dependsOn, importConditionHelpers } from './conditions.js';
 import { reportsErrors } from './errors.js';
 import { alwaysSent, collectionRows, confirmTone, defaultOf, literalEntry, navigateTarget, operationArgs, operationPrefix, optimisticChange, readOf, sortArgument, stateUpdate, todoComment, valueOf } from './expressions.js';
@@ -53,6 +53,9 @@ export function readCall(ctx, section, read, imports) {
 
 /** El `catch` de una llamada y lo que hace al fallar: nombra el error si la política lo necesita (D9). */
 export const catchLines = (lines) => [lines.some((l) => /\breportError\(error\)/.test(l)) ? '} catch (error) {' : '} catch {', ...lines];
+
+/** Unas líneas que envían algo al servidor, una sola vez aunque se pulse dos (common/lib/once.ts). `name`: lo que se envía. */
+const sentOnce = (ctx, imports, name, lines) => [`await ${imports.add(ONCE_FILE, 'once')}(${str(`${ctx.page.module ?? 'layout'}/${ctx.page.name}/${name}`)}, async () => {`, ...lines.map((l) => (l ? `  ${l.replaceAll('\n', '\n  ')}` : l)), '});'];
 
 /** Código de un outcome (`on.success` / `on.error`) dentro de una función async. */
 export function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
@@ -169,6 +172,7 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
         state.confirm = true;
         body.push(`if (!(await confirm(${textRef}.confirm${confirmTone(action, op)}))) return;`);
       }
+      const asked = body.length;
       if (todoComment(args.todo, '')) body.push(todoComment(args.todo, '').trimEnd());
       const alertBefore = action.on?.success?.alert || action.on?.error?.alert;
       if (alertBefore) body.push('setAlert(null);');
@@ -184,6 +188,7 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
       // Tras un cambio optimista, la lectura vuelve a pedirse para quedarse con lo que dice el servidor.
       if (optimistic?.change && !action.on?.success?.reload) body.push(`void queryClient.invalidateQueries({ queryKey: ${optimistic.key} });`);
       body.push(...outcomeLines(ctx, state, action.on?.success, { textRef, phase: 'success', scope, indent: '' }));
+      body.push(...sentOnce(ctx, imports, `${section.id}/${key}`, body.splice(asked)));
       fields.push(`pending: ${D.pending(mutationVar)}`);
       const usesRow = rowArg && body.some((l) => /\brow\b/.test(l));
       if (usesRow) state.rowArgs.add(key);
@@ -910,6 +915,7 @@ export function sectionLogic(ctx, entry, imports) {
       }
       if (unsaved) submit.push(...[D.resetForm, D.sent(false)].filter(Boolean));
       ret.push(`pending: ${D.pending('mutation')}`);
+      submit.push(...sentOnce(ctx, imports, section.id, submit.splice(0)));
       const usesValues = submit.some((l) => /\bvalues\b/.test(l));
       ret.push(`submit: async (${usesValues ? `values: ${D.outputType(schemaName)}` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
     } else {

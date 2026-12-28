@@ -19,8 +19,9 @@
 //
 // Control, solo para las pruebas:
 //   POST /__feel/reset                                  → estado inicial
-//   POST /__feel/scenario { operation, status|empty, delay } → fuerza un estado ('GET /products/{id}'); delay
-//                                                          (ms) retrasa la respuesta
+//   POST /__feel/scenario { operation, status|empty, times, delay } → fuerza un estado ('GET /products/{id}'), solo en las
+//                                                          próximas `times` peticiones si se dice; delay (ms) retrasa la
+//                                                          respuesta: un número, o uno por petición ([1500, 0])
 //   POST /__feel/emit { path, event }                    → un evento en el flujo SSE de path
 //   POST /__feel/session { roles, permissions, signedIn } → el usuario de la sesión (y si ya está abierta)
 //   GET  /__feel/requests                               → lo pedido desde el último reset: ["POST /offers", …]
@@ -184,7 +185,16 @@ export function mockRespond(state, { method, pathname, query = {}, body = null }
   if (!op) return json(404, { title: `Sin mock para ${verb} ${pathname}` });
 
   const scenario = state.scenarios.get(`${op.method} ${op.path}`);
-  if (scenario?.status) return { ...json(scenario.status, { title: 'Error forzado por la prueba', status: scenario.status }), delay: scenario.delay };
+  const delay = Array.isArray(scenario?.delay) ? (scenario.delay.shift() ?? 0) : (scenario?.delay ?? 0);
+  return { ...answerOf(state, { op, params, scenario, verb, query, body }), delay };
+}
+
+/** La respuesta de una operación ya encontrada, con el estado que la prueba le haya forzado. */
+function answerOf(state, { op, params, scenario, verb, query, body }) {
+  if (scenario?.status && scenario.times !== 0) {
+    if (scenario.times) scenario.times -= 1;
+    return json(scenario.status, { title: 'Error forzado por la prueba', status: scenario.status });
+  }
 
   // El ejemplo de estos parámetros (ruta y query), si el contrato lo da; si no, el general.
   const variant = (op.success.variants ?? []).find((v) => Object.entries(v.params).every(([name, value]) => String({ ...query, ...params }[name]) === value)) ?? null;
@@ -315,7 +325,7 @@ ${frames.join('')}`);
       return;
     }
     if (req.method === 'POST' && pathname === '/__feel/scenario') {
-      state.scenarios.set(body.operation, { status: body.status ?? null, empty: Boolean(body.empty), delay: Number(body.delay) || 0 });
+      state.scenarios.set(body.operation, { status: body.status ?? null, empty: Boolean(body.empty), times: body.times ?? null, delay: Array.isArray(body.delay) ? body.delay.map(Number) : Number(body.delay) || 0 });
       send(res, json(204, null));
       return;
     }

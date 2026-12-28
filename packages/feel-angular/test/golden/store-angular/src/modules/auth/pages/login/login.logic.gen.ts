@@ -7,6 +7,7 @@ import { syncPageHead } from '../../../../common/lib/document';
 import { injectForm } from '../../../../common/lib/form';
 import { text } from '../../../../common/lib/form-schema';
 import { injectNavigate, injectPageRoute } from '../../../../common/lib/navigation';
+import { once } from '../../../../common/lib/once';
 import { messages as common } from '../../../../common/messages';
 import { authLoginSearch, type AuthLoginSearch } from '../../../../common/search.gen';
 import { ToastStore } from '../../../../common/stores/toast.store';
@@ -50,20 +51,22 @@ export function injectSignInSection() {
       ] as const,
       pending: mutation.isPending(),
       submit: async (values: z.output<ReturnType<typeof signInSchema>>) => {
-        setAlert(null);
-        try {
-          await mutation.mutateAsync(values);
-        } catch {
-          setAlert(texts.signIn.on.error.alert);
-          return;
-        }
-        toasts.show(texts.signIn.on.success.toast);
-        const back = safeRedirect(search.redirect);
-        if (back) {
-          await navigate({ href: back });
-          return;
-        }
-        await navigate({ to: '/admin' });
+        await once('auth/login/sign-in', async () => {
+          setAlert(null);
+          try {
+            await mutation.mutateAsync(values);
+          } catch {
+            setAlert(texts.signIn.on.error.alert);
+            return;
+          }
+          toasts.show(texts.signIn.on.success.toast);
+          const back = safeRedirect(search.redirect);
+          if (back) {
+            await navigate({ href: back });
+            return;
+          }
+          await navigate({ to: '/admin' });
+        });
       },
       alert,
       actions: {

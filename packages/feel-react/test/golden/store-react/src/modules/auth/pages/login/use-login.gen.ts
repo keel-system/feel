@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { safeRedirect, signIn } from '../../../../common/lib/auth.gen';
 import { usePageHead } from '../../../../common/lib/document';
 import { text } from '../../../../common/lib/form-schema';
+import { once } from '../../../../common/lib/once';
 import { messages as common } from '../../../../common/messages';
 import { useToastStore } from '../../../../common/stores/toast.store';
 import { messages } from '../../messages.gen';
@@ -46,20 +47,22 @@ export function useSignInSection() {
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof signInSchema>) => {
-      setAlert(null);
-      try {
-        await mutation.mutateAsync(values);
-      } catch {
-        setAlert(texts.signIn.on.error.alert);
-        return;
-      }
-      useToastStore.getState().show(texts.signIn.on.success.toast);
-      const back = safeRedirect(search.redirect);
-      if (back) {
-        await navigate({ href: back });
-        return;
-      }
-      await navigate({ to: '/admin' });
+      await once('auth/login/sign-in', async () => {
+        setAlert(null);
+        try {
+          await mutation.mutateAsync(values);
+        } catch {
+          setAlert(texts.signIn.on.error.alert);
+          return;
+        }
+        useToastStore.getState().show(texts.signIn.on.success.toast);
+        const back = safeRedirect(search.redirect);
+        if (back) {
+          await navigate({ href: back });
+          return;
+        }
+        await navigate({ to: '/admin' });
+      });
     },
     alert,
     actions: {

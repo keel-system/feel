@@ -8,7 +8,7 @@ export const mocks = {
   async reset() {
     await fetch(`${MOCKS_URL}/__feel/reset`, { method: 'POST' });
   },
-  async scenario(scenario: { operation: string; status?: number; empty?: boolean; delay?: number }) {
+  async scenario(scenario: { operation: string; status?: number; empty?: boolean; times?: number; delay?: number | number[] }) {
     await fetch(`${MOCKS_URL}/__feel/scenario`, { method: 'POST', body: JSON.stringify(scenario) });
   },
   /** An event on a server-sent event stream: the app hears it when it reconnects (within a second). */
@@ -17,9 +17,13 @@ export const mocks = {
   },
   /** Whether the app sent this operation since the last reset ('POST', '/offers/{id}'): an outcome nothing shows. */
   async sent(method: string, path: string) {
+    return (await mocks.count(method, path)) > 0;
+  },
+  /** How many times the app has sent this operation since the last reset. */
+  async count(method: string, path: string) {
     const requests: string[] = await (await fetch(`${MOCKS_URL}/__feel/requests`)).json();
     const pattern = new RegExp(`^${method} (?:/[^ ]*)?${path.replace(/\{[^}]+\}/g, '[^/]+')}$`);
-    return requests.some((request) => pattern.test(request));
+    return requests.filter((request) => pattern.test(request)).length;
   },
   /** The user the mock server answers for the session (sign-in and me), without signing in. */
   async session(user: { roles: string[]; permissions: string[] }) {

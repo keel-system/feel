@@ -1,11 +1,17 @@
 {
   "contract-edge": [
-    "stock/items › «Ver ficha» se ejecuta",
     "stock/items › «Ver ficha» con error del servidor lo avisa",
+    "stock/items › «Ver ficha» se ejecuta",
+    "stock/items › «Ver ficha» se ejecuta una sola vez aunque se pulse dos",
+    "stock/loose › atrás y adelante entre esta página y «stock/items»",
     "stock/loose › muestra sus secciones con los datos",
     "stock/loose › «Marcar» se ejecuta",
+    "stock/loose › «Marcar» se ejecuta una sola vez aunque se pulse dos",
+    "stock/overview › mientras el servidor tarda dice que está cargando",
     "stock/overview › muestra sus secciones con los datos",
+    "stock/overview › «stats-form» con error del servidor lo avisa",
     "stock/overview › «stats-form» se envía",
-    "stock/overview › «stats-form» con error del servidor lo avisa"
+    "stock/overview › «stats-form» se envía con Intro",
+    "stock/overview › «stats-form» se envía una sola vez aunque se pulse dos"
   ]
 }

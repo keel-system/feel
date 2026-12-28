@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, type Signal, inject } from '@angular/core';
-import type { CanDeactivateFn } from '@angular/router';
+import { type CanDeactivateFn, Router } from '@angular/router';
 
 interface Guarded {
   dirty: Signal<boolean>;
@@ -40,5 +40,7 @@ const pathOf = (url: string) => url.split(/[?#]/)[0];
 /** Route guard (canDeactivate) of the pages with such a form. A step or a filter stays on the page and does not ask. */
 export const confirmLeave: CanDeactivateFn<unknown> = (_page, _route, from, to) => {
   if (pathOf(from.url) === pathOf(to.url)) return true;
+  // The session ended (sessionExpired in errors.gen.ts): there is nothing to stay for.
+  if (inject(Router).currentNavigation()?.extras.info === 'session-expired') return true;
   return inject(UnsavedChanges).pending()?.ask() ?? true;
 };

@@ -60,6 +60,6 @@ export class ErrorPolicy {
     this.#toasts.show(EXPIRED_TEXT, 'warning');
     // Its reads start before the page shows: the address may still be the previous one.
     const target = this.#router.currentNavigation()?.finalUrl ?? this.#router.url;
-    void this.#router.navigateByUrl(target, { onSameUrlNavigation: 'reload', replaceUrl: true });
+    void this.#router.navigateByUrl(target, { onSameUrlNavigation: 'reload', replaceUrl: true, info: 'session-expired' });
   };
 }

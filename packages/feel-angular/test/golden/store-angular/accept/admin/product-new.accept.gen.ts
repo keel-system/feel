@@ -54,6 +54,28 @@ test.describe("admin/product-new", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
   });
 
+  test("atrás y adelante entre esta página y «admin/dashboard»", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/new");
+    await ready(page);
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await action(page, "Cancelar").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await expect(page.getByRole('heading', { level: 1, name: "Panel" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/products/new");
+    await expect(page.getByRole('heading', { level: 1, name: "Nuevo producto" })).toBeVisible();
+    await expect(field(page, "Nombre")).toBeVisible();
+    await expect(field(page, "Precio")).toBeVisible();
+    await expect(field(page, "Categoría")).toBeVisible();
+    await expect(action(page, "Cancelar")).toBeVisible();
+    await expect(page).toHaveTitle("Nuevo producto · Store");
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await expect(page.getByRole('heading', { level: 1, name: "Panel" })).toBeVisible();
+  });
+
   test("«new-product» se envía", async ({ page }) => {
     await signIn(page, ["admin"], ["catalog:write"]);
     await page.goto("/admin/products/new");
@@ -67,6 +89,24 @@ test.describe("admin/product-new", () => {
     await action(page, "Crear").click();
     await expect(toast(page, "Producto creado")).toBeVisible();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+  });
+
+  test("«new-product» se envía una sola vez aunque se pulse dos", async ({ page }) => {
+    await signIn(page, ["admin"], ["catalog:write"]);
+    await page.goto("/admin/products/new");
+    await ready(page);
+    await mocks.scenario({"operation":"POST /products","delay":800});
+    await field(page, "Nombre").fill("Prueba name");
+    await field(page, "Precio").fill("1");
+    await action(page, labels.next).click();
+    await field(page, "Descripción").fill("Prueba description");
+    await field(page, "Imagen").setInputFiles({ name: "prueba.png", mimeType: "image/png", buffer: Buffer.from('feel') });
+    await expect(page.getByText("prueba.png", { exact: true })).toBeVisible();
+    await action(page, "Crear").dblclick();
+    await expect(toast(page, "Producto creado")).toBeVisible();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/admin");
+    await ready(page);
+    expect(await mocks.count("POST", "/products")).toBe(1);
   });
 
   test("«new-product» con error del servidor lo avisa", async ({ page }) => {
@@ -90,6 +130,7 @@ test.describe("admin/product-new", () => {
     await ready(page);
     await action(page, labels.next).click();
     await expect(field(page, "Nombre")).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, "Nombre")).toBeFocused();
   });
 
   test("«Nombre» rechazado por el servidor lo avisa", async ({ page }) => {

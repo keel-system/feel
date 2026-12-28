@@ -116,7 +116,7 @@ export const REACT_LOGIC = {
     imports.add('react-hook-form', 'useWatch');
     return '  const values = useWatch({ control: form.control });';
   },
-  trigger: (fields) => `form.trigger([...${fields}])`,
+  trigger: (fields) => `form.trigger([...${fields}], { shouldFocus: true })`,
   resets(state, body, imports, resets) {
     imports.add('react', 'useEffect');
     const cases = resets.map(

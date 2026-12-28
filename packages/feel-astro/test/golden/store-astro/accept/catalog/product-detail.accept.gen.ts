@@ -89,6 +89,31 @@ test.describe("catalog/product-detail", () => {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
   });
 
+  test("atrás y adelante entre esta página y «catalog/product-list»", async ({ page }) => {
+    await page.goto("/catalog/p-1");
+    await ready(page);
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await action(page, "Volver").click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(page.getByRole('heading', { level: 1, name: "Productos" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog/p-1");
+    await expect(page.getByRole('heading', { level: 1, name: "Producto" })).toBeVisible();
+    await expect(page.getByRole('tab', { name: "General", exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: "Opiniones", exact: true })).toBeVisible();
+    await expect(page.getByText("Nombre", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Desk lamp", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Precio", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Descripción", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("Description 1", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(action(page, "Volver")).toBeVisible();
+    await expect(page).toHaveTitle("Producto · Store");
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/catalog");
+    await expect(page.getByRole('heading', { level: 1, name: "Productos" })).toBeVisible();
+  });
+
   test("entrar registra «product_viewed»", async ({ page }) => {
     await recordTracking(page);
     await page.goto("/catalog/p-1");

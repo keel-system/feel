@@ -60,9 +60,9 @@ test('el dialecto móvil: tarjetas, hojas de opciones, selector de archivos y si
   const all = files.filter((f) => f.path.endsWith('.accept.gen.ts')).map((f) => f.content).join('\n');
   assert.doesNotMatch(all, /labels\.breadcrumbs|toHaveTitle|locator\('html'\)/);
   assert.match(all, /heading', \{ level: 1, name: "Panel" \}\)\.filter\(\{ visible: true \}\)\.first\(\)/);
-  // Los casos de las migas no se generan; el resto, todos.
+  // Los de las migas y los de uso real de un navegador (`web`) no se generan; el resto, todos.
   const plans = acceptancePlan(model);
-  const crumbs = plans.flatMap((p) => p.cases).filter((c) => MOBILE_DIALECT.skipCase(c));
+  const crumbs = plans.flatMap((p) => p.cases).filter((c) => c.web || MOBILE_DIALECT.skipCase(c));
   assert.ok(crumbs.length > 0);
   const cases = (all.match(/^ {2}test\(/gm) ?? []).length;
   assert.equal(cases, plans.flatMap((p) => p.cases).length - crumbs.length);

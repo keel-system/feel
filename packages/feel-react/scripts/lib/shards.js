@@ -100,6 +100,11 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
     return { passed, failed, out };
   } finally {
     for (const server of servers) server.kill();
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // En Windows algo puede tener aún un archivo abierto: lo medido no se pierde por no poder borrar la copia.
+    try {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (error) {
+      console.warn(`no se pudo borrar ${root}: ${error.code}`);
+    }
   }
 }

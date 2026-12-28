@@ -38,7 +38,9 @@ stay out of the request body.
   tree owns them, and the compiler rejects it.
 - A control of your own implements `FormValueControl` (`readonly value = model(…)`), not `ControlValueAccessor`.
 - Never use Reactive Forms (`FormGroup`, `formControlName`) or `ngModel`: one form technology in the app.
-- The submit button shows `loading` while the mutation is pending and is disabled to avoid double submits.
+- The submit button shows `loading` while the mutation is pending and is disabled. That alone does not stop a double click (the
+  second one arrives before it is painted): what is generated sends through `once(name, send)` (`common/lib/once.ts`), and so must
+  anything you write that sends something to the server. The acceptance double-clicks it.
 - Never validate in the view: a missing rule belongs in the design (`validation`) so every generator agrees.
 
 ## Messages
