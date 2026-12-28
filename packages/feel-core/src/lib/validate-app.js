@@ -275,6 +275,20 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     }
   };
 
+  // CHK-PATH-PARAM: lo que pide la ruta de una operación o de una página y nadie da. La regla es la de los generadores
+  // (operationArgs, navigateTarget): los params declarados, el parámetro de la página con ese nombre o el campo de la fila.
+  const checkPathParams = (names, given, known, file, at, target) => {
+    for (const name of names) {
+      if (given?.[name] !== undefined || known.has(name)) continue;
+      add('warnings', 'CHK-PATH-PARAM', file, `${at}: ${target} pide «${name}» en su ruta y nada lo da: declara params.${name}`);
+    }
+  };
+  const rowFields = (resolved) => {
+    if (resolved?.method !== 'GET') return [];
+    const { row } = collectionOf(successResponse(resolved.doc, resolved.operation).body);
+    return row && typeof row === 'object' ? Object.keys(row) : [];
+  };
+
   // CHK-SORT-PARAM y CHK-SEARCH-PARAM (D4): el orden y la búsqueda de una colección llegan a su lectura.
   const checkCollectionQuery = (section, resolved, file, where) => {
     const query = [...(resolved.doc.paths?.[resolved.path]?.parameters ?? []), ...(resolved.operation.parameters ?? [])]
@@ -1083,6 +1097,31 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       for (const action of section.bulkActions ?? []) {
         if (!['operation', 'download', 'custom'].includes(action.kind)) add('warnings', 'CHK-SELECTION', file, `${where}.bulkActions.${action.id ?? action.label}: una acción masiva es operation, download o custom (es ${action.kind})`);
       }
+      // Los parámetros que da la dirección a lo que pide la sección: los de la página y los de su modal.
+      const given = new Set([...routeParams, ...(ownParams ?? [])]);
+      // CHK-DATA-SOURCE: una sección de datos dice de dónde salen; si no, la app se genera sin nada que enseñar.
+      if (['table', 'list', 'cards', 'detail', 'stats', 'chart'].includes(section.type) && !section.needs && !section.source) {
+        if (!section.operation) add('warnings', 'CHK-DATA-SOURCE', file, `${where}: no dice de dónde salen sus datos (operation, o needs si aún no hay contrato)`);
+        else if (resolved && resolved.method !== 'GET') add('warnings', 'CHK-DATA-SOURCE', file, `${where}: ${section.operation} no es una lectura (${resolved.method}): no trae datos que enseñar`);
+      }
+      for (const field of nestedFields([...(section.fields ?? []), ...(section.filters ?? [])])) {
+        const [service, id] = String(field.options?.operation ?? '').split('.');
+        const found = contracts.get(service)?.operations?.get(id);
+        if (found?.method === 'GET') checkPathParams(pathParams(found.path), field.options.params, given, file, `${where}.fields.${field.name}.options`, field.options.operation);
+        else if (found) add('warnings', 'CHK-DATA-SOURCE', file, `${where}.fields.${field.name}.options: ${field.options.operation} no es una lectura (${found.method}): no trae opciones`);
+      }
+
+      // CHK-PATH-PARAM: la lectura de la sección, sus acciones y las páginas a las que lleva.
+      if (resolved) checkPathParams(pathParams(resolved.path), section.params, given, file, where, section.operation);
+      for (const { action, list } of sectionActions(section)) {
+        const at = `${where}.${list}.${action.id ?? action.label}`;
+        const known = list === 'rowActions' ? new Set([...given, ...rowFields(resolved)]) : given;
+        const [service, id] = String(action.operation ?? '').split('.');
+        const op = contracts.get(service)?.operations?.get(id);
+        if (op) checkPathParams(pathParams(op.path), action.params, known, file, at, action.operation);
+        const target = action.kind === 'navigate' ? pages.get(action.to) : null;
+        if (target) checkPathParams(pathParams(fullRoute(target.module.data.basePath, target.doc.data.route)), action.params, known, file, at, `la página ${action.to}`);
+      }
       // CHK-LIVE-DATA (D6): refrescar, cachear o escuchar al servidor es de una sección que lee.
       const live = liveDataOf(section);
       if (live) {
@@ -1224,6 +1263,8 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     for (const key of ['signIn', 'signOut', 'me', 'refresh']) {
       if (auth[key]) resolved[key] = resolveOperation(auth[key], file, `auth.${key}`);
     }
+    // La sesión no sabe de identificadores: lo que pida la ruta de estas operaciones no lo da nadie.
+    for (const key of ['signOut', 'me', 'refresh']) if (resolved[key]) checkPathParams(pathParams(resolved[key].path), null, new Set(), file, `auth.${key}`, auth[key]);
     // Un campo frente a la respuesta de una operación: solo se avisa de lo que el schema dice que no está.
     const missingIn = (op, field) => {
       if (!op) return false;

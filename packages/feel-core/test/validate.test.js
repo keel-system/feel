@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
@@ -187,6 +189,28 @@ test('CHK-MODAL-TITLE: un modal sin título se anunciaría con su id', () => {
   const warned = validateApp(loadApp(appDir(ws)), { root: ws }).warnings.filter((w) => w.id === 'CHK-MODAL-TITLE');
   assert.equal(warned.length, 1, JSON.stringify(warned));
   assert.match(warned[0].message, /^modals\.product-detail: .*«Product detail»/);
+});
+
+test('CHK-PATH-PARAM y CHK-DATA-SOURCE: lo que nadie da y los datos que no salen de ningún sitio', () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-params-'));
+  fs.cpSync(new URL('../../feel-react/fixtures/workspace', import.meta.url), ws, { recursive: true });
+  const dir = path.join(ws, 'specs', 'live-edge');
+  const warned = () => validateApp(loadApp(dir), { root: ws }).warnings.filter((w) => ['CHK-PATH-PARAM', 'CHK-DATA-SOURCE'].includes(w.id)).map((w) => `${w.id} ${w.message}`);
+  // La fila, la ruta y los params declarados bastan; la sonda solo avisa de cerrar la sesión por su id.
+  assert.deepEqual(warned(), ['CHK-PATH-PARAM auth.signOut: helpdesk.closeSession pide «id» en su ruta y nada lo da: declara params.id']);
+  const activity = path.join(dir, 'modules/desk/pages/activity.page.feel.yaml');
+  editYaml(activity, (p) => {
+    p.sections[1].actions = [{ label: 'Ir', kind: 'navigate', to: 'desk/ticket' }, { label: 'Escalar', kind: 'operation', operation: 'helpdesk.escalateTicket', on: { success: { toast: 'x' } } }];
+    p.sections[1].rowActions = [{ label: 'Ficha', kind: 'navigate', to: 'desk/ticket' }];
+    p.sections.push({ id: 'one', type: 'detail', operation: 'helpdesk.getTicket', fields: [{ name: 'subject', label: 'Asunto', widget: 'text' }] });
+    p.sections.push({ id: 'none', type: 'table', columns: [{ field: 'a', label: 'A' }] });
+    p.sections.push({ id: 'writes', type: 'list', operation: 'helpdesk.closeTickets', item: { title: 'id' }, empty: 'Nada' });
+  });
+  const found = warned().join('\n');
+  for (const pattern of [/agents\.actions\.Ir: la página desk\/ticket pide «id»/, /agents\.actions\.Escalar: helpdesk\.escalateTicket pide «id»/, /sections\.one: helpdesk\.getTicket pide «id»/, /DATA-SOURCE sections\.none: no dice/, /DATA-SOURCE sections\.writes: helpdesk\.closeTickets no es una lectura \(POST\)/]) assert.match(found, pattern);
+  // Una fila con id llega sola a la ficha.
+  assert.doesNotMatch(found, /Ficha/);
+  fs.rmSync(ws, { recursive: true, force: true });
 });
 
 test('CHK-MODAL-OPENER: un modal sin acción que lo abra, sin route y sin notes que digan qué lo dispara', () => {
