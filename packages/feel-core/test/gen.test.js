@@ -314,7 +314,7 @@ test('evolución: secciones, páginas y rutas que cambian entre dos generaciones
   assert.deepEqual(edited.sections.added, [{ where: 'sections.help', id: 'help', type: 'content' }]);
   assert.deepEqual(edited.sections.removed, [{ where: 'sections.recent', id: 'recent', type: 'table' }]);
   assert.deepEqual(edited.sections.changed.map((s) => s.id), ['product-form']);
-  assert.equal(changed['catalog/product-list'].other, true, 'cambió el título: ni ruta ni secciones');
+  assert.equal(changed['catalog/product-list'].facets.title, true, 'cambió el título: ni ruta ni secciones');
 });
 
 test('resolveStack: lo persistido manda y lo que falta toma su default sin terminal', async () => {

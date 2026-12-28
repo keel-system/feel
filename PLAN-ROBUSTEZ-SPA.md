@@ -42,7 +42,7 @@ pliega en móvil y el primer color se ve marcado.
 | P3 — móvil declarado | hecho; redes 26/26 (lote 20261228-1735) | `collapse` y paneles (D21 de `PLAN-DSL-0.3.md`), métricas `height` (cabecera) y `chosen`. La app de la cuarta corrida falla por ambas; `tienda` recién generada, por ninguna, y pasa 49 de 49 en React y Angular |
 | P4 — uso real de una SPA | hecho; faltan las redes de la nube | Casos nuevos en la aceptación de cada página (`web` en `gen/acceptance.js`): carga lenta, recarga con búsqueda y con sesión, atrás y adelante, respuestas fuera de orden, doble envío, Intro, sesión que caduca a mitad (se renueva o va al login), modal con el teclado y foco en el primer error. `store`: 137 de 137 en React y Angular, 133 de 133 en Astro. Huecos F69–F71. Fuera: llevar el foco al contenido al cambiar de página |
 | P5 — corridas reales | pendiente | |
-| P6 — regenerar sin perder trabajo | pendiente | |
+| P6 — regenerar sin perder trabajo | hecho; faltan las redes de la nube | 22 cambios de diseño sobre `store` con sus archivos del agente tocados, en React y Angular: `--refresh --prune` los conserva todos, y `EVOLUTION.md` nombra cada archivo que deja de compilar. Huecos F72 y F73. `feel-react/test/evolution-names.test.js` |
 
 ## Huecos encontrados
 
@@ -58,6 +58,8 @@ pliega en móvil y el primer color se ve marcado.
 | F69 | Un doble clic en «Guardar» creaba dos registros: el botón se deshabilita cuando el segundo clic ya ha llegado | `store`, React y Angular | `once()` en `common/lib/once.ts`, en los cuatro generadores |
 | F70 | Con cambios sin guardar, una sesión caducada no llevaba al login: preguntaba si salir | `store`, Angular | `sessionExpired` y `confirmLeave` |
 | F71 | Un asistente no llevaba el foco al campo con error (React), o lo llevaba a otro (Angular, si el primero se comprueba en el servidor) | `store` | `form.trigger` en los dos |
+| F72 | Renombrar una página, una sección o un layout salía en `EVOLUTION.md` como «nuevo» y «borrado», con la orden de borrar el archivo donde seguía el trabajo del agente | `store`, 22 cambios de diseño | `renamed` en `gen/evolution.js`: se reconoce si solo hay un candidato, y se dice de dónde a dónde moverlo |
+| F73 | El orden de las secciones, el título, el frame de Figma y los modales de una página salían como «cambió el spec», o no salían si además cambiaba una sección | ídem | `order` y `facets` en `gen/evolution.js` |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

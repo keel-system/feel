@@ -141,7 +141,9 @@ ${unitsTable(model)}
    **Evolution mode.** If \`EVOLUTION.md\` exists, the project was already composed and the design changed:
    read it whole. The units are only those its entries belong to (the module of a page or a module layout;
    the shell for app layouts, reseeded common files or a changed app manifest); give each builder its entries
-   verbatim. Deleted pages or layouts: delete the files it lists yourself. Then the same cycle, scoped.
+   verbatim. Something it says "looks renamed" is not deleted: first
+   confirm it is the same one, move the finished work to its new files yourself, and only then delete the old
+   ones. Deleted pages or layouts: delete the files it lists yourself. Then the same cycle, scoped.
    While it exists \`feel:check\` fails on it: until the end,
    every \`feel:check\` of the run (yours, the builders', the reviewers') takes \`--evolving\`
    (\`npm run feel:check -- --evolving\`), which reports it as a warning: say so in each prompt. When the other

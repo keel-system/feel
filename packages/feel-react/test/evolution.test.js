@@ -82,5 +82,5 @@ test('EVOLUTION.md acumula entradas y una semilla nueva se avisa una sola vez', 
   assert.equal(next.status, 0, next.out);
   const evolution = read(ws, 'EVOLUTION.md');
   assert.equal(evolution.match(/## Refresh/g).length, 2);
-  assert.match(evolution.split('## Refresh').at(-1), /The page spec changed/);
+  assert.match(evolution.split('## Refresh').at(-1), /Its title changed/);
 });
