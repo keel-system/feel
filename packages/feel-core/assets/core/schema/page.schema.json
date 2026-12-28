@@ -418,6 +418,10 @@
             "title": {
               "$ref": "./common.schema.json#/definitions/fieldName"
             },
+            "titleHidden": {
+              "type": "boolean",
+              "description": "DSL 0.3: el diseño no dibuja el título (una rejilla solo de fotos). Da nombre al elemento para un lector de pantalla y no se ve. Necesita title."
+            },
             "subtitle": {
               "$ref": "./common.schema.json#/definitions/fieldName"
             },
@@ -548,7 +552,7 @@
           }
         },
         "rowLink": {
-          "description": "table/list/cards (DSL 0.2): la página a la que lleva un clic en un elemento (<módulo>/<página>); params con item.<campo>.",
+          "description": "table/list/cards (DSL 0.2): a dónde lleva un clic en un elemento, entero: una página (<módulo>/<página>) o, en el DSL 0.3, un modal de esta página con su propia route ({ modal, params }). params con item.<campo>.",
           "oneOf": [
             {
               "$ref": "./common.schema.json#/definitions/pageRef"
@@ -562,6 +566,22 @@
               "properties": {
                 "to": {
                   "$ref": "./common.schema.json#/definitions/pageRef"
+                },
+                "params": {
+                  "$ref": "./common.schema.json#/definitions/params"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "modal"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "modal": {
+                  "type": "string",
+                  "description": "El id de un modal de la página con route."
                 },
                 "params": {
                   "$ref": "./common.schema.json#/definitions/params"
@@ -1017,6 +1037,10 @@
         },
         "label": {
           "type": "string"
+        },
+        "labelHidden": {
+          "type": "boolean",
+          "description": "detail y stats (DSL 0.3): el diseño no dibuja la etiqueta de este dato. La oye un lector de pantalla y no se ve."
         },
         "widget": {
           "enum": [

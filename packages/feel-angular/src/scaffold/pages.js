@@ -8,12 +8,12 @@
 //   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee una
 //     operación, su lógica se genera como la de las demás secciones y el componente ya la usa.
 
-import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, kebabCase, pageRecord, parseExpression, pascalCase, rowLinkOf, sectionTexts, templateParts } from '@feel-system/feel-core/gen';
+import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, kebabCase, pageRecord, parseExpression, pascalCase, sectionTexts, templateParts } from '@feel-system/feel-core/gen';
 import { DOCUMENT_FILE, needsHead } from './head.js';
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, FORM_FILE, LOAD_FILE, UNSAVED_FILE, UPLOAD_FILE, childId, injections, logicName, queryFactory, scopeLines } from './logic.js';
 import { ANGULAR } from './platform.js';
 import { HEADER, NAVIGATION_FILE, SEARCH_FILE, asset, component, generated, messagesFile, pageComponent, pageDir, pageFile, pageLogicFile, pageTemplate, searchVar, seed, str } from './render.js';
-import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hooksInfo, indentBlock, infiniteOf, localModals, menuItems, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
+import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hasRowLink, hooksInfo, indentBlock, infiniteOf, localModals, menuItems, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
 export { logicName } from './logic.js';
 
 const QUERY = '@tanstack/angular-query';
@@ -369,7 +369,7 @@ function sectionMarkup(ctx, v, section, info, place) {
       const { sort, search } = collectionOptions(section);
       if (sort && table) p.push('[sort]="section.sort"', '(sortChange)="section.setSort($event)"');
       if (search) p.push('[search]="section.searchBox"');
-      if (rowLinkOf(section) && ctx.model.page(rowLinkOf(section).to)) p.push('[rowLink]="section.rowLink"');
+      if (hasRowLink(ctx, section)) p.push('[rowLink]="section.rowLink"');
       if (section.empty) p.push('[empty]="section.empty"');
       if (paginated(section)) p.push('[pagination]="section.pagination"');
       if (infiniteOf(ctx.model, section)) p.push('[more]="section.more"');

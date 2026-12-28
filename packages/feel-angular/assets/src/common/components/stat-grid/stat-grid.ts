@@ -12,7 +12,7 @@ import { type StatGridVariants, statGridVariants } from './stat-grid.variants';
     <div [class]="classes()">
       @for (stat of stats(); track stat.name) {
         <div class="stat">
-          <div class="stat-title">{{ stat.label }}</div>
+          <div [class]="stat.labelHidden ? 'sr-only' : 'stat-title'">{{ stat.label }}</div>
           <div class="stat-value">{{ stat.value }}</div>
           @if (stat.help) {
             <div class="stat-desc">{{ stat.help }}</div>
@@ -28,7 +28,7 @@ export class StatGrid {
   readonly direction = input<StatGridVariants['direction']>();
 
   protected readonly stats = computed(() =>
-    this.fields().map(({ name, label, help, format }) => ({ name, label, help, value: formatValue(fieldValue(this.record(), name), format) })),
+    this.fields().map(({ name, label, labelHidden, help, format }) => ({ name, label, labelHidden, help, value: formatValue(fieldValue(this.record(), name), format) })),
   );
   protected readonly classes = computed(() => statGridVariants({ direction: this.direction() }));
 }

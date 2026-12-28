@@ -57,7 +57,8 @@ function pageData(page) {
       if (action.on?.success?.navigate) links.add(action.on.success.navigate);
     }
     if (section.on?.success?.navigate) links.add(section.on.success.navigate);
-    if (section.rowLink) links.add(typeof section.rowLink === 'string' ? section.rowLink : section.rowLink.to);
+    const row = typeof section.rowLink === 'string' ? section.rowLink : section.rowLink?.to;
+    if (row) links.add(row);
     if (section.defaults?.operation) operations.add(section.defaults.operation);
     for (const tab of section.tabs ?? []) if (tab.detail?.operation) operations.add(tab.detail.operation);
     for (const field of nestedFields(section.fields)) {

@@ -24,11 +24,12 @@ export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, r
     <div className={cn(cardGridVariants({ columns }))}>
       {rows.map((row) => {
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        const name = item.titleHidden ? <span className="sr-only">{title}</span> : title;
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         return (
           <Card
             key={rowKey(row)}
-            title={rowLink ? rowLink(row, title) : title}
+            title={rowLink ? rowLink(row, name) : name}
             image={image ? { src: image, alt: title } : null}
             actions={rowActions ? <div className="relative z-10 flex gap-2">{rowActions(row)}</div> : null}
             className={rowLink ? 'relative' : undefined}

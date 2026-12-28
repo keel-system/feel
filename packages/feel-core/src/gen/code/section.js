@@ -219,18 +219,9 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
         fields.push(`modal: ${str(action.to)} as const`);
         break;
       }
-      // Un modal con dirección propia (D5) se abre con un enlace: atrás lo cierra; los search params se quedan.
-      const todo = [];
-      const params = [...ctx.page.routeParams, ...child.params].map((name) => {
-        let raw = action.params?.[name];
-        if (raw === undefined && routeParamsOf(ctx).includes(name)) raw = `route.${name}`;
-        if (raw === undefined && scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample) raw = `item.${name}`;
-        const expr = raw === undefined ? null : valueOf(raw, { type: 'string' }, scope, ctx);
-        if (expr === null) todo.push(`route param "${name}" of modal ${action.to}`);
-        return `${objKey(name)}: ${expr ?? "''"}`;
-      });
+      const { target, todo } = modalTarget(ctx, child, action.params, scope);
       if (todo.length) fields.push(`// TODO(feel): resolve ${todo.join(', ')}.`);
-      const link = D.link({ to: str(ctx.platform.router.path(child.path)), params: params.length ? `{ ${params.join(', ')} }` : null, search: 'true as const' }, imports);
+      const link = D.link(target, imports);
       const usesRow = rowArg && /\brow\b/.test(link);
       if (usesRow) state.rowArgs.add(key);
       fields.push(usesRow ? `link: (${rowArg}) => (${link})` : `link: ${link}`);
@@ -641,7 +632,9 @@ export function sectionLogic(ctx, entry, imports) {
     const link = rowLinkOf(section);
     if (link) {
       // rowLink (D4): a dónde lleva un clic en un elemento, como el enlace de una acción navigate de la fila.
-      const target = navigateTarget(ctx, link.to, link.params, rowScope);
+      const child = link.modal ? childOf(ctx.page, 'modal', link.modal) : null;
+      const opens = child ? modalTarget(ctx, child, link.params, rowScope) : null;
+      const target = opens ? { ...opens.target, todo: opens.todo } : navigateTarget(ctx, link.to, link.params, rowScope);
       if (target) {
         if (target.todo.length) ret.push(`// TODO(feel): resolve ${target.todo.join(', ')}.`);
         const to = D.link(target, imports);
@@ -678,6 +671,7 @@ export function sectionLogic(ctx, entry, imports) {
     const fields = (section.fields ?? []).map((f) => {
       const parts = [`name: ${str(f.name)}`, `label: ${textBase}.fields${prop(f.name)}.label`];
       if (f.format) parts.push(`format: ${str(f.format)}`);
+      if (f.labelHidden) parts.push('labelHidden: true');
       if (f.help) parts.push(`help: ${textBase}.fields${prop(f.name)}.help`);
       return `${I}  ${shownIf(f.visible, `{ ${parts.join(', ')} }`)},`;
     });
@@ -992,6 +986,26 @@ export const hooksInfo = (hooks) =>
   );
 
 /** ¿Abre la sección un modal de la vista? Solo los que no tienen dirección: los que la tienen se abren con un enlace. */
+/** ¿Lleva a algún sitio un clic en un elemento de la colección? A una página que existe o a un modal con dirección. */
+export function hasRowLink(ctx, section) {
+  const link = rowLinkOf(section);
+  return Boolean(link && (link.modal ? childOf(ctx.page, 'modal', link.modal) : ctx.model.page(link.to)));
+}
+
+/** El enlace a un modal con dirección propia (D5): atrás lo cierra; los search params se quedan. Y lo que nadie da de su ruta. */
+function modalTarget(ctx, child, given = {}, scope = {}) {
+  const todo = [];
+  const params = [...ctx.page.routeParams, ...child.params].map((name) => {
+    let raw = given[name];
+    if (raw === undefined && routeParamsOf(ctx).includes(name)) raw = `route.${name}`;
+    if (raw === undefined && scope.row && scope.sample && typeof scope.sample === 'object' && name in scope.sample) raw = `item.${name}`;
+    const expr = raw === undefined ? null : valueOf(raw, { type: 'string' }, scope, ctx);
+    if (expr === null) todo.push(`route param "${name}" of modal ${child.id}`);
+    return `${objKey(name)}: ${expr ?? "''"}`;
+  });
+  return { target: { to: str(ctx.platform.router.path(child.path)), params: params.length ? `{ ${params.join(', ')} }` : null, search: 'true as const' }, todo };
+}
+
 export const opensModal = (page) => (section) => (section.actions ?? []).concat(section.rowActions ?? []).some((a) => a.kind === 'open' && !childOf(page, 'modal', a.to));
 
 /** Los modales que se abren con estado de la vista. */

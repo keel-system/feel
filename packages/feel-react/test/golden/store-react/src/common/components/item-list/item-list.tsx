@@ -24,11 +24,12 @@ export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, r
       {rows.map((row) => {
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        const name = item.titleHidden ? <span className="sr-only">{title}</span> : title;
         return (
           <li key={rowKey(row)} className={cn('list-row items-center', rowLink && 'relative')}>
             {image ? <img className="size-10 rounded-box object-cover" src={image} alt="" /> : null}
             <div className="list-col-grow">
-              <p className="font-medium">{rowLink ? rowLink(row, title) : title}</p>
+              <p className="font-medium">{rowLink ? rowLink(row, name) : name}</p>
               {item.subtitle ? <p className="text-sm text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
               {item.meta?.length ? (
                 <p className="text-xs text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>

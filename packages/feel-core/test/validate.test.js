@@ -213,6 +213,30 @@ test('CHK-PATH-PARAM y CHK-DATA-SOURCE: lo que nadie da y los datos que no salen
   fs.rmSync(ws, { recursive: true, force: true });
 });
 
+test('rowLink a un modal, titleHidden y labelHidden (DSL 0.3): dirección, nombre y versión', () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-rowlink-'));
+  fs.cpSync(new URL('../../feel-react/fixtures/workspace', import.meta.url), ws, { recursive: true });
+  const dir = path.join(ws, 'specs', 'live-edge');
+  const activity = path.join(dir, 'modules/desk/pages/activity.page.feel.yaml');
+  const run = () => validateApp(loadApp(dir), { root: ws });
+  const said = (list) => list.map((x) => `${x.id} ${x.message}`).join('\n');
+  const clean = run();
+  assert.deepEqual(clean.errors, []);
+  // Nada avisa del modal que abre la tarjeta, ni toma titleHidden por un campo de la respuesta.
+  assert.doesNotMatch(said(clean.warnings), /MODAL-OPENER|ITEM-FIELD|ITEM-NAME/);
+  const original = fs.readFileSync(activity, 'utf8');
+  const faces = (p) => p.sections.find((s) => s.id === 'faces');
+  const after = (fn) => { fs.writeFileSync(activity, original); editYaml(activity, fn); return run(); };
+  assert.match(said(after((p) => { faces(p).rowLink.modal = 'nobody'; }).errors), /REF-MODAL sections\.faces\.rowLink: el modal «nobody» no existe/);
+  assert.match(said(after((p) => { delete p.modals[0].route; }).errors), /CHK-MODAL-ROUTE sections\.faces\.rowLink: el modal «agent» no tiene route/);
+  assert.match(said(after((p) => { delete faces(p).item.title; }).warnings), /CHK-ITEM-NAME sections\.faces\.item: sin title/);
+  assert.match(said(after((p) => { delete faces(p).rowLink.params; }).warnings), /CHK-PATH-PARAM sections\.faces\.rowLink: el modal agent pide «agentId»/);
+  fs.writeFileSync(activity, original);
+  editYaml(path.join(dir, 'app.feel.yaml'), (app) => { app.feel = '0.2'; });
+  assert.match(said(run().warnings), /CHK-DSL-VERSION usa (?=.*rowLink\.modal)(?=.*item\.titleHidden)(?=.*labelHidden)/);
+  fs.rmSync(ws, { recursive: true, force: true });
+});
+
 test('CHK-MODAL-OPENER: un modal sin acción que lo abra, sin route y sin notes que digan qué lo dispara', () => {
   const ws = workspace();
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {

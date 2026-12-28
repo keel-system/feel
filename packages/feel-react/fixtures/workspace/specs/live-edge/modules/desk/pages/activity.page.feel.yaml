@@ -37,3 +37,36 @@ sections:
         format: number
         sortable: true
     empty: Sin agentes
+  - id: faces
+    type: cards
+    title: De guardia
+    operation: helpdesk.listAgents
+    item:
+      title: name
+      titleHidden: true
+      image: photo
+    rowLink:
+      modal: agent
+      params:
+        agentId: item.id
+    empty: Nadie de guardia
+modals:
+  - id: agent
+    title: Agente
+    kind: modal
+    route: agents/:agentId
+    sections:
+      - id: agent-card
+        type: detail
+        operation: helpdesk.getAgent
+        params:
+          id: route.agentId
+        fields:
+          - name: name
+            label: Nombre
+            labelHidden: true
+            widget: text
+          - name: load
+            label: Carga
+            widget: text
+            format: number

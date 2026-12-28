@@ -921,11 +921,12 @@ export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, r
       {rows.map((row) => {
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        const name = item.titleHidden ? <span className="sr-only">{title}</span> : title;
         return (
           <li key={rowKey(row)} className={cn('list-row items-center', rowLink && 'relative')}>
             {image ? <img className="size-10 rounded-box object-cover" src={image} alt="" /> : null}
             <div className="list-col-grow">
-              <p className="font-medium">{rowLink ? rowLink(row, title) : title}</p>
+              <p className="font-medium">{rowLink ? rowLink(row, name) : name}</p>
               {item.subtitle ? <p className="text-sm text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
               {item.meta?.length ? (
                 <p className="text-xs text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
@@ -966,11 +967,12 @@ export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, r
     <div className={cn(cardGridVariants({ columns }))}>
       {rows.map((row) => {
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
+        const name = item.titleHidden ? <span className="sr-only">{title}</span> : title;
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         return (
           <Card
             key={rowKey(row)}
-            title={rowLink ? rowLink(row, title) : title}
+            title={rowLink ? rowLink(row, name) : name}
             image={image ? { src: image, alt: title } : null}
             actions={rowActions ? <div className="relative z-10 flex gap-2">{rowActions(row)}</div> : null}
             className={rowLink ? 'relative' : undefined}
@@ -1003,7 +1005,7 @@ export function DetailView({ fields, record, columns }: DetailViewProps) {
     <dl className={cn(detailViewVariants({ columns }))}>
       {fields.map((field) => (
         <div key={field.name}>
-          <dt className="text-sm text-base-content/70">{field.label}</dt>
+          <dt className={field.labelHidden ? 'sr-only' : 'text-sm text-base-content/70'}>{field.label}</dt>
           <dd className="font-medium">
             <FormattedValue value={fieldValue(record, field.name)} format={field.format} />
           </dd>
@@ -1029,7 +1031,7 @@ export function StatGrid({ fields, record, direction }: StatGridProps) {
     <div className={cn(statGridVariants({ direction }))}>
       {fields.map((field) => (
         <div key={field.name} className="stat">
-          <div className="stat-title">{field.label}</div>
+          <div className={field.labelHidden ? 'sr-only' : 'stat-title'}>{field.label}</div>
           <div className="stat-value">{formatValue(fieldValue(record, field.name), field.format)}</div>
           {field.help ? <div className="stat-desc">{field.help}</div> : null}
         </div>

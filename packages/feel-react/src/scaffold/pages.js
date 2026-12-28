@@ -10,7 +10,7 @@
 //   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee
 //     una operación o declara acciones, su hook se genera como el de las demás secciones y el componente ya lo usa.
 
-import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, pageRecord, parseExpression, pascalCase, rowLinkOf, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
+import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, pageRecord, parseExpression, pascalCase, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
 import { conditionsFile, usesConditions } from './conditions.js';
 import { infiniteOf, pagingLibFile } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
@@ -18,7 +18,7 @@ import { optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime } from
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, hookName, REACT_LOGIC, UPLOAD_FILE } from './logic.js';
 import { WEB } from './platform.js';
 import { generated, HEADER, messagesFile, pageComponent, pageDir, pageFile, seed, str } from './render.js';
-import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
+import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hasRowLink, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
 export { hookName } from './logic.js';
 export { Imports, messagesFor, pageNeeds, pageSearch } from '@feel-system/feel-core/gen/code';
 
@@ -282,9 +282,11 @@ const WEB_VIEW = {
   /** El prop `actions` de un formulario con sus botones. */
   formActions: (buttons) => `actions={\n${buttons}\n      }`,
   /** El prop `rowLink` de una colección: el título de cada elemento lleva a `section.rowLink(row)`. */
-  rowLink(view) {
+  rowLink(view, section) {
     view.imports.add(view.router, 'Link');
-    return 'rowLink={(row, content) => (\n        <Link {...section.rowLink(row)} className="link link-hover after:absolute after:inset-0">\n          {content}\n        </Link>\n      )}';
+    // Con el título sin dibujar, el enlace mismo cubre el elemento: no hay texto del que estirarlo.
+    const classes = section.item?.titleHidden ? 'absolute inset-0' : 'link link-hover after:absolute after:inset-0';
+    return 'rowLink={(row, content) => (\n        <Link {...section.rowLink(row)} className="' + classes + '">\n          {content}\n        </Link>\n      )}';
   },
   filters: (section, view, indent) => filtersJsx(section, view, indent),
   /** Un modal del diseño: el componente que lo pinta según su kind (D5). */
@@ -551,7 +553,7 @@ function sectionView(ctx, entry, info, view) {
       const { sort, search } = collectionOptions(section);
       if (sort && section.type === 'table') p.push('sort={section.sort}', 'onSortChange={section.setSort}');
       if (search) p.push('search={section.searchBox}');
-      if (rowLinkOf(section) && ctx.model.page(rowLinkOf(section).to)) p.push(V.rowLink(view));
+      if (hasRowLink(ctx, section)) p.push(V.rowLink(view, section));
       if (section.empty) p.push('empty={section.empty}');
       if (paginated(section)) p.push('pagination={section.pagination}');
       if (infiniteOf(ctx.model, section)) p.push('more={section.more}');

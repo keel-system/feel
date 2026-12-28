@@ -410,10 +410,10 @@ export function childRoutes(page) {
   return out;
 }
 
-/** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, params }` o null. */
+/** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, modal, params }` (una página o un modal) o null. */
 export function rowLinkOf(section) {
   if (!section.rowLink) return null;
-  return typeof section.rowLink === 'string' ? { to: section.rowLink, params: {} } : { to: section.rowLink.to, params: section.rowLink.params ?? {} };
+  return typeof section.rowLink === 'string' ? { to: section.rowLink, modal: null, params: {} } : { to: section.rowLink.to ?? null, modal: section.rowLink.modal ?? null, params: section.rowLink.params ?? {} };
 }
 
 const DURATIONS = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };

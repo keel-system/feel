@@ -73,6 +73,8 @@ export interface FieldConfig<Name extends string = string> {
 export interface DisplayField {
   name: string;
   label: string;
+  /** The design does not draw the label: only a screen reader gets it. */
+  labelHidden?: boolean;
   format?: Format;
   help?: string;
 }
@@ -106,6 +108,8 @@ export interface SelectionState {
 /** Which field of each item fills each slot of a list or cards section. */
 export interface ItemSlots {
   title?: string;
+  /** The design does not draw the title: it names the item and its picture for a screen reader. */
+  titleHidden?: boolean;
   subtitle?: string;
   image?: string;
   badge?: string;

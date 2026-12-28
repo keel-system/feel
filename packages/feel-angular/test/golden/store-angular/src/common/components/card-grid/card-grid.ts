@@ -25,9 +25,13 @@ import { type CardGridVariants, cardGridVariants } from './card-grid.variants';
           <article appCard [class.relative]="rowLink()" [image]="slots.image ? { src: slots.image, alt: slots.title } : null">
             <ng-template #title>
               @if (rowLink(); as link) {
-                <a class="link link-hover after:absolute after:inset-0" [routerLink]="link(row)">{{ slots.title }}</a>
+                <a
+                    [class]="item().titleHidden ? 'absolute inset-0' : 'link link-hover after:absolute after:inset-0'"
+                    [routerLink]="link(row)"
+                    ><span [class.sr-only]="item().titleHidden">{{ slots.title }}</span></a
+                  >
               } @else {
-                {{ slots.title }}
+                <span [class.sr-only]="item().titleHidden">{{ slots.title }}</span>
               }
             </ng-template>
             @if (item().subtitle) {

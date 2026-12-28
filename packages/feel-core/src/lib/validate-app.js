@@ -70,7 +70,7 @@ function* navigationTargets(page) {
     }
     results.push(...fromOn(section.on, where));
     const link = rowLinkOf(section);
-    if (link) results.push({ to: link.to, where: `${where}.rowLink` });
+    if (link?.to) results.push({ to: link.to, where: `${where}.rowLink` });
   });
   yield* results;
 }
@@ -267,7 +267,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       if (!collection.found) return;
       const inRow = (field) => !missing([...(collection.path ? [collection.path] : []), ...String(field).split('.')]);
       for (const column of section.columns ?? []) if (!inRow(column.field)) say('CHK-COLUMN-FIELD', `columns.${column.field}`, column.field);
-      for (const [slot, value] of Object.entries(section.item ?? {})) {
+      for (const [slot, value] of Object.entries(section.item ?? {}).filter(([key]) => key !== 'titleHidden')) {
         for (const field of [value].flat()) if (!inRow(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
       }
     } else if (['detail', 'stats'].includes(section.type)) {
@@ -488,7 +488,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     };
     const say = (id, at, field) => add('warnings', id, file, `${where}.${at}: «${field}» no está en los elementos de ${stateText(read)}`);
     for (const column of section.columns ?? []) if (!has(column.field)) say('CHK-COLUMN-FIELD', `columns.${column.field}`, column.field);
-    for (const [slot, value] of Object.entries(section.item ?? {})) {
+    for (const [slot, value] of Object.entries(section.item ?? {}).filter(([key]) => key !== 'titleHidden')) {
       for (const field of [value].flat()) if (!has(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
     }
   };
@@ -621,6 +621,9 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (node.unsaved && typeof node.unsaved === 'object') found.add('unsaved con su propia pregunta');
         if (typeof node.type === 'string' && node.texts && typeof node.texts === 'object') found.add('texts');
         if (Array.isArray(node.tabs) && node.tabs.some((tab) => tab?.detail)) found.add('tabs[].detail');
+        if (node.rowLink?.modal) found.add('rowLink.modal');
+        if (node.titleHidden) found.add('item.titleHidden');
+        if (node.labelHidden) found.add('labelHidden');
         for (const value of Object.values(node)) if (value && typeof value === 'object') newer(value, found);
       }
       return found;
@@ -866,6 +869,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     const opened = new Set();
     walkSections(data, (section) => {
       for (const { action } of sectionActions(section)) if (action.kind === 'open') opened.add(action.to);
+      if (rowLinkOf(section)?.modal) opened.add(rowLinkOf(section).modal);
     });
     for (const modal of data.modals ?? []) {
       if (opened.has(modal.id) || modal.route || modal.notes) continue;
@@ -995,6 +999,17 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       }
       const link = rowLinkOf(section);
       if (link) checkExpressions(link.params, { ...base, item: true }, file, `${where}.rowLink`);
+      if (link?.modal) {
+        // Un elemento entero abre un modal con un enlace: el modal necesita dirección, y el elemento, un nombre.
+        if (!modalIds.has(link.modal)) ref('REF-MODAL', file, `${where}.rowLink: el modal «${link.modal}» no existe en modals`);
+        else if (!modalParams.has(link.modal)) add('errors', 'CHK-MODAL-ROUTE', file, `${where}.rowLink: el modal «${link.modal}» no tiene route: un elemento entero solo abre un modal con su propia dirección`);
+      }
+      if ((link || section.item?.titleHidden) && ['list', 'cards'].includes(section.type) && !section.item?.title) {
+        add('warnings', 'CHK-ITEM-NAME', file, `${where}.item: sin title, ${link ? 'el enlace de cada elemento no tiene nombre' : 'titleHidden no esconde nada'}; di qué campo lo nombra y, si el diseño no lo dibuja, titleHidden: true`);
+      }
+      for (const field of section.fields ?? []) {
+        if (field.labelHidden && !['detail', 'stats'].includes(section.type)) add('warnings', 'CHK-ITEM-NAME', file, `${where}.fields.${field.name}.labelHidden: solo vale en detail y stats`);
+      }
       for (const tab of section.tabs ?? []) {
         if (tab.visible !== undefined) checkCondition(tab.visible, { ...base, only: ['session', 'route', 'query', 'state'] }, file, `${where}.tabs.${tab.id}.visible`);
       }
@@ -1121,6 +1136,13 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (op) checkPathParams(pathParams(op.path), action.params, known, file, at, action.operation);
         const target = action.kind === 'navigate' ? pages.get(action.to) : null;
         if (target) checkPathParams(pathParams(fullRoute(target.module.data.basePath, target.doc.data.route)), action.params, known, file, at, `la página ${action.to}`);
+      }
+      const rowTarget = rowLinkOf(section);
+      if (rowTarget) {
+        const known = new Set([...given, ...rowFields(resolved)]);
+        const page = pages.get(rowTarget.to);
+        if (page) checkPathParams(pathParams(fullRoute(page.module.data.basePath, page.doc.data.route)), rowTarget.params, known, file, `${where}.rowLink`, `la página ${rowTarget.to}`);
+        if (rowTarget.modal) checkPathParams(modalParams.get(rowTarget.modal) ?? [], rowTarget.params, known, file, `${where}.rowLink`, `el modal ${rowTarget.modal}`);
       }
       // CHK-LIVE-DATA (D6): refrescar, cachear o escuchar al servidor es de una sección que lee.
       const live = liveDataOf(section);

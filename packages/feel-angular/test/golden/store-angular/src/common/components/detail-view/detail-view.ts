@@ -13,7 +13,7 @@ import { type DetailViewVariants, detailViewVariants } from './detail-view.varia
     <dl [class]="classes()">
       @for (field of fields(); track field.name) {
         <div>
-          <dt class="text-sm text-base-content/70">{{ field.label }}</dt>
+          <dt [class]="field.labelHidden ? 'sr-only' : 'text-sm text-base-content/70'">{{ field.label }}</dt>
           <dd class="font-medium"><app-formatted-value [value]="fieldValue(record(), field.name)" [format]="field.format" /></dd>
         </div>
       }

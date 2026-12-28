@@ -164,8 +164,23 @@ page('ticket', (p) => {
 page('activity', (p) => {
   p.sections = [
     { id: 'entries', type: 'list', title: 'Últimos cambios', operation: 'helpdesk.listActivity', pagination: 'infinite', sort: { default: '-at', format: 'signed' }, item: { title: 'text', subtitle: 'at' }, empty: 'Sin actividad' },
-    { id: 'agents', type: 'table', title: 'Agentes', operation: 'helpdesk.listAgents', pagination: { mode: 'none' }, selection: 'none', sort: { default: 'name', format: 'comma' }, columns: [{ field: 'name', label: 'Nombre', sortable: true }, { field: 'load', label: 'Carga', format: 'number', sortable: true }], empty: 'Sin agentes' }
+    { id: 'agents', type: 'table', title: 'Agentes', operation: 'helpdesk.listAgents', pagination: { mode: 'none' }, selection: 'none', sort: { default: 'name', format: 'comma' }, columns: [{ field: 'name', label: 'Nombre', sortable: true }, { field: 'load', label: 'Carga', format: 'number', sortable: true }], empty: 'Sin agentes' },
+    // Solo fotos: cada una abre la ficha de su agente, y ni el nombre ni la etiqueta de la ficha se dibujan.
+    { id: 'faces', type: 'cards', title: 'De guardia', operation: 'helpdesk.listAgents', item: { title: 'name', titleHidden: true, image: 'photo' }, rowLink: { modal: 'agent', params: { agentId: 'item.id' } }, empty: 'Nadie de guardia' }
   ];
+  p.modals = [{
+    id: 'agent',
+    title: 'Agente',
+    kind: 'modal',
+    route: 'agents/:agentId',
+    sections: [{
+      id: 'agent-card',
+      type: 'detail',
+      operation: 'helpdesk.getAgent',
+      params: { id: 'route.agentId' },
+      fields: [{ name: 'name', label: 'Nombre', labelHidden: true, widget: 'text' }, { name: 'load', label: 'Carga', widget: 'text', format: 'number' }]
+    }]
+  }];
 });
 page('login', (p) => {
   p.access = 'public';

@@ -14,7 +14,7 @@ export function DetailView({ fields, record, columns }: DetailViewProps) {
     <View className={detailViewVariants({ columns })}>
       {fields.map((field) => (
         <View key={field.name} className={detailViewItemVariants({ columns })}>
-          <Text className="text-sm text-base-content/70">{field.label}</Text>
+          {field.labelHidden ? null : <Text className="text-sm text-base-content/70">{field.label}</Text>}
           <FormattedValue value={fieldValue(record, field.name)} format={field.format} className="text-base font-medium" />
         </View>
       ))}

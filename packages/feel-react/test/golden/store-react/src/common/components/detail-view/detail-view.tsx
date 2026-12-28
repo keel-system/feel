@@ -14,7 +14,7 @@ export function DetailView({ fields, record, columns }: DetailViewProps) {
     <dl className={cn(detailViewVariants({ columns }))}>
       {fields.map((field) => (
         <div key={field.name}>
-          <dt className="text-sm text-base-content/70">{field.label}</dt>
+          <dt className={field.labelHidden ? 'sr-only' : 'text-sm text-base-content/70'}>{field.label}</dt>
           <dd className="font-medium">
             <FormattedValue value={fieldValue(record, field.name)} format={field.format} />
           </dd>

@@ -28,9 +28,13 @@ import { type ItemListVariants, itemListVariants } from './item-list.variants';
             <div class="list-col-grow">
               <p class="font-medium">
                 @if (rowLink(); as link) {
-                  <a class="link link-hover after:absolute after:inset-0" [routerLink]="link(row)">{{ slots.title }}</a>
+                  <a
+                    [class]="item().titleHidden ? 'absolute inset-0' : 'link link-hover after:absolute after:inset-0'"
+                    [routerLink]="link(row)"
+                    ><span [class.sr-only]="item().titleHidden">{{ slots.title }}</span></a
+                  >
                 } @else {
-                  {{ slots.title }}
+                  <span [class.sr-only]="item().titleHidden">{{ slots.title }}</span>
                 }
               </p>
               @if (item().subtitle) {

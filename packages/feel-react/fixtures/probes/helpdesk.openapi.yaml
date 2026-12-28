@@ -195,8 +195,20 @@ paths:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Agent" } }
               example:
-                - { id: g-1, name: Grace Hopper, load: 4 }
-                - { id: g-2, name: Alan Turing, load: 2 }
+                - { id: g-1, name: Grace Hopper, load: 4, photo: /img/grace.png }
+                - { id: g-2, name: Alan Turing, load: 2, photo: /img/alan.png }
+  /agents/{id}:
+    get:
+      operationId: getAgent
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Agent" }
+              example: { id: g-1, name: Grace Hopper, load: 4, photo: /img/grace.png }
   /summary:
     get:
       operationId: getSummary
@@ -220,4 +232,4 @@ components:
         status: { type: string }
         priority: { type: integer }
     Entry: { type: object, required: [id, text, at], properties: { id: { type: string }, text: { type: string }, at: { type: string, format: date-time } } }
-    Agent: { type: object, required: [id, name, load], properties: { id: { type: string }, name: { type: string }, load: { type: integer } } }
+    Agent: { type: object, required: [id, name, load], properties: { id: { type: string }, name: { type: string }, load: { type: integer }, photo: { type: string } } }

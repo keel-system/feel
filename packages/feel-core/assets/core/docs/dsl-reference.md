@@ -475,8 +475,8 @@ otra ruta (`CHK-MODAL-ROUTE`).
 |---|---|---|
 | `form` | Capturar y enviar | `fields` (obligatorio), `operation` (la que envía), `on` |
 | `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `selection`, `bulkActions`, `empty` |
-| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
-| `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`) |
+| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta; `titleHidden: true` si el diseño no dibuja el título, DSL 0.3; en el móvil se sigue viendo), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
+| `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`; `labelHidden: true` si el diseño no dibuja la etiqueta, DSL 0.3) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Texto estático que se lee en pantalla | `content` (el texto tal cual se ve, nunca una nota) |
 | `tabs` | Agrupar secciones | `tabs: [{ id, label, sections }]`, `detail` en una pestaña (DSL 0.3: una segunda línea bajo su etiqueta, como un precio; la pestaña se sigue llamando como su `label`. Un texto fijo, o un dato de una lectura: `detail: { operation: catalog.getProduct, params: { code: vida-plus }, field: basePremium, format: currency, text: "{value} al mes" }`; un precio que el backend puede cambiar no se escribe en el spec), `routed` (DSL 0.2: cada pestaña salvo la primera es una subruta, `/<página>/<id>`) |
@@ -794,7 +794,7 @@ puede compartir y el botón atrás lo deshace) y llega a la lectura como paráme
 | `columns[].sortable` | La cabecera de la columna ordena por ella (y vuelve a pulsarla, al revés). Una tabla con columnas `sortable` ordena aunque no declare `sort`. |
 | `search` | Una caja de búsqueda sobre la colección: lo escrito va al search param y al parámetro de query `param` (por defecto `q`). `live: true` busca mientras se escribe, tras una pausa; si no, al pulsar Intro. `label` y `placeholder`, sus textos (por defecto, el texto común de buscar). |
 | `pagination` | `none`, `pages` (anterior / siguiente; la página va en la URL, en `<sección>Page`) o `infinite` (al llegar al final se cargan más y se añaden). Como objeto: `mode`, `pageSize` (va en `sizeParam` si el contrato lo tiene, y sin el total de páginas decide cuándo no hay más), `param` y `sizeParam` (por defecto los del contrato: `page`/`pageNumber`/`page_number` y `size`/`pageSize`/`page_size`/`limit`/`perPage`/`per_page`) y `cursor: { param, next }` (solo `infinite`: el parámetro que recibe el cursor, por defecto `cursor`, y dónde viene el siguiente en la respuesta; vacío o `null`, no hay más). |
-| `rowLink` | La página a la que lleva un clic en un elemento: `<módulo>/<página>`, o `{ to, params }` con `item.<campo>`. Los parámetros de ruta que no se declaran salen del campo de la fila que se llama igual. |
+| `rowLink` | La página a la que lleva un clic en un elemento: `<módulo>/<página>`, o `{ to, params }` con `item.<campo>`. Los parámetros de ruta que no se declaran salen del campo de la fila que se llama igual. En el DSL 0.3, también un modal de la página con su propia `route`: `{ modal, params }`. El enlace se llama como el elemento: si el diseño no dibuja un botón «Ver», no declares uno en `rowActions`. |
 
 **Selección, acciones masivas y columnas** (solo `table`):
 
@@ -1057,6 +1057,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-FORM-DEFAULTS` | aviso | `defaults` fuera de un formulario, con una operación que no es una lectura, o un campo que su respuesta no trae (empieza vacío). |
 | `CHK-SORT-PARAM` | aviso | DSL 0.2: una colección ordena (`sort` o columnas `sortable`) y su operación no es una lectura o no tiene el parámetro de query del orden; `sort.default` no está en las filas de la respuesta, o `sort` no tiene `default` ni columnas `sortable`. |
 | `CHK-PAGINATION` | aviso | DSL 0.2: la operación de una colección paginada no tiene el parámetro de query de la página (o del cursor, o el `sizeParam` declarado); `cursor` sin `mode: infinite`, o `cursor.next` no está en su respuesta. |
+| `CHK-ITEM-NAME` | aviso | DSL 0.3: un elemento que lleva a otro sitio sin `item.title` que lo nombre, `titleHidden` sin `title`, o `labelHidden` fuera de `detail` y `stats`. |
 | `CHK-MODAL-ROUTE` | error / aviso | DSL 0.2: la subruta de un modal o de una pestaña `routed` choca con otra ruta (error); una acción abre un modal con `route` sin dar sus parámetros, o `routed` fuera de una `tabs` de primer nivel o en dos (aviso). |
 | `CHK-SELECTION` | aviso | DSL 0.2: `bulkActions` sin `selection` (o al revés), o una acción masiva que no es `operation`, `download` ni `custom`. |
 | `CHK-FEATURE` | error / aviso | DSL 0.2: una flag declarada dos veces (error) o que nada usa (aviso). |

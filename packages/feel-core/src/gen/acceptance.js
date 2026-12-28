@@ -115,7 +115,7 @@ function routeValues(model, state, target) {
   for (const page of model.pages) {
     walkTop(page.spec, (section) => {
       const link = rowLinkOf(section);
-      const navigations = [...sectionActions(section).map(({ action }) => action), ...(link ? [{ kind: 'navigate', to: link.to, params: rowLinkParams(model, link, section) }] : [])];
+      const navigations = [...sectionActions(section).map(({ action }) => action), ...(link?.to ? [{ kind: 'navigate', to: link.to, params: rowLinkParams(model, link, section) }] : [])];
       for (const action of navigations) {
         if (action.kind !== 'navigate' || action.to !== target.id) continue;
         const row = firstRow(model, state, section, {});
@@ -1084,8 +1084,8 @@ export function acceptancePlan(model) {
       if (link) {
         const row = rowsWith(initial)[0];
         const label = rowLabel(section, row);
-        const target = row && label ? navigatePath(model, { to: link.to, params: rowLinkParams(model, link, section) }, row, values) : null;
-        if (target) add(`un clic en «${label}» lleva a su página`, [{ openRow: label }, { path: target }]);
+        const target = link.to && row && label ? navigatePath(model, { to: link.to, params: rowLinkParams(model, link, section) }, row, values) : null;
+        if (target) add(`un clic en «${label}» lleva a su página`, [{ openRow: label, ...(section.item?.titleHidden ? { hidden: true } : {}) }, { path: target }]);
       }
     }, { tabs: 'first' });
 
@@ -1253,10 +1253,28 @@ export function acceptancePlan(model) {
       }
     };
 
+    // Un modal abierto desde donde el diseño lo abre: con dirección propia, atrás lo cierra y la dirección lo abre.
+    const modalCases = (id, title, press, action, row) => {
+      const modal = (page.spec.modals ?? []).find((m) => m.id === id);
+      if (!modal) return;
+      const child = childRoutes({ path: page.path, spec: page.spec }).find((c) => c.kind === 'modal' && c.id === modal.id);
+      const address = child ? modalPath(child, action, row, values) : null;
+      const open = [press, { dialog: modal.title ?? null }, ...(address ? [{ path: address }] : [])];
+      add(title, open);
+      opened.add(modal.id);
+      if (address) {
+        add(`atrás cierra el modal «${modal.title ?? modal.id}»`, [...open, { back: true }, { dialogClosed: true }, { path: url.split('?')[0] }]);
+        cases.push({ title: `el modal «${modal.title ?? modal.id}» se abre desde su dirección`, signIn, mocks: [], steps: [{ goto: address }, { dialog: modal.title ?? null }] });
+      }
+      for (const inner of modal.sections ?? []) if (inner.type === 'form') formCases(inner, 'dialog', open);
+    };
+
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       const row = firstRow(model, state, section, values);
       const label = rowLabel(section, row);
+      const link = rowLinkOf(section);
+      if (link?.modal && label) modalCases(link.modal, `un clic en «${label}» abre el modal`, { openRow: label, ...(section.item?.titleHidden ? { hidden: true } : {}) }, link, row);
       for (const { action, list } of sectionActions(section)) {
         const onRow = list === 'rowActions';
         if (list === 'bulkActions') continue;
@@ -1281,19 +1299,7 @@ export function acceptancePlan(model) {
           if (target) add(`«${action.label}» navega`, [press, { path: target }], { signIn: entry });
           else gap(name, 'su destino pide un parámetro que la prueba no conoce');
         } else if (action.kind === 'open') {
-          const modal = (page.spec.modals ?? []).find((m) => m.id === action.to);
-          if (!modal) continue;
-          const child = childRoutes({ path: page.path, spec: page.spec }).find((c) => c.kind === 'modal' && c.id === modal.id);
-          const address = child ? modalPath(child, action, onRow ? row : null, values) : null;
-          const open = [press, { dialog: modal.title ?? null }, ...(address ? [{ path: address }] : [])];
-          add(`«${action.label}» abre el modal`, open);
-          opened.add(modal.id);
-          if (address) {
-            // Con dirección propia: atrás lo cierra y la dirección lo abre.
-            add(`atrás cierra el modal «${modal.title ?? modal.id}»`, [...open, { back: true }, { dialogClosed: true }, { path: url.split('?')[0] }]);
-            cases.push({ title: `el modal «${modal.title ?? modal.id}» se abre desde su dirección`, signIn, mocks: [], steps: [{ goto: address }, { dialog: modal.title ?? null }] });
-          }
-          for (const inner of modal.sections ?? []) if (inner.type === 'form') formCases(inner, 'dialog', open);
+          modalCases(action.to, `«${action.label}» abre el modal`, press, action, onRow ? row : null);
         } else if (action.kind === 'operation') {
           const op = model.operations.get(action.operation);
           if (!op) continue;
@@ -1578,6 +1584,8 @@ function stepCode(step, dialect = null, served = null) {
   if (step.noColumnheader) return `await expect(page.getByRole('columnheader', { name: ${q(step.noColumnheader)}, exact: true })).toHaveCount(0);`;
   if (step.nextPage) return `await action(page, labels.next).click();`;
   if (step.scrollEnd) return `await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));`;
+  // Con el título sin dibujar, lo que se pulsa es el enlace que cubre el elemento.
+  if (step.openRow && step.hidden) return `await page.getByRole('link', { name: ${q(step.openRow)}, exact: true }).first().click();`;
   if (step.openRow) return `await page.getByText(${q(step.openRow)}, { exact: true }).filter({ visible: true }).first().click();`;
   if (step.nextStep) return `await action(${scopeOf(step)}, labels.next).click();`;
   if (step.clear) return `await field(${scopeOf(step)}, ${q(step.clear)}).fill('');`;

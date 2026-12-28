@@ -44,5 +44,6 @@ backend (`needs` o una nota para quien mantiene el contrato). Pregunta cuál.
 - **¿Qué columnas se ocultan?** Las secundarias que algunos usuarios quieren ver (notas, fechas técnicas):
   `toggleable`, y `hidden` si empiezan ocultas. Una columna que nadie debe ver no se declara.
 - **¿Fila que se pulsa o acción «Ver»?** `rowLink` cuando pulsar el elemento entero es lo natural (listados,
-  tarjetas de producto). Una acción `navigate` en `rowActions` cuando el diseño dibuja un botón; pueden convivir.
+  tarjetas de producto); si lo que se abre es una ventana, `rowLink: { modal: <id> }` y el modal con su `route`.
+  Si el diseño dibuja solo la foto, `item.titleHidden: true`: el título la nombra sin verse. Una acción `navigate` en `rowActions` cuando el diseño dibuja un botón; pueden convivir.
   Si la ruta de destino tiene `:id` y la fila tiene `id`, no hace falta `params`.

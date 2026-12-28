@@ -14,7 +14,7 @@ export function StatGrid({ fields, record, direction }: StatGridProps) {
     <div className={cn(statGridVariants({ direction }))}>
       {fields.map((field) => (
         <div key={field.name} className="stat">
-          <div className="stat-title">{field.label}</div>
+          <div className={field.labelHidden ? 'sr-only' : 'stat-title'}>{field.label}</div>
           <div className="stat-value">{formatValue(fieldValue(record, field.name), field.format)}</div>
           {field.help ? <div className="stat-desc">{field.help}</div> : null}
         </div>
