@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ariaDiff } from '../scripts/lib/parity.js';
+import { CLIENT_CASE, acceptanceGap, ariaDiff } from '../scripts/lib/parity.js';
 import { freePort } from '../scripts/lib/shards.js';
 
 test('ariaDiff: dónde está un diálogo abierto en el documento no cuenta; lo que dice y el orden de lo demás, sí', () => {
@@ -16,4 +16,16 @@ test('ariaDiff: dónde está un diálogo abierto en el documento no cuenta; lo q
 test('freePort: dos partes de la aceptación nunca reciben el mismo puerto, aunque la primera aún no lo ocupe', async () => {
   const ports = await Promise.all(Array.from({ length: 300 }, () => freePort()));
   assert.equal(new Set(ports).size, ports.length);
+});
+
+test('acceptanceGap: a una app servida solo le puede faltar el caso de la carga; cualquier otra diferencia cuenta', () => {
+  const all = ['a.ts › abre', `a.ts › ${CLIENT_CASE}`, 'b.ts › guarda'];
+  const cases = { react: all, other: [all[0], all[2]] };
+  const run = (passed, ...failed) => ({ passed, failed });
+  assert.equal(acceptanceGap({ cases, results: { react: run(3), other: run(2) }, served: true }), null);
+  assert.equal(acceptanceGap({ cases, results: { react: run(2, `a › ${CLIENT_CASE}`), other: run(2) }, served: true }), null, 'conocido en React');
+  assert.match(acceptanceGap({ cases, results: { react: run(3), other: run(2) } }), /solo están en una: a\.ts › mientras/, 'en una SPA no falta');
+  assert.match(acceptanceGap({ cases: { react: all, other: [all[0]] }, results: { react: run(3), other: run(1) }, served: true }), /solo están en una: b\.ts › guarda/);
+  assert.match(acceptanceGap({ cases, results: { react: run(3), other: run(1, 'guarda') }, served: true }), /no da lo mismo/);
+  assert.equal(acceptanceGap({ cases: { react: all, other: all }, results: { react: run(3), other: run(3) } }), null);
 });

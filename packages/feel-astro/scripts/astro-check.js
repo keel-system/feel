@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { CLIENT_CASE } from '../../feel-react/scripts/lib/parity.js';
 import { runShards } from '../../feel-react/scripts/lib/shards.js';
 import { todoInventory } from '../src/lib/todos.js';
 import { appDir, feelAstro, fixtureWorkspace } from '../test/helpers.js';
@@ -62,7 +63,7 @@ async function checkAcceptance(app) {
   // Falla uno que no está y también uno de la lista que ya pasa.
   const known = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', 'feel-react', 'test', 'probes.accept-known.json'), 'utf8'))[appName]
     // Su página llega ya con los datos: ese caso no existe en Astro (acceptance.js, `web: 'client'`).
-    ?.filter((title) => !title.endsWith('mientras el servidor tarda dice que está cargando')) ?? [];
+    ?.filter((title) => !title.endsWith(CLIENT_CASE)) ?? [];
   const unexpected = failed.filter((title) => !known.includes(title));
   const fixed = known.filter((title) => !failed.includes(title));
   report.measures.acceptance = { passed, failed: failed.length, known: known.length };

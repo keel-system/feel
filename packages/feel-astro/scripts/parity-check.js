@@ -10,6 +10,7 @@ import { serve } from './lib/serve.js';
 await parityCheck({
   id: 'astro',
   label: 'Astro',
+  served: true,
   generate: (ws, app) => feelAstro(ws, 'build', app, '--defaults', '--ui', 'vendor'),
   project: appDir,
   build: (dir, run) => run('npx', ['astro', 'build', '--outDir', 'dist-accept'], dir, { FEEL_MEDIA: 'true' }),

@@ -58,6 +58,7 @@ pliega en móvil y el primer color se ve marcado.
 | F69 | Un doble clic en «Guardar» creaba dos registros: el botón se deshabilita cuando el segundo clic ya ha llegado | `store`, React y Angular | `once()` en `common/lib/once.ts`, en los cuatro generadores |
 | F70 | Con cambios sin guardar, una sesión caducada no llevaba al login: preguntaba si salir | `store`, Angular | `sessionExpired` y `confirmLeave` |
 | F71 | Un asistente no llevaba el foco al campo con error (React), o lo llevaba a otro (Angular, si el primero se comprueba en el servidor) | `store` | `form.trigger` en los dos |
+| F74 | La paridad de Astro fallaba por un caso que en una app servida no existe (la carga, si la página ya llega con los datos) | redes de P4 | `acceptanceGap` en `scripts/lib/parity.js`: descuenta ese caso y ningún otro |
 | F72 | Renombrar una página, una sección o un layout salía en `EVOLUTION.md` como «nuevo» y «borrado», con la orden de borrar el archivo donde seguía el trabajo del agente | `store`, 22 cambios de diseño | `renamed` en `gen/evolution.js`: se reconoce si solo hay un candidato, y se dice de dónde a dónde moverlo |
 | F73 | El orden de las secciones, el título, el frame de Figma y los modales de una página salían como «cambió el spec», o no salían si además cambiaba una sección | ídem | `order` y `facets` en `gen/evolution.js` |
 

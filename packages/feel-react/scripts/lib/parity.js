@@ -19,6 +19,36 @@ import { fileURLToPath } from 'node:url';
 import { feelReact, fixtureWorkspace } from '../../test/helpers.js';
 import { runShards } from './shards.js';
 
+/** El caso que no existe en una app que espera a los datos para servir la página (acceptance.js, `web: 'client'`). */
+export const CLIENT_CASE = 'mientras el servidor tarda dice que está cargando';
+
+/** Los casos escritos de la aceptación de un proyecto: `archivo › título`. */
+function casesIn(project) {
+  const root = path.join(project, 'accept');
+  return fs
+    .readdirSync(root, { recursive: true })
+    .map((file) => String(file).split(path.sep).join('/'))
+    .filter((file) => file.endsWith('.accept.gen.ts'))
+    .flatMap((file) => [...fs.readFileSync(path.join(root, file), 'utf8').matchAll(/^\s*test\(("(?:[^"\\]|\\.)*")/gm)].map((m) => `${file} › ${JSON.parse(m[1])}`));
+}
+
+/**
+ * En qué difiere la aceptación de las dos apps, o null. Las dos tienen los mismos casos y dan lo mismo; a una servida página a página
+ * (`served`) le falta CLIENT_CASE, y solo ese, que se descuenta también del resultado de React.
+ */
+export function acceptanceGap({ cases, results, served }) {
+  const [react, other] = [new Set(cases.react), new Set(cases.other)];
+  const skipped = served ? cases.react.filter((c) => c.endsWith(` › ${CLIENT_CASE}`) && !other.has(c)) : [];
+  const uneven = [...cases.react.filter((c) => !other.has(c) && !skipped.includes(c)), ...cases.other.filter((c) => !react.has(c))];
+  if (uneven.length) return `casos que solo están en una: ${uneven.join(' · ')}`;
+  const failedSkipped = skipped.length ? results.react.failed.filter((title) => title.endsWith(CLIENT_CASE)).length : 0;
+  const expected = {
+    passed: results.react.passed - (skipped.length - failedSkipped),
+    failed: skipped.length ? results.react.failed.filter((title) => !title.endsWith(CLIENT_CASE)) : results.react.failed
+  };
+  return JSON.stringify(expected) === JSON.stringify(results.other) ? null : `la aceptación no da lo mismo: ${JSON.stringify({ ...results, skipped: skipped.length })}`;
+}
+
 const option = (name) => {
   const index = process.argv.indexOf(`--${name}`);
   return index > 0 ? process.argv[index + 1] : undefined;
@@ -223,7 +253,14 @@ export async function parityCheck(other) {
         const { failed, out: log } = await runShards(project, { dist: dist(framework), count: shards, serve: FRAMEWORKS[framework].serve, project: 'design-screens', prepare: (dir) => measuring(dir, path.join(out, framework)) });
         if (failed.length) problems.push(`${framework}: pantallas a las que no se llega: ${failed.join(' · ')}\n${log.slice(log.search(/^\s+1\) /m)).slice(0, 2500)}`);
       }
-      if (!flag('screens-only') && JSON.stringify(acceptance.react) !== JSON.stringify(acceptance[other.id])) problems.push(`la aceptación no da lo mismo: ${JSON.stringify(acceptance)}`);
+      if (!flag('screens-only')) {
+        const gap = acceptanceGap({
+          cases: { react: casesIn(app.projects.react), other: casesIn(app.projects[other.id]) },
+          results: { react: acceptance.react, other: acceptance[other.id] },
+          served: other.served
+        });
+        if (gap) problems.push(gap);
+      }
       const result = compare(app, out, other);
       problems.push(...result.problems);
       report.apps[name] = { acceptance, screens: result.screens, problems };
