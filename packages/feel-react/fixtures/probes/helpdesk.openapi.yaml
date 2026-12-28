@@ -1,0 +1,223 @@
+# Contrato de la sonda live-edge: una mesa de ayuda con sesión, colecciones que crecen y cambios al momento.
+openapi: 3.1.0
+info: { title: helpdesk, version: 1.0.0 }
+paths:
+  /session:
+    post:
+      operationId: openSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+              example: { token: abc.def.ghi }
+        "401": { description: credenciales incorrectas }
+  /session/{id}:
+    delete:
+      operationId: closeSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: cerrada }
+  /me:
+    get:
+      operationId: getMe
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+              example: { id: u-1, fullName: Ada Lovelace }
+        "401": { description: sin sesión }
+  /tickets:
+    get:
+      operationId: listTickets
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: per, in: query, schema: { type: integer } }
+        - { name: order, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, totalPages]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Ticket" } }
+                  totalPages: { type: integer }
+              example:
+                items:
+                  - { id: t-1, subject: No imprime, status: open, priority: 2 }
+                  - { id: t-2, subject: Pantalla en negro, status: open, priority: 1 }
+                  - { id: t-3, subject: Olvidé la clave, status: open, priority: 3 }
+                totalPages: 2
+  /tickets/export:
+    get:
+      operationId: exportTickets
+      responses:
+        "200":
+          description: ok
+          content:
+            text/csv:
+              schema: { type: string }
+              example: "id,subject\nt-1,No imprime\n"
+  /tickets/close:
+    post:
+      operationId: closeTickets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, items: { type: string } }
+      responses:
+        "204": { description: cerradas }
+  /tickets/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTicket
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+              example: { id: t-1, subject: No imprime, status: open, priority: 2 }
+    delete:
+      operationId: deleteTicket
+      responses:
+        "204": { description: borrada }
+  /tickets/{id}/escalate:
+    post:
+      operationId: escalateTicket
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: escalada }
+  /tickets/{id}/dismiss:
+    post:
+      operationId: dismissTicket
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: descartada }
+  /tickets/{id}/replies:
+    post:
+      operationId: createReply
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string }
+                fileIds: { type: array, items: { type: string } }
+      responses:
+        "201":
+          description: creada
+          content:
+            application/json:
+              schema: { type: object, required: [id], properties: { id: { type: string } } }
+              example: { id: r-1 }
+  /files:
+    post:
+      operationId: uploadFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: subido
+          content:
+            application/json:
+              schema: { type: object, required: [id], properties: { id: { type: string } } }
+              example: { id: f-1 }
+  /activity:
+    get:
+      operationId: listActivity
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, totalPages]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Entry" } }
+                  totalPages: { type: integer }
+              example:
+                items:
+                  - { id: a-1, text: Ada abrió una incidencia, at: "2026-01-02T10:00:00Z" }
+                  - { id: a-2, text: Grace respondió, at: "2026-01-02T11:00:00Z" }
+                totalPages: 2
+  /agents:
+    get:
+      operationId: listAgents
+      parameters:
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Agent" } }
+              example:
+                - { id: g-1, name: Grace Hopper, load: 4 }
+                - { id: g-2, name: Alan Turing, load: 2 }
+  /summary:
+    get:
+      operationId: getSummary
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { type: object, required: [open], properties: { open: { type: integer }, team: { type: string } } }
+              example: { open: 12, team: Soporte }
+components:
+  schemas:
+    Session: { type: object, required: [token], properties: { token: { type: string } } }
+    Me: { type: object, required: [id, fullName], properties: { id: { type: string }, fullName: { type: string } } }
+    Ticket:
+      type: object
+      required: [id, subject, status, priority]
+      properties:
+        id: { type: string }
+        subject: { type: string }
+        status: { type: string }
+        priority: { type: integer }
+    Entry: { type: object, required: [id, text, at], properties: { id: { type: string }, text: { type: string }, at: { type: string, format: date-time } } }
+    Agent: { type: object, required: [id, name, load], properties: { id: { type: string }, name: { type: string }, load: { type: integer } } }

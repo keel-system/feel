@@ -1,0 +1,16 @@
+page: error
+title: Error
+description: ""
+status: ready
+route: /error
+reference:
+  figma: https://www.figma.com/design/probe/live-edge?node-id=5-1
+sections:
+  - id: sorry
+    type: content
+    content: Algo no ha ido bien.
+    actions:
+      - label: Volver
+        kind: navigate
+        to: desk/tickets
+access: public

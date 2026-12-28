@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { appDir, changing, feelAngularAsync, feelCheck, fixtureWorkspace } from './helpers.js';
 
-const APPS = ['store', 'contract-edge', 'forms-edge', 'shell-edge'];
+const APPS = ['store', 'contract-edge', 'forms-edge', 'shell-edge', 'live-edge'];
 let ws;
 before(async () => {
   ws = fixtureWorkspace();

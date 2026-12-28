@@ -259,7 +259,11 @@ function stepIndex(section) {
   return (field) => index.get(String(field.name).split('.')[0]) ?? -1;
 }
 
+/** La primera fila que enseña una colección al entrar: la del ejemplo o, con orden por defecto, la que queda arriba (F63). */
 function firstRow(model, state, section, values) {
+  const op = section.operation ? model.operations.get(section.operation) : null;
+  const query = op?.kind === 'query' ? initialQuery(section, op) : {};
+  if (Object.keys(query).length) return collectionRows(model, state, section, values, query)[0] ?? null;
   const body = sectionBody(model, state, section, values);
   const collection = collectionOf(body);
   return collection.found ? collection.row : null;
@@ -1299,9 +1303,11 @@ export function acceptancePlan(model) {
           add(`«${action.label}» se ejecuta`, [press, ...confirm, ...(success.length ? success : unseenOutcome(op))]);
           const error = action.on?.error ? outcomeSteps(model, action.on.error, { scope: 'page', values }) : failureSteps(model, 500, 'page');
           add(`«${action.label}» con error del servidor lo avisa`, [press, ...confirm, ...error], { mocks: [{ operation: opKey(op), status: 500 }] });
-          // optimistic (D6): la fila se va antes de que responda el servidor (que tarda) y vuelve cuando falla.
+          // optimistic (D6): la fila se va antes de que responda el servidor (que tarda) y vuelve cuando falla. Si el fallo saca de
+          // la página (errors.5xx: error), la vuelta no se ve (F64): entonces basta con que desaparezca antes de salir.
           if (onRow && label && optimisticOf(action, op)?.remove) {
-            add(`«${action.label}» quita la fila al momento y la devuelve si falla`, [press, ...confirm, { gone: label }, ...error, { text: label, scope: 'page' }], {
+            const leaves = error.some((step) => 'path' in step);
+            add(`«${action.label}» quita la fila al momento${leaves ? '' : ' y la devuelve si falla'}`, [press, ...confirm, { gone: label }, ...(leaves ? [{ path: url.split('?')[0] }] : []), ...error, ...(leaves ? [] : [{ text: label, scope: 'page' }])], {
               mocks: [{ operation: opKey(op), status: 500, delay: 1500 }]
             });
           }

@@ -516,6 +516,13 @@ test('gen/ es neutral: no nombra frameworks ni librerías de interfaz', () => {
   }
 });
 
+test('servidor de mocks: un parámetro de ruta sin rellenar no encuentra su operación (F65)', () => {
+  const state = createMockState({ operations: [{ method: 'POST', path: '/items/{id}/touch', success: { status: 204, body: null } }] });
+  const touch = (id) => mockRespond(state, { method: 'POST', pathname: `/items/${id}/touch` }).status;
+  assert.equal(touch('i1'), 204);
+  for (const id of ['%7Bid%7D', '{id}', 'undefined']) assert.equal(touch(id), 404, id);
+});
+
 test('maestro: un flujo por caso traducible, con el servidor de mocks por script y sin nombrar plataforma', async () => {
   const { parseAllDocuments } = await import('yaml');
   const ws = readyWorkspace();

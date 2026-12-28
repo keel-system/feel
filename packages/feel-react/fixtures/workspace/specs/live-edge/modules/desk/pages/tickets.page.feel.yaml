@@ -1,0 +1,131 @@
+page: tickets
+title: Incidencias
+description: ""
+status: ready
+route: /
+reference:
+  figma: https://www.figma.com/design/probe/live-edge?node-id=1-1
+sections:
+  - id: summary
+    type: detail
+    title: Resumen
+    operation: helpdesk.getSummary
+    fields:
+      - name: open
+        label: Abiertas
+        widget: text
+        format: number
+  - id: queue
+    type: table
+    title: Cola
+    motion:
+      shared: ticket
+      why: La cola se convierte en la ficha
+    operation: helpdesk.listTickets
+    pagination:
+      mode: infinite
+      pageSize: 2
+      param: page
+      sizeParam: per
+    sort:
+      param: order
+      default: -priority
+      format: colon
+    realtime:
+      sse: /events/tickets
+      event: changed
+      invalidates:
+        - helpdesk.getSummary
+    columns:
+      - field: subject
+        label: Asunto
+        sortable: true
+      - field: priority
+        label: Prioridad
+        format: number
+        sortable: true
+    filters:
+      - name: status
+        label: Estado
+        widget: input
+        type: text
+    selection: single
+    bulkActions:
+      - label: Cerrar
+        kind: operation
+        operation: helpdesk.closeTickets
+        params:
+          ids: selection.ids
+        on:
+          success:
+            toast: Cerrada
+            reload: true
+    empty: No hay incidencias
+    actions:
+      - label: Exportar
+        kind: download
+        operation: helpdesk.exportTickets
+        format: csv
+        filename: incidencias
+      - label: Vista densa
+        kind: set
+        to: state.view.dense
+        value: true
+    rowActions:
+      - label: Abrir
+        kind: navigate
+        to: desk/ticket
+        params:
+          id: item.id
+      - label: Escalar
+        kind: operation
+        operation: helpdesk.escalateTicket
+        params:
+          id: item.id
+        confirm:
+          title: Escalar
+          message: ¿Escalar la incidencia?
+          tone: default
+          confirmLabel: Sí
+          cancelLabel: No
+        optimistic:
+          set:
+            priority: 9
+        on:
+          success:
+            toast: "Escalar: hecho"
+      - label: Descartar
+        kind: operation
+        operation: helpdesk.dismissTicket
+        params:
+          id: item.id
+        confirm:
+          title: Descartar
+          message: ¿Descartar la incidencia?
+          tone: error
+          confirmLabel: Sí
+          cancelLabel: No
+        optimistic:
+          remove: true
+        on:
+          success:
+            toast: "Descartar: hecho"
+      - label: Borrar
+        kind: operation
+        operation: helpdesk.deleteTicket
+        params:
+          id: item.id
+        confirm:
+          title: Borrar
+          message: ¿Borrar la incidencia?
+          tone: error
+          confirmLabel: Sí
+          cancelLabel: No
+        optimistic: true
+        on:
+          success:
+            toast: "Borrar: hecho"
+        visible:
+          when: item.status
+          in:
+            - closed

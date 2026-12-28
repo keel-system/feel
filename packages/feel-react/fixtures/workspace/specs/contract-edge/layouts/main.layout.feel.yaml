@@ -23,13 +23,15 @@ regions:
         label: Ver el resumen
         kind: navigate
         to: stock/overview
-      - id: by-item
-        label: Por artículo
+      - id: by-log
+        label: Por registro
         kind: navigate
         to: stock/overview
         menu:
-          operation: inventory.listItems
-          label: name
+          operation: inventory.listLogs
+          query:
+            page: 1
+          label: message
           to: stock/board
           params:
             compact: item.id

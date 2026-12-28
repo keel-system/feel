@@ -7,7 +7,7 @@ import path from 'node:path';
 import { loadApp } from '@feel-system/feel-core';
 import { CLI, appDir, feel, fixtureWorkspace } from './helpers.js';
 
-const APPS = ['store', 'forms-edge', 'contract-edge', 'shell-edge'];
+const APPS = ['store', 'forms-edge', 'contract-edge', 'shell-edge', 'live-edge'];
 let ws;
 const plans = {};
 const views = {};

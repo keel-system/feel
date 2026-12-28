@@ -43,14 +43,19 @@ function byMatchPrecedence(a, b) {
   return ka.length - kb.length; // sin desempate la comparación no es transitiva
 }
 
+/** Un valor que nadie puso (`/items/{id}`, `/items/undefined`): un TODO(feel) sin resolver no puede pasar por una petición buena. */
+const unset = (value) => /^(\{.*\}|undefined)$/.test(value);
+
 function match(template, pathname) {
   const want = segments(template);
   const got = pathname.split('/').filter(Boolean).map(decodeURIComponent);
   if (want.length !== got.length) return null;
   const params = {};
   for (let i = 0; i < want.length; i++) {
-    if (isParam(want[i])) params[want[i].slice(1, -1)] = got[i];
-    else if (want[i] !== got[i]) return null;
+    if (isParam(want[i])) {
+      if (unset(got[i])) return null;
+      params[want[i].slice(1, -1)] = got[i];
+    } else if (want[i] !== got[i]) return null;
   }
   return params;
 }

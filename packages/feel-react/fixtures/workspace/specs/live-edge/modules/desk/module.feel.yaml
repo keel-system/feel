@@ -1,0 +1,9 @@
+module: desk
+title: Mesa de ayuda
+description: ""
+basePath: /desk
+access: authenticated
+navigation:
+  label: Mesa de ayuda
+  order: 10
+  page: tickets

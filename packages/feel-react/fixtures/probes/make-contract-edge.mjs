@@ -41,17 +41,63 @@ feel('add', 'module', 'stock', '--app', APP);
 feel('add', 'page', 'stock/items', '--app', APP, '--route', '/', '--title', 'Artículos', '--figma', FIGMA('1-1'));
 feel('add', 'page', 'stock/new-item', '--app', APP, '--route', '/new', '--title', 'Nuevo artículo', '--figma', FIGMA('2-1'));
 feel('add', 'page', 'stock/overview', '--app', APP, '--route', '/overview', '--title', 'Resumen', '--figma', FIGMA('3-1'));
+feel('add', 'page', 'stock/loose', '--app', APP, '--route', '/loose', '--title', 'Sin datos', '--figma', FIGMA('5-1'));
 feel('add', 'page', 'stock/board', '--app', APP, '--route', '/board', '--title', 'Tablero', '--figma', FIGMA('4-1'));
 
 edit('app.feel.yaml', (a) => {
   a.app.description = 'Sonda: un contrato pobre (sin sort, page, search ni recuento; lecturas sin colección; subida con path params).';
   a.contracts = ['inventory'];
+  a.state = [
+    {
+      id: 'basket',
+      description: 'Lo apartado para reponer.',
+      persist: 'local',
+      shape: { lines: [ { id: 'string', price: 'number', quantity: 'number' } ] }
+    }
+  ];
   a.routing = { ...(a.routing ?? {}), layout: 'main', home: 'stock/items' };
 });
+const HEADER = [
+  { id: 'stock-entry', label: 'Existencias', kind: 'navigate', to: 'stock/items', menu: [ 'see-board', 'see-overview' ] },
+  { id: 'see-board', label: 'Ver el tablero', kind: 'navigate', to: 'stock/board', params: { compact: 'true' } },
+  { id: 'see-overview', label: 'Ver el resumen', kind: 'navigate', to: 'stock/overview' },
+  {
+    id: 'by-log',
+    label: 'Por registro',
+    kind: 'navigate',
+    to: 'stock/overview',
+    menu: {
+      operation: 'inventory.listLogs',
+      query: { page: 1 },
+      label: 'message',
+      to: 'stock/board',
+      params: { compact: 'item.id' }
+    }
+  },
+  { id: 'find', label: 'Buscar artículos', kind: 'search', to: 'stock/items' },
+  {
+    id: 'basket',
+    label: 'Cesta',
+    kind: 'navigate',
+    to: 'stock/new-item',
+    total: { list: 'state.basket.lines', sum: [ 'price', 'quantity' ] }
+  },
+  {
+    id: 'set-aside',
+    label: 'Apartar uno',
+    kind: 'add',
+    to: 'state.basket.lines',
+    key: 'id',
+    increment: 'quantity',
+    value: { id: 'i1', price: 5, quantity: 1 }
+  },
+  { id: 'soon', label: 'Próximamente', kind: 'custom', disabled: true, description: 'Destino pendiente de diseño.' }
+];
 edit('layouts/main.layout.feel.yaml', (l) => {
   l.status = 'ready';
   l.regions = [
-    { id: 'header', type: 'header', component: 'navbar' },
+    // Lo que lleva una cabecera (D20): submenús fijos y de una lectura, buscador, importe y un destino sin diseñar.
+    { id: 'header', type: 'header', component: 'navbar', actions: HEADER },
     { id: 'promo', type: 'custom', description: 'Banda con la promoción del mes.' },
     { id: 'navigation', type: 'sidebar', component: 'menu', source: 'navigation' },
     { id: 'content', type: 'outlet' }
@@ -162,6 +208,38 @@ edit('modules/stock/pages/board.page.feel.yaml', (p) => {
       actions: [{ label: 'Marcar revisado', kind: 'operation', operation: 'inventory.touchItem', params: { id: 'i1' }, on: { success: { close: true, toast: 'Revisado' } } }]
     }]
   }];
+});
+
+// Lo que el diseño deja sin decir y --ready solo avisa (CHK-PATH-PARAM, CHK-DATA-SOURCE): de dónde salen los datos, qué artículo se marca,
+// unas opciones que no son una lectura y un estilo que no es de la librería.
+edit('modules/stock/pages/loose.page.feel.yaml', (p) => {
+  p.status = 'ready';
+  p.sections = [
+    { id: 'loose-rows', type: 'table', title: 'Filas sueltas', columns: [{ field: 'name', label: 'Nombre' }] },
+    { id: 'loose-record', type: 'detail', title: 'Ficha suelta', fields: [{ name: 'name', label: 'Nombre', widget: 'text' }] },
+    { id: 'loose-chart', type: 'chart', title: 'Gráfica suelta', fields: [{ name: 'name', label: 'Nombre' }, { name: 'stock', label: 'Existencias' }] },
+    {
+      id: 'loose-actions',
+      type: 'content',
+      content: 'Acciones a medias.',
+      actions: [
+        { label: 'Marcar', kind: 'operation', operation: 'inventory.touchItem', on: { success: { toast: 'Marcado' } } },
+        { label: 'Artículos', kind: 'navigate', to: 'stock/items', style: 'btn-primary stock-shadow' }
+      ]
+    },
+    {
+      id: 'loose-form',
+      type: 'form',
+      operation: 'inventory.createItem',
+      fields: [
+        { name: 'name', label: 'Nombre nuevo', widget: 'input', required: true },
+        { name: 'stock', label: 'Unidades', widget: 'input', type: 'number', required: true },
+        { name: 'category', label: 'Familia', widget: 'select', options: { operation: 'inventory.touchItem', value: 'id', label: 'id' } }
+      ],
+      actions: [{ label: 'Crear', kind: 'submit', style: 'btn-primary' }],
+      on: { success: { toast: 'Creado' }, error: { alert: 'No se pudo crear' } }
+    }
+  ];
 });
 
 console.log(feel('validate', APP, '--ready', '--soft'));

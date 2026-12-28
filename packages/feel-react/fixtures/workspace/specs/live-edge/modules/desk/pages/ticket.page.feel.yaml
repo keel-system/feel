@@ -1,0 +1,89 @@
+page: ticket
+title: Incidencia
+description: ""
+status: ready
+route: /tickets/:id
+reference:
+  figma: https://www.figma.com/design/probe/live-edge?node-id=2-1
+sections:
+  - id: ticket-card
+    type: detail
+    motion:
+      shared: ticket
+      why: Llega desde la cola
+    operation: helpdesk.getTicket
+    params:
+      id: route.id
+    fields:
+      - name: subject
+        label: Asunto
+        widget: text
+      - name: status
+        label: Estado
+        widget: text
+    actions:
+      - label: Responder
+        kind: open
+        to: reply
+  - id: help
+    type: tabs
+    tabs:
+      - id: team
+        label: Equipo
+        detail:
+          operation: helpdesk.getSummary
+          field: team
+          format: text
+        sections:
+          - id: team-note
+            type: content
+            content: Responde en una hora.
+      - id: hours
+        label: Horario
+        sections:
+          - id: hours-note
+            type: content
+            content: De 9 a 18.
+params:
+  - name: id
+    in: route
+modals:
+  - id: reply
+    title: Responder
+    kind: modal
+    sections:
+      - id: reply-form
+        type: form
+        operation: helpdesk.createReply
+        params:
+          id: route.id
+        unsaved:
+          title: ¿Salir sin enviar?
+          message: Se pierde la respuesta.
+          tone: error
+          confirmLabel: Salir
+          cancelLabel: Seguir
+        fields:
+          - name: message
+            label: Mensaje
+            widget: textarea
+            type: text
+            required: true
+          - name: fileIds
+            label: Adjuntos
+            widget: file
+            upload:
+              operation: helpdesk.uploadFile
+              multiple: true
+              accept: image/*
+              maxSize: 2MB
+        actions:
+          - label: Enviar
+            kind: submit
+            style: btn-primary
+        on:
+          success:
+            close: true
+            toast: Respuesta enviada
+          error:
+            alert: No se pudo enviar

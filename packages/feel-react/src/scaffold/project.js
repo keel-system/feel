@@ -131,6 +131,7 @@ export default tseslint.config(
   { files: ['scripts/**/*.js', 'accept/**/*.mjs'], languageOptions: { globals: globals.node } },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  { rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] } },
   reactHooks.configs.flat.recommended,
   jsxA11y.flatConfigs.recommended,
   {

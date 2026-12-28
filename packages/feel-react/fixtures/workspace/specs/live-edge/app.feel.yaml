@@ -1,0 +1,38 @@
+feel: "0.3"
+app:
+  name: live-edge
+  title: Live edge
+  description: "Sonda: carga sin fin, tiempo real, cambios al momento, sesión entre visitas, página de error y aviso sin conexión."
+  version: 0.1.0
+contracts:
+  - helpdesk
+theme:
+  default: feel-light
+routing:
+  layout: main
+  home: desk/tickets
+  login: desk/login
+  error: desk/error
+motion:
+  level: expressive
+  why: El equipo sigue la incidencia de la lista a su ficha
+errors:
+  5xx: error
+  offline:
+    banner: "Sin conexión: lo que cambies no se guardará."
+auth:
+  signIn: helpdesk.openSession
+  signOut: helpdesk.closeSession
+  me: helpdesk.getMe
+  token:
+    from: token
+    storage: local
+  user:
+    id: id
+    name: fullName
+state:
+  - id: view
+    description: Cómo se ve la lista; se olvida al recargar.
+    persist: none
+    shape:
+      dense: boolean

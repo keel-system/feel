@@ -41,21 +41,24 @@ function errorsLib(model) {
   branch('forbidden', '403', 'status === 403', 'common.forbidden');
   branch('server', '5xx', 'status !== undefined && status >= 500', 'common.error');
 
+  // Solo un aviso distingue la lectura que ya enseñaba datos: si todo navega, esos parámetros sobran (F62).
+  const asks = branches.some((lines) => lines.includes('background'));
+
   const members = [];
   if (reportsErrors(model)) {
     uses.add('toast').add('common');
     members.push(`  /** An action failed and its spec says nothing (no on.error): the app's policy, else the common message. */
   readonly reportError = (error: unknown): void => {
-    if (!this.#apply(error, false, false)) this.#toasts.show(common.error, 'error');
+    if (!this.#apply(error${asks ? ', false, false' : ''})) this.#toasts.show(common.error, 'error');
   };
 
   /** A read failed (QueryCache.onError): navigations always; a toast only if it had data (a refetch failed). */
-  readonly reportReadError = (error: unknown, hadData: boolean): void => {
-    this.#apply(error, true, hadData);
+  readonly reportReadError = (error: unknown, ${asks ? 'hadData' : '_hadData'}: boolean): void => {
+    this.#apply(error${asks ? ', true, hadData' : ''});
   };
 
   /** Applies the policy to a failure: true if it did something. A read that never loaded already shows its error. */
-  #apply(error: unknown, read: boolean, background: boolean): boolean {
+  #apply(error: unknown${asks ? ', read: boolean, background: boolean' : ''}): boolean {
     const status = statusOf(error);
 ${branches.join('\n')}
     return false;

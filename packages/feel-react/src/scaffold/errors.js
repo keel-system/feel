@@ -44,6 +44,8 @@ export function errorsLib(model) {
   branch('forbidden', 'status === 403', 'common.forbidden');
   branch('server', 'status !== undefined && status >= 500', 'common.error');
   const reports = branches.length > 0;
+  // Solo un aviso distingue la lectura que ya enseñaba datos: si todo navega, esos parámetros sobran (F62).
+  const asks = branches.some((lines) => lines.includes('background'));
   if (reports) imports.add('toast').add('common').add('http');
 
   const blocks = [];
@@ -52,7 +54,7 @@ export function errorsLib(model) {
 const statusOf = (error: unknown): number | undefined => (error instanceof ApiError ? error.status : undefined);
 
 /** Applies the policy to a failure: true if it did something. A read that never loaded already shows its error. */
-function applyPolicy(error: unknown, read: boolean, background: boolean): boolean {
+function applyPolicy(error: unknown${asks ? ', read: boolean, background: boolean' : ''}): boolean {
   const status = statusOf(error);
 ${branches.join('\n')}
   return false;
@@ -60,12 +62,12 @@ ${branches.join('\n')}
 
 /** An action failed and its spec says nothing (no on.error): the app's policy, else the common message. */
 export function reportError(error: unknown): void {
-  if (!applyPolicy(error, false, false)) useToastStore.getState().show(common.error, 'error');
+  if (!applyPolicy(error${asks ? ', false, false' : ''})) useToastStore.getState().show(common.error, 'error');
 }
 
 /** A read failed (QueryCache.onError): navigations always; a toast only if it had data (a refetch failed). */
-export function reportReadError(error: unknown, hadData: boolean): void {
-  applyPolicy(error, true, hadData);
+export function reportReadError(error: unknown, ${asks ? 'hadData' : '_hadData'}: boolean): void {
+  applyPolicy(error${asks ? ', true, hadData' : ''});
 }`);
   }
   if (policy.unauthorized && model.auth?.signIn) {

@@ -1,0 +1,72 @@
+page: loose
+title: Sin datos
+description: ""
+status: ready
+route: /loose
+reference:
+  figma: https://www.figma.com/design/probe/contract-edge?node-id=5-1
+sections:
+  - id: loose-rows
+    type: table
+    title: Filas sueltas
+    columns:
+      - field: name
+        label: Nombre
+  - id: loose-record
+    type: detail
+    title: Ficha suelta
+    fields:
+      - name: name
+        label: Nombre
+        widget: text
+  - id: loose-chart
+    type: chart
+    title: Gráfica suelta
+    fields:
+      - name: name
+        label: Nombre
+      - name: stock
+        label: Existencias
+  - id: loose-actions
+    type: content
+    content: Acciones a medias.
+    actions:
+      - label: Marcar
+        kind: operation
+        operation: inventory.touchItem
+        on:
+          success:
+            toast: Marcado
+      - label: Artículos
+        kind: navigate
+        to: stock/items
+        style: btn-primary stock-shadow
+  - id: loose-form
+    type: form
+    operation: inventory.createItem
+    fields:
+      - name: name
+        label: Nombre nuevo
+        widget: input
+        required: true
+      - name: stock
+        label: Unidades
+        widget: input
+        type: number
+        required: true
+      - name: category
+        label: Familia
+        widget: select
+        options:
+          operation: inventory.touchItem
+          value: id
+          label: id
+    actions:
+      - label: Crear
+        kind: submit
+        style: btn-primary
+    on:
+      success:
+        toast: Creado
+      error:
+        alert: No se pudo crear

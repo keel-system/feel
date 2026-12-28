@@ -19,7 +19,7 @@ const generate = (app) => {
   return appDir(ws, app);
 };
 
-for (const app of ['store', 'contract-edge', 'forms-edge', 'shell-edge']) {
+for (const app of ['store', 'contract-edge', 'forms-edge', 'shell-edge', 'live-edge']) {
   test(`${app}: lo sembrado cumple el plano, y cada página comprueba el suyo en el navegador`, () => {
     const dir = generate(app);
     assert.deepEqual(structureErrors(dir), []);

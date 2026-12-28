@@ -27,6 +27,9 @@ const list = (items, empty = '—') => (items.length ? items.join(', ') : empty)
 const OPERATORS = { eq: '=', ne: '≠', in: 'es uno de', has: 'contiene' };
 const isCondition = (v) => isObject(v) && ('when' in v || 'all' in v || 'any' in v || 'not' in v);
 
+/** Cuánto dura un estado de cliente, por su persist. */
+const PERSISTS = { none: 'no: se pierde al recargar', session: 'hasta cerrar la pestaña', local: 'entre visitas' };
+
 /** Una condición del DSL (`{ when: form.type, eq: x }`, all, any, not) en una frase, ya escapada. */
 export function conditionText(c) {
   if (!isCondition(c)) return valueText(c);
@@ -366,7 +369,7 @@ export function renderProject(blueprint, plans, { problem = null, approval = nul
     ${card('Estado de cliente', table(['Estado', 'De', 'Se guarda', 'Forma', 'Lo usan'], blueprint.state.map((s) => {
       const owner = s.module ? blueprint.modules.find((m) => m.name === s.module)?.spec : spec;
       const raw = (owner?.state ?? []).find((d) => d.id === s.id) ?? {};
-      return [`${code(s.id)}${raw.description ? `<br>${muted(esc(raw.description))}` : ''}${fileOf('state', `${s.module ?? 'app'}/${s.id}`)}`, s.module ? `módulo ${esc(s.module)}` : 'toda la app', { none: 'no: se pierde al recargar', session: 'hasta cerrar la pestaña', local: 'entre visitas' }[s.persist] ?? esc(s.persist), valueText(raw.shape), list(s.usedBy.map((u) => (u.startsWith('layout ') ? esc(u) : pageLink(u))))];
+      return [`${code(s.id)}${raw.description ? `<br>${muted(esc(raw.description))}` : ''}${fileOf('state', `${s.module ?? 'app'}/${s.id}`)}`, s.module ? `módulo ${esc(s.module)}` : 'toda la app', `${PERSISTS[s.persist] ?? ''} ${muted(code(s.persist))}`, valueText(raw.shape), list(s.usedBy.map((u) => (u.startsWith('layout ') ? esc(u) : pageLink(u))))];
     })))}
     ${card('Decisiones de toda la app', definition(facts(spec, done, ctx)))}
     ${card('Módulos', table(['Módulo', 'Carpeta', 'Decisiones'], blueprint.modules.map((m) => [named(m.name, m.title), moduleFolders(plans, m.name).map((f) => code(`${f}/`)).join('<br>') || '—', inline(facts(m.spec, ['module', 'title', 'state'], ctx))])))}

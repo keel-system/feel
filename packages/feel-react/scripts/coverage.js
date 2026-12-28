@@ -79,6 +79,25 @@ export function specUsage(appSpecDir) {
   return { keys, pairs };
 }
 
+/**
+ * Lo que ninguna sonda ejerce a propósito: el patrón y por qué (P1 de PLAN-ROBUSTEZ-SPA.md). test/coverage.test.js falla si un rasgo se
+ * queda sin sonda y sin motivo, o si un motivo ya sobra.
+ */
+export const EXEMPT = [
+  { match: /^app\.design\./, why: 'notas de los archivos de Figma para el agente de diseño: no generan código' },
+  { match: /^app\.fidelity(\.|$)/, why: 'umbrales de la puerta de fidelidad: sin frames de Figma no mide; lo prueban fidelity.test.js y feel-core' },
+  { match: /^reference\.states\./, why: 'estados dibujados en Figma: los mide la puerta de fidelidad; los prueba feel-core' },
+  { match: /^needs\./, why: 'un dato sin contrato (OBL-DATA-NEED) impide generar: no llega a ninguna app' },
+  { match: /^app\.feel=0\.1$/, why: 'la app shop de test/helpers.js sigue en 0.1' },
+  { match: /^app\.motion\.level=none$/, why: 'es no emitir nada, como las apps sin motion; lo prueba motion.test.js de feel-core' }
+];
+export const EXEMPT_TODOS = {
+  'action-needs': 'un dato sin contrato (OBL-DATA-NEED) impide generar',
+  'download-needs': 'un dato sin contrato (OBL-DATA-NEED) impide generar',
+  'client-state': 'un estado o un campo que no existe es un error del validador (REF-STATE)'
+};
+export const exemption = (id) => EXEMPT.find((e) => e.match.test(id))?.why ?? null;
+
 const appsOf = (ws) => fs.readdirSync(path.join(ws, 'specs'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(ws, 'specs', entry.name, 'app.feel.yaml')))
   .map((entry) => entry.name)
@@ -131,14 +150,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const result = coverage(workspace, { build: !process.argv.includes('--no-build') });
   console.log(`Apps en ${workspace}: ${result.apps.join(', ')}\n`);
 
-  const uncovered = result.features.filter((f) => f.apps.length === 0);
+  const alone = result.features.filter((f) => f.apps.length === 0);
+  const uncovered = alone.filter((f) => !exemption(f.id));
   const byGroup = new Map();
   for (const { id } of uncovered) {
     const cut = id.includes('=') ? id.indexOf('=') : id.lastIndexOf('.');
     const group = id.slice(0, cut);
     byGroup.set(group, [...(byGroup.get(group) ?? []), id.slice(cut + 1)]);
   }
-  console.log(`Rasgos del DSL: ${result.features.length - uncovered.length} de ${result.features.length} con sonda. SIN SONDA:`);
+  console.log(`Rasgos del DSL: ${result.features.length - alone.length} de ${result.features.length} con sonda, ${alone.length - uncovered.length} exentos con su motivo. SIN SONDA: ${uncovered.length || 'ninguno'}`);
   for (const [group, ids] of [...byGroup].sort(([a], [b]) => a.localeCompare(b))) console.log(`  ${group}: ${ids.join(', ')}`);
 
   if (!process.argv.includes('--no-build')) {
@@ -147,7 +167,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`\nTipos de TODO(feel): ${hit.length} de ${KINDS.length} emitidos.`);
     for (const [id, t] of todoRows) {
       if (id === 'other' && !t.apps.length) continue;
-      console.log(`  ${t.apps.length ? 'emitido  ' : 'SIN SONDA'}  ${id.padEnd(22)} ${t.apps.length ? `← ${t.apps.join(', ')}` : t.where}`);
+      console.log(`  ${t.apps.length ? 'emitido  ' : EXEMPT_TODOS[id] ? 'exento   ' : 'SIN SONDA'}  ${id.padEnd(22)} ${t.apps.length ? `← ${t.apps.join(', ')}` : (EXEMPT_TODOS[id] ?? t.where)}`);
     }
     for (const { app, error } of result.failed) console.log(`\nAVISO: ${app} no se pudo generar:\n${error}`);
   }

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { appDir, feelAngularAsync, fixtureWorkspace } from './helpers.js';
 
-const APPS = ['store', 'forms-edge', 'contract-edge', 'shell-edge'];
+const APPS = ['store', 'forms-edge', 'contract-edge', 'shell-edge', 'live-edge'];
 let ws;
 const planFile = (app) => path.join(ws, 'specs', app, '.preview', 'plan', 'feel-angular.json');
 const readPlan = (app) => JSON.parse(fs.readFileSync(planFile(app), 'utf8'));

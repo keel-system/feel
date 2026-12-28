@@ -1,0 +1,13 @@
+layout: main
+title: Layout principal
+status: ready
+regions:
+  - id: header
+    type: header
+    component: navbar
+  - id: navigation
+    type: sidebar
+    component: menu
+    source: navigation
+  - id: content
+    type: outlet

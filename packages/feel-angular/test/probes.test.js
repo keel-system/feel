@@ -12,22 +12,29 @@ const EXPECTED = {
   'contract-edge': {
     'action-is-read': 1,
     'body-required': 1,
+    'button-style': 1,
     'button-unwired': 1,
     'chart-fields': 1,
     'custom-section': 3,
     'form-no-submit': 1,
     optimistic: 1,
     'options-no-collection': 1,
+    'options-not-query': 1,
     'page-no-count': 1,
     'page-no-param': 1,
+    'points-no-operation': 1,
+    'record-no-operation': 1,
     'record-not-single': 1,
     'region-custom': 1,
     'rows-no-collection': 1,
+    'rows-no-operation': 1,
     'search-no-param': 1,
     'sort-no-param': 1,
+    'unresolved-args': 1,
     'upload-path-params': 1
   },
-  'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 }
+  'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 },
+  'live-edge': { 'auth-operation-args': 1 }
 };
 
 let ws;

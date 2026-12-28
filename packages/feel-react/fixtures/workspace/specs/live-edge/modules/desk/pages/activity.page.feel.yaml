@@ -1,0 +1,39 @@
+page: activity
+title: Actividad
+description: ""
+status: ready
+route: /activity
+reference:
+  figma: https://www.figma.com/design/probe/live-edge?node-id=3-1
+sections:
+  - id: entries
+    type: list
+    title: Últimos cambios
+    operation: helpdesk.listActivity
+    pagination: infinite
+    sort:
+      default: -at
+      format: signed
+    item:
+      title: text
+      subtitle: at
+    empty: Sin actividad
+  - id: agents
+    type: table
+    title: Agentes
+    operation: helpdesk.listAgents
+    pagination:
+      mode: none
+    selection: none
+    sort:
+      default: name
+      format: comma
+    columns:
+      - field: name
+        label: Nombre
+        sortable: true
+      - field: load
+        label: Carga
+        format: number
+        sortable: true
+    empty: Sin agentes

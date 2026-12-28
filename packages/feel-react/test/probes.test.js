@@ -17,6 +17,7 @@ const EXPECTED = {
   'contract-edge': {
     'action-is-read': 1,
     'body-required': 1,
+    'button-style': 1,
     'button-unwired': 1,
     'chart-fields': 1,
     // Lo que se ve de un custom es del agente; sus datos y acciones ya están en el hook.
@@ -24,17 +25,25 @@ const EXPECTED = {
     'form-no-submit': 1,
     optimistic: 1,
     'options-no-collection': 1,
+    'options-not-query': 1,
     'page-no-count': 1,
     'page-no-param': 1,
+    'points-no-operation': 1,
+    'record-no-operation': 1,
     'record-not-single': 1,
     'region-custom': 1,
     'rows-no-collection': 1,
+    'rows-no-operation': 1,
     'search-no-param': 1,
     'sort-no-param': 1,
+    'unresolved-args': 1,
     'upload-path-params': 1
   },
   // Lo que rodea a las páginas: la acción custom, el idioma sin textos comunes y la región de avisos sin banner.
-  'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 }
+  'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 },
+  // Lo que una SPA hace con la página abierta: el generador lo resuelve todo, salvo
+  // cerrar una sesión por un id que nadie tiene.
+  'live-edge': { 'auth-operation-args': 1 }
 };
 
 // Lo que hace compilar cada sonda (react-check lo juzga con tsc; aquí, barato y en cada `npm test`).
@@ -81,6 +90,18 @@ const EMITTED = {
     assert.match(read(project, 'accept/design-screens.gen.ts'), /await features\(page, \["beta-reports"\]\);\s+await signIn\(page, \["admin"\]\);\s+await page\.goto\("\/admin\/reports"\)/);
     // F9: la entrada de navegación con feature conserva el tipo de `to`.
     assert.match(read(project, 'src/common/navigation.gen.ts'), /\] satisfies NavigationItem\]|satisfies NavigationItem\] : \[\]/);
+  },
+  'live-edge': (project) => {
+    // F62: si toda la política de errores navega, no quedan parámetros sin leer (no compilaba).
+    const errors = read(project, 'src/common/lib/errors.gen.ts');
+    assert.match(errors, /function applyPolicy\(error: unknown\): boolean/);
+    assert.match(errors, /reportReadError\(error: unknown, _hadData: boolean\)/);
+    const tickets = read(project, 'accept/desk/tickets.accept.gen.ts');
+    // F63: la primera fila es la del orden por defecto (-priority), no la del ejemplo.
+    assert.match(tickets, /toBe\("\/desk\/tickets\/t-3"\)/);
+    // F64: con 5xx: error, la fila se va antes de salir de la página; su vuelta ya no se ve.
+    const gone = tickets.slice(tickets.indexOf('«Descartar» quita la fila al momento"')).split('\n  });')[0];
+    assert.match(gone, /toHaveCount\(0\);\n.*toBe\("\/desk"\);\n.*toBe\("\/desk\/error"\);$/);
   }
 };
 

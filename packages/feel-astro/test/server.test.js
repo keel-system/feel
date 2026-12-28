@@ -7,7 +7,7 @@ import { buildAppModel } from '@feel-system/feel-core/gen';
 import { scaffoldApp } from '../src/scaffold/index.js';
 import { fixtureWorkspace, readyWorkspace } from './helpers.js';
 
-const APPS = ['store', 'shell-edge', 'contract-edge', 'forms-edge'];
+const APPS = ['store', 'shell-edge', 'contract-edge', 'forms-edge', 'live-edge'];
 const out = {};
 let ws;
 let shop;
