@@ -3,7 +3,7 @@
 // páginas (generados).
 
 import { breadcrumbTrail, motionOf } from '@feel-system/feel-core/gen';
-import { MOTION_CSS, MOTION_LIB, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, onlyLinks, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
+import { MOTION_CSS, MOTION_LIB, coversNavigation, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, onlyLinks, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
 import { LOCALE_SELECT_FILE, OFFLINE_BANNER_FILE, layoutActionFiles, regionActions } from '@feel-system/feel-react/web';
 import { ASTRO_PLATFORM } from './router.js';
 import { CONTEXT_FILE, PAGE_DATA_FILE, CRUMBS_FILE, DOCUMENT_ASTRO, HEADER, ISLAND_FILE, NAV_FILE, PAGES_FILE, SHELL_ISLANDS_FILE, generated, layoutFile, relativeImport, routePattern, seed, str } from './render.js';
@@ -276,7 +276,7 @@ function regionElement(region, nav) {
       <div class="flex-1">
         <a href="/" class="btn btn-ghost text-xl">{appTitle()}</a>
       </div>${
-        region.source === 'navigation' || !nav.sidebar
+        region.source === 'navigation' || !(nav.sidebar || nav.covered)
           ? `
       <nav class="flex-none" aria-label="Main">
         ${navList('menu menu-horizontal px-1', '        ')}
@@ -322,7 +322,7 @@ function layoutView(model, layout) {
   const has = (type) => regions.some((r) => r.type === type);
   const navigates = regions.some((r) => r.source === 'navigation') || has('header');
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner, layout };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const outlet = regions[outletIndex] ?? { id: 'content', type: 'outlet' };
   const [before, after] = [regions.slice(0, Math.max(outletIndex, 0)), regions.slice(outletIndex + 1)];

@@ -2,6 +2,7 @@
 // los módulos (generada). Los de la app viven en src/common/layouts (los usa más de un módulo); los
 // de un módulo, en src/modules/<módulo>/layouts.
 
+import { coversNavigation } from '@feel-system/feel-core/gen/code';
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
 import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
@@ -103,7 +104,7 @@ ${pad}`);
             {APP_TITLE}
           </Link>
         </div>${
-          region.source === 'navigation' || !nav.sidebar
+          region.source === 'navigation' || !(nav.sidebar || nav.covered)
             ? `
         <nav className="flex-none" aria-label="Main">
           ${navList('menu menu-horizontal px-1', '          ')}
@@ -160,9 +161,10 @@ ${pad}`);
 function layoutView(model, layout) {
   const file = layoutFile(layout);
   const regions = layout.regions;
-  const hasNav = regions.some((r) => r.type === 'header' || r.source === 'navigation');
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), locales: multiLocale(model), banner, layout };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout };
+  const lists = regions.some((r) => r.source === 'navigation' || (r.type === 'header' && !nav.sidebar && !nav.covered));
+  const hasNav = lists || regions.some((r) => r.type === 'header');
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const before = regions.slice(0, outletIndex).filter((r) => r.type !== 'sidebar');
   const after = regions.slice(outletIndex + 1).filter((r) => r.type !== 'sidebar');
@@ -179,14 +181,14 @@ function layoutView(model, layout) {
     crumbs ? `import { useBreadcrumbs } from ${str(relativeImport(file, BREADCRUMBS_FILE))};` : null,
     usesHeader || crumbs ? `import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};` : null,
     hasNav || usesFooter
-      ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, hasNav ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
+      ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, lists ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
     banner ? `import { OfflineBanner } from ${str(relativeImport(file, OFFLINE_BANNER_FILE))};` : null,
     actions.length ? `import { ${actions.map((a) => a.name).sort().join(', ')} } from ${str(relativeImport(file, actions[0].file))};` : null,
     usesHeader && nav.locales ? `import { LocaleSelect } from ${str(relativeImport(file, LOCALE_SELECT_FILE))};` : null,
     usesHeader ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
     usesHeader || hasNav
-      ? `import { ${hasNav ? 'canAccess, ' : ''}useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};`
+      ? `import { ${lists ? 'canAccess, ' : ''}useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};`
       : null
   ].filter(Boolean);
 
@@ -194,7 +196,7 @@ function layoutView(model, layout) {
   if (usesHeader || hasNav) hooks.push('  const user = useSessionStore((state) => state.user);');
   if (usesHeader) hooks.push('  const signOut = useSignOut();');
   if (crumbs) hooks.push('  const crumbs = useBreadcrumbs();');
-  if (hasNav) {
+  if (lists) {
     hooks.push('  const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));');
   }
 

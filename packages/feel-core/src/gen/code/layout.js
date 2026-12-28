@@ -55,6 +55,35 @@ export function layoutLogic(ctx, layout, imports) {
   return { hooks, texts: localizedLiteral(model, (texts) => layoutMessages(layout, page, texts)) };
 }
 
-/** ¿Bastan enlaces para una región? Nada en ella responde en el navegador ni depende de él. */
+/**
+ * Lo que declara el archivo de un layout con submenús, null si no tiene: uno abierto se cierra con Escape o al pulsar fuera.
+ * Es del navegador y no de una librería: vale para todo `details.dropdown`, lo componga quien lo componga (F51).
+ */
+export const menuDismissal = (page) =>
+  page.spec.sections.some((region) => region.actions.some((a) => a.menu))
+    ? `/** An open submenu (\`details.dropdown\`) closes with Escape or a press outside it. */
+if (typeof document !== 'undefined') {
+  const closeMenus = (pressed: EventTarget | null) => {
+    document.querySelectorAll<HTMLDetailsElement>('details.dropdown[open]').forEach((menu) => {
+      if (pressed instanceof Node && menu.contains(pressed)) return;
+      if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus();
+      menu.open = false;
+    });
+  };
+  document.addEventListener('pointerdown', (event) => closeMenus(event.target));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMenus(null);
+  });
+}`
+    : null;
+
+/** ¿Lleva ya una región, con sus propias acciones, a todo lo que ofrece la navegación de la app? Entonces no se repite (F44). */
+export function coversNavigation(model, region) {
+  const visible = model.navigation.filter((n) => n.path && !n.path.includes(':'));
+  const reached = new Set((region.actions ?? []).filter((a) => a.kind === 'navigate').map((a) => model.page(a.to)?.path));
+  return visible.length > 0 && visible.every((n) => reached.has(n.path));
+}
+
+/** ¿Bastan enlaces para una región? Un submenú no: se cierra con el teclado. Nada en ella responde en el navegador ni depende de él. */
 export const onlyLinks = (region) =>
-  region.actions.every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && !a.total && (!a.menu || Array.isArray(a.menu)) && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));
+  region.actions.every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && !a.total && !a.menu && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));

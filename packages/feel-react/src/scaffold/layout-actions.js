@@ -4,7 +4,7 @@
 //   - <layout>-layout-actions.tsx (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
 
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
-import { Imports, hooksInfo, layoutLogic, layoutsWithActions, multiLocale } from '@feel-system/feel-core/gen/code';
+import { Imports, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale } from '@feel-system/feel-core/gen/code';
 import { I18N_FILE } from './i18n.js';
 import { hookName } from './logic.js';
 import { actionsJsx } from './pages.js';
@@ -30,7 +30,7 @@ function layoutHook(model, layout, page, platform) {
     imports.add('@tanstack/react-query', 'QueryClient', { type: true });
     blocks.push('/** on.success.reload: a layout reads nothing of its own, so refetch every active query. */\nconst reload = (queryClient: QueryClient) => queryClient.invalidateQueries();');
   }
-  const content = `${HEADER(model.name)}${[imports.render(), ...blocks, hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
+  const content = `${HEADER(model.name)}${[imports.render(), ...blocks, menuDismissal(page), hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
   return { file: generated(file, content), hooks };
 }
 

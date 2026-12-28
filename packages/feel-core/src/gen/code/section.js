@@ -19,7 +19,7 @@ import { STATE_ACTIONS, readsFormValue } from '../state.js';
 import { styleToVariants } from './components.js';
 import { conditionCode, conditionUses, dependsOn, importConditionHelpers } from './conditions.js';
 import { reportsErrors } from './errors.js';
-import { alwaysSent, collectionRows, confirmTone, literalEntry, navigateTarget, operationArgs, operationPrefix, optimisticChange, readOf, sortArgument, stateUpdate, todoComment, valueOf } from './expressions.js';
+import { alwaysSent, collectionRows, confirmTone, defaultOf, literalEntry, navigateTarget, operationArgs, operationPrefix, optimisticChange, readOf, sortArgument, stateUpdate, todoComment, valueOf } from './expressions.js';
 import { FEATURES_FILE, featureCode, trackCall } from './features.js';
 import { defaultValue, fieldSchema, pickedFile, zodObject } from './forms.js';
 import { nestedLiteral, objKey, prop } from './imports.js';
@@ -600,7 +600,7 @@ export function sectionLogic(ctx, entry, imports) {
       ctx.uses.search = true;
       state.navigateSearch = true;
       const names = section.filters.map((f) => f.name);
-      ret.push(`filters: { ${names.map((n) => `${objKey(n)}: search${prop(n)}`).join(', ')} }`);
+      ret.push(`filters: { ${section.filters.map((f) => `${objKey(f.name)}: search${prop(f.name)}${defaultOf(f) === null ? '' : ` ?? ${str(defaultOf(f))}`}`).join(', ')} }`);
       const reset = paginated(section) ? `, ${pageKey(section)}: undefined` : '';
       ret.push(
         `setFilters: (values: { ${names.map((n) => `${objKey(n)}?: string | undefined`).join('; ')} }) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ...values${reset} }) });\n${I}}`

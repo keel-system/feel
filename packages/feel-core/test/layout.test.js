@@ -1,7 +1,7 @@
 // La lógica de las regiones de un layout (gen/code/layout.js) y la de las secciones custom sin lectura (hasLogic).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasLogic, layoutPage, layoutsWithActions, menuItems, onlyLinks, usesConditions, usesListChanges, usesTracking } from '../src/gen/code/index.js';
+import { coversNavigation, hasLogic, layoutPage, layoutsWithActions, menuDismissal, menuItems, onlyLinks, usesConditions, usesListChanges, usesTracking } from '../src/gen/code/index.js';
 import { appTexts } from '../src/gen/index.js';
 
 const region = (id, actions, type = 'header') => ({ id, type, actions });
@@ -60,13 +60,25 @@ test('una sección custom con acciones tiene lógica; sin ellas, o repetida en e
   assert.equal(logic(social, [page('about', { ...social })]), false);
 });
 
+test('F44: una cabecera que ya lleva a todo lo que ofrece la navegación no la repite', () => {
+  const pages = { 'catalog/list': { path: '/products' }, 'public/about': { path: '/about' } };
+  const model = { navigation: [{ path: '/products' }, { path: '/about' }, { path: '/orders/:id' }], page: (id) => pages[id] };
+  const to = (id) => ({ kind: 'navigate', to: id });
+  assert.equal(coversNavigation(model, { actions: [to('catalog/list'), to('public/about')] }), true);
+  assert.equal(coversNavigation(model, { actions: [to('catalog/list')] }), false);
+  assert.equal(coversNavigation({ ...model, navigation: [] }, { actions: [] }), false);
+});
+
 test('D20: el submenú y el total llegan a la región; una lectura necesita el navegador', () => {
   const entry = { id: 'products', label: 'Productos', kind: 'navigate', to: 'catalog/list', menu: ['hats'] };
   const hats = { id: 'hats', label: 'Gorros', kind: 'navigate', to: 'catalog/list', params: { category: 'hat' } };
   const [header] = layoutPage(layout([region('header', [entry, hats])])).spec.sections;
   assert.deepEqual(header.actions[0].menu, ['hats']);
   assert.deepEqual([...menuItems(header.actions)], ['hats']);
-  assert.equal(onlyLinks(header), true);
+  // F51: el submenú se cierra con Escape, y eso lo hace el navegador.
+  assert.equal(onlyLinks(header), false);
+  assert.match(menuDismissal(layoutPage(layout([region('header', [entry, hats])]))), /event\.key === 'Escape'/);
+  assert.equal(menuDismissal(layoutPage(layout([region('header', [hats])]))), null);
   assert.equal(onlyLinks({ ...header, actions: [{ ...entry, menu: { operation: 'a.b', label: 'name', to: 'x/y' } }] }), false);
   assert.equal(onlyLinks({ ...header, actions: [{ ...hats, total: { list: 'state.cart.items', sum: ['price'] } }] }), false);
 });

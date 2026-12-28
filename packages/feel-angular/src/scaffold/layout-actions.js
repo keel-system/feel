@@ -4,7 +4,7 @@
 //   - <layout>-layout-actions.ts (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
 
 import { kebabCase, pascalCase } from '@feel-system/feel-core/gen';
-import { Imports, hooksInfo, layoutLogic, layoutsWithActions, multiLocale } from '@feel-system/feel-core/gen/code';
+import { Imports, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale } from '@feel-system/feel-core/gen/code';
 import { I18N_FILE } from './i18n.js';
 import { logicName } from './logic.js';
 import { actionsSlot, view } from './pages.js';
@@ -37,7 +37,7 @@ export function layoutActionFiles(model) {
       imports.add('@tanstack/angular-query', 'QueryClient');
       blocks.push('/** on.success.reload: a layout reads nothing of its own, so refetch every active query. */\nconst reload = (queryClient: QueryClient) => queryClient.invalidateQueries();');
     }
-    const logic = `${HEADER(model.name)}${[imports.render(), ...blocks, hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
+    const logic = `${HEADER(model.name)}${[imports.render(), ...blocks, menuDismissal(page), hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
 
     const v = view(layoutActionsFile(layout));
     v.imports.add(CORE, 'ChangeDetectionStrategy');

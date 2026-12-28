@@ -16,14 +16,16 @@ import { CLIENT_STATE_FILE, stateRead } from './state.js';
 // ---------------------------------------------------------------------------------------------
 
 /** Texto (ruta, query) o valor (fila, formulario) → el tipo que espera el contrato. */
-export function coerce(expr, kind, from) {
+export function coerce(expr, kind, from, { fallback = null } = {}) {
   const type = kind?.type;
   if (from === 'text') {
-    const optional = expr.startsWith('search.');
+    const url = expr.startsWith('search.');
+    if (fallback !== null) expr = `(${expr} ?? ${str(fallback)})`;
+    const optional = url && fallback === null;
     if (type === 'integer' || type === 'number') return optional ? `(${expr} === undefined ? undefined : Number(${expr}))` : `Number(${expr})`;
     if (type === 'boolean') return optional ? `(${expr} === undefined ? undefined : ${expr} === 'true')` : `${expr} === 'true'`;
     // Un search param es texto libre de la URL; el contrato solo admite sus valores (enum): fuera de ellos, no se envía.
-    if (optional && kind?.enum?.every((v) => typeof v === 'string')) {
+    if (url && kind?.enum?.every((v) => typeof v === 'string')) {
       return `([${kind.enum.map((v) => str(v)).join(', ')}] as const).find((value) => value === ${expr})`;
     }
     return expr;
@@ -31,6 +33,16 @@ export function coerce(expr, kind, from) {
   if (type === 'string' && !kind.enum) return `String(${expr})`;
   return expr;
 }
+
+/** El valor de partida de un filtro (`default`), como lo lleva la URL; null si no tiene: lo que se ve elegido es lo que se pide. */
+export const defaultOf = (filter) => (['string', 'number', 'boolean'].includes(typeof filter?.default) ? String(filter.default) : null);
+const filterDefault = (page, name) => {
+  for (const { section } of page?.spec ? pageSections(page) : []) {
+    const value = defaultOf((section.filters ?? []).find((f) => f.name === name));
+    if (value !== null) return value;
+  }
+  return null;
+};
 
 /**
  * Un valor de `params` del DSL como expresión. `null` si no se puede resolver aquí: el llamante lo deja
@@ -46,7 +58,7 @@ export function valueOf(raw, kind, scope, ctx) {
       return coerce(`params.${parsed.name}`, kind, 'text');
     case 'query':
       ctx.uses.search = true;
-      return coerce(`search.${parsed.name}`, kind, 'text');
+      return coerce(`search.${parsed.name}`, kind, 'text', { fallback: filterDefault(ctx.page, parsed.name) });
     case 'item':
       return scope.row ? coerce(`${scope.row}.${parsed.name}`, kind, 'value') : null;
     case 'form':

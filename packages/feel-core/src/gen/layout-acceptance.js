@@ -5,6 +5,7 @@
 // Lo que las vistas tienen que cumplir, sea cual sea su aspecto:
 //   - la entrada es un enlace con su etiqueta, y se puede pulsar también con su submenú abierto;
 //   - lo que abre el submenú es un `summary` o un `button` con esa etiqueta como `aria-label`;
+//   - el submenú abierto se cierra con Escape;
 //   - la caja de búsqueda tiene la etiqueta de la acción; si está recogida, la enseña un botón con esa misma etiqueta.
 
 import { collectionOf } from './model.js';
@@ -57,6 +58,9 @@ export function layoutTests(model, { header, screens, signInCode, rowsOf }) {
                 test(`el submenú de «${action.label}» se abre y lleva a su destino`, [
                   `await ${opener}.click();`,
                   ...items.map((item) => `await expect(${own(item.label)}).toBeVisible();`),
+                  "await page.keyboard.press('Escape');",
+                  `await expect(${own(items[0].label)}).toBeHidden();`,
+                  ...(chosen ? [`await ${opener}.click();`] : []),
                   ...(chosen ? [`await ${own(chosen.label)}.click();`, `await expect(page).toHaveURL((url) => url.pathname === ${q(chosen.path)});`] : [])
                 ])
               ]

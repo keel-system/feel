@@ -370,3 +370,14 @@ test('el total de registros: el del ejemplo, hasta que algo cambia cuántos hay'
   assert.equal(collectionOf({ items: [], totalElements: 35, totalPages: 3 }).count, 'totalElements');
   assert.equal(collectionOf({ items: [], totalPages: 3 }).count, null);
 });
+
+test('F43: el valor de partida de un filtro es el que se ve elegido y el que se pide', async () => {
+  const { defaultOf, valueOf } = await import('../src/gen/code/expressions.js');
+  const page = { spec: { sections: [{ id: 'products', type: 'cards', filters: [{ name: 'sort', default: 'popularity' }, { name: 'size', default: 12 }, { name: 'q' }] }] } };
+  const ctx = { page, uses: {} };
+  assert.equal(valueOf('query.sort', { type: 'string' }, {}, ctx), "(search.sort ?? 'popularity')");
+  assert.equal(valueOf('query.sort', { type: 'string', enum: ['popularity', 'newest'] }, {}, ctx), "(['popularity', 'newest'] as const).find((value) => value === (search.sort ?? 'popularity'))");
+  assert.equal(valueOf('query.size', { type: 'integer' }, {}, ctx), "Number((search.size ?? '12'))");
+  assert.equal(valueOf('query.q', { type: 'string' }, {}, ctx), 'search.q');
+  assert.equal(defaultOf({ default: ['a'] }), null);
+});
