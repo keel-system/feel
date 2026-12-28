@@ -55,7 +55,7 @@ function runsOf(node, alpha) {
 }
 
 /**
- * Los textos visibles de un nodo: { text, size, weight, lineHeight, color, box, runs? }. `text`, como se ve (con su
+ * Los textos visibles de un nodo: { text, size, weight, family?, lineHeight, color, box, runs? }. `text`, como se ve (con su
  * caja de letra); el color, en #rrggbb, mezclado sobre blanco con su opacidad (la del relleno y la de las capas
  * que lo contienen): la puerta mezcla igual el color calculado del navegador. `box`, la absoluta del texto. Con
  * estilos por tramos, size, weight y color son los del tramo más largo y `runs` los da todos ({ size, weight,
@@ -73,6 +73,7 @@ export function visibleTexts(node, out = [], opacity = 1, trail = null) {
       text: displayed(node.characters, style.textCase),
       size: main.size,
       weight: main.weight,
+      ...(style.fontFamily ? { family: style.fontFamily } : {}),
       lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
       color: main.color,
       box: b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null,

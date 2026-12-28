@@ -91,7 +91,9 @@ variant over changing an existing one; when you must change one, check the other
    modals that have a node at that width (`<page> @<width>` in the gate; an exception for one of them carries its
    `"width"`): build the view from all its frames, not from the desktop one alone. At the widths of
    `fidelity.widths` (1280, 768 and 390 by default) the gate also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
-   that wrap, images that shrink), without horizontal scroll or sections out of the window. It
+   that wrap, images that shrink), without horizontal scroll or sections out of the window. **The header
+   too**: its rows stay inside it (`min-h-*`, never a fixed height, on what wraps; or the entries fold into the menu), no text is drawn
+   over another, a label fits its button with a long value (a cart of $99.990), and what is `disabled` looks disabled. It
    measures the same anchors as the structure check (a `display: contents` wrapper is measured by its children). A section that is the open state of a control (a select's menu drawn open in the
    frame) carries its anchor on the popup itself, rendered only while open: the gate opens the page's popup
    controls (`aria-haspopup`, `role="combobox"`) until it appears. Never an empty element with the anchor.
@@ -125,8 +127,8 @@ variant over changing an existing one; when you must change one, check the other
 - Only semantic tokens and the Tailwind scale; no raw colors, arbitrary values, inline styles or built
   classes.
 - Never add dependencies: `package.json` belongs to the generator and a package there turns every
-  `feel-react build --refresh` into a conflict. A font the design uses loads from `theme.css` (an `@import` of the
-  web font or `@font-face` with files in `src/assets/fonts/`, `{{feel:docs}}/conventions/styling.md`).
+  `feel-react build --refresh` into a conflict. A font the design uses loads from `theme.css` (`@font-face`
+  with files in `src/assets/fonts/` that **you download**, never an `@import` of a CDN: `{{feel:docs}}/conventions/styling.md`).
 - Never edit `*.gen.*`, `router.gen.tsx`, `src/api/**`, `accept/**` (but the exceptions of your module), stores or `feel-generated.json`. If the
   generated logic is wrong or something is missing in the spec, report it in `designGaps`: the designer fixes
   the spec.
@@ -136,7 +138,8 @@ variant over changing an existing one; when you must change one, check the other
   heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
   not say what it does; then draw it `disabled`, never live and inert.
 - **Submenus and search of a layout.** An entry with a submenu stays a link to its own page, and what opens the submenu is a `button`
-  or a `summary` whose `aria-label` is the entry's label; the open submenu never covers that link. If the design collapses the
+  or a `summary` whose `aria-label` is the entry's label; the open submenu never covers that link, and
+  it closes with Escape and with a press outside it (a `details.dropdown` already does; anything else, you write it). If the design collapses the
   search box, a `button` with the label of the action shows it. `accept/layouts/` checks both.
 - **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
   or somebody left a server: stop it by its PID. Never `pkill -f <pattern>`: the pattern is in your own command line, and it kills

@@ -77,6 +77,9 @@ test.describe('design-screens', () => {
   });
 
   test("storefront/cart", async ({ page }) => {
+    await page.addInitScript((stored) => {
+      for (const { area, key, value } of stored) window[area].setItem(key, JSON.stringify(value));
+    }, [{"area":"localStorage" as const,"key":"store.cart","value":{"state":{"items":[{"productId":"feel-1","name":"Polera negra de prueba","price":99990,"quantity":1}]},"version":0}}]);
     await page.goto("/cart");
     await ready(page);
     await page.screenshot({ path: "accept/design-screens/storefront/cart.png", fullPage: true, animations: 'disabled' });

@@ -38,6 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
+import { storedLists } from './stored.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { layoutTests, responseRows } from './layout-acceptance.js';
 import { fidelityFiles, frameImageOf } from './fidelity.js';
@@ -1967,7 +1968,7 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
     const page = model.page(plan.page);
     const signIn = sessionFor(page);
     const features = plan.features ?? null;
-    screens.push({ id: plan.page, module: plan.module, unit: `page ${plan.page}`, url: plan.url, signIn, features, open: null, figma: page.spec.reference?.figma ?? null, image: page.spec.reference?.image ?? null, file: `${SCREENS_DIR}/${plan.module}/${plan.name}.png` });
+    screens.push({ id: plan.page, module: plan.module, unit: `page ${plan.page}`, url: plan.url, signIn, features, open: null, figma: page.spec.reference?.figma ?? null, image: page.spec.reference?.image ?? null, file: `${SCREENS_DIR}/${plan.module}/${plan.name}.png`, ...storedLists(model, page) });
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       for (const { action, list } of sectionActions(section)) {
@@ -2074,6 +2075,8 @@ function screensTest(screens, header, width = DEFAULT_SCREEN_WIDTH) {
     const lines = [
       ...(s.features ? [`await features(page, ${q(s.features)});`] : []),
       ...(s.signIn ? [signInCode(s.signIn)] : []),
+      // Una lista guardada en el navegador (un carrito) se captura con una fila: vacía no enseña su diseño.
+      ...(s.stored ? [`await page.addInitScript((stored) => {`, `  for (const { area, key, value } of stored) window[area].setItem(key, JSON.stringify(value));`, `}, ${JSON.stringify(s.stored).replaceAll(/"area":"(\w+)"/g, '"area":"$1" as const')});`] : []),
       `await page.goto(${q(s.open?.goto ?? s.url)});`,
       'await ready(page);',
       ...(s.open

@@ -12,7 +12,10 @@
 //   images      no broken image, and at least as many images as the node has image fills
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
 //   typography  each text of the node found on the screen keeps its size, weight and color
-//   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll and no anchor out of the window
+//   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll, no anchor out of the window, nothing
+//               drawn out of its own region, section, cell or control, and no text over another text
+//   font        the families of the frame are loaded by the app (an @font-face with its files)
+//   disabled    a disabled control does not look like an enabled one
 //
 // and the whole page: its height and its similarity. The thresholds are the designer's (`fidelity` in
 // app.feel.yaml). Side-by-side crops (frame | app) and the report go to accept/design-fidelity/. A difference the
@@ -28,7 +31,7 @@ import { action, chooseFirst, field, mocks } from './feel.gen';
 interface Box { x: number; y: number; w: number; h: number }
 interface Run { size: number | null; weight: number | null; color: string | null }
 /** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
-interface Text extends Run { text: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
+interface Text extends Run { text: string; family?: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
 interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; box: Box; images: number | null; texts: Text[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
@@ -189,7 +192,128 @@ async function settle(page: Page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-interface Styled { size: number; weight: number; lineHeight: number | null; color: string }
+/**
+ * What a narrow window breaks without any scroll: a header whose rows no longer fit in it and are drawn over the page, a label
+ * wider than its button, a text over another. What is out of the flow on purpose (absolute, fixed: a menu, a toast, a badge) or
+ * cut by an ancestor does not count.
+ */
+async function collisions(page: Page): Promise<{ anchor: string; expected: string; actual: string }[]> {
+  return page.evaluate(() => {
+    const TOLERANCE = 3;
+    const found: { anchor: string; expected: string; actual: string }[] = [];
+    const nameOf = (node: Element) => {
+      const anchor = node.closest('[data-feel-section], [data-feel-region]');
+      return anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page';
+    };
+    const read = (node: Element) => `«${(node.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30) || node.getAttribute('aria-label') || node.tagName.toLowerCase()}»`;
+    interface Rect { left: number; top: number; right: number; bottom: number }
+    // Where a rectangle is really seen: null when it is out of the flow, hidden or cut by what holds it.
+    const seen = (from: Element, rect: Rect, until: Element | null): Rect | null => {
+      let r = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+      for (let up: Element | null = from; up && up !== until && up !== document.body; up = up.parentElement) {
+        const cs = getComputedStyle(up);
+        if (cs.position === 'absolute' || cs.position === 'fixed' || cs.position === 'sticky' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return null;
+        if (cs.transform !== 'none') return null;
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const box = up.getBoundingClientRect();
+          r = { left: Math.max(r.left, box.left), top: Math.max(r.top, box.top), right: Math.min(r.right, box.right), bottom: Math.min(r.bottom, box.bottom) };
+        }
+      }
+      return r.right - r.left > 1 && r.bottom - r.top > 1 ? r : null;
+    };
+    // The letters themselves, not the box that holds them.
+    const texts: { node: Element; rect: Rect }[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const node = text.parentElement;
+      // checkVisibility: what a closed <details> keeps has boxes and is not drawn.
+      if (!node || !text.textContent?.trim() || !node.checkVisibility() || !node.closest('[data-feel-layout], [data-feel-section], main')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      for (const line of Array.from(range.getClientRects())) {
+        const rect = seen(node, line, null);
+        if (rect) texts.push({ node, rect });
+      }
+    }
+    const drawn = [
+      ...texts,
+      ...Array.from(document.querySelectorAll('img, svg, button, input, select')).flatMap((node) => {
+        const rect = node.checkVisibility() ? seen(node, node.getBoundingClientRect(), null) : null;
+        return rect ? [{ node, rect }] : [];
+      }),
+    ];
+    // Out of the region, section, table cell or control that holds it.
+    const reported = new Set<Element>();
+    for (const { node, rect } of drawn) {
+      for (const holder of [node.closest('a, button'), node.closest('td, th'), node.closest('[data-feel-section], [data-feel-region]')]) {
+        if (!holder || holder === node || reported.has(holder)) continue;
+        const cs = getComputedStyle(holder);
+        if (cs.display === 'contents' || cs.display === 'inline') continue;
+        const box = holder.getBoundingClientRect();
+        const out = Math.max(rect.bottom - box.bottom, box.top - rect.top, rect.right - box.right, box.left - rect.left);
+        // The line box of a text is taller than its letters: a tight line-height goes out by a few pixels and is not seen.
+        const slack = node.matches('img, svg, button, input, select') ? TOLERANCE : Math.max(TOLERANCE, (rect.bottom - rect.top) * 0.35);
+        if (out <= slack) continue;
+        reported.add(holder);
+        const own = holder.matches('a, button') ? 'the control' : holder.matches('td, th') ? 'the cell' : null;
+        found.push({ anchor: nameOf(holder), expected: `its content inside ${own ? `${own} ${read(holder)}` : 'it'}`, actual: `${read(node)} is drawn ${Math.round(out)}px out of it` });
+      }
+    }
+    // One over another. The letters fill about the middle half of their line.
+    const letters = texts.map(({ node, rect }) => {
+      const trim = (rect.bottom - rect.top) * 0.25;
+      return { node, rect: { ...rect, top: rect.top + trim, bottom: rect.bottom - trim } };
+    }).sort((a, b) => a.rect.top - b.rect.top);
+    const pairs = new Set<string>();
+    letters.forEach((a, i) => {
+      for (const b of letters.slice(i + 1)) {
+        if (b.rect.top >= a.rect.bottom) break;
+        if (a.node === b.node || a.node.contains(b.node) || b.node.contains(a.node)) continue;
+        const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const h = Math.min(a.rect.bottom, b.rect.bottom) - b.rect.top;
+        const key = `${read(a.node)} and ${read(b.node)}`;
+        if (w <= TOLERANCE || h <= TOLERANCE || pairs.has(key)) continue;
+        pairs.add(key);
+        if (pairs.size <= 5) found.push({ anchor: nameOf(b.node), expected: 'no text over another', actual: `${key} are drawn over each other` });
+      }
+    });
+    return found;
+  });
+}
+
+/** The disabled controls on the screen that look exactly as they would enabled: each is enabled for an instant and compared. */
+async function liveLooking(page: Page): Promise<{ anchor: string; text: string }[]> {
+  return page.evaluate(() => {
+    const still = document.createElement('style');
+    still.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+    document.head.append(still);
+    const look = (control: Element) =>
+      [control, ...Array.from(control.querySelectorAll('*'))]
+        .map((node) => {
+          const cs = getComputedStyle(node);
+          return [cs.color, cs.opacity, cs.backgroundColor, cs.filter, cs.textDecorationLine, cs.borderColor].join('|');
+        })
+        .join('\n');
+    const found = Array.from(document.querySelectorAll<HTMLButtonElement>('button:disabled')).flatMap((control) => {
+      if (control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden') return [];
+      const disabled = look(control);
+      // Dimmed by a class and not by its state counts as well.
+      if (Number(getComputedStyle(control).opacity) < 0.75) return [];
+      control.disabled = false;
+      const enabled = look(control);
+      control.disabled = true;
+      if (disabled !== enabled) return [];
+      const anchor = control.closest('[data-feel-section], [data-feel-region]');
+      const text = (control.textContent ?? '').replace(/\s+/g, ' ').trim() || control.getAttribute('aria-label') || 'a button';
+      return [{ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', text: `«${text.slice(0, 40)}»` }];
+    });
+    still.remove();
+    return found;
+  });
+}
+
+/** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
+interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean }
 interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[] }
 
 /**
@@ -235,6 +359,27 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       const box = rects.length
         ? { x: x + window.scrollX, y: y + window.scrollY, w: Math.max(...rects.map((r) => r.right)) - x, h: Math.max(...rects.map((r) => r.bottom)) - y }
         : null;
+      // The same with the size-adjust of an @font-face, when that face is the one that draws the text.
+      const scaled = Array.from(document.styleSheets).flatMap((sheet) => {
+        try {
+          return Array.from(sheet.cssRules);
+        } catch {
+          return [];
+        }
+      }).flatMap((rule) => {
+        if (!(rule instanceof CSSFontFaceRule)) return [];
+        const scale = parseFloat(/size-adjust:\s*([\d.]+)%/.exec(rule.cssText)?.[1] ?? '100') / 100;
+        return scale === 1 ? [] : [{ family: rule.style.getPropertyValue('font-family'), scale }];
+      });
+      const faceScale = (cs: CSSStyleDeclaration) => {
+        const ruler = scaled.length ? document.createElement('canvas').getContext('2d') : null;
+        if (!ruler) return 1;
+        const width = (families: string) => {
+          ruler.font = `${cs.fontWeight} 100px ${families}`;
+          return ruler.measureText('Hamburgefonstiv 0123').width;
+        };
+        return scaled.find(({ family }) => cs.fontFamily.includes(family.replace(/["']/g, '')) && Math.abs(width(cs.fontFamily) - width(`${family}, monospace`)) < 0.5)?.scale ?? 1;
+      };
       // Elements that hold text of their own, with what they show (innerText applies text-transform) and where.
       const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
       const holders = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) =>
@@ -265,7 +410,8 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
           const aspect = pen.measureText('x').actualBoundingBoxAscent / 100;
           if (aspect > 0) size *= adjust / aspect;
         }
-        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity) };
+        size *= faceScale(cs);
+        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity), disabled: hit.node.closest(':disabled, [aria-disabled="true"]') !== null };
       });
       if (!box) return { box: null, images: 0, broken: 0, styles };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles };
@@ -289,11 +435,13 @@ const colorDistance = (a: string, b: string) => {
 function typography(anchor: string, texts: Text[], styles: (Styled | null)[], findings: Finding[]) {
   const tol = t.typography;
   const off: string[] = [];
+  // A text drawn in several elements, or changed, matches none: it is not measured, and the report says so.
+  const unmatched = texts.filter((_, i) => !styles[i]).map((text) => text.text.slice(0, 60));
   const differences = (run: Run, s: Styled) => {
     const wrong: string[] = [];
     if (run.size !== null && Math.abs(s.size - run.size) > Math.max(tol.size.px, tol.size.ratio * run.size)) wrong.push(`size ${px(run.size)} → ${px(s.size)}`);
     if (run.weight !== null && Math.abs(s.weight - run.weight) > tol.weight) wrong.push(`weight ${run.weight} → ${s.weight}`);
-    if (run.color !== null && colorDistance(run.color, s.color) > tol.color) wrong.push(`color ${run.color} → ${s.color}`);
+    if (run.color !== null && !s.disabled && colorDistance(run.color, s.color) > tol.color) wrong.push(`color ${run.color} → ${s.color}`);
     return wrong;
   };
   texts.forEach((text, i) => {
@@ -305,7 +453,7 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
     if (wrong.length) off.push(`«${text.text.slice(0, 40)}» ${wrong.join(', ')}`);
   });
   if (off.length) findings.push({ anchor, metric: 'typography', expected: 'the size, weight and color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
-  return { compared: styles.filter(Boolean).length, off: off.length };
+  return { compared: styles.filter(Boolean).length, off: off.length, ...(unmatched.length ? { unmatched } : {}) };
 }
 
 /**
@@ -327,7 +475,7 @@ async function reveal(page: Page, selector: string) {
 
 /** A control by its accessible name: a field by its label or, without one, a combobox or a button. */
 const control = (page: Page, name: string) =>
-  field(page, name).or(page.getByRole('combobox', { name, exact: true })).or(page.getByRole('button', { name, exact: true })).first();
+  field(page, name).or(page.getByRole('combobox', { name, exact: true })).or(page.getByRole('button', { name, exact: true })).or(page.locator('summary').filter({ hasText: name })).first();
 
 /** What a control can open over the page. */
 const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], dialog[open], [role="tooltip"], [popover], details[open] > :not(summary)';
@@ -401,8 +549,17 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
   }
 }
 
-const excused = (entry: Entry, finding: Finding) =>
-  exceptions.some((e) => e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
+const excused = (entry: Entry, finding: Finding, among: Exception[] = exceptions) =>
+  among.some((e) => e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
+
+/** Families every system has, or that name none. */
+const SYSTEM = /^(arial|helvetica( neue)?|times( new roman)?|courier( new)?|georgia|verdana|system-ui|sans-serif|serif|monospace)$/i;
+const familiesOf = (entry: Entry) => [...entry.anchors, ...entry.states.flatMap((state) => state.anchors)].flatMap((anchor) => anchor.texts.flatMap((text) => text.family ?? []));
+/** The fonts of the frames, each asked for once: in the first page that draws it. */
+function fontsOf(entry: Entry) {
+  const before = new Set(plan.pages.slice(0, plan.pages.findIndex((page) => page.id === entry.id)).flatMap(familiesOf));
+  return [...new Set(familiesOf(entry))].filter((family) => !SYSTEM.test(family) && !before.has(family));
+}
 
 /** The feature flags the page exists with, set before the app loads (as in the acceptance). */
 async function withFeatures(page: Page, entry: Entry) {
@@ -428,6 +585,20 @@ function conclude(entry: Entry, screen: string, dir: string, findings: Finding[]
 test.describe('design-fidelity', () => {
   test.beforeEach(async () => {
     await mocks.reset();
+  });
+
+  // An exception that excuses nothing in the reports of its page says something that is no longer true.
+  test.afterAll(() => {
+    for (const exception of exceptions) {
+      const base = plan.pages.find((page) => page.id === exception.page);
+      const dir = base ? path.join(OUT, ...base.id.split('/')) : null;
+      if (!base || !dir || !fs.existsSync(dir)) continue;
+      const entry = { ...base, ...(base.variants ?? []).find((variant) => variant.variant === exception.width) } as Entry;
+      const found = fs.readdirSync(dir).filter((name) => name.endsWith('report.json')).flatMap((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).findings as Finding[]);
+      if (!found.some((finding) => excused(entry, finding, [exception]))) {
+        console.log(`Exception that excuses nothing, remove it: ${exception.page} · ${exception.anchor ?? 'any'} · ${exception.metric}`);
+      }
+    }
   });
 
   // What an earlier run left of a piece the design no longer has (a removed section, a state, a width) would read as
@@ -595,7 +766,14 @@ test.describe('design-fidelity', () => {
                     const r = el?.getBoundingClientRect();
                     return el !== null && r !== undefined && !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
                   };
-                  const popped = Array.from(document.querySelectorAll(popups)).filter(fresh);
+                  const nearest = (group: Element, panel: Element) => {
+                    const off = (el: Element) => Math.abs(el.getBoundingClientRect().height - height);
+                    return off(group) < off(panel) ? group : panel;
+                  };
+                  // A <details> that unfolds in its place is a group too, and not a popup.
+                  const popped = Array.from(document.querySelectorAll(popups))
+                    .filter(fresh)
+                    .map((el) => (el.parentElement instanceof HTMLDetailsElement && getComputedStyle(el).position === 'static' ? nearest(el.parentElement, el) : el));
                   // Nothing over the page: a group that unfolds in its place (a button with aria-expanded and aria-controls).
                   // The node draws it with its button or without it: of the two, the one whose height is nearest.
                   const unfolded = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-controls]')).flatMap((button) => {
@@ -603,8 +781,7 @@ test.describe('design-fidelity', () => {
                     if (!fresh(panel)) return [];
                     let group: Element = panel;
                     while (!group.contains(button) && group.parentElement) group = group.parentElement;
-                    const off = (el: Element) => Math.abs(el.getBoundingClientRect().height - height);
-                    return [off(group) < off(panel) ? group : panel];
+                    return [nearest(group, panel)];
                   });
                   const shown = popped.length ? popped : unfolded;
                   // A dialog that covers the whole window (backdrop included) is measured by its panel: its largest
@@ -714,6 +891,22 @@ test.describe('design-fidelity', () => {
             });
             return { scroll, inner: window.innerWidth, out, culprits };
           }, entry.anchors.map(({ kind, id }) => ({ kind, id })));
+          for (const { anchor, expected, actual } of await collisions(page)) {
+            findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
+          }
+          for (const { anchor, text } of await liveLooking(page)) {
+            if (!findings.some((f) => f.metric === 'disabled' && f.actual.startsWith(`${text} `))) {
+              findings.push({ anchor, metric: 'disabled', expected: 'a disabled control that looks disabled', actual: `${text} looks the same enabled` });
+            }
+          }
+          if (width === t.widths[0]) {
+            const missing = await page.evaluate((families) => {
+              const plain = (name: string) => name.replace(/["']/g, '').trim().toLowerCase();
+              const loaded = new Set(Array.from(document.fonts).filter((face) => face.status === 'loaded').map((face) => plain(face.family)));
+              return families.filter((family) => !loaded.has(plain(family)));
+            }, fontsOf(entry));
+            for (const family of missing) findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» of the frame loaded`, actual: 'no @font-face of the app loads it' });
+          }
           if (measured.scroll > measured.inner + 1) {
             const why = measured.culprits.map((c) => `${c.anchor}: ${c.what} reaches ${c.right}px`).join(' · ');
             findings.push({ anchor: 'page', metric: 'overflow', expected: `no horizontal scroll at ${width}px`, actual: `content ${measured.scroll}px wide${why ? ` (${why})` : ''}` });

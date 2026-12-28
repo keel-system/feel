@@ -17,9 +17,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawnStates } from '../lib/design-states.js';
 import { parseFigmaUrl } from '../lib/figma.js';
-import { walkSections } from '../lib/app.js';
 import { featuresStorageKey } from './features.js';
-import { emptyValue, readState } from './state.js';
+import { storedLists } from './stored.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -130,34 +129,6 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
 
 /** El nodo de una pieza a otro ancho (`reference.variants`, DSL 0.3), o undefined. */
 const variantUrl = (width) => (reference) => (reference?.variants ?? []).find((v) => v.width === width)?.figma;
-
-/** Un elemento de muestra de un tipo del estado: textos con cuerpo, para que una fila ocupe lo que ocuparía. */
-function sampleOf(type, name = '') {
-  if (type.type === 'object') return Object.fromEntries(Object.entries(type.fields).map(([key, field]) => [key, sampleOf(field, key)]));
-  if (type.type === 'list') return [sampleOf(type.of, name)];
-  if (type.type === 'number') return 1;
-  if (type.type === 'boolean') return true;
-  return /url|image|photo|avatar|src/i.test(name) ? 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' : /id$/i.test(name) ? 'feel-1' : 'Muestra de texto';
-}
-
-/**
- * Las listas del estado de cliente que pinta una página (`source`) y que el navegador guarda, con una fila de muestra: el
- * desbordamiento de un carrito vacío no dice nada. Es lo que guardan los stores de todos los generadores.
- */
-function storedLists(model, page) {
-  const values = new Map();
-  walkSections(page.spec, (section) => {
-    const read = section.source ? readState(model.state ?? [], page.module, section.source) : null;
-    if (!read || read.error || read.type.type !== 'list' || read.state.persist === 'none') return;
-    const value = values.get(read.state) ?? emptyValue(read.state.shape);
-    let holder = value;
-    for (const segment of read.path.slice(0, -1)) holder = holder[segment];
-    holder[read.path.at(-1)] = [sampleOf(read.type.of)];
-    values.set(read.state, value);
-  });
-  const stored = [...values].map(([state, value]) => ({ area: state.persist === 'session' ? 'sessionStorage' : 'localStorage', key: `${model.name}.${state.module ? `${state.module}.` : ''}${state.id}`, value: { state: value, version: 0 } }));
-  return stored.length ? { stored } : {};
-}
 
 /** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */
 function frameFile(files, file, node) {

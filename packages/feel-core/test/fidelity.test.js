@@ -332,9 +332,26 @@ test('F38: una página sin frame entra a medir su desborde, y un carrito guardad
   const cart = plan.pages.find((page) => page.id === 'catalog/cart');
   assert.equal(cart.frame, null);
   assert.deepEqual(cart.stored, [
-    { area: 'localStorage', key: `${model.name}.cart`, value: { state: { items: [{ productId: 'feel-1', name: 'Muestra de texto', price: 1 }], note: '' }, version: 0 } }
+    { area: 'localStorage', key: `${model.name}.cart`, value: { state: { items: [{ productId: 'feel-1', name: 'Polera negra de prueba', price: 99990 }], note: '' }, version: 0 } }
   ]);
   assert.equal(plan.pages.find((page) => page.id === 'catalog/product-list').stored, undefined);
+  // F50: la captura para la revisión de diseño, también con la fila.
+  const shots = acceptanceFiles(model).find((f) => f.path === 'accept/design-screens.gen.ts').content;
+  assert.match(shots, /test\("catalog\/cart"[\s\S]+?addInitScript[\s\S]+?"area":"localStorage" as const[\s\S]+?page\.goto/);
+});
+
+test('runner: solapes, contenido fuera de su caja, deshabilitados que parecen activos, fuentes y excepciones caducas (F42, F45-F49, F52)', () => {
+  // Tercera corrida de tienda en Astro: las ocho puertas en verde con la cabecera pintada encima del contenido a 390 px.
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
+  assert.match(runner, /await collisions\(page\)/);
+  assert.match(runner, /node\.checkVisibility\(\)/);
+  assert.match(runner, /await liveLooking\(page\)/);
+  assert.match(runner, /run\.color !== null && !s\.disabled/);
+  assert.match(runner, /rule instanceof CSSFontFaceRule/);
+  assert.match(runner, /metric: 'font'/);
+  assert.match(runner, /unmatched\.length \? \{ unmatched \}/);
+  assert.match(runner, /page\.locator\('summary'\)/);
+  assert.match(runner, /Exception that excuses nothing/);
 });
 
 test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () => {
