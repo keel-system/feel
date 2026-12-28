@@ -47,7 +47,7 @@ La fidelidad de Productos baja otra vez (0,873 → 0,714 → 0,558): las dos pri
 
 | # | Qué | Clase | Estado |
 |---|---|---|---|
-| F42 | Las fuentes del diseño quedan sin cargar: la guía se contradecía (el `@import` se admitía y se prohibía) y no decía de dónde salen los archivos | generador | hecho: la guía dice cómo bajarlas; la puerta mide `font` (la familia sale del nodo: hace falta volver a leer Figma, lo guardado antes no la trae) |
+| F42 | Las fuentes del diseño quedan sin cargar: la guía se contradecía (el `@import` se admitía y se prohibía) y no decía de dónde salen los archivos | generador | hecho: la guía dice cómo bajarlas; la puerta exige `font`, las familias del frame de cada página (la copia de `tienda` se volvió a leer de Figma para tenerlas: Ubuntu, Roboto, Blanch, Cantebriggia y Capriola) |
 | F43 | El `default` de un filtro no llega al hook ni a la petición | generador | hecho: lo aplican los dos, y la precarga |
 | F44 | La cabecera sembrada repite como navegación los enlaces que ya declara | generador | hecho: no la lleva si sus acciones llegan a todas las entradas |
 | F45 | La puerta no ve el `size-adjust` de un `@font-face`: lo declarado a 36 px se dibuja a 19 | puerta | hecho |
@@ -75,3 +75,9 @@ Siguen F31, F32 y F33.
 
 - La rúbrica no tiene clase para una decisión del agente que empeora la app (la cabecera, la negrita del modal).
 - La puerta abre el modal con el primer producto y el frame dibuja otro («Polera Sukuna»): baja la similitud.
+
+## Redes
+
+17 redes en la nube sobre `13b5bbe`: 16 en verde. `parity-check --app shell-edge` de Angular falló en las tres pruebas de
+`public/not-found` del lado de React, que en el mismo lote pasaban en `react-check` y en la paridad de Astro; repetidas las tres redes,
+pasan. Se anota como intermitente, sin causa encontrada.

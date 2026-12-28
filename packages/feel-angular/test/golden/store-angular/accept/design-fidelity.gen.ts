@@ -41,7 +41,7 @@ interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: An
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -554,7 +554,7 @@ const excused = (entry: Entry, finding: Finding, among: Exception[] = exceptions
 
 /** Families every system has, or that name none. */
 const SYSTEM = /^(arial|helvetica( neue)?|times( new roman)?|courier( new)?|georgia|verdana|system-ui|sans-serif|serif|monospace)$/i;
-const familiesOf = (entry: Entry) => [...entry.anchors, ...entry.states.flatMap((state) => state.anchors)].flatMap((anchor) => anchor.texts.flatMap((text) => text.family ?? []));
+const familiesOf = (entry: Entry) => [...(entry.fonts ?? []), ...[...entry.anchors, ...entry.states.flatMap((state) => state.anchors)].flatMap((anchor) => anchor.texts.flatMap((text) => text.family ?? []))];
 /** The fonts of the frames, each asked for once: in the first page that draws it. */
 function fontsOf(entry: Entry) {
   const before = new Set(plan.pages.slice(0, plan.pages.findIndex((page) => page.id === entry.id)).flatMap(familiesOf));

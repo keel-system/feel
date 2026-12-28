@@ -130,6 +130,12 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
 /** El nodo de una pieza a otro ancho (`reference.variants`, DSL 0.3), o undefined. */
 const variantUrl = (width) => (reference) => (reference?.variants ?? []).find((v) => v.width === width)?.figma;
 
+/** Las familias que dibuja un frame, tengan o no nodo propio sus secciones; nada si lo guardado no las trae. */
+function fontsOf(frame) {
+  const fonts = [...new Set((frame?.texts ?? []).flatMap((text) => text.family ?? []))].sort();
+  return fonts.length ? { fonts } : {};
+}
+
 /** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */
 function frameFile(files, file, node) {
   if (!files.some((f) => f.path === file)) files.push({ path: file, content: node.png });
@@ -277,6 +283,7 @@ export function fidelityFiles(model, { header = '', screens = [], served = null 
       frame: file,
       width: file ? Math.round(frame.box.w) : null,
       height: file ? Math.round(frame.box.h) : null,
+      ...fontsOf(frame),
       anchors: fidelityAnchors(model, page),
       states: pageStates(model, page, screens, files),
       ...variantsOf(page)

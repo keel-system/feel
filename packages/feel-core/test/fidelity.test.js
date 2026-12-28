@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseFigmaUrl } from '../src/lib/figma.js';
 import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan } from '../src/gen/index.js';
 import { frameTargets, loadDesignFrames } from '../src/lib/design-frames.js';
 import { appDir, editYaml, feel, pageFile, workspace } from './helpers.js';
@@ -352,6 +353,20 @@ test('runner: solapes, contenido fuera de su caja, deshabilitados que parecen ac
   assert.match(runner, /unmatched\.length \? \{ unmatched \}/);
   assert.match(runner, /page\.locator\('summary'\)/);
   assert.match(runner, /Exception that excuses nothing/);
+});
+
+test('F42: el plan lleva las familias de cada frame, si lo guardado las trae', () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const texts = [{ text: 'Hola', family: 'Ubuntu' }, { text: 'Menú', family: 'Blanch' }, { text: 'Otra', family: 'Ubuntu' }];
+  const plan = () => JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+  const ref = parseFigmaUrl(model.page('catalog/product-list').spec.reference.figma);
+  const key = `${ref.fileKey}/${ref.nodeId}`;
+  const node = { box: { x: 0, y: 0, w: 1440, h: 900 }, png: Buffer.from('x'), images: 0 };
+  model.designFrames = { nodes: new Map([[key, { ...node, texts }]]) };
+  assert.deepEqual(plan().pages.find((p) => p.id === 'catalog/product-list').fonts, ['Blanch', 'Ubuntu']);
+  model.designFrames = { nodes: new Map([[key, { ...node, texts: [{ text: 'Hola' }] }]]) };
+  assert.equal(plan().pages.find((p) => p.id === 'catalog/product-list').fonts, undefined);
 });
 
 test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () => {
