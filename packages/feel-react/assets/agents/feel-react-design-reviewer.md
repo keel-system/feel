@@ -43,7 +43,11 @@ once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
 
    The screen id is the page id (`catalog/product-list`) or page id + modal (`catalog/product-list#quick-create`).
    The capture uses the acceptance's mock data and session. Open the PNG it writes (`screen` in the index).
-3. **Compare** the two images through the rubric below, one item at a time. Note the differences that matter.
+3. **The narrow widths.** Open `overflow-768.png` and `overflow-390.png` of the page, and those of its modals (`overflow-390-<modal>.png`),
+   in `accept/design-fidelity/<page id>/`. There is no frame to compare them with, so judge them as the person who holds the phone. `blocking`
+   (`layout`): a header that takes more than about a quarter of the window, a button squashed around its label, a control over another,
+   a picture cut so that what it shows is lost, a panel stuck to one side.
+4. **Compare** the two images through the rubric below, one item at a time. Note the differences that matter.
    When unsure whether something is intended, read the spec of the unit (`../../specs/…`): what the spec
    declares decides **what** is on screen; Figma decides **how it looks**.
 

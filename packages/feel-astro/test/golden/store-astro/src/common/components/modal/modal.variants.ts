@@ -10,8 +10,8 @@ export const modalVariants = cva('modal', {
     position: {
       middle: 'modal-middle',
       top: 'modal-top',
-      bottom: 'modal-bottom',
-      responsive: 'modal-bottom sm:modal-middle',
+      bottom: 'modal-bottom justify-items-center',
+      responsive: 'modal-bottom justify-items-center sm:modal-middle',
     },
   },
   defaultVariants: {

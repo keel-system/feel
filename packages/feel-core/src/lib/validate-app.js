@@ -22,7 +22,7 @@ import { MAX_TABS, mobileNavigation, showsNavigation } from '../gen/mobile.js';
 import { motionProblems } from '../gen/motion.js';
 import { declaredFeatures, featureOf, trackOf } from '../gen/features.js';
 import { successResponse } from '../gen/samples.js';
-import { appTexts, translationGaps, usesCurrency } from '../gen/texts.js';
+import { appTexts, translationGaps, usesCurrency, humanize } from '../gen/texts.js';
 import { isProvisional } from './provisional.js';
 import { COPY_LINK_HINT, parseFigmaUrl } from './figma.js';
 import { unsavedSteps } from './design-states.js';
@@ -856,6 +856,10 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     for (const modal of data.modals ?? []) {
       if (opened.has(modal.id) || modal.route || modal.notes) continue;
       add('warnings', 'CHK-MODAL-OPENER', file, `modals.${modal.id}: nada lo abre; declara la acción kind: open que lo abre o describe en notes qué lo dispara (un temporizador, un evento)`);
+    }
+    // CHK-MODAL-TITLE: el diálogo se anuncia con su título; sin él se usa el id, que está en inglés.
+    for (const modal of data.modals ?? []) {
+      if (!modal.title) add('warnings', 'CHK-MODAL-TITLE', file, `modals.${modal.id}: sin title, el diálogo se llama «${humanize(modal.id)}» para un lector de pantalla; declara su título, aunque el diseño no lo dibuje`);
     }
     const sectionIds = new Set();
     walkSections(data, (section, where) => {

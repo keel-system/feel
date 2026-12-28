@@ -22,6 +22,18 @@
       390
     ]
   },
+  "metrics": [
+    "present",
+    "order",
+    "geometry",
+    "images",
+    "similarity",
+    "typography",
+    "height",
+    "overflow",
+    "font",
+    "disabled"
+  ],
   "pages": [
     {
       "id": "admin/dashboard",

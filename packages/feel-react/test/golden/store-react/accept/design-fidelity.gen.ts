@@ -13,8 +13,9 @@
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
 //   typography  each text of the node found on the screen keeps its size, weight and color
 //   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll, no anchor out of the window, nothing
-//               drawn out of its own region, section, cell or control, and no text over another text
-//   font        the families of the frame are loaded by the app (an @font-face with its files)
+//               drawn out of its own region, section, cell or control, no text over another text or stuck to the edge
+//               of its button; also with each menu of the layout and each modal open
+//   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's)
 //   disabled    a disabled control does not look like an enabled one
 //
 // and the whole page: its height and its similarity. The thresholds are the designer's (`fidelity` in
@@ -175,6 +176,18 @@ function sideBySide(frame: PNG, app: PNG, file: string) {
 // ── The page ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Loads every lazy image: scrolls the whole page, waits for the images and the fonts, and goes back to the top. */
+/** Waits for what is being animated (a panel that unfolds), pseudo-elements included; what never ends, or is not drawn and so does not advance, is not awaited. */
+async function still(page: Page) {
+  await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
+    await frame();
+    const finite = document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(Number(a.effect?.getComputedTiming().endTime)) && (a.effect as KeyframeEffect).target?.checkVisibility({ visibilityProperty: true }));
+    await Promise.race([Promise.allSettled(finite.map((a) => a.finished)), new Promise((resolve) => setTimeout(resolve, 1_000))]);
+    await frame();
+  });
+}
+
 async function settle(page: Page) {
   await page.evaluate(async () => {
     for (let y = 0; y < document.documentElement.scrollHeight; y += window.innerHeight / 2) {
@@ -197,8 +210,10 @@ async function settle(page: Page) {
  * wider than its button, a text over another. What is out of the flow on purpose (absolute, fixed: a menu, a toast, a badge) or
  * cut by an ancestor does not count.
  */
-async function collisions(page: Page): Promise<{ anchor: string; expected: string; actual: string }[]> {
-  return page.evaluate(() => {
+async function collisions(page: Page, within: string | null = null): Promise<{ anchor: string; expected: string; actual: string }[]> {
+  return page.evaluate((inside) => {
+    const root = inside === null ? null : document.querySelector(inside);
+    if (inside !== null && !root) return [];
     const TOLERANCE = 3;
     const found: { anchor: string; expected: string; actual: string }[] = [];
     const nameOf = (node: Element) => {
@@ -221,24 +236,26 @@ async function collisions(page: Page): Promise<{ anchor: string; expected: strin
       }
       return r.right - r.left > 1 && r.bottom - r.top > 1 ? r : null;
     };
+    // Not drawn: the button that closes a modal from its backdrop has a label nobody sees.
+    const unseen = (node: Element) => /^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(getComputedStyle(node).color);
     // The letters themselves, not the box that holds them.
     const texts: { node: Element; rect: Rect }[] = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root ?? document.body, NodeFilter.SHOW_TEXT);
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       const node = text.parentElement;
       // checkVisibility: what a closed <details> keeps has boxes and is not drawn.
-      if (!node || !text.textContent?.trim() || !node.checkVisibility() || !node.closest('[data-feel-layout], [data-feel-section], main')) continue;
+      if (!node || !text.textContent?.trim() || !node.checkVisibility() || unseen(node) || !node.closest('[data-feel-layout], [data-feel-section], main')) continue;
       const range = document.createRange();
       range.selectNodeContents(text);
       for (const line of Array.from(range.getClientRects())) {
-        const rect = seen(node, line, null);
+        const rect = seen(node, line, root);
         if (rect) texts.push({ node, rect });
       }
     }
     const drawn = [
       ...texts,
-      ...Array.from(document.querySelectorAll('img, svg, button, input, select')).flatMap((node) => {
-        const rect = node.checkVisibility() ? seen(node, node.getBoundingClientRect(), null) : null;
+      ...Array.from((root ?? document).querySelectorAll('img, svg, button, input, select')).flatMap((node) => {
+        const rect = node.checkVisibility() && !(node.matches('button') && unseen(node)) ? seen(node, node.getBoundingClientRect(), root) : null;
         return rect ? [{ node, rect }] : [];
       }),
     ];
@@ -246,7 +263,7 @@ async function collisions(page: Page): Promise<{ anchor: string; expected: strin
     const reported = new Set<Element>();
     for (const { node, rect } of drawn) {
       for (const holder of [node.closest('a, button'), node.closest('td, th'), node.closest('[data-feel-section], [data-feel-region]')]) {
-        if (!holder || holder === node || reported.has(holder)) continue;
+        if (!holder || holder === node || reported.has(holder) || (root && !root.contains(holder))) continue;
         const cs = getComputedStyle(holder);
         if (cs.display === 'contents' || cs.display === 'inline') continue;
         const box = holder.getBoundingClientRect();
@@ -258,6 +275,24 @@ async function collisions(page: Page): Promise<{ anchor: string; expected: strin
         const own = holder.matches('a, button') ? 'the control' : holder.matches('td, th') ? 'the cell' : null;
         found.push({ anchor: nameOf(holder), expected: `its content inside ${own ? `${own} ${read(holder)}` : 'it'}`, actual: `${read(node)} is drawn ${Math.round(out)}px out of it` });
       }
+    }
+    // A label stuck to the edge of its painted button: a width that only a wide screen sets, a padding taken away.
+    for (const control of Array.from((root ?? document).querySelectorAll<HTMLElement>('a, button'))) {
+      const cs = getComputedStyle(control);
+      const box = control.getBoundingClientRect();
+      if (!control.checkVisibility({ visibilityProperty: true }) || cs.display === 'inline' || cs.display === 'contents' || box.height > 64) continue;
+      if (/^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(cs.backgroundColor)) continue;
+      const range = document.createRange();
+      const lines: DOMRect[] = [];
+      const labels = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+      for (let text = labels.nextNode(); text; text = labels.nextNode()) {
+        if (!text.textContent?.trim() || !text.parentElement?.checkVisibility()) continue;
+        range.selectNodeContents(text);
+        lines.push(...Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1));
+      }
+      if (!lines.length) continue;
+      const room = Math.min(Math.min(...lines.map((r) => r.left)) - box.left, box.right - Math.max(...lines.map((r) => r.right)));
+      if (room < 4 && !reported.has(control)) found.push({ anchor: nameOf(control), expected: `room between the label of ${read(control)} and the edge of its button`, actual: `${Math.max(0, Math.round(room))}px` });
     }
     // One over another. The letters fill about the middle half of their line.
     const letters = texts.map(({ node, rect }) => {
@@ -278,7 +313,38 @@ async function collisions(page: Page): Promise<{ anchor: string; expected: strin
       }
     });
     return found;
-  });
+  }, within);
+}
+
+/** The menus of the layout, opened one by one: what each shows stays inside the window, on both sides. */
+async function menusOut(page: Page): Promise<{ anchor: string; label: string; left: number; right: number }[]> {
+  const found: { anchor: string; label: string; left: number; right: number }[] = [];
+  const openers = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded="false"]:visible');
+  for (let i = 0, count = await openers.count(); i < count; i += 1) {
+    const opener = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded]:visible').nth(i);
+    if (!(await opener.isEnabled().catch(() => false))) continue;
+    await page.evaluate(() => {
+      for (const el of Array.from(document.querySelectorAll('body *'))) if (el.checkVisibility({ visibilityProperty: true })) el.setAttribute('data-feel-shown', '');
+    });
+    if (!(await opener.click({ timeout: 3_000 }).then(() => true, () => false))) continue;
+    await still(page);
+    const out = await opener.evaluate((el) => {
+      const edge = document.documentElement.clientWidth;
+      const boxes = Array.from(document.querySelectorAll('body *:not([data-feel-shown])')).filter((node) => node.checkVisibility({ visibilityProperty: true })).map((node) => node.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
+      const [left, right] = [Math.min(...boxes.map((r) => r.left)), Math.max(...boxes.map((r) => r.right))];
+      const anchor = el.closest('[data-feel-region]')?.getAttribute('data-feel-region') ?? 'page';
+      const label = el.getAttribute('aria-label') || (el.textContent ?? '').replace(/\s+/g, ' ').trim() || 'a menu';
+      return boxes.length && (left < -2 || right > edge + 2) ? { anchor, label, left: Math.round(left), right: Math.round(right) } : null;
+    });
+    if (out) found.push(out);
+    await page.keyboard.press('Escape');
+    await opener.evaluate((el) => {
+      if (el.parentElement instanceof HTMLDetailsElement) el.parentElement.open = false;
+      else if (el.getAttribute('aria-expanded') === 'true') (el as HTMLElement).click();
+    }).catch(() => undefined);
+    await page.evaluate(() => document.querySelectorAll('[data-feel-shown]').forEach((el) => el.removeAttribute('data-feel-shown')));
+  }
+  return found;
 }
 
 /** The disabled controls on the screen that look exactly as they would enabled: each is enabled for an instant and compared. */
@@ -480,6 +546,14 @@ const control = (page: Page, name: string) =>
 /** What a control can open over the page. */
 const POPUPS = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], dialog[open], [role="tooltip"], [popover], details[open] > :not(summary)';
 
+/** Does the node of a state draw the control that opens it, by its texts? null when they do not tell. */
+function titledBy(state: Drawn): boolean | null {
+  const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  const label = state.steps.findLast((step) => step.open !== undefined)?.open;
+  const texts = state.anchors[0]?.texts ?? [];
+  return label === undefined || !texts.length ? null : texts.some((text) => plain(text.text) === plain(label));
+}
+
 /** Takes the page to a state the design draws (reference.states): its steps, in order, as a person would. */
 async function perform(page: Page, steps: Step[]) {
   for (const step of steps) {
@@ -550,7 +624,9 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
 }
 
 const excused = (entry: Entry, finding: Finding, among: Exception[] = exceptions) =>
-  among.some((e) => e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim());
+  among.some((e) => e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim() &&
+    // A font is excused by its name: an exception for one says nothing of another.
+    (finding.metric !== 'font' || e.reason.toLowerCase().includes((/«(.+?)»/.exec(finding.expected)?.[1] ?? '').toLowerCase())));
 
 /** Families every system has, or that name none. */
 const SYSTEM = /^(arial|helvetica( neue)?|times( new roman)?|courier( new)?|georgia|verdana|system-ui|sans-serif|serif|monospace)$/i;
@@ -559,6 +635,28 @@ const familiesOf = (entry: Entry) => [...(entry.fonts ?? []), ...[...entry.ancho
 function fontsOf(entry: Entry) {
   const before = new Set(plan.pages.slice(0, plan.pages.findIndex((page) => page.id === entry.id)).flatMap(familiesOf));
   return [...new Set(familiesOf(entry))].filter((family) => !SYSTEM.test(family) && !before.has(family));
+}
+
+/** The families declared with files of another one: the name of the file does not say the family's. */
+async function substitutes(page: Page, families: string[]): Promise<{ family: string; file: string }[]> {
+  return page.evaluate((wanted) => {
+    const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const rules = Array.from(document.styleSheets).flatMap((sheet) => {
+      try {
+        return Array.from(sheet.cssRules);
+      } catch {
+        return [];
+      }
+    });
+    const found = new Map<string, string>();
+    for (const rule of rules) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const family = wanted.find((name) => plain(name) === plain(rule.style.getPropertyValue('font-family')));
+      const file = /url\(["']?(?!data:)([^"')]+)/.exec(rule.cssText)?.[1]?.split(/[?#]/)[0]?.split('/').at(-1);
+      if (family && file && !plain(decodeURIComponent(file)).includes(plain(family)) && !found.has(family)) found.set(family, file);
+    }
+    return Array.from(found, ([family, file]) => ({ family, file }));
+  }, families);
 }
 
 /** The feature flags the page exists with, set before the app loads (as in the acceptance). */
@@ -750,7 +848,8 @@ test.describe('design-fidelity', () => {
               for (const el of [...Array.from(document.querySelectorAll(popups)), ...controlled]) {
                 if (!el) continue;
                 const r = el.getBoundingClientRect();
-                if (r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden') el.setAttribute('data-feel-before', '');
+                // checkVisibility: what a closed <details> keeps has a box and is not open.
+                if (r.width > 0 && r.height > 0 && el.checkVisibility({ visibilityProperty: true })) el.setAttribute('data-feel-before', '');
               }
             }, POPUPS);
           }
@@ -761,12 +860,14 @@ test.describe('design-fidelity', () => {
             // outside the page and cannot be.
             const opened = await page
               .waitForFunction(
-                ({ popups, id, height }) => {
+                ({ popups, id, height, titled }) => {
                   const fresh = (el: Element | null): el is Element => {
                     const r = el?.getBoundingClientRect();
-                    return el !== null && r !== undefined && !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+                    return el !== null && r !== undefined && !el.hasAttribute('data-feel-before') && r.width > 0 && r.height > 0 && el.checkVisibility({ visibilityProperty: true });
                   };
                   const nearest = (group: Element, panel: Element) => {
+                    // The texts of the node say whether it draws the button; its height, only when they are not known.
+                    if (titled !== null) return titled ? group : panel;
                     const off = (el: Element) => Math.abs(el.getBoundingClientRect().height - height);
                     return off(group) < off(panel) ? group : panel;
                   };
@@ -775,7 +876,7 @@ test.describe('design-fidelity', () => {
                     .filter(fresh)
                     .map((el) => (el.parentElement instanceof HTMLDetailsElement && getComputedStyle(el).position === 'static' ? nearest(el.parentElement, el) : el));
                   // Nothing over the page: a group that unfolds in its place (a button with aria-expanded and aria-controls).
-                  // The node draws it with its button or without it: of the two, the one whose height is nearest.
+                  // The node draws it with its button or without it.
                   const unfolded = Array.from(document.querySelectorAll('[aria-expanded="true"][aria-controls]')).flatMap((button) => {
                     const panel = document.getElementById(button.getAttribute('aria-controls') ?? '');
                     if (!fresh(panel)) return [];
@@ -799,13 +900,14 @@ test.describe('design-fidelity', () => {
                   el?.setAttribute('data-feel-state', id);
                   return shown.length > 0;
                 },
-                { popups: POPUPS, id: state.id, height: state.anchors[0]!.box.h },
+                { popups: POPUPS, id: state.id, height: state.anchors[0]!.box.h, titled: titledBy(state) },
                 { timeout: 5_000 }
               )
               .then(() => true, () => false);
             if (opened) await ready(page);
-            if (!opened) findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog, what a button with aria-expanded and aria-controls unfolds)', actual: 'nothing opened' });
+            else findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog, what a button with aria-expanded and aria-controls unfolds)', actual: 'nothing opened' });
           }
+          await still(page);
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
           await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix, findings, report }, { geometryX: false, order: false });
         } else {
@@ -827,6 +929,7 @@ test.describe('design-fidelity', () => {
     // overflows — no horizontal scroll and no anchor out of the window. With or without a frame.
     if (t.widths.length) {
       test(`${entry.id} · overflow`, async ({ page }) => {
+        test.setTimeout(120_000); // every width, with each menu and each modal open
         const findings: Finding[] = [];
         const report: Record<string, unknown>[] = [];
         await withFeatures(page, entry);
@@ -906,6 +1009,9 @@ test.describe('design-fidelity', () => {
               return families.filter((family) => !loaded.has(plain(family)));
             }, fontsOf(entry));
             for (const family of missing) findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» of the frame loaded`, actual: 'no @font-face of the app loads it' });
+            for (const { family, file } of await substitutes(page, fontsOf(entry))) {
+              findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» of the frame loaded`, actual: `its @font-face loads ${file}: another family under its name (declare the substitution as an exception that names «${family}») or a file that is not named after it (rename it)` });
+            }
           }
           if (measured.scroll > measured.inner + 1) {
             const why = measured.culprits.map((c) => `${c.anchor}: ${c.what} reaches ${c.right}px`).join(' · ');
@@ -916,6 +1022,25 @@ test.describe('design-fidelity', () => {
           }
           fs.mkdirSync(dir, { recursive: true });
           await page.screenshot({ path: path.join(dir, `overflow-${width}.png`), fullPage: true, animations: 'disabled' });
+          for (const menu of await menusOut(page)) {
+            findings.push({ anchor: menu.anchor, metric: 'overflow', expected: `the menu «${menu.label}» inside the window at ${width}px`, actual: `from ${menu.left}px to ${menu.right}px` });
+          }
+          // Its modals too: the page is measured with each one open.
+          for (const state of entry.states) {
+            if (state.kind !== 'modal') continue;
+            await page.goto(state.goto ?? entry.url);
+            await ready(page);
+            // Its opener may live in a menu that is folded at this width: the frame's width already opens it.
+            if (!state.goto && !(await action(page, state.press!).click({ timeout: 3_000 }).then(() => true, () => false))) continue;
+            const dialog = 'dialog[open], [role="dialog"]';
+            if (!(await page.locator(dialog).first().waitFor({ timeout: 5_000 }).then(() => true, () => false))) continue;
+            await ready(page);
+            await still(page);
+            const wide = await page.locator(dialog).first().evaluate((el) => [el, ...Array.from(el.querySelectorAll('*'))].filter((node) => /auto|scroll/.test(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 2 && !node.closest('table, [role="table"]') && !node.querySelector('table')).map((node) => node.scrollWidth - node.clientWidth)[0] ?? 0);
+            if (wide) findings.push({ anchor: state.id, metric: 'overflow', expected: `the modal without horizontal scroll at ${width}px`, actual: `${wide}px of it are cut` });
+            for (const { expected, actual } of await collisions(page, dialog)) findings.push({ anchor: state.id, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
+            await page.screenshot({ path: path.join(dir, `overflow-${width}-${state.id.replace(/\//g, '-')}.png`), animations: 'disabled' });
+          }
           report.push({ width, scrollWidth: measured.scroll, outOfWindow: measured.out, culprits: measured.culprits });
         }
         conclude(entry, 'overflow-', dir, findings, report);

@@ -176,6 +176,19 @@ test('CHK-FIGMA-NODE también en el reference.figma de una acción', () => {
   assert.ok(report.warnings.some((w) => w.id === 'CHK-FIGMA-NODE' && /actions\.Ver\.reference\.figma/.test(w.message)));
 });
 
+test('CHK-MODAL-TITLE: un modal sin título se anunciaría con su id', () => {
+  const ws = workspace();
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.modals = [
+      { id: 'product-detail', route: 'preview', sections: [{ id: 'a', type: 'content', content: 'A' }] },
+      { id: 'titled', title: 'Con título', route: 'other', sections: [{ id: 'b', type: 'content', content: 'B' }] }
+    ];
+  });
+  const warned = validateApp(loadApp(appDir(ws)), { root: ws }).warnings.filter((w) => w.id === 'CHK-MODAL-TITLE');
+  assert.equal(warned.length, 1, JSON.stringify(warned));
+  assert.match(warned[0].message, /^modals\.product-detail: .*«Product detail»/);
+});
+
 test('CHK-MODAL-OPENER: un modal sin acción que lo abra, sin route y sin notes que digan qué lo dispara', () => {
   const ws = workspace();
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {

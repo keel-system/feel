@@ -29,7 +29,9 @@ inversion: check contrast of every `-content` pair). Fonts go in `theme.css` too
 conflict. Put its files in `src/assets/fonts/` and declare them with `@font-face` in `theme.css`, with the family name the frame uses. **Get
 the files**: for a family of Google Fonts, `curl` its CSS (`https://fonts.googleapis.com/css2?family=<Family>:wght@400;700`, with a
 browser user agent) and download the `woff2` it names; for another open one, from its own site. Only when it is not free, or the
-download fails, use the nearest free family and declare a `font` exception that says what you tried. Do not import
+download fails, use the nearest free family
+**under its own name** (its `@font-face` and the token that uses it; never the frame's name on another family's file) and declare a
+`font` exception for the page the gate names, whose reason names the frame's family and says what you tried. Do not import
 it from a CDN (`@import url("https://fonts.googleapis.com/…")`): the app, its acceptance and the fidelity gate
 must look the same without network. Load only the weights the design uses, and every weight the shared
 components use (`font-semibold` is 600).

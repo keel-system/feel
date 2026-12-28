@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseFigmaUrl } from '../src/lib/figma.js';
-import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan } from '../src/gen/index.js';
+import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan, FIDELITY_METRICS } from '../src/gen/index.js';
 import { frameTargets, loadDesignFrames } from '../src/lib/design-frames.js';
 import { appDir, editYaml, feel, pageFile, workspace } from './helpers.js';
 
@@ -369,6 +369,29 @@ test('F42: el plan lleva las familias de cada frame, si lo guardado las trae', (
   assert.equal(plan().pages.find((p) => p.id === 'catalog/product-list').fonts, undefined);
 });
 
+test('F54: las métricas que emite la puerta son las que el plan admite en una excepción', () => {
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
+  const emitted = new Set([...runner.matchAll(/metric: '([a-z]+)'/g)].map((m) => m[1]));
+  assert.ok(emitted.has('font') && emitted.has('disabled'));
+  assert.deepEqual([...emitted].filter((metric) => !FIDELITY_METRICS.includes(metric)), []);
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+  assert.deepEqual(plan.metrics, [...FIDELITY_METRICS]);
+});
+
+test('runner: el grupo o su panel por sus textos, lo animado, los menús cerrados, los sustitutos y lo abierto en estrecho (F55-F60)', () => {
+  // Cuarta corrida de tienda en Astro: ocho puertas en verde con la × de la ficha y un submenú fuera de la pantalla a 390 px.
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
+  assert.match(runner, /titled: titledBy\(state\)/);
+  assert.match(runner, /await still\(page\);\n\s+const shot = PNG/);
+  assert.equal(runner.match(/el\.checkVisibility\(\{ visibilityProperty: true \}\)(?:\)|;) ?(?:el\.setAttribute\('data-feel-before'|\n)/g)?.length, 2);
+  assert.match(runner, /await substitutes\(page, fontsOf\(entry\)\)/);
+  assert.match(runner, /await menusOut\(page\)/);
+  assert.match(runner, /await collisions\(page, dialog\)/);
+  assert.match(runner, /room between the label of/);
+});
+
 test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () => {
   const ws = workspace();
   editYaml(path.join(appDir(ws), 'app.feel.yaml'), (a) => {
@@ -502,7 +525,7 @@ test('runner: espera el popup que abre un estado, no espera imágenes que no se 
   // sola vez (fallaba a ratos); una imagen perezosa oculta a ese ancho agotaba 15 s en cada prueba; y los recortes de una
   // sección eliminada seguían en la carpeta como si fueran medidas de hoy.
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
-  assert.match(runner, /\.waitForFunction\(\s+\(\{ popups, id, height \}\) => \{[\s\S]+?!el\.hasAttribute\('data-feel-before'\)[\s\S]+?\{ timeout: 5_000 \}/);
+  assert.match(runner, /\.waitForFunction\(\s+\(\{ popups, id, height, titled \}\) => \{[\s\S]+?!el\.hasAttribute\('data-feel-before'\)[\s\S]+?\{ timeout: 5_000 \}/);
   assert.match(runner, /image\.complete \|\| image\.getClientRects\(\)\.length === 0/);
   assert.match(runner, /if \(!image\.complete && image\.loading === 'lazy'\) image\.loading = 'eager'/);
   assert.match(runner, /test\.beforeAll\(\(\) => \{[\s\S]+?if \(!exact\.has\(name\) && !starts\.some\(\(start\) => name\.startsWith\(start\)\)\) fs\.rmSync/);

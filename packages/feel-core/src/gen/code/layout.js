@@ -56,12 +56,13 @@ export function layoutLogic(ctx, layout, imports) {
 }
 
 /**
- * Lo que declara el archivo de un layout con submenús, null si no tiene: uno abierto se cierra con Escape o al pulsar fuera.
+ * Lo que declara el archivo de un layout con submenús, null si no tiene: uno abierto se cierra con Escape o al pulsar fuera, y no se sale
+ * de la ventana aunque la cabecera se parta en filas (F59).
  * Es del navegador y no de una librería: vale para todo `details.dropdown`, lo componga quien lo componga (F51).
  */
 export const menuDismissal = (page) =>
   page.spec.sections.some((region) => region.actions.some((a) => a.menu))
-    ? `/** An open submenu (\`details.dropdown\`) closes with Escape or a press outside it. */
+    ? `/** An open submenu (\`details.dropdown\`) closes with Escape or a press outside it, and is moved in when it would leave the window. */
 if (typeof document !== 'undefined') {
   const closeMenus = (pressed: EventTarget | null) => {
     document.querySelectorAll<HTMLDetailsElement>('details.dropdown[open]').forEach((menu) => {
@@ -74,6 +75,22 @@ if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeMenus(null);
   });
+  document.addEventListener(
+    'toggle',
+    ({ target }) => {
+      if (!(target instanceof HTMLDetailsElement) || !target.open || !target.matches('.dropdown')) return;
+      const panel = target.querySelector<HTMLElement>('.dropdown-content');
+      if (!panel) return;
+      panel.style.transform = '';
+      // From its center: while it opens it is drawn smaller.
+      const { left, width } = panel.getBoundingClientRect();
+      const start = left + width / 2 - panel.offsetWidth / 2;
+      const room = document.documentElement.clientWidth - panel.offsetWidth;
+      const shift = Math.max(0, Math.min(start, room)) - start;
+      if (Math.abs(shift) >= 1) panel.style.transform = \`translateX(\${Math.round(shift)}px)\`;
+    },
+    true, // a toggle does not bubble
+  );
 }`
     : null;
 

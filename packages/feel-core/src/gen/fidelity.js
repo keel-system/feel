@@ -27,6 +27,9 @@ export const FIDELITY_TEST = 'accept/design-fidelity.gen.ts';
 export const FIDELITY_EXCEPTIONS = 'accept/design-fidelity.exceptions.json';
 export const FRAMES_DIR = 'accept/design-frames';
 
+/** Lo que la puerta mide, y por tanto lo que admite una excepción. Va en el plan: `feel:check` lo lee de ahí (F54). */
+export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow', 'font', 'disabled']);
+
 /**
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
  * distinta (calibrado en ecomerce); `strict`, para un diseño cerrado; `loose`, para uno aún en borrador. `widths`:
@@ -289,7 +292,7 @@ export function fidelityFiles(model, { header = '', screens = [], served = null 
       ...variantsOf(page)
     };
   });
-  const plan = { thresholds: fidelityThresholds(model.fidelity), pages: entries };
+  const plan = { thresholds: fidelityThresholds(model.fidelity), metrics: FIDELITY_METRICS, pages: entries };
   files.push({ path: FIDELITY_PLAN, content: `${JSON.stringify(plan, null, 2)}\n` });
   files.push({ path: FIDELITY_TEST, content: `${header}${runner(served)}` });
   return files;

@@ -90,7 +90,7 @@ export const COMPONENTS = [
     description: 'Dialog over the page (modals: of a page, kind: open).',
     aliases: ['dialog'],
     variants: {
-      position: { middle: 'modal-middle', top: 'modal-top', bottom: 'modal-bottom', responsive: 'modal-bottom sm:modal-middle' }
+      position: { middle: 'modal-middle', top: 'modal-top', bottom: 'modal-bottom justify-items-center', responsive: 'modal-bottom justify-items-center sm:modal-middle' }
     },
     defaults: { position: 'responsive' }
   },

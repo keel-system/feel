@@ -78,6 +78,7 @@ test('D20: el submenú y el total llegan a la región; una lectura necesita el n
   // F51: el submenú se cierra con Escape, y eso lo hace el navegador.
   assert.equal(onlyLinks(header), false);
   assert.match(menuDismissal(layoutPage(layout([region('header', [entry, hats])]))), /event\.key === 'Escape'/);
+  assert.match(menuDismissal(layoutPage(layout([region('header', [entry, hats])]))), /panel\.style\.transform = `translateX\(\$\{/); // F59: dentro de la ventana
   assert.equal(menuDismissal(layoutPage(layout([region('header', [hats])]))), null);
   assert.equal(onlyLinks({ ...header, actions: [{ ...entry, menu: { operation: 'a.b', label: 'name', to: 'x/y' } }] }), false);
   assert.equal(onlyLinks({ ...header, actions: [{ ...hats, total: { list: 'state.cart.items', sum: ['price'] } }] }), false);

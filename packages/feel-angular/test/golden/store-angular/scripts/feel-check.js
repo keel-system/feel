@@ -390,7 +390,7 @@ if (exists('accept/design-fidelity.gen.json')) {
       }
     }
   }
-  const metrics = ['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow'];
+  const metrics = plan.metrics ?? [];
   const file = 'accept/design-fidelity.exceptions.json';
   const listed = exists(file) ? (JSON.parse(read(file)).exceptions ?? []) : [];
   for (const [i, e] of listed.entries()) {
