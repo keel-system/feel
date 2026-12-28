@@ -81,7 +81,7 @@ const fileKeyOf = (url) => parseFigmaUrl(url).fileKey;
 const nodeIdOf = (url) => parseFigmaUrl(url).nodeId;
 
 /** Lo que la puerta sabe de un nodo citado por `url`, o null. */
-function nodeOf(model, url) {
+export function nodeOf(model, url) {
   const key = fileKeyOf(url) && nodeIdOf(url) ? `${fileKeyOf(url)}/${nodeIdOf(url)}` : null;
   return key ? (model.designFrames?.nodes?.get(key) ?? null) : null;
 }

@@ -104,10 +104,23 @@ function pixelDiff(PNG, a, b, file) {
 }
 
 /** Lo que dice el árbol de accesibilidad de una y no el de la otra. Las direcciones no cuentan: cada router escribe la suya. Tampoco si
- * la opción vacía de un select sin valor en la lista sale marcada: depende de cuándo llegan las opciones, y se ve igual. */
-function ariaDiff(a, b, label) {
+ * la opción vacía de un select sin valor en la lista sale marcada: depende de cuándo llegan las opciones, y se ve igual. Ni
+ * en qué punto del documento está un diálogo abierto: se pinta encima de todo, y en Astro va con la isla que lo abre. */
+export function ariaDiff(a, b, label) {
   const lines = (text) => text.split('\n').filter((line) => !/^\s*- \/url:/.test(line)).map((line) => line.replace(/^(\s*- option) \[selected\]$/, '$1'));
-  const [la, lb] = [lines(a), lines(b)];
+  const dialogsLast = (all) => {
+    const rest = [];
+    const dialogs = [];
+    let depth = -1;
+    for (const line of all) {
+      const indent = line.search(/\S/);
+      if (depth >= 0 && indent <= depth) depth = -1;
+      if (depth < 0 && /^\s*- dialog\b/.test(line)) depth = indent;
+      (depth < 0 ? rest : dialogs).push(line);
+    }
+    return [...rest, ...dialogs];
+  };
+  const [la, lb] = [dialogsLast(lines(a)), dialogsLast(lines(b))];
   if (la.join('\n') === lb.join('\n')) return [];
   const only = (from, other) => {
     const left = [...other];

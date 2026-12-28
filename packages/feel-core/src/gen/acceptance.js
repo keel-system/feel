@@ -41,7 +41,7 @@ import { evaluateCondition, parseCondition } from './conditions.js';
 import { storedLists } from './stored.js';
 import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { layoutTests, responseRows } from './layout-acceptance.js';
-import { fidelityFiles, frameImageOf } from './fidelity.js';
+import { fidelityFiles, frameImageOf, nodeOf } from './fidelity.js';
 import { motionJourney } from './motion.js';
 import { STRUCTURE_SUPPORT, pageStructure, structureModals } from './structure.js';
 import { confirmOf, failurePolicy, unsavedOf } from './errors.js';
@@ -2032,20 +2032,31 @@ export function screensPlan(model, plans = acceptancePlan(model)) {
   return screens;
 }
 
+/** El registro que un frame dibuja: el que tiene más textos suyos, enteros; sin ninguno, el primero. */
+function drawnRow(rows, texts) {
+  const plain = (value) => String(value).replace(/\s+/g, ' ').trim().toLowerCase();
+  const said = new Set(texts.map(({ text }) => plain(text)));
+  // Un texto que tienen todos (una talla, un estado) no dice cuál es.
+  const hits = (row) => Object.values(row ?? {}).filter((v) => typeof v === 'string' && v.trim().length > 2 && said.has(plain(v)) && !rows.every((r) => Object.values(r ?? {}).includes(v))).length;
+  return rows.reduce((best, row) => (hits(row) > hits(best) ? row : best), rows[0]);
+}
+
 /**
  * La dirección de un modal abierto sin acción: los parámetros de la página, como en su plan, y los del modal del primer
- * registro de la colección que lee su sección (`GET /coverages/{code}` → la primera fila de `/coverages`); si no hay
+ * registro de la colección que lee su sección (`GET /coverages/{code}` → la primera fila de `/coverages`), o los del
+ * que enseña el frame del modal, si sus textos nombran uno: medirlo con otro sería comparar dos productos. Si no hay
  * colección, uno de muestra, que el servidor de mocks resuelve con su ejemplo.
  */
 function modalAddress(model, page, child) {
   const state = createMockState(mockData(model));
   const values = routeValues(model, state, page);
+  const drawn = nodeOf(model, child.modal.reference?.figma)?.texts ?? [];
   for (const section of child.modal.sections ?? []) {
     const op = section.operation ? model.operations.get(section.operation) : null;
     if (!op) continue;
     const parts = op.path.split('/').filter(Boolean);
     const collection = state.collections.get(`/${parts.slice(0, -1).join('/')}`);
-    const row = collection?.rows?.[0];
+    const row = drawnRow(collection?.rows ?? [], drawn);
     for (const [name, expr] of Object.entries(section.params ?? {})) {
       const p = parseParam(expr);
       if (p.source !== 'route' || !child.params.includes(p.name) || values[p.name] !== undefined) continue;

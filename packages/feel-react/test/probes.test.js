@@ -99,6 +99,11 @@ const EMITTED = {
     const tickets = read(project, 'accept/desk/tickets.accept.gen.ts');
     // F63: la primera fila es la del orden por defecto (-priority), no la del ejemplo.
     assert.match(tickets, /toBe\("\/desk\/tickets\/t-3"\)/);
+    // F32 y F33: la tarjeta entera abre el modal por su dirección, y los textos que el diseño no dibuja van solo para el lector.
+    const activity = read(project, 'src/modules/desk/pages/activity/use-activity.gen.ts');
+    assert.match(activity, /rowLink: \(row: .+\) => \(\{ to: '[^']*agents\/\$agentId'/);
+    assert.match(activity, /titleHidden: true/);
+    assert.match(read(project, 'accept/desk/activity.accept.gen.ts'), /getByRole\('link', \{ name: "Grace Hopper", exact: true \}\)/);
     // F64: con 5xx: error, la fila se va antes de salir de la página; su vuelta ya no se ve.
     const gone = tickets.slice(tickets.indexOf('«Descartar» quita la fila al momento"')).split('\n  });')[0];
     assert.match(gone, /toHaveCount\(0\);\n.*toBe\("\/desk"\);\n.*toBe\("\/desk\/error"\);$/);

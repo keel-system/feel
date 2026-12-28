@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseFigmaUrl } from '../src/lib/figma.js';
 import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan, FIDELITY_METRICS } from '../src/gen/index.js';
@@ -789,4 +790,49 @@ test('una región citada en el frame de otra página se sitúa en el de cada una
     side: { x: 0, y: 95, w: 200, h: 990 },
     footer: { x: 0, y: 1085, w: 1440, h: 259 }
   });
+});
+
+test('runner: una lista de filas finas algo desplazadas se parece a sí misma, y lo que falta sigue contando (F31)', async () => {
+  const { stripTypeScriptTypes } = await import('node:module');
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  const code = runner.slice(runner.indexOf('/** Box-average downscale'), runner.indexOf('/** Frame crop and app crop side by side'));
+  assert.ok(code.includes('function similarity('));
+  const make = new Function('t', 'SIDE', `${stripTypeScriptTypes(code)}\nreturn similarity;`);
+  const similarity = make(FIDELITY_LEVELS.default, 64);
+  const rigid = make({ geometry: { px: 0 } }, 64);
+  // Filas de una lista: una raya fina y un texto encima, a la altura que se diga.
+  const list = (rows, width = 214, height = 376) => {
+    const data = Buffer.alloc(width * height * 4, 255);
+    const dark = (x0, x1, y0, y1) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);
+    };
+    rows.forEach((y, i) => { dark(4, 60 + ((i * 37) % 90), y - 16, y - 8); dark(188, 206, y - 22, y - 4); dark(4, 210, y, y + 2); });
+    return { width, height, data };
+  };
+  const even = Array.from({ length: 9 }, (_, i) => 90 + i * 34);
+  const frame = list(even);
+  const moved = list(even.map((y, i) => y + [0, 5, -4, 7, -6, 6, 3, -7, 4][i]));
+  assert.ok(rigid(frame, moved) < FIDELITY_LEVELS.default.similarity, 'sin tolerancia, unos píxeles la hunden');
+  assert.ok(similarity(frame, moved) > 0.8, String(similarity(frame, moved)));
+  const missing = similarity(frame, list(even.slice(0, 4)));
+  assert.ok(missing - rigid(frame, list(even.slice(0, 4))) < 0.02, 'la tolerancia no tapa las filas que faltan');
+  assert.ok(similarity(frame, list([])) < 0.5);
+  // Lo que sobra cuenta igual que lo que falta.
+  assert.ok(Math.abs(missing - similarity(list(even.slice(0, 4)), frame)) < 0.05);
+});
+
+test('un modal con dirección se abre con el registro que su frame enseña, no con el primero', () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-drawn-'));
+  fs.cpSync(new URL('../../feel-react/fixtures/workspace', import.meta.url), ws, { recursive: true });
+  editYaml(path.join(ws, 'specs/live-edge/modules/desk/pages/activity.page.feel.yaml'), (p) => { p.modals[0].reference = { figma: url('9-9') }; });
+  const model = buildAppModel({ root: ws, appDir: path.join(ws, 'specs', 'live-edge') });
+  const address = (texts) => {
+    model.designFrames = texts && { nodes: new Map([['AbC/9-9', { texts: texts.map((text) => ({ text })) }]]) };
+    return screensPlan(model).find((s) => s.id === 'desk/activity#agent').open.goto;
+  };
+  assert.equal(address(null), '/desk/activity/agents/g-1');
+  assert.equal(address(['Agente', 'Alan  Turing', '7']), '/desk/activity/agents/g-2');
+  // Un frame con datos de ejemplo que el contrato no tiene: el primero.
+  assert.equal(address(['Agente', 'Ada']), '/desk/activity/agents/g-1');
+  fs.rmSync(ws, { recursive: true, force: true });
 });

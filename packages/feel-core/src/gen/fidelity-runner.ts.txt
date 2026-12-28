@@ -121,36 +121,53 @@ function shrink(png: PNG, w: number, h: number): Float64Array {
 
 const gray = (rgb: Float64Array) => Float64Array.from({ length: rgb.length / 3 }, (_, i) => 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]);
 
-/** Mean SSIM over 8 × 8 windows (grays 0–255). */
-function ssim(a: Float64Array, b: Float64Array, w: number, h: number): number {
+/** SSIM of an 8 × 8 window of `a`, at (x, y), and one of `b`, at (bx, by). */
+function windowSsim(a: Float64Array, b: Float64Array, w: number, x: number, y: number, bx: number, by: number): number {
   const C1 = (0.01 * 255) ** 2, C2 = (0.03 * 255) ** 2, S = 8;
+  let ma = 0, mb = 0;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { ma += a[(y + j) * w + x + i]; mb += b[(by + j) * w + bx + i]; }
+  ma /= S * S; mb /= S * S;
+  let va = 0, vb = 0, cov = 0;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const da = a[(y + j) * w + x + i] - ma, db = b[(by + j) * w + bx + i] - mb;
+    va += da * da; vb += db * db; cov += da * db;
+  }
+  va /= S * S - 1; vb /= S * S - 1; cov /= S * S - 1;
+  return ((2 * ma * mb + C1) * (2 * cov + C2)) / ((ma * ma + mb * mb + C1) * (va + vb + C2));
+}
+
+/** Mean SSIM over 8 × 8 windows (grays 0–255), each against the best one of `b` at most `dx` × `dy` cells away. */
+function ssim(a: Float64Array, b: Float64Array, w: number, h: number, dx: number, dy: number): number {
+  const S = 8;
   let total = 0, windows = 0;
   for (let y = 0; y + S <= h; y += S / 2) {
     for (let x = 0; x + S <= w; x += S / 2) {
-      let ma = 0, mb = 0;
-      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { ma += a[(y + j) * w + x + i]; mb += b[(y + j) * w + x + i]; }
-      ma /= S * S; mb /= S * S;
-      let va = 0, vb = 0, cov = 0;
-      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-        const da = a[(y + j) * w + x + i] - ma, db = b[(y + j) * w + x + i] - mb;
-        va += da * da; vb += db * db; cov += da * db;
+      let best = -1;
+      for (let by = Math.max(0, y - dy); by <= Math.min(h - S, y + dy); by++) {
+        for (let bx = Math.max(0, x - dx); bx <= Math.min(w - S, x + dx); bx++) best = Math.max(best, windowSsim(a, b, w, x, y, bx, by));
       }
-      va /= S * S - 1; vb /= S * S - 1; cov /= S * S - 1;
-      total += ((2 * ma * mb + C1) * (2 * cov + C2)) / ((ma * ma + mb * mb + C1) * (va + vb + C2));
+      total += best;
       windows++;
     }
   }
   return windows ? total / windows : 1;
 }
 
-/** 0–1: 0.75 × SSIM of the grays + 0.25 × closeness of the mean colors, both crops at the frame's aspect. */
+/**
+ * 0–1: 0.75 × SSIM of the grays + 0.25 × closeness of the mean colors, both crops at the frame's aspect. In a small crop a
+ * cell is a few pixels, and a list of thin rows that drift by less than a line would score as if it were another one: a
+ * window may match up to a third of the pixels its geometry allows (half as much sideways). In a wide section that is less
+ * than a cell and changes nothing. It counts both ways, so that what is in only one of them still lowers the score.
+ */
 function similarity(frame: PNG, app: PNG): number {
   const w = SIDE;
   const h = Math.max(8, Math.round((SIDE * frame.height) / frame.width));
   const fa = shrink(frame, w, h), fb = shrink(app, w, h);
   const mean = (rgb: Float64Array, c: number) => rgb.filter((_, i) => i % 3 === c).reduce((s, v) => s + v, 0) / (rgb.length / 3);
   const colorDistance = Math.hypot(...[0, 1, 2].map((c) => mean(fa, c) - mean(fb, c))) / Math.hypot(255, 255, 255);
-  return 0.75 * Math.max(0, ssim(gray(fa), gray(fb), w, h)) + 0.25 * (1 - colorDistance);
+  const dy = Math.floor((t.geometry.px / 3 / frame.width) * w), dx = Math.floor((t.geometry.px / 6 / frame.width) * w);
+  const ga = gray(fa), gb = gray(fb);
+  return 0.75 * Math.max(0, Math.min(ssim(ga, gb, w, h, dx, dy), ssim(gb, ga, w, h, dx, dy))) + 0.25 * (1 - colorDistance);
 }
 
 /** Frame crop and app crop side by side, at the same height. */
