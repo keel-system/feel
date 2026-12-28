@@ -62,8 +62,20 @@ edit('app.feel.yaml', (a) => {
 edit('layouts/main.layout.feel.yaml', (l) => {
   l.status = 'ready';
   l.regions = [
-    { id: 'header', type: 'header', component: 'navbar' },
-    { id: 'navigation', type: 'sidebar', component: 'menu', source: 'navigation' },
+    // En un móvil, la barra lateral se abre desde la cabecera, y lo suelto de la cabecera pasa a otra región.
+    {
+      id: 'header',
+      type: 'header',
+      component: 'navbar',
+      collapse: { below: 768, into: 'extras' },
+      actions: [
+        { id: 'menu', label: 'Menú', kind: 'open', to: 'navigation' },
+        { id: 'more', label: 'Más', kind: 'open', to: 'extras' },
+        { id: 'activity', label: 'Ver la actividad', kind: 'navigate', to: 'desk/activity' }
+      ]
+    },
+    { id: 'extras', type: 'custom', actions: [{ id: 'queue', label: 'Volver a la cola', kind: 'navigate', to: 'desk/tickets' }] },
+    { id: 'navigation', type: 'sidebar', component: 'menu', source: 'navigation', collapse: { below: 1024 } },
     { id: 'content', type: 'outlet' }
   ];
 });

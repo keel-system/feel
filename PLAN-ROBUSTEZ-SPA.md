@@ -37,9 +37,9 @@ pliega en móvil y el primer color se ve marcado.
 
 | Incremento | Estado | Notas |
 |---|---|---|
-| P1 — huecos de prueba | hecho; faltan las redes de la nube | Sonda `live-edge` (mesa de ayuda: carga sin fin, tiempo real, cambios al momento, token entre visitas, página de error, sin conexión, subida de varios archivos) y página `loose` en `contract-edge`. 243 de 269 rasgos con sonda y 26 exentos con su motivo; 26 de 29 tipos de TODO emitidos y 3 exentos. Lo exige `feel-react/test/coverage.test.js`. Huecos F62–F65 |
-| P2 — huecos conocidos | pendiente | |
-| P3 — móvil declarado | pendiente | |
+| P1 — huecos de prueba | hecho; redes 20/21 (lote 20261228-1606), la que falló es F67 | Sonda `live-edge` (mesa de ayuda: carga sin fin, tiempo real, cambios al momento, token entre visitas, página de error, sin conexión, subida de varios archivos) y página `loose` en `contract-edge`. 243 de 269 rasgos con sonda y 26 exentos con su motivo; 26 de 29 tipos de TODO emitidos y 3 exentos. Lo exige `feel-react/test/coverage.test.js`. Huecos F62–F65 |
+| P2 — huecos conocidos | hecho; redes 20/21 (lote 20261228-1643), la que falló es F68 | F31–F33 y F66 cerrados. `rowLink` abre un modal, `titleHidden`, `labelHidden`; similitud que tolera el desplazamiento de filas finas; el modal se mide con el registro que dibuja su frame |
+| P3 — móvil declarado | hecho; faltan las redes de la nube | `collapse` y paneles (D21 de `PLAN-DSL-0.3.md`), métricas `height` (cabecera) y `chosen`. La app de la cuarta corrida falla por ambas; `tienda` recién generada, por ninguna, y pasa 49 de 49 en React y Angular |
 | P4 — uso real de una SPA | pendiente | |
 | P5 — corridas reales | pendiente | |
 | P6 — regenerar sin perder trabajo | pendiente | |
@@ -52,6 +52,9 @@ pliega en móvil y el primer color se ve marcado.
 | F63 | La aceptación esperaba la primera fila del ejemplo, no la del orden por defecto | `live-edge` | `firstRow` en `gen/acceptance.js` |
 | F64 | La aceptación buscaba la fila devuelta en una página de la que `5xx: error` ya había salido | `live-edge` | comprueba que la fila se va antes de salir |
 | F65 | Una acción sin su id llamaba a `/items/{id}/touch` y el servidor de mocks la daba por buena: un TODO sin resolver pasaba en verde en React | `contract-edge` | el servidor no reconoce un parámetro sin rellenar |
+| F66 | El modal se medía con otro producto que el que dibuja su frame | `tienda` | `drawnRow` en `gen/acceptance.js` |
+| F67 | La paridad daba por distinto el mismo diálogo en otro sitio del árbol | `live-edge`, Astro | los diálogos se comparan aparte (`scripts/lib/parity.js`) |
+| F68 | En una red, 13 casos de React fallaron solo esa vez. Causa probable, sin confirmar: dos partes recibieron el mismo puerto | `contract-edge`, red de Astro | un puerto dado no se repite (`scripts/lib/shards.js`) |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

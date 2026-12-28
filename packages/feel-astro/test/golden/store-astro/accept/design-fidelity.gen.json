@@ -32,7 +32,8 @@
     "height",
     "overflow",
     "font",
-    "disabled"
+    "disabled",
+    "chosen"
   ],
   "pages": [
     {
@@ -48,6 +49,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -66,6 +70,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -84,6 +91,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -95,6 +105,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -106,6 +119,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -117,6 +133,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -128,6 +147,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -158,6 +180,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -169,6 +194,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     },
@@ -180,6 +208,9 @@
       "frame": null,
       "width": null,
       "height": null,
+      "headers": [
+        "header"
+      ],
       "anchors": [],
       "states": []
     }

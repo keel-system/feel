@@ -310,7 +310,7 @@ test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las sal
   model.designFrames = await loadDesignFrames(model, { online: false });
   assert.match(model.designFrames.warnings.join('\n'), /Sin frame de Figma para catalog\/product-list/);
   const plan = JSON.parse(fidelityFiles(model).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
-  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, features: null, frame: null, width: null, height: null, anchors: [], states: [] });
+  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, features: null, frame: null, width: null, height: null, headers: ['header'], anchors: [], states: [] });
 
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
     delete p.reference;
@@ -517,7 +517,7 @@ test('runner: un ancla que no está a la vista se busca abriendo los controles d
   // solo existe abierto. Antes la puerta lo daba por ausente y el agente lo excusaba (offering, dos corridas).
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
   assert.match(runner, /async function reveal\(page: Page, selector: string\)/);
-  assert.match(runner, /page\.locator\('\[aria-haspopup\]:visible, \[role="combobox"\]:visible'\)/);
+  assert.match(runner, /page\.locator\('\[aria-haspopup\]:visible, \[role="combobox"\]:visible, \[popovertarget\]:visible'\)/);
   assert.match(runner, /if \(!m\.box && !anchor\.selector && \(await reveal\(page, selector\)\)\) \{\s+ctx\.shot = PNG\.sync\.read/);
 });
 

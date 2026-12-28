@@ -541,7 +541,7 @@
         },
         "to": {
           "type": "string",
-          "description": "navigate: <módulo>/<página> · link: URL · open: id de un modal de la página · set, add, remove: state.<estado>.<campo>."
+          "description": "navigate: <módulo>/<página> · link: URL · open: id de un modal de la página (en un layout, de una región suya: se abre como panel, DSL 0.3) · set, add, remove: state.<estado>.<campo>."
         },
         "operation": {
           "$ref": "#/definitions/operationRef"

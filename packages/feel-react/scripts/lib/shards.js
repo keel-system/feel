@@ -13,12 +13,20 @@ const MOCKS_PORT = 4318;
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
 
-const freePort = () =>
+// Los puertos ya dados: el sistema puede volver a ofrecer uno que se soltó y que su parte aún no ocupa, y dos partes acabarían
+// contra el mismo servidor.
+const given = new Set();
+
+export const freePort = () =>
   new Promise((resolve, reject) => {
     const server = net.createServer().once('error', reject);
     server.listen(0, () => {
       const { port } = server.address();
-      server.close(() => resolve(port));
+      server.close(() => {
+        if (given.has(port)) return resolve(freePort());
+        given.add(port);
+        resolve(port);
+      });
     });
   });
 

@@ -17,6 +17,8 @@
 //               of its button; also with each menu of the layout and each modal open
 //   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's)
 //   disabled    a disabled control does not look like an enabled one
+//   height      a header does not grow on a narrow window: it folds its entries (`collapse` in the layout)
+//   chosen      the chosen option of a group (a color, a size) looks chosen, also when it is chosen from the start
 //
 // and the whole page: its height and its similarity. The thresholds are the designer's (`fidelity` in
 // app.feel.yaml). Side-by-side crops (frame | app) and the report go to accept/design-fidelity/. A difference the
@@ -42,7 +44,7 @@ interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: An
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; headers?: string[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -395,6 +397,64 @@ async function liveLooking(page: Page): Promise<{ anchor: string; text: string }
   });
 }
 
+/**
+ * Radios whose chosen option does not look chosen: the same as when it is not, or, chosen from the start, not as it looks once a
+ * person picks it. Picks other options, so it is the last thing done on a page. Native radios, which the browser marks, are not looked at.
+ */
+async function unmarked(page: Page, scope = 'body'): Promise<{ anchor: string; text: string; actual: string }[]> {
+  return page.evaluate(async (within) => {
+    const root = document.querySelector(within) ?? document.body;
+    const still = document.createElement('style');
+    still.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+    document.head.append(still);
+    const settled = () => new Promise((done) => setTimeout(done, 80));
+    const holder = (input: HTMLInputElement) => input.closest('label') ?? input.labels?.[0] ?? input;
+    const look = (input: HTMLInputElement) =>
+      [...new Set([input, holder(input), ...Array.from(holder(input).querySelectorAll('*'))])]
+        .flatMap((node) =>
+          [null, '::before', '::after'].map((pseudo) => {
+            const cs = getComputedStyle(node, pseudo);
+            if (pseudo && cs.content === 'none') return '';
+            return [cs.color, cs.opacity, cs.display, cs.visibility, cs.backgroundColor, cs.backgroundImage, cs.boxShadow, cs.fontWeight, cs.textDecorationLine, cs.transform, cs.scale, cs.filter, cs.clipPath, cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, cs.outlineStyle === 'none' ? '' : `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`].join('|');
+          }),
+        )
+        .join('\n');
+    const groups = new Map<string, HTMLInputElement[]>();
+    for (const input of Array.from(root.querySelectorAll<HTMLInputElement>('input[type="radio"]'))) {
+      const box = holder(input).getBoundingClientRect();
+      const own = input.getBoundingClientRect();
+      const native = getComputedStyle(input).appearance !== 'none' && own.width > 4 && own.height > 4 && getComputedStyle(input).opacity !== '0';
+      if (input.disabled || box.width === 0 || box.height === 0 || native) continue;
+      const group = `${input.name}#${Array.from(document.querySelectorAll('[role="radiogroup"], fieldset, form')).findLastIndex((el) => el.contains(input))}`;
+      groups.set(group, [...(groups.get(group) ?? []), input]);
+    }
+    const found: { anchor: string; text: string; actual: string }[] = [];
+    for (const options of groups.values()) {
+      if (options.length < 2) continue;
+      const first = options.find((o) => o.checked);
+      const one = first ?? options[0]!;
+      const other = options.find((o) => o !== one)!;
+      const atStart = first ? look(one) : null;
+      other.click();
+      await settled();
+      // What picking does (another page, another list of options) may take the group away: nothing to compare.
+      if (!one.isConnected || !other.checked) continue;
+      const unchosen = look(one);
+      one.click();
+      await settled();
+      if (!one.isConnected || !one.checked) continue;
+      const chosen = look(one);
+      const actual = chosen === unchosen ? 'looks the same chosen and not' : atStart !== null && atStart !== chosen ? 'chosen when it opens, it does not look so until it is picked' : null;
+      if (!actual) continue;
+      const anchor = one.closest('[data-feel-section], [data-feel-region]');
+      const text = (holder(one).textContent ?? '').replace(/\s+/g, ' ').trim() || one.getAttribute('aria-label') || one.value;
+      found.push({ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', text: `«${text.slice(0, 40)}»`, actual });
+    }
+    still.remove();
+    return found;
+  }, scope);
+}
+
 /** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
 interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean }
 interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[] }
@@ -545,7 +605,7 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
  * scrolling: a scroll may close it. True if it appeared; the page stays with that control open.
  */
 async function reveal(page: Page, selector: string) {
-  const controls = page.locator('[aria-haspopup]:visible, [role="combobox"]:visible');
+  const controls = page.locator('[aria-haspopup]:visible, [role="combobox"]:visible, [popovertarget]:visible');
   const count = Math.min(await controls.count(), 12);
   for (let i = 0; i < count; i++) {
     await controls.nth(i).click({ timeout: 2000 }).catch(() => undefined);
@@ -957,6 +1017,7 @@ test.describe('design-fidelity', () => {
             for (const { area, key, value } of stored) window[area].setItem(key, JSON.stringify(value));
           }, entry.stored);
         }
+        const tall = new Map<string, number>(); // each header, as tall as it should be
         for (const width of t.widths) {
           await page.setViewportSize({ width, height: 900 });
           await page.goto(entry.url);
@@ -1030,6 +1091,14 @@ test.describe('design-fidelity', () => {
               findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» of the frame loaded`, actual: `its @font-face loads ${file}: another family under its name (declare the substitution as an exception that names «${family}») or a file that is not named after it (rename it)` });
             }
           }
+          // A header folds on a narrow window: as tall as its frame (without one, as in the widest window) and half more, or a second row.
+          for (const id of entry.headers ?? []) {
+            const at = (await measure(page, `[data-feel-region="${id}"]`, [])).box;
+            if (!at) continue;
+            if (width === t.widths[0]) tall.set(id, entry.anchors.find((a) => a.kind === 'region' && a.id === id)?.box.h ?? at.h);
+            const most = Math.max((tall.get(id) ?? at.h) * 1.5, (tall.get(id) ?? at.h) + 48);
+            if (at.h > most) findings.push({ anchor: id, metric: 'height', expected: `the header at most ${px(most)} tall at ${width}px: fold its entries in a panel`, actual: px(at.h) });
+          }
           if (measured.scroll > measured.inner + 1) {
             const why = measured.culprits.map((c) => `${c.anchor}: ${c.what} reaches ${c.right}px`).join(' · ');
             findings.push({ anchor: 'page', metric: 'overflow', expected: `no horizontal scroll at ${width}px`, actual: `content ${measured.scroll}px wide${why ? ` (${why})` : ''}` });
@@ -1042,6 +1111,7 @@ test.describe('design-fidelity', () => {
           for (const menu of await menusOut(page)) {
             findings.push({ anchor: menu.anchor, metric: 'overflow', expected: `the menu «${menu.label}» inside the window at ${width}px`, actual: `from ${menu.left}px to ${menu.right}px` });
           }
+          if (width === t.widths[0]) for (const { anchor, text, actual } of await unmarked(page)) findings.push({ anchor, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
           // Its modals too: the page is measured with each one open.
           for (const state of entry.states) {
             if (state.kind !== 'modal') continue;
@@ -1057,6 +1127,7 @@ test.describe('design-fidelity', () => {
             if (wide) findings.push({ anchor: state.id, metric: 'overflow', expected: `the modal without horizontal scroll at ${width}px`, actual: `${wide}px of it are cut` });
             for (const { expected, actual } of await collisions(page, dialog)) findings.push({ anchor: state.id, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
             await page.screenshot({ path: path.join(dir, `overflow-${width}-${state.id.replace(/\//g, '-')}.png`), animations: 'disabled' });
+            if (width === t.widths[0]) for (const { text, actual } of await unmarked(page, dialog)) findings.push({ anchor: state.id, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
           }
           report.push({ width, scrollWidth: measured.scroll, outOfWindow: measured.out, culprits: measured.culprits });
         }

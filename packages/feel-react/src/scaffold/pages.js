@@ -18,7 +18,7 @@ import { optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime } from
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, hookName, REACT_LOGIC, UPLOAD_FILE } from './logic.js';
 import { WEB } from './platform.js';
 import { generated, HEADER, messagesFile, pageComponent, pageDir, pageFile, seed, str } from './render.js';
-import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hasRowLink, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
+import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hasRowLink, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, narrowOnly, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
 export { hookName } from './logic.js';
 export { Imports, messagesFor, pageNeeds, pageSearch } from '@feel-system/feel-core/gen/code';
 
@@ -355,6 +355,11 @@ function actionJsx(ctx, action, key, opts) {
   const label = `{${ref}.label}`;
   const lines = [];
   if (unknown.length) lines.push(`{/* TODO(feel): style "${unknown.join(' ')}" is no variant of Button: add one in button.variants.ts or drop it. */}`);
+  // Un panel del layout (DSL 0.3) lo abre el navegador.
+  if (action.panel) {
+    view.imports.add('src/common/components/button/button.tsx', 'Button');
+    return [...lines, `<Button${jsxProps(props)} popoverTarget="${action.panel.id}"${action.panel.below ? ` className="${narrowOnly(action.panel.below)}"` : ''}>`, `  ${label}`, '</Button>'];
+  }
   switch (action.kind) {
     case 'operation':
       if (op?.kind === 'mutation') {
@@ -467,7 +472,7 @@ export function actionsJsx(ctx, section, list, opts, indent) {
   if (!actions.length) return null;
   const keys = actionKeys(actions);
   const inMenu = menuItems(actions);
-  const lines = actions.flatMap((action, i) => (inMenu.has(action.id) ? [] : actionJsx(ctx, action, keys[i], { list, ...opts, section })));
+  const lines = actions.flatMap((action, i) => (inMenu.has(action.id) || (opts.only && !opts.only.includes(action)) ? [] : actionJsx(ctx, action, keys[i], { list, ...opts, section })));
   if (opts.wizard) {
     // «Anterior» antes de los botones del formulario, salvo en el primer paso.
     opts.view.imports.add('src/common/components/button/button.tsx', 'Button');

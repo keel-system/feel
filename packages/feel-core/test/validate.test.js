@@ -237,6 +237,28 @@ test('rowLink a un modal, titleHidden y labelHidden (DSL 0.3): dirección, nombr
   fs.rmSync(ws, { recursive: true, force: true });
 });
 
+test('collapse (DSL 0.3): lo plegado se puede abrir, lo que queda a la vista existe y una cabecera llena dice cómo se pliega', () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'feel-collapse-'));
+  fs.cpSync(new URL('../../feel-react/fixtures/workspace', import.meta.url), ws, { recursive: true });
+  const dir = path.join(ws, 'specs', 'live-edge');
+  const layout = path.join(dir, 'layouts/main.layout.feel.yaml');
+  const original = fs.readFileSync(layout, 'utf8');
+  const run = (fn = () => {}) => {
+    fs.writeFileSync(layout, original);
+    editYaml(layout, (l) => fn(Object.fromEntries(l.regions.map((r) => [r.id, r]))));
+    const { errors, warnings } = validateApp(loadApp(dir), { root: ws });
+    return [...errors, ...warnings].map((x) => `${x.id} ${x.message}`).join('\n');
+  };
+  assert.doesNotMatch(run(), /LAYOUT|SCHEMA/);
+  assert.match(run((r) => { r.header.actions = r.header.actions.filter((a) => a.id !== 'menu'); }), /CHK-LAYOUT-COLLAPSE regions\.navigation\.collapse: nada abre lo plegado/);
+  assert.match(run((r) => { r.header.collapse.keep = ['logo']; }), /CHK-LAYOUT-COLLAPSE regions\.header\.collapse\.keep: «logo» no es una acción suelta/);
+  assert.match(run((r) => { r.header.collapse.into = 'content'; }), /CHK-LAYOUT-COLLAPSE regions\.header\.collapse\.into: «content» tiene que ser otra región con acciones/);
+  assert.match(run((r) => { r.header.actions[0].to = 'nowhere'; }), /CHK-LAYOUT-COLLAPSE regions\.header\.actions\.menu: en un layout, open abre como panel otra de sus regiones/);
+  assert.match(run((r) => { delete r.header.collapse; r.header.actions[0].to = 'header'; }), /abre su propia región, que no se pliega/);
+  assert.match(run((r) => { delete r.header.collapse; r.header.actions.push(...['a', 'b'].map((id) => ({ id, label: id, kind: 'navigate', to: 'desk/activity' }))); }), /CHK-LAYOUT-NARROW regions\.header: 5 entradas/);
+  fs.rmSync(ws, { recursive: true, force: true });
+});
+
 test('CHK-MODAL-OPENER: un modal sin acción que lo abra, sin route y sin notes que digan qué lo dispara', () => {
   const ws = workspace();
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {

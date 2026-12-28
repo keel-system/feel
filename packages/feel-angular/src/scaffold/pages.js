@@ -13,7 +13,7 @@ import { DOCUMENT_FILE, needsHead } from './head.js';
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, FORM_FILE, LOAD_FILE, UNSAVED_FILE, UPLOAD_FILE, childId, injections, logicName, queryFactory, scopeLines } from './logic.js';
 import { ANGULAR } from './platform.js';
 import { HEADER, NAVIGATION_FILE, SEARCH_FILE, asset, component, generated, messagesFile, pageComponent, pageDir, pageFile, pageLogicFile, pageTemplate, searchVar, seed, str } from './render.js';
-import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hasRowLink, hooksInfo, indentBlock, infiniteOf, localModals, menuItems, messagesFor, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
+import { Imports, actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, conditionsFile, formSchemaFile, hasLogic, hasRowLink, hooksInfo, indentBlock, infiniteOf, localModals, menuItems, messagesFor, narrowOnly, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, pagingLibFile, prop, readCall, readOf, sectionLogic, sortLibFile, usesConditions } from '@feel-system/feel-core/gen/code';
 export { logicName } from './logic.js';
 
 const QUERY = '@tanstack/angular-query';
@@ -248,6 +248,8 @@ function actionMarkup(ctx, v, action, key, { list, info, row, section }) {
     return [`@if (${disabled}) {`, `  <button appButton${attrs(props)} disabled>${label}</button>`, '} @else {', ...anchor.map((l) => `  ${l}`), '}'];
   };
   const lines = unknown.length ? [`<!-- TODO(feel): style "${unknown.join(' ')}" is no variant of Button: add one in button.variants.ts or drop it. -->`] : [];
+  // Un panel del layout (DSL 0.3) lo abre el navegador.
+  if (action.panel) return [...lines, ...button(` popovertarget="${action.panel.id}"${action.panel.below ? ` class="${narrowOnly(action.panel.below)}"` : ''}`, null)];
   switch (action.kind) {
     case 'operation':
       if (op?.kind === 'mutation') lines.push(...button(` [loading]="${ref}.pending"`, `${ref}.run(${passRow})`));
@@ -310,7 +312,7 @@ export function actionsSlot(ctx, v, section, list, { open, ...opts }) {
   if (!actions.length) return '';
   const keys = actionKeys(actions);
   const inMenu = menuItems(actions);
-  const lines = actions.flatMap((action, i) => (inMenu.has(action.id) ? [] : actionMarkup(ctx, v, action, keys[i], { list, ...opts, section })));
+  const lines = actions.flatMap((action, i) => (inMenu.has(action.id) || (opts.only && !opts.only.includes(action)) ? [] : actionMarkup(ctx, v, action, keys[i], { list, ...opts, section })));
   if (list === 'actions' && opts.info?.wizard) {
     // «Anterior» antes de los botones del formulario, salvo en el primer paso.
     v.common = true;

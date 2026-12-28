@@ -91,13 +91,14 @@ const HEADER = [
     increment: 'quantity',
     value: { id: 'i1', price: 5, quantity: 1 }
   },
+  { id: 'unfold', label: 'Desplegar', kind: 'open', to: 'header' },
   { id: 'soon', label: 'Próximamente', kind: 'custom', disabled: true, description: 'Destino pendiente de diseño.' }
 ];
 edit('layouts/main.layout.feel.yaml', (l) => {
   l.status = 'ready';
   l.regions = [
     // Lo que lleva una cabecera (D20): submenús fijos y de una lectura, buscador, importe y un destino sin diseñar.
-    { id: 'header', type: 'header', component: 'navbar', actions: HEADER },
+    { id: 'header', type: 'header', component: 'navbar', collapse: { below: 1024, keep: ['basket'] }, actions: HEADER },
     { id: 'promo', type: 'custom', description: 'Banda con la promoción del mes.' },
     { id: 'navigation', type: 'sidebar', component: 'menu', source: 'navigation' },
     { id: 'content', type: 'outlet' }

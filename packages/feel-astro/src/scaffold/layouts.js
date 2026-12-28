@@ -3,7 +3,7 @@
 // páginas (generados).
 
 import { breadcrumbTrail, motionOf } from '@feel-system/feel-core/gen';
-import { MOTION_CSS, MOTION_LIB, coversNavigation, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, onlyLinks, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
+import { MOTION_CSS, MOTION_LIB, coversNavigation, navAttrs, panelClasses, panelId, panelOf, crumbLabel, featureCode, localizedLiteral, motionFiles, multiLocale, onlyLinks, offlineBanner, notificationsRegion, usesBreadcrumbs, usesFeatures } from '@feel-system/feel-core/gen/code';
 import { LOCALE_SELECT_FILE, OFFLINE_BANNER_FILE, layoutActionFiles, regionActions } from '@feel-system/feel-react/web';
 import { ASTRO_PLATFORM } from './router.js';
 import { CONTEXT_FILE, PAGE_DATA_FILE, CRUMBS_FILE, DOCUMENT_ASTRO, HEADER, ISLAND_FILE, NAV_FILE, PAGES_FILE, SHELL_ISLANDS_FILE, generated, layoutFile, relativeImport, routePattern, seed, str } from './render.js';
@@ -243,12 +243,22 @@ function withActions(markup, use) {
 }
 
 /** El marcado de una región con su ancla (`data-feel-region`) en el elemento que la contiene; si no tiene uno propio, en un envoltorio `contents`. */
+const OWN = /^\s*<(header|aside|footer|nav|main)\b/;
+
 function regionMarkup(region, nav) {
   const actions = regionActions(nav.layout, region);
   // Una región de solo enlaces es HTML; si algo de ella responde en el navegador, su componente es una isla.
   const markup = withActions(regionElement(region, nav), actions && `<${actions.name}${onlyLinks(region) ? '' : ' client:load'} />`);
   const anchor = `data-feel-region="${region.id}"`;
-  if (/^\s*<(header|aside|footer|nav|main)\b/.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
+  const panel = panelOf(nav.model, nav.layout, region);
+  if (panel?.kind === 'region') {
+    // La región entera es un panel: la abre el navegador desde el botón de otra región.
+    const attrs = `${anchor} id="${panelId(region)}" popover="auto"`;
+    const classes = panelClasses(panel.below, region.type === 'sidebar' ? 'aside' : 'row');
+    if (OWN.test(markup)) return markup.replace(/<(\w+)( class="[^"]*")?/, (_, tag) => `<${tag} ${attrs} class="${classes}"`);
+    return `    <div ${attrs} class="${classes}">\n  ${markup}\n    </div>`;
+  }
+  if (OWN.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
   return `    <div class="contents" ${anchor}>\n  ${markup}\n    </div>`;
 }
 
@@ -278,7 +288,7 @@ function regionElement(region, nav) {
       </div>${
         region.source === 'navigation' || !(nav.sidebar || nav.covered)
           ? `
-      <nav class="flex-none" aria-label="Main">
+      <nav ${navAttrs(nav, region, 'class')} aria-label="Main">
         ${navList('menu menu-horizontal px-1', '        ')}
       </nav>`
           : ''
@@ -322,7 +332,7 @@ function layoutView(model, layout) {
   const has = (type) => regions.some((r) => r.type === type);
   const navigates = regions.some((r) => r.source === 'navigation') || has('header');
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout, model };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const outlet = regions[outletIndex] ?? { id: 'content', type: 'outlet' };
   const [before, after] = [regions.slice(0, Math.max(outletIndex, 0)), regions.slice(outletIndex + 1)];

@@ -1,13 +1,15 @@
-// La aceptación de lo que un layout declara en sus regiones y nadie más prueba (D20): el submenú de una entrada y la caja de
-// búsqueda. Un archivo por layout que los use, en la primera página que lo lleva. Solo en la web: en un móvil la navegación
+// La aceptación de lo que un layout declara en sus regiones y nadie más prueba (D20): el submenú de una entrada, la caja de
+// búsqueda y lo que se pliega en una ventana estrecha. Un archivo por layout que los use, en la primera página que lo lleva. Solo en la web: en un móvil la navegación
 // no sale de las regiones.
 //
 // Lo que las vistas tienen que cumplir, sea cual sea su aspecto:
 //   - la entrada es un enlace con su etiqueta, y se puede pulsar también con su submenú abierto;
 //   - lo que abre el submenú es un `summary` o un `button` con esa etiqueta como `aria-label`;
 //   - el submenú abierto se cierra con Escape;
+//   - lo que se pliega (collapse) no se ve a 390 px hasta pulsar la acción que lo abre, y se cierra con Escape y al seguirlo;
 //   - la caja de búsqueda tiene la etiqueta de la acción; si está recogida, la enseña un botón con esa misma etiqueta.
 
+import { listsNavigation } from './code/layout.js';
 import { collectionOf } from './model.js';
 
 const q = (value) => JSON.stringify(value);
@@ -69,6 +71,7 @@ export function layoutTests(model, { header, screens, signInCode, rowsOf }) {
         ];
       })
     );
+    cases.push(...foldedCases(model, layout, hosts, signInCode));
     if (!cases.length) return [];
     const body = cases.join('\n\n');
     const helpers = ['features', 'mocks'].filter((name) => name === 'mocks' || body.includes(`${name}(page`));
@@ -77,7 +80,7 @@ export function layoutTests(model, { header, screens, signInCode, rowsOf }) {
     return [
       {
         path: `accept/layouts/${scope}${layout.name}.accept.gen.ts`,
-        content: `${header}// Acceptance of layout "${layout.name}": the submenus and the search box its regions declare.
+        content: `${header}// Acceptance of layout "${layout.name}": the submenus, the search box and what folds on a phone, as its regions declare.
 import { expect, test } from '@playwright/test';
 import { ${adapter.join(', ')} } from '../adapter';
 import { ${helpers.join(', ')} } from '../feel.gen';
@@ -92,6 +95,51 @@ ${body}
 `
       }
     ];
+  });
+}
+
+/** Lo que se pliega a 390 px: escondido, abierto por su acción, cerrado con Escape y, al seguir una entrada, en su página y cerrado. */
+function foldedCases(model, layout, hosts, signInCode) {
+  const free = (a) => a.visible === undefined && !a.feature && !a.access && !a.permissions && !a.roles && !a.disabled;
+  return layout.regions.flatMap((region) => {
+    if (!region.collapse) return [];
+    const panel = region.collapse.into ?? region.id;
+    const opener = layout.regions.flatMap((r) => (r.actions ?? []).filter((a) => a.kind === 'open' && a.to === panel && free(a)).map((a) => ({ region: r.id, label: a.label })))[0];
+    if (!opener) return [];
+    const inMenu = new Set((region.actions ?? []).flatMap((a) => (Array.isArray(a.menu) ? a.menu : [])));
+    const entries =
+      region.type === 'sidebar' || (!region.collapse.into && listsNavigation(model, layout, region))
+        ? model.navigation.filter((n) => n.path && !n.path.includes(':') && !(n.page && model.page(n.page)?.spec.feature) && !n.roles?.length && !n.permissions?.length).map((n) => {
+            const module = model.modules.find((m) => m.name === n.module);
+            return { label: module?.navigation?.label ?? module?.title ?? n.label, path: n.path };
+          })
+        : (region.actions ?? []).filter((a) => a.kind === 'navigate' && free(a) && !inMenu.has(a.id) && !(region.collapse.keep ?? []).includes(a.id)).map((a) => ({ label: a.label, path: model.page(a.to)?.path }));
+    const reachable = entries.filter((e) => e.path && !e.path.includes(':'));
+    if (!reachable.length) return [];
+    // La entrada de una página con sesión se ve y se sigue desde otra con sesión; la pública, mejor desde una pública.
+    const misfit = ({ host, entry }) => Boolean(host.signIn) !== ((model.pages.find((p) => p.path === entry.path)?.access ?? 'public') !== 'public');
+    // Desde otra página, si la hay: si no, llegar no dice nada.
+    const pick = hosts.flatMap((host) => reachable.map((entry) => ({ host, entry }))).sort((a, b) => Number(misfit(a)) - Number(misfit(b)) || Number(a.entry.path === a.host.url.split('?')[0]) - Number(b.entry.path === b.host.url.split('?')[0]))[0];
+    const { host, entry } = pick;
+    const lines = [
+      'await page.setViewportSize({ width: 390, height: 844 });',
+      ...(host.features ? [`await features(page, ${q(host.features)});`] : []),
+      ...(host.signIn ? [signInCode(host.signIn)] : []),
+      `await page.goto(${q(host.url)});`,
+      'await ready(page);',
+      `const entry = page.locator(${q([...new Set([region.id, panel])].map((id) => `[data-feel-region="${id}"]`).join(', '))}).getByRole('link', { name: ${q(entry.label)}, exact: true });`,
+      `const opener = page.locator(${q(`[data-feel-region="${opener.region}"]`)}).getByRole('button', { name: ${q(opener.label)}, exact: true });`,
+      'await expect(entry).toHaveCount(0);',
+      'await opener.click();',
+      'await expect(entry.first()).toBeVisible();',
+      "await page.keyboard.press('Escape');",
+      'await expect(entry).toHaveCount(0);',
+      'await opener.click();',
+      'await entry.first().click();',
+      `await expect(page).toHaveURL((url) => url.pathname === ${q(entry.path)});`,
+      'await expect(entry).toHaveCount(0);'
+    ];
+    return [`  test(${q(`a 390 px, «${opener.label}» abre lo que ${region.id} pliega`)}, async ({ page }) => {\n${lines.map((l) => `    ${l}`).join('\n')}\n  });`];
   });
 }
 

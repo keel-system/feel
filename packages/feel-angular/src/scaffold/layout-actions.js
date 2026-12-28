@@ -3,8 +3,8 @@
 //     cada acción. Es la misma lógica que la de las acciones de una sección (feel-core, gen/code/layout.js).
 //   - <layout>-layout-actions.ts (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
 
-import { kebabCase, pascalCase } from '@feel-system/feel-core/gen';
-import { Imports, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale } from '@feel-system/feel-core/gen/code';
+import { camelCase, kebabCase, pascalCase } from '@feel-system/feel-core/gen';
+import { Imports, foldedActions, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale, narrowOnly, panelClasses, panelDismissal, wideOnly } from '@feel-system/feel-core/gen/code';
 import { I18N_FILE } from './i18n.js';
 import { logicName } from './logic.js';
 import { actionsSlot, view } from './pages.js';
@@ -37,7 +37,7 @@ export function layoutActionFiles(model) {
       imports.add('@tanstack/angular-query', 'QueryClient');
       blocks.push('/** on.success.reload: a layout reads nothing of its own, so refetch every active query. */\nconst reload = (queryClient: QueryClient) => queryClient.invalidateQueries();');
     }
-    const logic = `${HEADER(model.name)}${[imports.render(), ...blocks, menuDismissal(page), hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
+    const logic = `${HEADER(model.name)}${[imports.render(), ...blocks, menuDismissal(page), panelDismissal(page), hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
 
     const v = view(layoutActionsFile(layout));
     v.imports.add(CORE, 'ChangeDetectionStrategy');
@@ -46,7 +46,28 @@ export function layoutActionFiles(model) {
     const components = page.spec.sections.map((region) => {
       v.imports.add(file, logicName(region));
       v.used.clear();
-      const buttons = actionsSlot(ctx, v, region, 'actions', { info: infoOf.get(region) }).split('\n').slice(1, -1);
+      const paint = (of, only) => actionsSlot(ctx, v, of, 'actions', { info: infoOf.get(of), only }).split('\n').slice(1, -1);
+      const fold = foldedActions(model, layout, region);
+      // Lo que otra región pliega en esta (collapse.into): solo se ve en estrecho, con la lógica de la suya.
+      const guests = page.spec.sections.flatMap((other) => {
+        const theirs = foldedActions(model, layout, other);
+        return theirs?.into === region.id ? [{ other, theirs, logic: `${camelCase(other.id)}Logic` }] : [];
+      });
+      const box = (attrs, lines) => [`  <div ${attrs}>`, ...lines.map((l) => `  ${l}`), '  </div>'];
+      const buttons = [
+        // La plantilla de cada acción lee «section»: aquí, la de la región de la que viene.
+        ...guests.flatMap(({ other, theirs, logic }) => box(`class="flex flex-col items-start gap-2 ${narrowOnly(theirs.below)} [&_.dropdown-content]:static"`, paint(other, theirs.folded).map((l) => l.replaceAll('section.', `${logic}.view().`)))),
+        ...(fold
+          ? [
+              ...paint(region, fold.before),
+              ...(fold.into
+                ? box(`class="${wideOnly(fold.below, 'flex')} flex-wrap items-center gap-2"`, paint(region, fold.folded))
+                : box(`id="${region.id}-panel" popover="auto" class="${panelClasses(fold.below)}"`, paint(region, fold.folded))),
+              ...paint(region, fold.after)
+            ]
+          : paint(region, null))
+      ];
+      guests.forEach(({ other }) => v.imports.add(file, logicName(other)));
       const { name, selector } = regionActions(layout, region);
       return component({
         doc: `/** The actions of region "${region.id}". */\n`,
@@ -54,7 +75,7 @@ export function layoutActionFiles(model) {
         imports: [...v.used],
         template: ['    @let section = logic.view();', '    <div class="flex flex-wrap items-center gap-2">', ...buttons.map((l) => `    ${l}`), '    </div>'].join('\n'),
         name,
-        body: `  protected readonly logic = ${logicName(region)}();`
+        body: [`  protected readonly logic = ${logicName(region)}();`, ...guests.map(({ other, logic }) => `  protected readonly ${logic} = ${logicName(other)}();`)].join('\n')
       });
     });
     const seeded = `${v.imports.render()}

@@ -43,7 +43,7 @@ const EXPECTED = {
   'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 },
   // Lo que una SPA hace con la página abierta: el generador lo resuelve todo, salvo
   // cerrar una sesión por un id que nadie tiene.
-  'live-edge': { 'auth-operation-args': 1 }
+  'live-edge': { 'auth-operation-args': 1, 'region-custom': 1 }
 };
 
 // Lo que hace compilar cada sonda (react-check lo juzga con tsc; aquí, barato y en cada `npm test`).
@@ -104,6 +104,13 @@ const EMITTED = {
     assert.match(activity, /rowLink: \(row: .+\) => \(\{ to: '[^']*agents\/\$agentId'/);
     assert.match(activity, /titleHidden: true/);
     assert.match(read(project, 'accept/desk/activity.accept.gen.ts'), /getByRole\('link', \{ name: "Grace Hopper", exact: true \}\)/);
+    // P3: la barra lateral es un panel por debajo de 1024 px; lo suelto de la cabecera se ve en «extras» por debajo de 768.
+    const shell = read(project, 'src/common/layouts/main-layout.tsx');
+    assert.match(shell, /<aside data-feel-region="navigation" id="navigation-panel" popover="auto" className="[^"]* lg:static lg:block /);
+    const bar = read(project, 'src/common/layouts/main-layout-actions.tsx');
+    assert.match(bar, /<Button popoverTarget="navigation-panel" className="lg:hidden">/);
+    assert.match(bar, /export function ExtrasActions\(\) \{\n  const header = useHeaderRegion\(\);[\s\S]+md:hidden[\s\S]+header\.actions\.activity\.link/);
+    assert.match(read(project, 'src/common/layouts/use-main-layout.gen.ts'), /min-width: 768px[\s\S]+min-width: 1024px/);
     // F64: con 5xx: error, la fila se va antes de salir de la página; su vuelta ya no se ve.
     const gone = tickets.slice(tickets.indexOf('«Descartar» quita la fila al momento"')).split('\n  });')[0];
     assert.match(gone, /toHaveCount\(0\);\n.*toBe\("\/desk"\);\n.*toBe\("\/desk\/error"\);$/);

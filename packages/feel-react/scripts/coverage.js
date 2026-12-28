@@ -89,6 +89,7 @@ export const EXEMPT = [
   { match: /^reference\.states\./, why: 'estados dibujados en Figma: los mide la puerta de fidelidad; los prueba feel-core' },
   { match: /^needs\./, why: 'un dato sin contrato (OBL-DATA-NEED) impide generar: no llega a ninguna app' },
   { match: /^app\.feel=0\.1$/, why: 'la app shop de test/helpers.js sigue en 0.1' },
+  { match: /^layout\.regions\.collapse\.below=(640|1280)$/, why: 'el mismo código que 768 y 1024 con otra clase; lo prueba layout.test.js de feel-core' },
   { match: /^app\.motion\.level=none$/, why: 'es no emitir nada, como las apps sin motion; lo prueba motion.test.js de feel-core' }
 ];
 export const EXEMPT_TODOS = {

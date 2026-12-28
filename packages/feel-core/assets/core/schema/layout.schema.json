@@ -32,6 +32,17 @@
             "enum": ["navigation", "notifications"],
             "description": "navigation: se llena con la navegación declarada por los módulos · notifications (DSL 0.2): aquí va el aviso de sin conexión (errors.offline: banner)."
           },
+          "collapse": {
+            "type": "object",
+            "description": "DSL 0.3: cómo se pliega la región en una ventana estrecha. Lo plegado se ve en un panel, que abre una acción open hacia la región (o hacia into).",
+            "required": ["below"],
+            "additionalProperties": false,
+            "properties": {
+              "below": { "enum": [640, 768, 1024, 1280], "description": "Se pliega por debajo de este ancho, en px." },
+              "keep": { "type": "array", "items": { "type": "string" }, "description": "Los id de las acciones que siguen a la vista. La que abre el panel lo está siempre." },
+              "into": { "$ref": "./common.schema.json#/definitions/name", "description": "Otra región del layout, abierta como panel, donde se ve lo plegado. Sin ella, la región tiene su propio panel." }
+            }
+          },
           "actions": { "type": "array", "items": { "$ref": "./common.schema.json#/definitions/action" } }
         }
       }

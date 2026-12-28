@@ -77,6 +77,9 @@ dónde estaba.
 - **La cabecera y el pie se declaran, no se describen:** sus enlaces, submenús (`menu`), buscador (`kind: search`), contador (`badge`)
   e importe (`total`) son `actions` de su región. En `notes` cada generación los resolvería a su manera. Un enlace dibujado sin
   destino conocido se pregunta; mientras no lo tenga, `kind: custom` con `disabled: true`.
+- **En un móvil la cabecera se pliega, y se declara:** `collapse` en su región (desde qué ancho, qué queda a la vista, en qué panel) y
+  una acción `kind: open` que lo abre. Si el diseño no dibuja la versión móvil, pregúntalo: sin declararlo, `feel validate` avisa
+  (`CHK-LAYOUT-NARROW`) y cada generación lo resolvería a su manera.
 - Pantallas **sin chrome** (impresión, pantalla completa, un visor) → `layout: none` en la página.
 - Las pantallas de `auth` suelen tener su propio layout (centrado, sin navegación): `auth`, del módulo `auth`
   salvo que lo use otro módulo.

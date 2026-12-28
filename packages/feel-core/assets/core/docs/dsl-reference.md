@@ -339,6 +339,27 @@ Una región puede llevar `actions`, como una sección. Tres cosas solo valen ah�
 | `kind: search` | Una caja de búsqueda: al enviarla va a `to` con lo escrito en `param` (`q` por defecto), que esa página tiene que leer (`search`, un filtro o un `params` con `in: query`). |
 | `total` | Una suma del estado junto a la etiqueta: por cada elemento de `list`, el producto de los campos de `sum`. Se ve también con 0, al revés que `badge`. |
 
+**En una ventana estrecha** (DSL 0.3), `collapse` dice qué hace una región que no cabe:
+
+```yaml
+- id: header
+  type: header
+  collapse: { below: 1024, keep: [logo, cart], into: main-menu }   # sin into, la región tiene su propio panel
+  actions:
+    - { id: menu, label: Menú, kind: open, to: main-menu }         # abre como panel otra región (o la suya, si se pliega)
+```
+
+| Clave | Qué hace |
+|---|---|
+| `below` | El ancho por debajo del cual se pliega: 640, 768, 1024 o 1280. |
+| `keep` | Los `id` de las acciones que siguen a la vista. La acción `open` que abre el panel lo está siempre. |
+| `into` | Otra región con acciones donde se ve lo plegado, junto a lo suyo. Sin ella, un panel propio de la región. |
+
+En una cabecera que enseña la navegación de los módulos se pliega esa navegación, y una `sidebar` se pliega entera. Una
+acción `kind: open` de un layout abre una región suya como panel, se pliegue o no: con el botón de una región que solo existe
+plegada, el botón solo se ve en estrecho. El panel se cierra con Escape, al pulsar fuera y al seguir un enlace. La aceptación
+lo prueba a 390 px, y la puerta de fidelidad falla si una cabecera crece en vez de plegarse.
+
 Un destino que aún no está diseñado se declara `kind: custom` con `disabled: true`: se ve deshabilitado, no como un enlace
 que no hace nada.
 
@@ -1046,6 +1067,8 @@ Es un derivado: se regenera y no se edita.
 | `CHK-OUTLET` | error | Un layout no tiene exactamente una región `outlet`. |
 | `CHK-LAYOUT-ONLY` | error | DSL 0.3: `kind: search`, `menu` o `total` fuera de las acciones de una región de un layout. |
 | `CHK-LAYOUT-MENU` | error | DSL 0.3: un `menu` en una acción que no es `navigate`, o que cita algo que no es otra acción `navigate` o `link` de su región. |
+| `CHK-LAYOUT-COLLAPSE` | error | DSL 0.3: un `collapse` que nada abre, que cita una acción o una región que no valen, o un `open` de un layout hacia algo que no es una región suya. |
+| `CHK-LAYOUT-NARROW` | aviso | DSL 0.3: una cabecera con más de cuatro entradas sueltas que no dice cómo se pliega en un móvil. |
 | `CHK-LAYOUT-SEARCH` | error | DSL 0.3: la página de destino de un `kind: search` no lee ese parámetro de su dirección. |
 | `CHK-ROUTE-DUP` | error | Dos páginas resuelven a la misma ruta, o una redirección (`routing.redirects`) tapa la de una página, se repite o lleva parámetros. |
 | `CHK-SECTION-ID` | error | Id de sección repetido en una página. |

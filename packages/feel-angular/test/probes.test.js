@@ -34,7 +34,7 @@ const EXPECTED = {
     'upload-path-params': 1
   },
   'shell-edge': { 'custom-action': 2, 'i18n-untranslated': 1, 'region-notifications': 1 },
-  'live-edge': { 'auth-operation-args': 1 }
+  'live-edge': { 'auth-operation-args': 1, 'region-custom': 1 }
 };
 
 let ws;

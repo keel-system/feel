@@ -81,6 +81,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D18 — sumar en la lista | hecho (2026-12-26) | `increment` en un `add` con `key`: suma ese campo al del elemento que ya está. En React, Angular y Expo, con `REF-STATE` y `CHK-DSL-VERSION`; la aceptación lo añade dos veces y lee la cantidad. La fixture `store` pasa a 0.3 para usarlo |
 | D19 — movimiento | hecho (2026-12-26) | `motion` en la app (nivel y navegación), en una página (`enter`) y en una sección (`enter`, `shared`), siempre con su `why`; `CHK-MOTION-*`. La skill `/feel-motion` lo propone y el diseñador decide. En React y Angular, una hoja y una función idénticas (`gen/code/motion.js`) sobre View Transitions; regla `motion` en `feel:check` y `accept/motion.accept.gen.ts` con y sin movimiento reducido. En Expo, solo la transición de pantallas. Medido en `store`: 200–310 ms por navegación también con la CPU a un cuarto, sin tareas largas y con CLS 0 |
 | D20 — la cabecera se declara | hecho (2026-12-27) | En las acciones de una región de un layout: `menu` (submenú fijo o de una lectura), `kind: search` y `total` (suma de una lista del estado). En React, Angular y Astro, con `CHK-LAYOUT-*` y una aceptación propia por layout (`accept/layouts/`). La sonda `contract-edge` los usa |
+| D21 — lo que se pliega y lo que no se dibuja | hecho (2026-12-28) | `collapse` y `kind: open` hacia una región en un layout; `rowLink: { modal, params }`, `item.titleHidden` y `labelHidden` en una página. En React, Angular y Astro, con `CHK-LAYOUT-COLLAPSE`, `CHK-LAYOUT-NARROW` y `CHK-ITEM-NAME`. Sondas: `live-edge` y `contract-edge` |
 | Ajustes de `tienda` | hecho (2026-12-26) | `pagination.total` en la lógica generada (y en los mocks), la regla `spec-texts` de `feel:check`, y las regiones del layout medidas en el frame de cada página. En una copia de `tienda`: fidelidad 16 de 16 (4 páginas fallaban en falso), el pie de 0,57–0,74 a 0,98–0,99, y añadir una unidad a una línea de 3 deja 4 |
 
 ## Decisiones tomadas durante la implementación
@@ -138,6 +139,18 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **En Expo se respeta la transición de cada plataforma,** unida al gesto de volver: `fade` y `slide` de la app no la cambian;
   `none` la quita y una página puede pedir `fade` o `none`. `enter` y `shared` de una sección aún no se generan. Sin probar en
   un dispositivo.
+
+### D21
+
+- **Nace de la cuarta corrida de `tienda`:** a 390 px la cabecera medía 360 px de alto, el agente la dejó crecer y nada lo vio.
+- **`collapse` es de la región y `open` abre una región:** el panel no es una pieza nueva, así que lo que lleva dentro conserva su
+  declaración, sus textos y su ancla. `keep` nombra lo que queda a la vista; lo demás se pliega.
+- **`popover` nativo, sin librería:** Escape, el clic fuera y el foco son del navegador, igual en React, Angular y Astro. Solo es
+  propio cerrarlo al seguir un enlace o al ensanchar la ventana.
+- **Lo plegado en otra región se pinta dos veces** (en su sitio y en el panel) y se ve una: el ancho decide cuál.
+- **`rowLink: { modal, params }`:** toda la fila abre un modal con dirección propia. `titleHidden` y `labelHidden` dicen que el
+  diseño no dibuja un título o una etiqueta; siguen ahí para un lector de pantalla.
+- **En Expo no cambia nada:** su navegación no sale de las regiones.
 
 ### D20
 

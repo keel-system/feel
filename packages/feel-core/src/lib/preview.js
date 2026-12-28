@@ -79,6 +79,7 @@ function ctaTarget(action) {
   if (action.kind === 'navigate' && action.to) return { href: pageHash(...action.to.split('/')), text: action.to };
   if (action.kind === 'search' && action.to) return { href: pageHash(...action.to.split('/')), text: `${action.to}?${action.param ?? 'q'}=…` };
   if (action.kind === 'link' && action.to) return { href: action.to, text: action.to, external: true };
+  if (action.kind === 'open' && action.to && action.panel) return { href: null, text: `panel ${action.to}`, node: `L:${action.to}` };
   if (action.kind === 'open' && action.to) return { href: null, text: `modal ${action.to}`, node: `M:${action.to}` };
   if (action.kind === 'signOut') return { href: null, text: 'cierra la sesión' };
   const next = action.on?.success?.navigate;
@@ -94,6 +95,11 @@ function layoutKeys(action) {
   else if (menu) parts.push(`submenú: ${menu.label} de ${menu.operation} → ${menu.to}`);
   if (total) parts.push(`suma de ${total.sum.join(' × ')} en ${total.list}`);
   return parts.length ? ` <small>${esc(parts.join(' · '))}</small>` : '';
+}
+
+/** Cómo se pliega una región en una ventana estrecha (D21). */
+function collapseText({ below, keep, into }) {
+  return `por debajo de ${below} px se pliega${into ? ` en ${into}` : ''}${keep?.length ? `, menos ${keep.join(', ')}` : ''}`;
 }
 
 /** Un CTA como enlace (o chip si no navega). En el lienzo de Figma, `style` lo coloca sobre su nodo. */
@@ -423,7 +429,7 @@ function renderSchematic(ctx) {
   const layoutName = ctx.layoutDoc?.name ?? '';
   const region = (r) => `<div class="fp-m fp-l-layout fp-m-${esc(r.type)}" data-node="L:${esc(r.id)}">
     <span>LAYOUT ${esc(layoutName)} · ${esc(r.id)}</span>
-    <div class="fp-m-body"><div>${esc(r.type)}${r.component ? ` · <code>${esc(r.component)}</code>` : ''}${r.source === 'navigation' ? ' · navegación de los módulos' : ''}</div>${r.description ? `<p>${esc(r.description)}</p>` : ''}${(r.actions ?? []).length ? `<div class="fp-chips">${r.actions.map((a, i) => renderCta(a, `R:${r.id}:${i}`)).join('')}</div>` : ''}</div>
+    <div class="fp-m-body"><div>${esc(r.type)}${r.component ? ` · <code>${esc(r.component)}</code>` : ''}${r.source === 'navigation' ? ' · navegación de los módulos' : ''}${r.collapse ? ` · ${esc(collapseText(r.collapse))}` : ''}</div>${r.description ? `<p>${esc(r.description)}</p>` : ''}${(r.actions ?? []).length ? `<div class="fp-chips">${r.actions.map((a, i) => renderCta(a.kind === 'open' ? { ...a, panel: true } : a, `R:${r.id}:${i}`)).join('')}</div>` : ''}</div>
   </div>`;
   const page = `<div class="fp-m fp-l-page" data-node="P"><span>PÁGINA ${esc(ctx.page)}</span>
     <div class="fp-m-stack">${(ctx.data.sections ?? []).map((s) => schematicSection(s, ctx)).join('')}</div></div>`;

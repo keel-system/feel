@@ -2,7 +2,7 @@
 // los módulos (generada). Los de la app viven en src/common/layouts (los usa más de un módulo); los
 // de un módulo, en src/modules/<módulo>/layouts.
 
-import { coversNavigation } from '@feel-system/feel-core/gen/code';
+import { coversNavigation, navAttrs, panelClasses, panelId, panelOf } from '@feel-system/feel-core/gen/code';
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
 import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
@@ -70,11 +70,21 @@ function withActions(markup, use) {
  * elemento que la contiene. Lo que no tiene uno propio (el aviso sin conexión, una región por componer) la lleva en un
  * envoltorio `contents`, que no crea caja.
  */
+const OWN = /^\s*<(header|aside|footer|nav|main)\b/;
+
 function regionMarkup(region, nav) {
   const actions = regionActions(nav.layout, region);
   const markup = withActions(regionElement(region, nav), actions && `<${actions.name} />`);
   const anchor = `data-feel-region="${region.id}"`;
-  if (/^\s*<(header|aside|footer|nav|main)\b/.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
+  const panel = panelOf(nav.model, nav.layout, region);
+  if (panel?.kind === 'region') {
+    // La región entera es un panel: la abre el navegador desde el botón de otra región.
+    const attrs = `${anchor} id="${panelId(region)}" popover="auto"`;
+    const classes = panelClasses(panel.below, region.type === 'sidebar' ? 'aside' : 'row');
+    if (OWN.test(markup)) return markup.replace(/<(\w+)( className="[^"]*")?/, (_, tag) => `<${tag} ${attrs} className="${classes}"`);
+    return `      <div ${attrs} className="${classes}">\n  ${markup}\n      </div>`;
+  }
+  if (OWN.test(markup)) return markup.replace(/<\w+/, (tag) => `${tag} ${anchor}`);
   return `      <div className="contents" ${anchor}>\n  ${markup}\n      </div>`;
 }
 
@@ -106,7 +116,7 @@ ${pad}`);
         </div>${
           region.source === 'navigation' || !(nav.sidebar || nav.covered)
             ? `
-        <nav className="flex-none" aria-label="Main">
+        <nav ${navAttrs(nav, region, 'className')} aria-label="Main">
           ${navList('menu menu-horizontal px-1', '          ')}
         </nav>`
             : ''
@@ -162,7 +172,7 @@ function layoutView(model, layout) {
   const file = layoutFile(layout);
   const regions = layout.regions;
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout, model };
   const lists = regions.some((r) => r.source === 'navigation' || (r.type === 'header' && !nav.sidebar && !nav.covered));
   const hasNav = lists || regions.some((r) => r.type === 'header');
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');

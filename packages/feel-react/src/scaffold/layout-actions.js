@@ -4,7 +4,7 @@
 //   - <layout>-layout-actions.tsx (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
 
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
-import { Imports, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale } from '@feel-system/feel-core/gen/code';
+import { Imports, foldedActions, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale, narrowOnly, panelClasses, panelDismissal, wideOnly } from '@feel-system/feel-core/gen/code';
 import { I18N_FILE } from './i18n.js';
 import { hookName } from './logic.js';
 import { actionsJsx } from './pages.js';
@@ -30,7 +30,7 @@ function layoutHook(model, layout, page, platform) {
     imports.add('@tanstack/react-query', 'QueryClient', { type: true });
     blocks.push('/** on.success.reload: a layout reads nothing of its own, so refetch every active query. */\nconst reload = (queryClient: QueryClient) => queryClient.invalidateQueries();');
   }
-  const content = `${HEADER(model.name)}${[imports.render(), ...blocks, menuDismissal(page), hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
+  const content = `${HEADER(model.name)}${[imports.render(), ...blocks, menuDismissal(page), panelDismissal(page), hooks.map((h) => h.code).join('\n').trimEnd()].filter(Boolean).join('\n\n')}\n`;
   return { file: generated(file, content), hooks };
 }
 
@@ -44,12 +44,33 @@ function layoutActionsView(model, layout, page, hooks, { platform, generator, wr
   const components = page.spec.sections.map((region) => {
     const hook = imports.add(layoutHookFile(layout), hookName(region));
     const name = regionActionsName(region);
-    const buttons = actionsJsx(ctx, region, 'actions', { sectionVar: camelCase(region.id), view, info: infoOf.get(region), list: 'actions' }, '    ');
+    const paint = (of, only, pad) =>
+      (actionsJsx(ctx, of, 'actions', { sectionVar: camelCase(of.id), view, info: infoOf.get(of), list: 'actions', only }, pad) ?? '').replace(/^\s*<>\n|\n\s*<\/>\s*$/g, '');
+    const fold = foldedActions(model, layout, region);
+    // Lo que otra región pliega en esta (collapse.into): solo se ve en estrecho, con la lógica de la suya.
+    const guests = page.spec.sections.flatMap((other) => {
+      const theirs = foldedActions(model, layout, other);
+      return theirs?.into === region.id ? [{ other, theirs }] : [];
+    });
+    const box = (attrs, content) => `      <div ${attrs}>\n${content}\n      </div>`;
+    const parts = [
+      ...guests.map(({ other, theirs }) => box(`className="flex flex-col items-start gap-2 ${narrowOnly(theirs.below)} [&_.dropdown-content]:static"`, paint(other, theirs.folded, '      '))),
+      ...(fold
+        ? [
+            fold.before.length ? paint(region, fold.before, '    ') : null,
+            fold.into
+              ? box(`className="${wideOnly(fold.below, 'flex')} flex-wrap items-center gap-2"`, paint(region, fold.folded, '      '))
+              : box(`id="${region.id}-panel" popover="auto" className="${panelClasses(fold.below)}"`, paint(region, fold.folded, '      ')),
+            fold.after.length ? paint(region, fold.after, '    ') : null
+          ]
+        : [paint(region, null, '    ')])
+    ].filter(Boolean);
+    guests.forEach(({ other }) => imports.add(layoutHookFile(layout), hookName(other)));
     const code = `() {
-  const ${camelCase(region.id)} = ${hook}();
+${guests.map(({ other }) => `  const ${camelCase(other.id)} = ${hookName(other)}();\n`).join('')}  const ${camelCase(region.id)} = ${hook}();
   return (
     <div className="flex flex-wrap items-center gap-2">
-${buttons.replace(/^\s*<>\n|\n\s*<\/>\s*$/g, '')}
+${parts.join('\n')}
     </div>
   );
 }`;

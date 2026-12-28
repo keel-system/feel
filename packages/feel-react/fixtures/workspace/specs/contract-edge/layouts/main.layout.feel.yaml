@@ -5,6 +5,10 @@ regions:
   - id: header
     type: header
     component: navbar
+    collapse:
+      below: 1024
+      keep:
+        - basket
     actions:
       - id: stock-entry
         label: Existencias
@@ -58,6 +62,10 @@ regions:
           id: i1
           price: 5
           quantity: 1
+      - id: unfold
+        label: Desplegar
+        kind: open
+        to: header
       - id: soon
         label: Próximamente
         kind: custom

@@ -737,6 +737,28 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     }
   }
 
+  // collapse (DSL 0.3): lo que se pliega se tiene que poder abrir, y lo que se queda a la vista existe.
+  function checkCollapse(region, layout) {
+    const { collapse } = region;
+    const at = `regions.${region.id}.collapse`;
+    const { regions } = layout.data;
+    const inMenus = new Set((region.actions ?? []).flatMap((a) => (Array.isArray(a.menu) ? a.menu : [])));
+    if (!collapse) {
+      const loose = (region.actions ?? []).filter((a) => !inMenus.has(a.id)).length;
+      if (region.type === 'header' && loose > 4 && !['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-LAYOUT-NARROW', layout.file, `regions.${region.id}: ${loose} entradas no caben en un móvil y nada dice cómo se pliegan: declara collapse`);
+      return;
+    }
+    if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', layout.file, `${at}: es del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+    const wrong = (message) => add('errors', 'CHK-LAYOUT-COLLAPSE', layout.file, `${at}${message}`);
+    if (!region.actions?.length && region.source !== 'navigation' && !['header', 'sidebar'].includes(region.type)) wrong(': la región no tiene acciones ni navegación que plegar');
+    for (const id of collapse.keep ?? []) if (!(region.actions ?? []).some((a) => a.id === id) || inMenus.has(id)) wrong(`.keep: «${id}» no es una acción suelta de la región`);
+    const panel = collapse.into ? regions.find((r) => r.id === collapse.into) : region;
+    if (collapse.into && (!panel || panel === region || panel.collapse || !panel.actions?.length || ['outlet', 'header'].includes(panel.type))) wrong(`.into: «${collapse.into}» tiene que ser otra región con acciones, que no sea outlet ni header ni se pliegue`);
+    if (collapse.into && !region.actions?.length) wrong('.into: solo se llevan a otra región las acciones de esta');
+    const opens = regions.filter((r) => r !== panel || panel === region).flatMap((r) => (r.actions ?? []).filter((a) => a.kind === 'open' && a.to === panel?.id).map((a) => ({ r, a })));
+    if (panel && !opens.length) wrong(`: nada abre lo plegado: falta una acción open hacia «${panel.id}» en una región que se vea`);
+  }
+
   const layoutModules = new Map(modules.flatMap((m) => m.layouts.map((l) => [l, m.name])));
   for (const layout of [...model.layouts, ...modules.flatMap((m) => m.layouts)].filter((l) => valid.has(l))) {
     const outlets = layout.data.regions.filter((r) => r.type === 'outlet').length;
@@ -755,7 +777,14 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         checkStateChange(action, { module, route: new Set(), path: '(layout)' }, layout.file, at);
         if (action.badge) checkBadge(action.badge, module, layout.file, `${at}.badge`);
         checkLayoutKeys(action, region, module, layout.file, at);
+        if (action.kind === 'open') {
+          const target = layout.data.regions.find((r) => r.id === action.to);
+          if (!target || target.type === 'outlet') add('errors', 'CHK-LAYOUT-COLLAPSE', layout.file, `${at}: en un layout, open abre como panel otra de sus regiones, y «${action.to}» no lo es`);
+          else if (target === region && !region.collapse) add('errors', 'CHK-LAYOUT-COLLAPSE', layout.file, `${at}: abre su propia región, que no se pliega: declara su collapse`);
+          else if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', layout.file, `${at}: abre una región como panel, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+        }
       }
+      checkCollapse(region, layout);
     }
   }
 

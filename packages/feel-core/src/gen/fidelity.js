@@ -28,7 +28,7 @@ export const FIDELITY_EXCEPTIONS = 'accept/design-fidelity.exceptions.json';
 export const FRAMES_DIR = 'accept/design-frames';
 
 /** Lo que la puerta mide, y por tanto lo que admite una excepción. Va en el plan: `feel:check` lo lee de ahí (F54). */
-export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow', 'font', 'disabled']);
+export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow', 'font', 'disabled', 'chosen']);
 
 /**
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
@@ -132,6 +132,13 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
 
 /** El nodo de una pieza a otro ancho (`reference.variants`, DSL 0.3), o undefined. */
 const variantUrl = (width) => (reference) => (reference?.variants ?? []).find((v) => v.width === width)?.figma;
+
+/** Las cabeceras del layout de una página: en una ventana estrecha se pliegan, no crecen. */
+function headersOf(model, page) {
+  const layout = model.layouts.find((l) => page.layout && l.name === page.layout.name && l.scope === page.layout.scope);
+  const headers = (layout?.regions ?? []).filter((r) => r.type === 'header').map((r) => r.id);
+  return headers.length ? { headers } : {};
+}
 
 /** Las familias que dibuja un frame, tengan o no nodo propio sus secciones; nada si lo guardado no las trae. */
 function fontsOf(frame) {
@@ -287,6 +294,7 @@ export function fidelityFiles(model, { header = '', screens = [], served = null 
       width: file ? Math.round(frame.box.w) : null,
       height: file ? Math.round(frame.box.h) : null,
       ...fontsOf(frame),
+      ...headersOf(model, page),
       anchors: fidelityAnchors(model, page),
       states: pageStates(model, page, screens, files),
       ...variantsOf(page)

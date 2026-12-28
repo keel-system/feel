@@ -1,7 +1,7 @@
 // La lógica de las regiones de un layout (gen/code/layout.js) y la de las secciones custom sin lectura (hasLogic).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coversNavigation, hasLogic, layoutPage, layoutsWithActions, menuDismissal, menuItems, onlyLinks, usesConditions, usesListChanges, usesTracking } from '../src/gen/code/index.js';
+import { coversNavigation, hasLogic, layoutPage, layoutsWithActions, menuDismissal, menuItems, narrowOnly, onlyLinks, panelClasses, usesConditions, usesListChanges, usesTracking, wideOnly } from '../src/gen/code/index.js';
 import { appTexts } from '../src/gen/index.js';
 
 const region = (id, actions, type = 'header') => ({ id, type, actions });
@@ -82,4 +82,14 @@ test('D20: el submenú y el total llegan a la región; una lectura necesita el n
   assert.equal(menuDismissal(layoutPage(layout([region('header', [hats])]))), null);
   assert.equal(onlyLinks({ ...header, actions: [{ ...entry, menu: { operation: 'a.b', label: 'name', to: 'x/y' } }] }), false);
   assert.equal(onlyLinks({ ...header, actions: [{ ...hats, total: { list: 'state.cart.items', sum: ['price'] } }] }), false);
+});
+
+test('collapse: cada ancho del DSL se pliega con su clase de Tailwind y con el mismo ancho en la consulta', () => {
+  for (const [below, at] of Object.entries({ 640: 'sm', 768: 'md', 1024: 'lg', 1280: 'xl' })) {
+    assert.equal(narrowOnly(below), `${at}:hidden`);
+    assert.equal(wideOnly(below, 'flex'), `hidden ${at}:flex`);
+    assert.match(panelClasses(below, 'aside'), new RegExp(`hidden .*open:flex .*${at}:static ${at}:block`));
+    assert.match(panelClasses(below), new RegExp(`${at}:static ${at}:flex .*max-${at}:`));
+  }
+  assert.doesNotMatch(panelClasses(), /static|(sm|md|lg|xl):/);
 });
