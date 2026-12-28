@@ -369,7 +369,15 @@ if (typeof document !== 'undefined') {
       // Storage blocked: the toast ends with its page.
     }
   });
-  for (const toast of kept) if (toast.until > Date.now()) useToastStore.getState().show(toast.message, toast.tone);
+  for (const toast of kept) {
+    const left = toast.until - Date.now();
+    if (left <= 0) continue;
+    // It keeps the time it had left: a page after another would never let it end.
+    until.set(nextId, toast.until);
+    const id = nextId;
+    useToastStore.getState().show(toast.message, toast.tone);
+    setTimeout(() => useToastStore.getState().dismiss(id), left);
+  }
 }
 `;
 
