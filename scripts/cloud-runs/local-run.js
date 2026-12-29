@@ -5,7 +5,7 @@
 // nunca escribe en el original. Al terminar el agente, `judge` repite las puertas sin él y escribe el scorecard
 // (lib/scorecard.js), como las corridas de la nube. Gasta la cuota de la suscripción: con visto bueno.
 //
-//   node scripts/cloud-runs/local-run.js launch --workspace <dir> --app <app> [--generator react|angular|astro] [--model <id>] [--dir <carpeta>]
+//   node scripts/cloud-runs/local-run.js launch --workspace <dir> --app <app> [--generator react|angular|astro] [--model <id>] [--dir <carpeta>] [--accept-unapproved]
 //   node scripts/cloud-runs/local-run.js status <corrida>
 //   node scripts/cloud-runs/local-run.js judge  <corrida>      cuando el agente terminó: puertas sin él, huella y scorecard
 //
@@ -31,6 +31,19 @@ const run = (command, args, cwd, extra = {}) => {
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} falló (${result.status}):\n${(result.stdout ?? '').slice(-2000)}${(result.stderr ?? '').slice(-2000)}`);
   return result.stdout;
 };
+/**
+ * El entorno del agente: sin los conectores de claude.ai de la cuenta (correo, Drive…) y sin las variables de la sesión de Claude Code
+ * desde la que se lanza. CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0: si el orquestador cierra un turno con un subagente en marcha,
+ * `claude -p` espera a que termine.
+ */
+const agentEnv = () => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^CLAUDE(CODE$|_CODE_|_PID$|_EFFORT$)/.test(name) || name === 'CLAUDE_CODE_GIT_BASH_PATH')),
+  CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0',
+  ENABLE_CLAUDEAI_MCP_SERVERS: 'false'
+});
+/** Los demás servidores MCP del usuario: trabaja sin pedir permiso, así que del exterior solo ve Figma, como en la nube. */
+const OTHER_MCP = ['stitch', 'pencil', 'excalidraw', 'plugin_postman_postman', 'plugin_claude-platform_docs'].map((name) => `mcp__${name}`);
+
 const projectOf = (runDir, { app, generator }) => path.join(runDir, 'design', 'apps', runGenerator(generator).project(app));
 const resolveRun = (ref, dir = DEFAULT_DIR) => resolveBatchDir(ref, dir, RUN_FILE);
 const alive = (pid) => {
@@ -53,7 +66,7 @@ async function launch(options) {
   // La copia lleva .env (FIGMA_TOKEN, para `feel-react figma export`): es local, en la carpeta de la corrida.
   fs.cpSync(workspace, design, { recursive: true, filter: (from) => !NOT_COPIED.has(path.relative(workspace, from).split(path.sep)[0]) });
   console.log(`▸ ${generator.name} build`);
-  run(process.execPath, [generator.cli, 'build', app, '--ui', 'vendor', '--defaults'], design);
+  run(process.execPath, [generator.cli, 'build', app, '--ui', 'vendor', '--defaults', ...(options['accept-unapproved'] ? ['--accept-unapproved'] : [])], design);
   const project = projectOf(runDir, { app, generator: generator.id });
   console.log('▸ npm install');
   run('npm', ['install', '--no-audit', '--no-fund'], project);
@@ -65,15 +78,14 @@ async function launch(options) {
   const model = options.model ?? 'claude-sonnet-5-5';
   const out = fs.openSync(path.join(runDir, 'agent.jsonl'), 'w');
   const err = fs.openSync(path.join(runDir, 'agent.err'), 'w');
-  // Con el MCP de Figma del usuario (plugin de ámbito de usuario: lo ve cualquier carpeta). CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0:
-  // si el orquestador cierra un turno con un subagente en marcha, `claude -p` espera a que termine.
-  const child = spawn('claude', ['-p', generator.command, '--dangerously-skip-permissions', '--model', model, '--output-format', 'stream-json', '--verbose'], {
+  // Con el MCP de Figma del usuario (plugin de ámbito de usuario: lo ve cualquier carpeta).
+  const child = spawn('claude', ['-p', generator.command, '--dangerously-skip-permissions', '--model', model, '--output-format', 'stream-json', '--verbose', '--disallowedTools', OTHER_MCP.join(',')], {
     cwd: project,
     detached: true,
     stdio: ['ignore', out, err],
     shell: isWindows,
     windowsHide: true,
-    env: { ...process.env, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' }
+    env: agentEnv()
   });
   child.unref();
   const record = {
