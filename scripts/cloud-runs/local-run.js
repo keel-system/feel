@@ -44,6 +44,14 @@ const agentEnv = () => ({
 /** Los demás servidores MCP del usuario: trabaja sin pedir permiso, así que del exterior solo ve Figma, como en la nube. */
 const OTHER_MCP = ['stitch', 'pencil', 'excalidraw', 'plugin_postman_postman', 'plugin_claude-platform_docs'].map((name) => `mcp__${name}`);
 
+/** Los ajustes del agente: un hook que no le deja cerrar procesos por su nombre (lib/guard.js). Fuera del proyecto, para no entrar en su huella. */
+function agentSettings(runDir) {
+  const file = path.join(runDir, 'agent-settings.json');
+  const command = `"${process.execPath.replaceAll('\\', '/')}" "${path.join(REPO_ROOT, 'scripts', 'cloud-runs', 'lib', 'guard.js').replaceAll('\\', '/')}"`;
+  writeJson(file, { hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [{ type: 'command', command }] }] } });
+  return file;
+}
+
 const projectOf = (runDir, { app, generator }) => path.join(runDir, 'design', 'apps', runGenerator(generator).project(app));
 const resolveRun = (ref, dir = DEFAULT_DIR) => resolveBatchDir(ref, dir, RUN_FILE);
 const alive = (pid) => {
@@ -79,7 +87,7 @@ async function launch(options) {
   const out = fs.openSync(path.join(runDir, 'agent.jsonl'), 'w');
   const err = fs.openSync(path.join(runDir, 'agent.err'), 'w');
   // Con el MCP de Figma del usuario (plugin de ámbito de usuario: lo ve cualquier carpeta).
-  const child = spawn('claude', ['-p', generator.command, '--dangerously-skip-permissions', '--model', model, '--output-format', 'stream-json', '--verbose', '--disallowedTools', OTHER_MCP.join(',')], {
+  const child = spawn('claude', ['-p', generator.command, '--dangerously-skip-permissions', '--model', model, '--output-format', 'stream-json', '--verbose', '--settings', agentSettings(runDir), '--disallowedTools', OTHER_MCP.join(',')], {
     cwd: project,
     detached: true,
     stdio: ['ignore', out, err],
