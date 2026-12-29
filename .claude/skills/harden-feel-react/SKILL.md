@@ -54,6 +54,17 @@ node scripts/cloud-runs/cloud-runs.js status <corrida>
 node scripts/cloud-runs/cloud-runs.js remove <corrida>     # si algo quedó vivo
 ```
 
+**En local** (lo que pidió el usuario para P5 de `PLAN-ROBUSTEZ-SPA.md`; cuentan para el mismo tope), con su conexión de Figma y sin
+autorizar nada. De una en una (puertos 4317 y 4318), y sin tocar los generadores mientras dure:
+
+```bash
+node scripts/cloud-runs/local-run.js launch --workspace <ws> --app <app> --generator react|angular
+node scripts/cloud-runs/local-run.js status <corrida>
+node scripts/cloud-runs/local-run.js judge <corrida>       # las puertas, repetidas sin el agente
+```
+
+En la nube:
+
 - `watch` (lo hace `start` sin `--detach`) va por pasos:
   1. espera al agente;
   2. lanza `judge-run.sh` (las puertas finales sin el agente);
