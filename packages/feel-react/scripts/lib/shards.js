@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 
 const SERVE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'serve-spa.mjs');
 const APP_PORT = 4317;
-const MOCKS_PORT = 4318;
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
 
@@ -29,6 +28,9 @@ export const freePort = () =>
       });
     });
   });
+
+/** Las direcciones de la aceptación, a los puertos de una parte. De una pasada: un puerto nuevo puede empezar por 4317 (43177). */
+export const movePorts = (text, { app, mocks }) => text.replace(/localhost:(4317|4318)(?!\d)/g, (_, port) => `localhost:${Number(port) === APP_PORT ? app : mocks}`);
 
 async function listening(port) {
   for (let i = 0; i < 100; i++) {
@@ -72,7 +74,7 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
         for (const part of ['accept', 'src']) fs.cpSync(path.join(app, part), path.join(dir, part), { recursive: true });
         for (const file of [...files(path.join(dir, 'dist')), ...files(path.join(dir, 'accept'))].filter((f) => /\.(js|mjs|ts|html|json)$/.test(f))) {
           const text = fs.readFileSync(file, 'utf8');
-          const moved = text.replaceAll(`localhost:${MOCKS_PORT}`, `localhost:${mocksPort}`).replaceAll(`localhost:${APP_PORT}`, `localhost:${appPort}`);
+          const moved = movePorts(text, { app: appPort, mocks: mocksPort });
           if (moved !== text) fs.writeFileSync(file, moved);
         }
         prepare(dir);
@@ -80,7 +82,7 @@ export async function runShards(app, { dist, count = 4, project = 'acceptance', 
         const config = fs.readFileSync(path.join(app, 'playwright.config.ts'), 'utf8');
         fs.writeFileSync(
           path.join(dir, 'playwright.config.ts'),
-          `${config.replace('export default defineConfig(', 'const base = defineConfig(').replaceAll(`localhost:${APP_PORT}`, `localhost:${appPort}`)}\nexport default { ...base, webServer: undefined, outputDir: './results' };\n`
+          `${movePorts(config.replace('export default defineConfig(', 'const base = defineConfig('), { app: appPort, mocks: mocksPort })}\nexport default { ...base, webServer: undefined, outputDir: './results' };\n`
         );
         servers.push(spawn(process.execPath, [path.join(dir, 'accept', 'mock-server.mjs'), String(mocksPort)], { stdio: 'ignore' }));
         const own = serve(dir, { app: appPort, mocks: mocksPort });

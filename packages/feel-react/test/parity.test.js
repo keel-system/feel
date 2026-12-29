@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLIENT_CASE, acceptanceGap, ariaDiff } from '../scripts/lib/parity.js';
-import { freePort } from '../scripts/lib/shards.js';
+import { freePort, movePorts } from '../scripts/lib/shards.js';
 
 test('ariaDiff: dónde está un diálogo abierto en el documento no cuenta; lo que dice y el orden de lo demás, sí', () => {
   const page = ['- heading "Ficha"', '- main:', '  - tablist:', '    - tab "Equipo"'];
@@ -28,4 +28,9 @@ test('acceptanceGap: a una app servida solo le puede faltar el caso de la carga;
   assert.match(acceptanceGap({ cases: { react: all, other: [all[0]] }, results: { react: run(3), other: run(1) }, served: true }), /solo están en una: b\.ts › guarda/);
   assert.match(acceptanceGap({ cases, results: { react: run(3), other: run(1, 'guarda') }, served: true }), /no da lo mismo/);
   assert.equal(acceptanceGap({ cases: { react: all, other: all }, results: { react: run(3), other: run(3) } }), null);
+});
+
+test('F100: los puertos de una parte se cambian de una pasada, aunque uno empiece por 4317', () => {
+  const text = "'http://localhost:4318/x' 'http://localhost:4317' 'http://localhost:43170'";
+  assert.equal(movePorts(text, { app: 33803, mocks: 43177 }), "'http://localhost:43177/x' 'http://localhost:33803' 'http://localhost:43170'");
 });

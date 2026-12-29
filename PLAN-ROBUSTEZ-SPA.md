@@ -86,6 +86,7 @@ pliega en móvil y el primer color se ve marcado.
 | F97 | Una fuente sustituta más estrecha pasaba en verde (resto de F78) | ídem | `widthOff` en los dos sentidos, salvo si la caja de Figma es de ancho fijo |
 | F98 | Nadie mide dónde está una imagen dentro de su región: logos a 66 px de su sitio | ídem | **abierto**: hay que leer la caja de cada imagen al leer Figma |
 | F99 | La cabecera se sembraba con «Cerrar sesión» en una app sin sesión | ídem | `hasSession` en `gen/code/layout.js`, en React, Angular y Astro |
+| F100 | Una red falló 64 casos por azar: si los mocks recibían un puerto que empieza por 4317, el reparto lo reescribía (`localhost:338037`) | `store`, red de Angular | `movePorts` en `scripts/lib/shards.js`: una sola pasada |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
