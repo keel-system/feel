@@ -11,11 +11,14 @@
 //   geometry    x, width and height match the node's box (tolerance: max(px, ratio × the node's size))
 //   images      no broken image, and at least as many images as the node has image fills
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
-//   typography  each text of the node found on the screen keeps its size, weight and color
+//   typography  each text of the frame found on the screen keeps its size, weight and color, in a section with a node or not;
+//               with a font declared as replaced (a `font` exception), its width instead of its size
 //   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll, no anchor out of the window, nothing
 //               drawn out of its own region, section, cell or control, no text over another text or stuck to the edge
-//               of its button; also with each menu of the layout and each modal open
-//   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's)
+//               of its button, no action of a table out of view; also with each menu of the layout and each modal open, and
+//               an opened field has room to type in
+//   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's),
+//               with each weight the frame draws them in
 //   disabled    a disabled control does not look like an enabled one
 //   height      a header does not grow on a narrow window: it folds its entries (`collapse` in the layout)
 //   chosen      the chosen option of a group (a color, a size) looks chosen, also when it is chosen from the start
@@ -44,7 +47,7 @@ interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: An
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; headers?: string[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; headers?: string[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -54,7 +57,7 @@ interface Thresholds {
   widths: number[];
 }
 /** The page at another width the design draws: its own frame, and what has a node at that width. */
-interface Variant { variant: number; frame: string; width: number; height: number; anchors: Anchor[]; states: Entry['states'] }
+interface Variant { variant: number; frame: string; width: number; height: number; anchors: Anchor[]; texts?: Text[]; states: Entry['states'] }
 interface Plan { thresholds: Thresholds; pages: Entry[] }
 interface Exception { page: string; width?: number; anchor?: string; metric: string; reason: string }
 interface Finding { anchor: string; metric: string; expected: string; actual: string }
@@ -313,6 +316,18 @@ async function collisions(page: Page, within: string | null = null): Promise<{ a
       const room = Math.min(Math.min(...lines.map((r) => r.left)) - box.left, box.right - Math.max(...lines.map((r) => r.right)));
       if (room < 4 && !reported.has(control)) found.push({ anchor: nameOf(control), expected: `room between the label of ${read(control)} and the edge of its button`, actual: `${Math.max(0, Math.round(room))}px` });
     }
+    // A table wider than its box scrolls, and nothing says that its actions are past the edge.
+    const away = new Set<Element>();
+    for (const control of Array.from((root ?? document).querySelectorAll('td button, td a, [role="cell"] button, [role="cell"] a'))) {
+      if (!control.checkVisibility({ visibilityProperty: true })) continue;
+      let scroller = control.parentElement;
+      while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowX) && scroller.scrollWidth > scroller.clientWidth + 2)) scroller = scroller.parentElement;
+      if (!scroller || away.has(scroller)) continue;
+      const [r, box] = [control.getBoundingClientRect(), scroller.getBoundingClientRect()];
+      if (r.width < 2 || (r.left + r.right) / 2 <= box.right) continue;
+      away.add(scroller);
+      found.push({ anchor: nameOf(control), expected: `${read(control)} in view without scrolling its table`, actual: `${Math.round(r.right - box.right)}px past its edge: stack the row on a narrow window or drop a column` });
+    }
     // One over another. The letters fill about the middle half of their line.
     const letters = texts.map(({ node, rect }) => {
       const trim = (rect.bottom - rect.top) * 0.25;
@@ -336,14 +351,14 @@ async function collisions(page: Page, within: string | null = null): Promise<{ a
 }
 
 /** The menus of the layout, opened one by one: what each shows stays inside the window, on both sides. */
-async function menusOut(page: Page): Promise<{ anchor: string; label: string; left: number; right: number }[]> {
-  const found: { anchor: string; label: string; left: number; right: number }[] = [];
+async function menusOut(page: Page): Promise<{ anchor: string; expected: string; actual: string }[]> {
+  const found: { anchor: string; expected: string; actual: string }[] = [];
   const openers = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded="false"]:visible');
   for (let i = 0, count = await openers.count(); i < count; i += 1) {
     const opener = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded]:visible').nth(i);
     if (!(await opener.isEnabled().catch(() => false))) continue;
     await page.evaluate(() => {
-      for (const el of Array.from(document.querySelectorAll('body *'))) if (el.checkVisibility({ visibilityProperty: true })) el.setAttribute('data-feel-shown', '');
+      for (const el of Array.from(document.querySelectorAll('body *'))) if (el.checkVisibility({ visibilityProperty: true })) el.setAttribute('data-feel-shown', el.scrollWidth > el.clientWidth + 1 ? 'cut' : '');
     });
     if (!(await opener.click({ timeout: 3_000 }).then(() => true, () => false))) continue;
     await still(page);
@@ -353,9 +368,21 @@ async function menusOut(page: Page): Promise<{ anchor: string; label: string; le
       const [left, right] = [Math.min(...boxes.map((r) => r.left)), Math.max(...boxes.map((r) => r.right))];
       const anchor = el.closest('[data-feel-region]')?.getAttribute('data-feel-region') ?? 'page';
       const label = el.getAttribute('aria-label') || (el.textContent ?? '').replace(/\s+/g, ' ').trim() || 'a menu';
-      return boxes.length && (left < -2 || right > edge + 2) ? { anchor, label, left: Math.round(left), right: Math.round(right) } : null;
+      const wrong: { anchor: string; expected: string; actual: string }[] = [];
+      if (boxes.length && (left < -2 || right > edge + 2)) wrong.push({ anchor, expected: `the menu «${label}» inside the window`, actual: `from ${Math.round(left)}px to ${Math.round(right)}px` });
+      // A field it opens has room for some letters, and opening it cuts no label of the region.
+      for (const field of Array.from(document.querySelectorAll('input:not([data-feel-shown], [type="checkbox"], [type="radio"], [type="range"]), textarea:not([data-feel-shown])'))) {
+        if (!field.checkVisibility({ visibilityProperty: true })) continue;
+        const cs = getComputedStyle(field);
+        const room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const least = parseFloat(cs.fontSize) * 6;
+        if (room < least) wrong.push({ anchor, expected: `at least ${Math.round(least)}px to type in the field «${label}» opens`, actual: `${Math.max(0, Math.round(room))}px` });
+      }
+      const cut = Array.from(el.closest('[data-feel-region]')?.querySelectorAll('[data-feel-shown=""]') ?? []).find((node) => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible' && node.textContent?.trim());
+      if (cut) wrong.push({ anchor, expected: `«${label}» open without cutting what is beside it`, actual: `«${(cut.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}» is cut` });
+      return wrong;
     });
-    if (out) found.push(out);
+    found.push(...out);
     await page.keyboard.press('Escape');
     await opener.evaluate((el) => {
       if (el.parentElement instanceof HTMLDetailsElement) el.parentElement.open = false;
@@ -456,7 +483,7 @@ async function unmarked(page: Page, scope = 'body'): Promise<{ anchor: string; t
 }
 
 /** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
-interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean }
+interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean; width: number; lines: number; parts?: Styled[] }
 interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[] }
 
 /**
@@ -529,21 +556,14 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
       );
       const shown = holders.map((node) => ({ node, text: collapse(node.innerText ?? ''), rect: node.getBoundingClientRect() }));
-      // Each text of the node: the element that shows it as it reads (case included), else ignoring case; among
-      // several (a column title «ABOUT US» and a link «About Us»), the nearest to where the frame puts it.
-      const styles = wanted.map((want) => {
-        const exact = shown.filter((s) => s.text === collapse(want.text));
-        const candidates = exact.length ? exact : shown.filter((s) => normalize(s.text) === normalize(want.text));
-        if (!candidates.length) return null;
-        const distance = (s: (typeof shown)[number]) =>
-          want.x === null || want.y === null ? 0 : Math.hypot(s.rect.left - x - want.x, s.rect.top - y - want.y);
-        const hit = candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best));
-        const cs = getComputedStyle(hit.node);
+      // How an element draws its text: what is seen, not only what is declared.
+      const styleOf = (node: HTMLElement): Styled => {
+        const cs = getComputedStyle(node);
         const lh = parseFloat(cs.lineHeight);
         // A text dimmed by the opacity of what holds it (a disabled card) is seen with that opacity: the frame draws
         // the color already dimmed.
         let opacity = 1;
-        for (let up: Element | null = hit.node; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity) || 1;
+        for (let up: Element | null = node; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity) || 1;
         // font-size-adjust draws the letters at another size than the one declared: the size that is seen counts.
         let size = parseFloat(cs.fontSize);
         const adjust = parseFloat(/[\d.]+/.exec(cs.getPropertyValue('font-size-adjust'))?.[0] ?? '');
@@ -554,7 +574,27 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
           if (aspect > 0) size *= adjust / aspect;
         }
         size *= faceScale(cs);
-        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity), disabled: hit.node.closest(':disabled, [aria-disabled="true"]') !== null };
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const drawn = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+        const width = drawn.length ? Math.max(...drawn.map((r) => r.right)) - Math.min(...drawn.map((r) => r.left)) : 0;
+        const lines = new Set(drawn.map((r) => Math.round(r.top / 8))).size;
+        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity), disabled: node.closest(':disabled, [aria-disabled="true"]') !== null, width, lines };
+      };
+      // Each text of the node: the element that shows it as it reads (case included), else ignoring case; among
+      // several (a column title «ABOUT US» and a link «About Us»), the nearest to where the frame puts it.
+      const styles = wanted.map((want): Styled | null => {
+        const exact = shown.filter((s) => s.text === collapse(want.text));
+        const candidates = exact.length ? exact : shown.filter((s) => normalize(s.text) === normalize(want.text));
+        if (!candidates.length) {
+          // Drawn in several elements (a breadcrumb, a bold word): the smallest one that reads the whole text, and its parts.
+          const whole = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) => normalize(node.innerText ?? '') === normalize(want.text)).at(-1);
+          const parts = shown.filter((s) => whole?.contains(s.node) && /[\p{L}\p{N}]/u.test(s.text)).map((s) => styleOf(s.node));
+          return parts.length ? { ...parts[0], parts } : null;
+        }
+        const distance = (s: (typeof shown)[number]) =>
+          want.x === null || want.y === null ? 0 : Math.hypot(s.rect.left - x - want.x, s.rect.top - y - want.y);
+        return styleOf(candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best)).node);
       });
       if (!box) return { box: null, images: 0, broken: 0, styles };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles };
@@ -574,25 +614,38 @@ const colorDistance = (a: string, b: string) => {
   return x.length === 3 && y.length === 3 ? Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) / Math.hypot(255, 255, 255) : 0;
 };
 
+/** A font of the frame the app cannot have: a `font` exception says so by its name, in any page. */
+const isReplaced = (family: string) => exceptions.some((e) => e.metric === 'font' && e.reason?.toLowerCase().includes(`«${family.toLowerCase()}»`));
+
 /** The texts of a node whose style differs on the screen beyond the tolerances (only texts the screen shows). */
 function typography(anchor: string, texts: Text[], styles: (Styled | null)[], findings: Finding[]) {
   const tol = t.typography;
   const off: string[] = [];
   // A text drawn in several elements, or changed, matches none: it is not measured, and the report says so.
   const unmatched = texts.filter((_, i) => !styles[i]).map((text) => text.text.slice(0, 60));
-  const differences = (run: Run, s: Styled) => {
+  // Another font in its place (declared): the same size draws other letters, so what counts is the room the text takes.
+  const widthOff = (text: Text, s: Styled) =>
+    text.box && text.size && text.box.h < text.size * 2 && s.lines === 1 && !text.runs && s.width > text.box.w * 1.15 + 4 ? [`width ${px(text.box.w)} → ${px(s.width)} (the font that replaces «${text.family}» is wider: a smaller size)`] : [];
+  const differences = (run: Run, s: Styled, replaced = false) => {
     const wrong: string[] = [];
-    if (run.size !== null && Math.abs(s.size - run.size) > Math.max(tol.size.px, tol.size.ratio * run.size)) wrong.push(`size ${px(run.size)} → ${px(s.size)}`);
-    if (run.weight !== null && Math.abs(s.weight - run.weight) > tol.weight) wrong.push(`weight ${run.weight} → ${s.weight}`);
+    if (!replaced && run.size !== null && Math.abs(s.size - run.size) > Math.max(tol.size.px, tol.size.ratio * run.size)) wrong.push(`size ${px(run.size)} → ${px(s.size)}`);
+    if (!replaced && run.weight !== null && Math.abs(s.weight - run.weight) > tol.weight) wrong.push(`weight ${run.weight} → ${s.weight}`);
     if (run.color !== null && !s.disabled && colorDistance(run.color, s.color) > tol.color) wrong.push(`color ${run.color} → ${s.color}`);
     return wrong;
   };
   texts.forEach((text, i) => {
     const s = styles[i];
     if (!s) return;
+    const replaced = Boolean(text.family && isReplaced(text.family));
+    // In several elements: each style of the frame is drawn by one of them.
+    if (s.parts) {
+      const missing = (text.runs ?? [text]).map((run) => s.parts!.map((part) => differences(run, part, replaced)).sort((a, b) => a.length - b.length)[0] ?? []).find((wrong) => wrong.length);
+      if (missing) off.push(`«${text.text.slice(0, 40)}» ${missing.join(', ')}`);
+      return;
+    }
     // A text in several styles: the element that holds it shows one of them (the rest are its inline children).
-    if (text.runs?.some((run) => differences(run, s).length === 0)) return;
-    const wrong = differences(text, s);
+    if (text.runs?.some((run) => differences(run, s, replaced).length === 0)) return;
+    const wrong = [...differences(text, s, replaced), ...(replaced ? widthOff(text, s) : [])];
     if (wrong.length) off.push(`«${text.text.slice(0, 40)}» ${wrong.join(', ')}`);
   });
   if (off.length) findings.push({ anchor, metric: 'typography', expected: 'the size, weight and color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
@@ -714,6 +767,22 @@ function fontsOf(entry: Entry) {
   return [...new Set(familiesOf(entry))].filter((family) => !SYSTEM.test(family) && !before.has(family));
 }
 
+/** The weights the frame draws a family in and no @font-face of the app has: the browser draws the nearest one instead. */
+async function weightsOut(page: Page, entry: Entry): Promise<{ family: string; weight: number; has: string }[]> {
+  const before = new Set(plan.pages.slice(0, plan.pages.findIndex((p) => p.id === entry.id)).flatMap((p) => Object.entries(p.fontWeights ?? {}).flatMap(([family, weights]) => weights.map((w) => `${family} ${w}`))));
+  const wanted = Object.entries(entry.fontWeights ?? {}).filter(([family]) => !SYSTEM.test(family) && !isReplaced(family)).flatMap(([family, weights]) => weights.filter((w) => !before.has(`${family} ${w}`)).map((weight) => ({ family, weight })));
+  return page.evaluate((list) => {
+    const plain = (name: string) => name.replace(/["']/g, '').trim().toLowerCase();
+    const named: Record<string, string> = { normal: '400', bold: '700' };
+    return list.flatMap(({ family, weight }) => {
+      const faces = Array.from(document.fonts).filter((face) => plain(face.family) === plain(family)).map((face) => face.weight.split(' ').map((w) => Number(named[w] ?? w)));
+      // Without the family at all, the finding is another one. Figma names odd weights (410): the nearest hundred.
+      if (!faces.length || faces.some((range) => Math.min(...range) <= weight + 50 && Math.max(...range) >= weight - 50)) return [];
+      return [{ family, weight, has: [...new Set(faces.map((range) => range.join('-')))].join(', ') }];
+    });
+  }, wanted);
+}
+
 /** The families declared with files of another one: the name of the file does not say the family's. */
 async function substitutes(page: Page, families: string[]): Promise<{ family: string; file: string }[]> {
   return page.evaluate((wanted) => {
@@ -818,7 +887,10 @@ test.describe('design-fidelity', () => {
       if (Math.abs(shot.height - entry.height!) / entry.height! > t.height) findings.push({ anchor: 'page', metric: 'height', expected: px(entry.height!), actual: px(shot.height) });
       const pageScore = similarity(frame, shot);
       if (pageScore < t.pageSimilarity) findings.push({ anchor: 'page', metric: 'similarity', expected: `≥ ${t.pageSimilarity}`, actual: pageScore.toFixed(2) });
-      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)) });
+      // The texts of the frame that belong to no node of its own (a section without one).
+      const loose = entry.texts ?? [];
+      const types = loose.length ? { typography: typography('page', loose, (await measure(page, 'body', loose)).styles, findings) } : {};
+      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)), ...types });
       await checkAnchors(page, entry.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix: at, findings, report });
       conclude(entry, at, dir, findings, report);
     });
@@ -1087,6 +1159,7 @@ test.describe('design-fidelity', () => {
               return families.filter((family) => !loaded.has(plain(family)));
             }, fontsOf(entry));
             for (const family of missing) findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» of the frame loaded`, actual: 'no @font-face of the app loads it' });
+            for (const { family, weight, has } of await weightsOut(page, entry)) findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» loaded in weight ${weight}, as the frame draws it`, actual: `only ${has}: load the file of that weight` });
             for (const { family, file } of await substitutes(page, fontsOf(entry))) {
               findings.push({ anchor: 'page', metric: 'font', expected: `the font «${family}» of the frame loaded`, actual: `its @font-face loads ${file}: another family under its name (declare the substitution as an exception that names «${family}») or a file that is not named after it (rename it)` });
             }
@@ -1108,9 +1181,7 @@ test.describe('design-fidelity', () => {
           }
           fs.mkdirSync(dir, { recursive: true });
           await page.screenshot({ path: path.join(dir, `overflow-${width}.png`), fullPage: true, animations: 'disabled' });
-          for (const menu of await menusOut(page)) {
-            findings.push({ anchor: menu.anchor, metric: 'overflow', expected: `the menu «${menu.label}» inside the window at ${width}px`, actual: `from ${menu.left}px to ${menu.right}px` });
-          }
+          for (const { anchor, expected, actual } of await menusOut(page)) findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
           if (width === t.widths[0]) for (const { anchor, text, actual } of await unmarked(page)) findings.push({ anchor, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
           // Its modals too: the page is measured with each one open.
           for (const state of entry.states) {

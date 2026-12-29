@@ -31,9 +31,11 @@ the files**: for a family of Google Fonts, `curl` its CSS (`https://fonts.google
 browser user agent) and download the `woff2` it names; for another open one, from its own site. Only when it is not free, or the
 download fails, use the nearest free family
 **under its own name** (its `@font-face` and the token that uses it; never the frame's name on another family's file) and declare a
-`font` exception for the page the gate names, whose reason names the frame's family and says what you tried. Do not import
+`font` exception for the page the gate names, whose reason names the frame's family and what you
+really tried: the addresses you requested and what they answered, never a search you did not make. With that exception the gate compares the **width** of
+each text instead of its size and weight: give the substitute the size at which its texts are as wide as the frame's. Do not import
 it from a CDN (`@import url("https://fonts.googleapis.com/…")`): the app, its acceptance and the fidelity gate
-must look the same without network. Load only the weights the design uses, and every weight the shared
+must look the same without network. Load every weight the design uses (the gate names the missing ones), and every weight the shared
 components use (`font-semibold` is 600).
 
 ## In components

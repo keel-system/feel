@@ -238,7 +238,7 @@ test('fidelityFiles: una sección citada con un nodo de instancia (I…%3B…) s
 });
 
 test('runner: recorta el render al nodo (Figma exporta su sombra) y mide un diálogo sin hueco de barra de scroll', async () => {
-  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
   // Cada render se lee con el tamaño de su nodo: página, modal y sección de pestaña.
   assert.match(runner, /readPng\(entry\.frame!, \{ w: entry\.width, h: entry\.height \}\)/);
   assert.match(runner, /readPng\(state\.frame, node\)/);
@@ -368,6 +368,24 @@ test('F42: el plan lleva las familias de cada frame, si lo guardado las trae', (
   assert.deepEqual(plan().pages.find((p) => p.id === 'catalog/product-list').fonts, ['Blanch', 'Ubuntu']);
   model.designFrames = { nodes: new Map([[key, { ...node, texts: [{ text: 'Hola' }] }]]) };
   assert.equal(plan().pages.find((p) => p.id === 'catalog/product-list').fonts, undefined);
+});
+
+test('F79, F80: el plan lleva los pesos de cada familia y los textos del frame que no son de ninguna pieza', () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const text = (label, weight, x) => ({ text: label, family: 'Ubuntu', size: 16, weight, lineHeight: 20, color: '#000000', box: { x, y: 850, w: 80, h: 20 } });
+  const ref = parseFigmaUrl(model.page('catalog/product-list').spec.reference.figma);
+  const node = { box: { x: 0, y: 0, w: 1440, h: 900 }, png: Buffer.from('x'), images: 0, texts: [text('Suelto', 700, 20), text('Otro', 500, 200)] };
+  model.designFrames = { nodes: new Map([[`${ref.fileKey}/${ref.nodeId}`, node]]) };
+  const files = fidelityFiles(model, { screens: screensPlan(model) });
+  const page = JSON.parse(files.find((f) => f.path === 'accept/design-fidelity.gen.json').content).pages.find((p) => p.id === 'catalog/product-list');
+  assert.deepEqual(page.fontWeights.Ubuntu, [500, 700]);
+  assert.deepEqual(page.texts.map((t) => t.text), ['Suelto', 'Otro']);
+});
+
+test('runner: el sustituto se mide por su ancho, las acciones de una tabla a la vista y un campo abierto con sitio (F78, F82, F83)', () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  for (const piece of ['isReplaced', 'widthOff', 'weightsOut', 'in view without scrolling its table', 'to type in the field']) assert.ok(runner.includes(piece), piece);
 });
 
 test('F54: las métricas que emite la puerta son las que el plan admite en una excepción', () => {

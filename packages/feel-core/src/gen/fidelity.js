@@ -140,10 +140,18 @@ function headersOf(model, page) {
   return headers.length ? { headers } : {};
 }
 
-/** Las familias que dibuja un frame, tengan o no nodo propio sus secciones; nada si lo guardado no las trae. */
+/** Las familias que dibuja un frame, tengan o no nodo propio sus secciones, y con qué pesos; nada si lo guardado no las trae. */
 function fontsOf(frame) {
   const fonts = [...new Set((frame?.texts ?? []).flatMap((text) => text.family ?? []))].sort();
-  return fonts.length ? { fonts } : {};
+  if (!fonts.length) return {};
+  const weightsOf = (family) => [...new Set(frame.texts.filter((text) => text.family === family).flatMap((text) => text.weight ?? []))].sort((a, b) => a - b);
+  return { fonts, fontWeights: Object.fromEntries(fonts.map((family) => [family, weightsOf(family)])) };
+}
+
+/** Los textos del frame que no caen en ninguna de sus anclas: los de una sección sin nodo propio también se miden. */
+function looseTexts(frame, anchors) {
+  const texts = (frame?.texts ?? []).filter((text) => text.box && !anchors.some((anchor) => holds(anchor.box, text.box)));
+  return texts.length ? { texts } : {};
 }
 
 /** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */
@@ -271,6 +279,7 @@ export function fidelityFiles(model, { header = '', screens = [], served = null 
           width: Math.round(node.box.w),
           height: Math.round(node.box.h),
           anchors: fidelityAnchors(model, page, urlOf),
+          ...looseTexts(node, fidelityAnchors(model, page, urlOf)),
           states: pageStates(model, page, screens, files, { urlOf, suffix, width })
         };
       })
@@ -296,6 +305,7 @@ export function fidelityFiles(model, { header = '', screens = [], served = null 
       ...fontsOf(frame),
       ...headersOf(model, page),
       anchors: fidelityAnchors(model, page),
+      ...(file ? looseTexts(frame, fidelityAnchors(model, page)) : {}),
       states: pageStates(model, page, screens, files),
       ...variantsOf(page)
     };
