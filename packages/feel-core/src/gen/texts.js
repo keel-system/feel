@@ -138,12 +138,12 @@ export function pageTexts(name, spec) {
   return out;
 }
 
-/** Los textos de las acciones de los layouts, por layout y región; null si ninguno las tiene. */
+/** Los textos de los layouts, por layout y región: los de sus acciones y los sueltos; null si ninguno los tiene. */
 function layoutTexts(layouts) {
   const out = {};
   for (const layout of layouts ?? []) {
-    const regions = (layout.data?.regions ?? []).filter((r) => r?.id && r.type !== 'outlet' && r.actions?.length);
-    if (regions.length) out[layout.name] = Object.fromEntries(regions.map((r) => [r.id, { actions: actionTexts(r.actions) }]));
+    const regions = (layout.data?.regions ?? []).filter((r) => r?.id && r.type !== 'outlet' && (r.actions?.length || r.texts));
+    if (regions.length) out[layout.name] = Object.fromEntries(regions.map((r) => [r.id, { ...(r.actions?.length ? { actions: actionTexts(r.actions) } : {}), ...(r.texts ? { texts: { ...r.texts } } : {}) }]));
   }
   return Object.keys(out).length ? out : null;
 }

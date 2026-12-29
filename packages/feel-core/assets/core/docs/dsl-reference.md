@@ -363,6 +363,17 @@ lo prueba a 390 px, y la puerta de fidelidad falla si una cabecera crece en vez 
 Un destino que aún no está diseñado se declara `kind: custom` con `disabled: true`: se ve deshabilitado, no como un enlace
 que no hace nada.
 
+**Los textos sueltos de una región** (DSL 0.3) van en `texts`, cada uno con su id, como en una sección: el copyright de un pie, un
+horario, el nombre accesible de una imagen. Se traducen con los demás, y `feel:check` avisa si el layout no los enseña.
+
+```yaml
+- id: footer
+  type: footer
+  texts:
+    copyright: Mi tienda © Todos los derechos reservados
+    payments: "Medios de pago: Webpay Plus y PayPal"   # el alt de la tira de logos
+```
+
 **Qué layout usa una página**: el suyo (`layout` de la página, o `none`), si no el de su módulo (`layout` de
 `module.feel.yaml`), si no el de la app (`routing.layout`). El nombre se busca primero entre los layouts del
 módulo (`modules/<m>/layouts/`) y después entre los de la app (`layouts/`). `feel describe` muestra el layout
@@ -1067,6 +1078,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-OUTLET` | error | Un layout no tiene exactamente una región `outlet`. |
 | `CHK-LAYOUT-ONLY` | error | DSL 0.3: `kind: search`, `menu` o `total` fuera de las acciones de una región de un layout. |
 | `CHK-LAYOUT-MENU` | error | DSL 0.3: un `menu` en una acción que no es `navigate`, o que cita algo que no es otra acción `navigate` o `link` de su región. |
+| `CHK-LAYOUT-TEXTS` | error | DSL 0.3: `texts` en una región que llena la app (`outlet` o los avisos). |
 | `CHK-LAYOUT-COLLAPSE` | error | DSL 0.3: un `collapse` que nada abre, que cita una acción o una región que no valen, o un `open` de un layout hacia algo que no es una región suya. |
 | `CHK-LAYOUT-NARROW` | aviso | DSL 0.3: una cabecera con más de cuatro entradas sueltas que no dice cómo se pliega en un móvil. |
 | `CHK-LAYOUT-SEARCH` | error | DSL 0.3: la página de destino de un `kind: search` no lee ese parámetro de su dirección. |

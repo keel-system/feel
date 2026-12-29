@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { coversNavigation, hasLogic, layoutPage, layoutsWithActions, menuDismissal, menuItems, narrowOnly, onlyLinks, panelClasses, usesConditions, usesListChanges, usesTracking, wideOnly } from '../src/gen/code/index.js';
 import { appTexts } from '../src/gen/index.js';
+import { structurePlan } from '../src/gen/structure.js';
 
 const region = (id, actions, type = 'header') => ({ id, type, actions });
 const layout = (regions, scope = 'app') => ({ name: 'main', scope, regions });
@@ -29,6 +30,7 @@ test('lo que solo tiene sentido en una página queda por resolver, con lo que de
 test('una región de solo enlaces no necesita el navegador; un contador, una condición o un cambio, sí', () => {
   const link = { label: 'Inicio', kind: 'navigate', to: 'public/home' };
   assert.equal(onlyLinks({ actions: [link, { label: 'Web', kind: 'link', to: 'https://x.y' }] }), true);
+  assert.equal(onlyLinks({ texts: { copyright: '©' } }), true, 'solo textos');
   for (const more of [{ badge: 'state.cart.items.length' }, { visible: { when: 'session.id', empty: false } }, { kind: 'custom' }, { track: 'home' }]) assert.equal(onlyLinks({ actions: [{ ...link, ...more }] }), false, JSON.stringify(more));
 });
 
@@ -39,6 +41,16 @@ test('lo que usa un layout cuenta para la app: condiciones, listas y eventos', (
   assert.equal(usesTracking(model({ kind: 'custom', track: 'menu_open' })), true);
   assert.equal(usesConditions(model({ kind: 'custom' })), false);
   assert.equal(layoutsWithActions({ ...model({ kind: 'custom' }) }).length, 0, 'un layout que ninguna página usa no se genera');
+});
+
+test('D23: una región que solo declara textos tiene lógica, los lleva al árbol que se traduce y feel:check sabe que hay que enseñarlos', () => {
+  const footer = { id: 'footer', type: 'footer', texts: { copyright: 'Mi tienda ©' } };
+  const own = layout([footer]);
+  assert.deepEqual(layoutPage(own).spec.sections.map((s) => [s.id, s.actions, s.texts]), [['footer', [], footer.texts]]);
+  const texts = appTexts({ name: 'x', manifest: { data: {} }, layouts: [{ name: 'main', data: { regions: [footer, { id: 'content', type: 'outlet' }] } }], modules: [] });
+  assert.deepEqual(texts.app.layouts, { main: { footer: { texts: { copyright: 'Mi tienda ©' } } } });
+  const plan = structurePlan({ modules: [], pages: [], layouts: [own] }, new Map([['l', '']]), { layoutFile: () => 'l', pagePlan: null });
+  assert.deepEqual(plan.layouts[0].texts, { footer: ['copyright'] });
 });
 
 test('los textos de las acciones de los layouts están en el árbol que se traduce', () => {

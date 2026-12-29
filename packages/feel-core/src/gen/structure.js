@@ -18,7 +18,7 @@ export function structurePlan(model, content, { layoutFile, pagePlan }) {
     modules: model.modules.map((m) => m.name),
     layouts: model.layouts
       .filter((l) => content.has(layoutFile(l)))
-      .map((l) => ({ id: `${l.scope}/${l.name}`, file: layoutFile(l), regions: l.regions.map((r) => r.id) })),
+      .map((l) => ({ id: `${l.scope}/${l.name}`, file: layoutFile(l), regions: l.regions.map((r) => r.id), ...(l.regions.some((r) => r.texts) ? { texts: Object.fromEntries(l.regions.filter((r) => r.texts).map((r) => [r.id, Object.keys(r.texts)])) } : {}) })),
     pages: model.pages.map((page) => {
       const { view, sections } = pagePlan(page, content);
       const ids = new Map();

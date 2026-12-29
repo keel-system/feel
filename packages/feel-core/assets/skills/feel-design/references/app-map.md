@@ -76,7 +76,8 @@ dónde estaba.
   - el más usado de la app → `routing.layout`; el de un módulo, `layout` de su `module.feel.yaml`.
 - **La cabecera y el pie se declaran, no se describen:** sus enlaces, submenús (`menu`), buscador (`kind: search`), contador (`badge`)
   e importe (`total`) son `actions` de su región. En `notes` cada generación los resolvería a su manera. Un enlace dibujado sin
-  destino conocido se pregunta; mientras no lo tenga, `kind: custom` con `disabled: true`.
+  destino conocido se pregunta; mientras no lo tenga, `kind: custom` con `disabled: true`. Lo que no es una acción (el copyright, el
+  `alt` de una tira de logos) va en `texts` de la región.
 - **En un móvil la cabecera se pliega, y se declara:** `collapse` en su región (desde qué ancho, qué queda a la vista, en qué panel) y
   una acción `kind: open` que lo abre. Si el diseño no dibuja la versión móvil, pregúntalo: sin declararlo, `feel validate` avisa
   (`CHK-LAYOUT-NARROW`) y cada generación lo resolvería a su manera.

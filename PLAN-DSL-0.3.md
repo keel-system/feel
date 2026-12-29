@@ -83,6 +83,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D20 — la cabecera se declara | hecho (2026-12-27) | En las acciones de una región de un layout: `menu` (submenú fijo o de una lectura), `kind: search` y `total` (suma de una lista del estado). En React, Angular y Astro, con `CHK-LAYOUT-*` y una aceptación propia por layout (`accept/layouts/`). La sonda `contract-edge` los usa |
 | D21 — lo que se pliega y lo que no se dibuja | hecho (2026-12-28) | `collapse` y `kind: open` hacia una región en un layout; `rowLink: { modal, params }`, `item.titleHidden` y `labelHidden` en una página. En React, Angular y Astro, con `CHK-LAYOUT-COLLAPSE`, `CHK-LAYOUT-NARROW` y `CHK-ITEM-NAME`. Sondas: `live-edge` y `contract-edge` |
 | D22 — un dato suelto con formato | hecho (2026-12-29) | `item.meta: [stock, { field: price, format: currency }]`, con los formatos de una columna (F77). En los cuatro generadores, con `CHK-DSL-VERSION`. Sonda: `forms-edge` |
+| D23 — los textos sueltos de una región | hecho (2026-12-29) | `texts` en una región de un layout, como en una sección: el copyright de un pie, el `alt` de una tira de logos. En React, Angular y Astro, con su traducción, `CHK-LAYOUT-TEXTS` y `spec-texts` de `feel:check`. En Expo no se dibujan, como el resto de la región. Sonda: `live-edge` |
 | Ajustes de `tienda` | hecho (2026-12-26) | `pagination.total` en la lógica generada (y en los mocks), la regla `spec-texts` de `feel:check`, y las regiones del layout medidas en el frame de cada página. En una copia de `tienda`: fidelidad 16 de 16 (4 páginas fallaban en falso), el pie de 0,57–0,74 a 0,98–0,99, y añadir una unidad a una línea de 3 deja 4 |
 
 ## Decisiones tomadas durante la implementación
@@ -140,6 +141,13 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **En Expo se respeta la transición de cada plataforma,** unida al gesto de volver: `fade` y `slide` de la app no la cambian;
   `none` la quita y una página puede pedir `fade` o `none`. `enter` y `shared` de una sección aún no se generan. Sin probar en
   un dispositivo.
+
+### D23
+
+- **Nace de dos corridas de `tienda`** (React y Angular): el pie estaba en prosa y el agente escribió su copyright a mano en los dos.
+- **Misma forma que `texts` de una sección,** así que el catálogo, la traducción y `feel:check` son los mismos. La vista sembrada los
+  pinta en un párrafo; uno que sea un nombre accesible lo coloca el agente en su imagen.
+- **No en `outlet` ni en los avisos:** esas regiones las llena la app.
 
 ### D21
 

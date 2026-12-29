@@ -1,10 +1,10 @@
-// Las acciones de las regiones de un layout (`regions[].actions`). Por cada layout que las declara:
+// Las acciones y los textos sueltos de las regiones de un layout (`regions[].actions`, `regions[].texts`). Por cada layout que las declara:
 //   - use-<layout>-layout.gen.ts (generado): un hook por región, con los textos, el destino, el efecto y el contador de cada
 //     acción. Es la misma lógica que la de las acciones de una sección (feel-core, gen/code/layout.js).
 //   - <layout>-layout-actions.tsx (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
 
 import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
-import { Imports, foldedActions, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale, narrowOnly, panelClasses, panelDismissal, wideOnly } from '@feel-system/feel-core/gen/code';
+import { Imports, foldedActions, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale, narrowOnly, panelClasses, panelDismissal, regionSpeaks, wideOnly } from '@feel-system/feel-core/gen/code';
 import { I18N_FILE } from './i18n.js';
 import { hookName } from './logic.js';
 import { actionsJsx } from './pages.js';
@@ -63,7 +63,8 @@ function layoutActionsView(model, layout, page, hooks, { platform, generator, wr
               : box(`id="${region.id}-panel" popover="auto" className="${panelClasses(fold.below)}"`, paint(region, fold.folded, '      ')),
             fold.after.length ? paint(region, fold.after, '    ') : null
           ]
-        : [paint(region, null, '    ')])
+        : [paint(region, null, '    ')]),
+      ...Object.keys(region.texts ?? {}).map((key) => `      <p>{${camelCase(region.id)}.text.texts.${key}}</p>`)
     ].filter(Boolean);
     guests.forEach(({ other }) => imports.add(layoutHookFile(layout), hookName(other)));
     const code = `() {
@@ -74,7 +75,7 @@ ${parts.join('\n')}
     </div>
   );
 }`;
-    return `/** The actions of region "${region.id}". */\n${wrap ? wrap(name, code, imports) : `export function ${name}${code}`}`;
+    return `/** The ${[region.actions.length ? 'actions' : null, region.texts ? 'texts' : null].filter(Boolean).join(' and ')} of region "${region.id}". */\n${wrap ? wrap(name, code, imports) : `export function ${name}${code}`}`;
   });
   return seed(
     file,
@@ -101,6 +102,6 @@ export function layoutActionFiles(model, { platform = WEB, generator = 'feel-rea
 
 /** El componente de las acciones de una región de un layout (`{ name, file }`), o null si no declara ninguna. */
 export function regionActions(layout, region) {
-  if (region.type === 'outlet' || !region.actions?.length) return null;
+  if (!regionSpeaks(region)) return null;
   return { name: regionActionsName(region), file: layoutActionsFile(layout) };
 }

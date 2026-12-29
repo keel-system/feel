@@ -43,7 +43,14 @@
               "into": { "$ref": "./common.schema.json#/definitions/name", "description": "Otra región del layout, abierta como panel, donde se ve lo plegado. Sin ella, la región tiene su propio panel." }
             }
           },
-          "actions": { "type": "array", "items": { "$ref": "./common.schema.json#/definitions/action" } }
+          "actions": { "type": "array", "items": { "$ref": "./common.schema.json#/definitions/action" } },
+          "texts": {
+            "type": "object",
+            "description": "DSL 0.3: textos sueltos de la región que no son de ninguna acción (el copyright de un pie, un horario, el nombre accesible de una imagen), cada uno con su id. Van al catálogo de textos y se traducen como los demás.",
+            "minProperties": 1,
+            "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9]*$" },
+            "additionalProperties": { "type": "string", "minLength": 1 }
+          }
         }
       }
     }

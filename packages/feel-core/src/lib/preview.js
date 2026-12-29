@@ -429,7 +429,7 @@ function renderSchematic(ctx) {
   const layoutName = ctx.layoutDoc?.name ?? '';
   const region = (r) => `<div class="fp-m fp-l-layout fp-m-${esc(r.type)}" data-node="L:${esc(r.id)}">
     <span>LAYOUT ${esc(layoutName)} · ${esc(r.id)}</span>
-    <div class="fp-m-body"><div>${esc(r.type)}${r.component ? ` · <code>${esc(r.component)}</code>` : ''}${r.source === 'navigation' ? ' · navegación de los módulos' : ''}${r.collapse ? ` · ${esc(collapseText(r.collapse))}` : ''}</div>${r.description ? `<p>${esc(r.description)}</p>` : ''}${(r.actions ?? []).length ? `<div class="fp-chips">${r.actions.map((a, i) => renderCta(a.kind === 'open' ? { ...a, panel: true } : a, `R:${r.id}:${i}`)).join('')}</div>` : ''}</div>
+    <div class="fp-m-body"><div>${esc(r.type)}${r.component ? ` · <code>${esc(r.component)}</code>` : ''}${r.source === 'navigation' ? ' · navegación de los módulos' : ''}${r.collapse ? ` · ${esc(collapseText(r.collapse))}` : ''}</div>${r.description ? `<p>${esc(r.description)}</p>` : ''}${(r.actions ?? []).length ? `<div class="fp-chips">${r.actions.map((a, i) => renderCta(a.kind === 'open' ? { ...a, panel: true } : a, `R:${r.id}:${i}`)).join('')}</div>` : ''}${Object.values(r.texts ?? {}).map((text) => `<p>«${esc(text)}»</p>`).join('')}</div>
   </div>`;
   const page = `<div class="fp-m fp-l-page" data-node="P"><span>PÁGINA ${esc(ctx.page)}</span>
     <div class="fp-m-stack">${(ctx.data.sections ?? []).map((s) => schematicSection(s, ctx)).join('')}</div></div>`;

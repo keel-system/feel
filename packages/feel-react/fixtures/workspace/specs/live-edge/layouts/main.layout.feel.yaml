@@ -36,3 +36,7 @@ regions:
       below: 1024
   - id: content
     type: outlet
+  - id: footer
+    type: footer
+    texts:
+      copyright: Mesa de ayuda © Todos los derechos reservados

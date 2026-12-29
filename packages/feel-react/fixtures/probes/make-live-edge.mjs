@@ -76,7 +76,9 @@ edit('layouts/main.layout.feel.yaml', (l) => {
     },
     { id: 'extras', type: 'custom', actions: [{ id: 'queue', label: 'Volver a la cola', kind: 'navigate', to: 'desk/tickets' }] },
     { id: 'navigation', type: 'sidebar', component: 'menu', source: 'navigation', collapse: { below: 1024 } },
-    { id: 'content', type: 'outlet' }
+    { id: 'content', type: 'outlet' },
+    // Una región que solo declara textos (D23).
+    { id: 'footer', type: 'footer', texts: { copyright: 'Mesa de ayuda © Todos los derechos reservados' } }
   ];
 });
 edit('modules/desk/module.feel.yaml', (m) => {

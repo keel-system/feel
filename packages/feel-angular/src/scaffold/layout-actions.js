@@ -1,10 +1,10 @@
-// Las acciones de las regiones de un layout (`regions[].actions`). Por cada layout que las declara:
+// Las acciones y los textos sueltos de las regiones de un layout (`regions[].actions`, `regions[].texts`). Por cada layout que las declara:
 //   - <layout>-layout.logic.gen.ts (generado): una función por región, con los textos, el destino, el efecto y el contador de
 //     cada acción. Es la misma lógica que la de las acciones de una sección (feel-core, gen/code/layout.js).
 //   - <layout>-layout-actions.ts (sembrado, del agente): un componente por región que las pinta; el layout lo coloca.
 
 import { camelCase, kebabCase, pascalCase } from '@feel-system/feel-core/gen';
-import { Imports, foldedActions, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale, narrowOnly, panelClasses, panelDismissal, wideOnly } from '@feel-system/feel-core/gen/code';
+import { Imports, foldedActions, hooksInfo, layoutLogic, layoutsWithActions, menuDismissal, multiLocale, narrowOnly, panelClasses, panelDismissal, regionSpeaks, wideOnly } from '@feel-system/feel-core/gen/code';
 import { I18N_FILE } from './i18n.js';
 import { logicName } from './logic.js';
 import { actionsSlot, view } from './pages.js';
@@ -18,7 +18,7 @@ const layoutActionsFile = (layout) => `${layoutDir(layout)}/${layout.name}-layou
 
 /** El componente de las acciones de una región de un layout (`{ name, selector, file }`), o null si no declara ninguna. */
 export function regionActions(layout, region) {
-  if (region.type === 'outlet' || !region.actions?.length) return null;
+  if (!regionSpeaks(region)) return null;
   const scope = layout.scope === 'app' ? '' : `${layout.scope}-`;
   return { name: `${pascalCase(region.id)}Actions`, selector: `app-${scope}${layout.name}-${kebabCase(region.id)}-actions`, file: layoutActionsFile(layout) };
 }
@@ -46,7 +46,7 @@ export function layoutActionFiles(model) {
     const components = page.spec.sections.map((region) => {
       v.imports.add(file, logicName(region));
       v.used.clear();
-      const paint = (of, only) => actionsSlot(ctx, v, of, 'actions', { info: infoOf.get(of), only }).split('\n').slice(1, -1);
+      const paint = (of, only) => !of.actions.length ? [] : actionsSlot(ctx, v, of, 'actions', { info: infoOf.get(of), only }).split('\n').slice(1, -1);
       const fold = foldedActions(model, layout, region);
       // Lo que otra región pliega en esta (collapse.into): solo se ve en estrecho, con la lógica de la suya.
       const guests = page.spec.sections.flatMap((other) => {
@@ -65,12 +65,13 @@ export function layoutActionFiles(model) {
                 : box(`id="${region.id}-panel" popover="auto" class="${panelClasses(fold.below)}"`, paint(region, fold.folded))),
               ...paint(region, fold.after)
             ]
-          : paint(region, null))
+          : paint(region, null)),
+        ...Object.keys(region.texts ?? {}).map((key) => `  <p>{{ section.text.texts.${key} }}</p>`)
       ];
       guests.forEach(({ other }) => v.imports.add(file, logicName(other)));
       const { name, selector } = regionActions(layout, region);
       return component({
-        doc: `/** The actions of region "${region.id}". */\n`,
+        doc: `/** The ${[region.actions.length ? 'actions' : null, region.texts ? 'texts' : null].filter(Boolean).join(' and ')} of region "${region.id}". */\n`,
         selector,
         imports: [...v.used],
         template: ['    @let section = logic.view();', '    <div class="flex flex-wrap items-center gap-2">', ...buttons.map((l) => `    ${l}`), '    </div>'].join('\n'),

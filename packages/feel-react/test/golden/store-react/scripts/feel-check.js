@@ -323,6 +323,7 @@ if (exists(STRUCTURE)) {
     fail('structure', id, `${what} is missing: the plan puts it in ${file}.`);
     return null;
   };
+  const unreadIn = (code, keys) => keys.filter((key) => !new RegExp(`\\b${key}\\b`).test(code) && !/\b(?:keys|values|entries)\([^)]*\btexts\b/.test(code));
   const anchored = (code, kind, value) => code.includes(`data-feel-${kind}="${value}"`);
   for (const layout of plan.layouts) {
     const code = inPlan(layout.file, `layout ${layout.id}`, 'its view');
@@ -331,6 +332,10 @@ if (exists(STRUCTURE)) {
     for (const id of layout.regions) {
       if (!anchored(code, 'region', id)) fail('structure', layout.file, `region "${id}" of the plan has no element with data-feel-region="${id}".`);
     }
+    for (const [id, keys] of Object.entries(layout.texts ?? {})) {
+      const unread = unreadIn(code, keys);
+      if (unread.length) unshown.push({ file: layout.file, section: id, keys: unread });
+    }
   }
   for (const page of plan.pages) {
     const code = inPlan(page.view, `page ${page.id}`, 'its view');
@@ -338,7 +343,7 @@ if (exists(STRUCTURE)) {
     for (const section of page.sections) {
       if (!anchored(code, 'section', section.id)) fail('structure', page.view, `section "${section.id}" of the plan (${section.where}) has no element with data-feel-section="${section.id}".`);
       if (section.hook && !new RegExp(`\\b${section.hook}\\b`).test(code)) fail('structure', page.view, `section "${section.id}" does not use its hook ${section.hook}: its data and actions are generated there.`);
-      const unread = (section.texts ?? []).filter((key) => !new RegExp(`\\b${key}\\b`).test(code) && !/\b(?:keys|values|entries)\([^)]*\btexts\b/.test(code));
+      const unread = unreadIn(code, section.texts ?? []);
       if (unread.length) unshown.push({ file: page.view, section: section.id, keys: unread });
       if (section.file && !known.has(section.file)) fail('structure', `page ${page.id}`, `the component of section "${section.id}" is missing: the plan puts it in ${section.file}.`);
     }

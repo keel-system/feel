@@ -786,6 +786,10 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         }
       }
       checkCollapse(region, layout);
+      if (region.texts) {
+        if (region.type === 'outlet' || region.source === 'notifications') add('errors', 'CHK-LAYOUT-TEXTS', layout.file, `regions.${region.id}.texts: esta región la llena la app (${region.type === 'outlet' ? 'la página' : 'los avisos'}) y no enseñaría sus textos: decláralos en otra`);
+        if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', layout.file, `regions.${region.id}: usa texts en una región, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+      }
     }
   }
 

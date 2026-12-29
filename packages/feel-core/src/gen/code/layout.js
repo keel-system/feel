@@ -7,8 +7,10 @@ import { localizedLiteral } from './i18n.js';
 import { codeKeys } from './page.js';
 import { sectionLogic } from './section.js';
 
-/** Las regiones de un layout que declaran acciones. */
-const actionRegions = (layout) => layout.regions.filter((region) => region.type !== 'outlet' && region.actions?.length);
+/** ¿Declara la región algo que pintar: acciones o textos sueltos (DSL 0.3)? */
+export const regionSpeaks = (region) => region.type !== 'outlet' && Boolean(region.actions?.length || region.texts);
+
+const speakingRegions = (layout) => layout.regions.filter(regionSpeaks);
 
 // Un layout no tiene modales, formulario ni datos: lo que pide uno queda como acción por resolver, con lo que decía.
 const OUT_OF_PLACE = new Set(['open', 'submit', 'download']);
@@ -28,9 +30,9 @@ function regionAction(layout, action) {
   return { id: action.id, label, style: action.style, kind: 'custom', description: description ?? `${action.kind} ${action.to ?? action.operation ?? ''} from a layout`.trim() };
 }
 
-/** El layout visto como una página: sus regiones con acciones son secciones; no tiene ruta, parámetros ni modales. */
+/** El layout visto como una página: sus regiones con acciones o textos son secciones; no tiene ruta, parámetros ni modales. */
 export function layoutPage(layout) {
-  const sections = actionRegions(layout).map((region) => ({ id: region.id, type: 'region', description: region.description, reference: region.reference, actions: region.actions.map((action) => regionAction(layout, action)), ...(region.collapse ? { collapse: region.collapse } : {}) }));
+  const sections = speakingRegions(layout).map((region) => ({ id: region.id, type: 'region', description: region.description, reference: region.reference, actions: (region.actions ?? []).map((action) => regionAction(layout, action)), ...(region.texts ? { texts: region.texts } : {}), ...(region.collapse ? { collapse: region.collapse } : {}) }));
   return { id: `${layout.scope}/${layout.name}`, name: `${layout.name}-layout`, module: layout.scope === 'app' ? null : layout.scope, path: '/', routeParams: [], queryParams: [], login: false, layout: null, spec: { sections } };
 }
 
@@ -39,10 +41,10 @@ export const usedLayouts = (model) => {
   return model.layouts.filter((l) => used.has(`${l.scope}/${l.name}`));
 };
 
-/** Los layouts en uso con acciones en sus regiones, como páginas: `{ layout, page }`. */
-export const layoutsWithActions = (model) => usedLayouts(model).filter((l) => actionRegions(l).length).map((layout) => ({ layout, page: layoutPage(layout) }));
+/** Los layouts en uso con acciones o textos en sus regiones, como páginas: `{ layout, page }`. */
+export const layoutsWithActions = (model) => usedLayouts(model).filter((l) => speakingRegions(l).length).map((layout) => ({ layout, page: layoutPage(layout) }));
 
-/** Los textos de las acciones de un layout, por región, en un idioma y con las claves del código. */
+/** Los textos de un layout, por región, en un idioma y con las claves del código. */
 function layoutMessages(layout, page, texts) {
   const own = (layout.scope === 'app' ? texts.app : texts.modules[layout.scope]).layouts[layout.name];
   return Object.fromEntries(page.spec.sections.map((region) => [camelCase(region.id), codeKeys(own[region.id], region)]));
@@ -187,7 +189,7 @@ export function coversNavigation(model, region) {
 
 /** ¿Bastan enlaces para una región? Un submenú no: se cierra con el teclado. Nada en ella responde en el navegador ni depende de él. */
 export const onlyLinks = (region) =>
-  region.actions.every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && !a.total && !a.menu && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));
+  (region.actions ?? []).every((a) => ['navigate', 'link'].includes(a.kind) && !trackOf(a) && !a.badge && !a.total && !a.menu && a.visible === undefined && a.disabled === undefined && !/\bstate\.\w/.test(JSON.stringify(a.params ?? {})));
 
 /** Los atributos del `nav` de una cabecera: un panel por debajo de `collapse.below` (`attr`: cómo se llama la clase en el dialecto). */
 export function navAttrs(nav, region, attr) {
