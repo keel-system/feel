@@ -50,7 +50,7 @@ frame) and the state (`loaded`, `modal «…» open`). Verify them all in one pa
 | `spacing` | the rhythm between and inside sections clearly differs (not a few pixels) |
 | `color` | a different role of color (primary vs neutral, error vs warning, surface vs base) |
 | `typography` | size or weight of a text role clearly differs |
-| `states` | an empty, error, selected or disabled state looks other than the frame shows |
+| `states` | an empty, error or selected state looks other than the frame shows. What the spec marks `disabled` must look disabled and be readable: that difference with a frame that draws it live is right, never a finding |
 | `touch` | a primary action is smaller than a finger (under 44 pt high) or out of reach where the frame puts it in reach |
 
 **Ignore**: text that the spec corrected, provisional mock values ("Name 1") when the contract has no design

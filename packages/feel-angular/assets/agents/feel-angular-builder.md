@@ -47,7 +47,8 @@ variant over changing an existing one; when you must change one, check the other
    `feel-angular figma export <url-with-node-id>… --out public/design [--name <name>]` (it reads `FIGMA_TOKEN`
    from the design workspace's `.env`), or download it from `get_design_context`. Export each picture by itself
    (not a row of photos as one image) and let the command pick the format and scale: svg for vectors, jpg for
-   opaque photos, png only when it needs transparency; `feel:check` warns of images over 400 KB. A
+   opaque photos, png only when it needs transparency; `feel:check` warns of images over 400 KB. An icon of the frame is
+   exported too, never drawn from memory, and a picture is used as it comes: no patch or blur over what it carries. A
    static link whose destination the spec does not declare is drawn **disabled** (a `button disabled`, or a
    `span` with the library's disabled look), never as a live link that does nothing, **and** listed in `designGaps`. Data images (cards, rows) come from the mocks: the contract's
    examples already carry the design's pictures (`/feel-media/…`).
@@ -90,10 +91,12 @@ variant over changing an existing one; when you must change one, check the other
    its spec: tablet, mobile) is measured at each of them against that frame, with the sections, regions and
    modals that have a node at that width (`<page> @<width>` in the gate; an exception for one of them carries its
    `"width"`): build the view from all its frames, not from the desktop one alone. At the widths of
-   `fidelity.widths` (1280, 768 and 390 by default) the gate also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
+   `fidelity.widths` (1280, 1024, 768 and 390 by default, and the one a `collapse` unfolds at) the gate also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
    that wrap, images that shrink), without horizontal scroll or sections out of the window. **The header
    too**: its rows stay inside it (`min-h-*`, never a fixed height, on what wraps; or the entries fold into the menu), no text is drawn
-   over another, a label fits its button with a long value (a cart of $99.990), and what is `disabled` looks disabled. On a phone it takes at most two rows: when the design
+   over another, a label fits its button with a long value (a cart of $99.990), and what is `disabled` looks disabled and can still be read (its ink at half the strength
+   of the ones beside it, menus included), **also when the frame draws it live**: the spec decided it, and the frame is no reason for an
+   exception. What is chosen is told at a glance from what is not (3:1 of contrast: a pale ring or a shadow is not seen). On a phone it takes at most two rows: when the design
    folds it (`collapse`), its panel is seeded and works (`popover`): style it, keep its `id` and its button; when it does not, fold the
    entries the same way, with their submenus, instead of letting them wrap one under another. What you size or place only from `lg:` up
    needs its size and place below it too. It
@@ -145,8 +148,8 @@ variant over changing an existing one; when you must change one, check the other
   it closes with Escape and with a press outside it (a `details.dropdown` already does; anything else, you write it). If the design collapses the
   search box, a `button` with the label of the action shows it. `accept/layouts/` checks both.
 - **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
-  or somebody left a server: stop it by its PID. Never `pkill -f <pattern>`: the pattern is in your own command line, and it kills
-  your shell before the server.
+  or somebody left a server: stop that one, by the PID that listens on its port. Never by its name (`taskkill /IM node.exe`, `Stop-Process -Name`,
+  `pkill`, `killall`): that closes what the person whose computer this is has open, and the other agents' work.
 - Modern Angular only: standalone components, `input()`/`output()`/`model()`, `computed`, `@if`/`@for`, `inject()`, `OnPush`.
   No NgModules, decorators for inputs, `*ngIf`, zone.js, or `effect()` to copy one state into another. Accessible markup (labels, alt, aria for icon buttons).
 - **Every modal opens.** A modal that no `kind: open` action opens and has no `route` is opened by what its

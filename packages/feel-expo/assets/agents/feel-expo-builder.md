@@ -98,8 +98,8 @@ component) and report it in `commonChanges`. Promote to `src/common` only what t
   heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
   not say what it does; then draw it `disabled`, never live and inert.
 - **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
-  or somebody left a server: stop it by its PID. Never `pkill -f <pattern>`: the pattern is in your own command line, and it kills
-  your shell before the server.
+  or somebody left a server: stop that one, by the PID that listens on its port. Never by its name (`taskkill /IM node.exe`, `Stop-Process -Name`,
+  `pkill`, `killall`): that closes what the person whose computer this is has open, and the other agents' work.
 - Never add a package with native code (`npx expo install …`): it needs a new build on every phone. If the design
   needs one, it is a `blockers` entry for the user.
 - No `useMemo`/`useCallback`/`memo` (React Compiler).

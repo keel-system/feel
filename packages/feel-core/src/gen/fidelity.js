@@ -42,7 +42,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     pageSimilarity: 0.45,
     height: 0.25,
     typography: { size: { ratio: 0.15, px: 2 }, weight: 200, color: 0.2 },
-    widths: [1280, 768, 390]
+    widths: [1280, 1024, 768, 390]
   },
   default: {
     geometry: { ratio: 0.1, px: 24 },
@@ -50,7 +50,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     pageSimilarity: 0.55,
     height: 0.15,
     typography: { size: { ratio: 0.1, px: 1 }, weight: 100, color: 0.12 },
-    widths: [1280, 768, 390]
+    widths: [1280, 1024, 768, 390]
   },
   strict: {
     geometry: { ratio: 0.05, px: 12 },
@@ -58,7 +58,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     pageSimilarity: 0.7,
     height: 0.08,
     typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.06 },
-    widths: [1280, 768, 390]
+    widths: [1280, 1024, 768, 390]
   }
 });
 
@@ -137,7 +137,9 @@ const variantUrl = (width) => (reference) => (reference?.variants ?? []).find((v
 function headersOf(model, page) {
   const layout = model.layouts.find((l) => page.layout && l.name === page.layout.name && l.scope === page.layout.scope);
   const headers = (layout?.regions ?? []).filter((r) => r.type === 'header').map((r) => r.id);
-  return headers.length ? { headers } : {};
+  // El ancho justo en que se despliega lo plegado: ahí es donde la cabecera va más justa.
+  const folds = [...new Set((layout?.regions ?? []).flatMap((r) => r.collapse?.below ?? []))].sort((a, b) => b - a);
+  return { ...(layout ? { layout: `${layout.scope}/${layout.name}` } : {}), ...(headers.length ? { headers } : {}), ...(folds.length ? { folds } : {}) };
 }
 
 /** Las familias que dibuja un frame, tengan o no nodo propio sus secciones, y con qué pesos; nada si lo guardado no las trae. */

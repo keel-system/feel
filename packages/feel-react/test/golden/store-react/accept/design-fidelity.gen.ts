@@ -47,7 +47,7 @@ interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: An
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; headers?: string[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -351,11 +351,11 @@ async function collisions(page: Page, within: string | null = null): Promise<{ a
 }
 
 /** The menus of the layout, opened one by one: what each shows stays inside the window, on both sides. */
-async function menusOut(page: Page): Promise<{ anchor: string; expected: string; actual: string }[]> {
+async function menusOut(page: Page, opened: () => Promise<void> = async () => {}): Promise<{ anchor: string; expected: string; actual: string }[]> {
   const found: { anchor: string; expected: string; actual: string }[] = [];
-  const openers = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded="false"]:visible');
+  const openers = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded="false"]:visible, [data-feel-region] button[popovertarget]:not([aria-expanded]):visible');
   for (let i = 0, count = await openers.count(); i < count; i += 1) {
-    const opener = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded]:visible').nth(i);
+    const opener = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded]:visible, [data-feel-region] button[popovertarget]:not([aria-expanded]):visible').nth(i);
     if (!(await opener.isEnabled().catch(() => false))) continue;
     await page.evaluate(() => {
       for (const el of Array.from(document.querySelectorAll('body *'))) if (el.checkVisibility({ visibilityProperty: true })) el.setAttribute('data-feel-shown', el.scrollWidth > el.clientWidth + 1 ? 'cut' : '');
@@ -383,6 +383,7 @@ async function menusOut(page: Page): Promise<{ anchor: string; expected: string;
       return wrong;
     });
     found.push(...out);
+    await opened();
     await page.keyboard.press('Escape');
     await opener.evaluate((el) => {
       if (el.parentElement instanceof HTMLDetailsElement) el.parentElement.open = false;
@@ -393,8 +394,11 @@ async function menusOut(page: Page): Promise<{ anchor: string; expected: string;
   return found;
 }
 
-/** The disabled controls on the screen that look exactly as they would enabled: each is enabled for an instant and compared. */
-async function liveLooking(page: Page): Promise<{ anchor: string; text: string }[]> {
+/**
+ * The disabled controls on the screen that look live: exactly as they would enabled (each is enabled for an instant and compared), or
+ * with the ink and the background of an enabled control beside them. Links count too (`aria-disabled`): they have no disabled look of their own.
+ */
+async function liveLooking(page: Page): Promise<{ anchor: string; region: boolean; text: string }[]> {
   return page.evaluate(() => {
     const still = document.createElement('style');
     still.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
@@ -406,80 +410,147 @@ async function liveLooking(page: Page): Promise<{ anchor: string; text: string }
           return [cs.color, cs.opacity, cs.backgroundColor, cs.filter, cs.textDecorationLine, cs.borderColor].join('|');
         })
         .join('\n');
-    const found = Array.from(document.querySelectorAll<HTMLButtonElement>('button:disabled')).flatMap((control) => {
-      if (control.getClientRects().length === 0 || getComputedStyle(control).visibility === 'hidden') return [];
-      const disabled = look(control);
+    const brush = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const painted = (color: string) => {
+      brush.clearRect(0, 0, 1, 1);
+      brush.fillStyle = color;
+      brush.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = Array.from(brush.getImageData(0, 0, 1, 1).data) as [number, number, number, number];
+      return [r, g, b, a];
+    };
+    const opacityOf = (from: Element) => {
+      let opacity = 1;
+      for (let up: Element | null = from; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity);
+      return opacity;
+    };
+    // What a person tells them apart by: the color of its letters (or of its icon), as faint as they are, and what is behind.
+    const ink = (control: Element) => {
+      const label = document.createTreeWalker(control, NodeFilter.SHOW_TEXT, (text) => (text.textContent?.trim() && text.parentElement?.checkVisibility() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)).nextNode()?.parentElement;
+      const holder = label ?? control.querySelector('svg') ?? control;
+      const [r, g, b, a] = painted(getComputedStyle(holder).color);
+      return { words: Boolean(label), color: [r!, g!, b!, a! * opacityOf(holder)], back: painted(getComputedStyle(control).backgroundColor) };
+    };
+    const near = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!))) < 24;
+    const shown = (node: Element) => node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length > 0;
+    const holderOf = (node: Element) => node.closest('[data-feel-section], [data-feel-region]');
+    const live = Array.from(document.querySelectorAll('a[href]:not([aria-disabled="true"]), button:enabled:not([aria-disabled="true"])')).filter(shown);
+    const found = Array.from(document.querySelectorAll<HTMLElement>('button:disabled, a[aria-disabled="true"], button[aria-disabled="true"]')).flatMap((control) => {
+      if (!shown(control)) return [];
       // Dimmed by a class and not by its state counts as well.
-      if (Number(getComputedStyle(control).opacity) < 0.75) return [];
-      control.disabled = false;
-      const enabled = look(control);
-      control.disabled = true;
-      if (disabled !== enabled) return [];
-      const anchor = control.closest('[data-feel-section], [data-feel-region]');
+      if (opacityOf(control) < 0.75) return [];
+      const anchor = holderOf(control);
+      let same = false;
+      if (control instanceof HTMLButtonElement && control.disabled) {
+        const disabled = look(control);
+        control.disabled = false;
+        same = look(control) === disabled;
+        control.disabled = true;
+      }
+      if (!same && anchor) {
+        const own = ink(control);
+        same = live.some((other) => {
+          if (holderOf(other) !== anchor) return false;
+          const its = ink(other);
+          return its.words === own.words && near(its.color, own.color) && near(its.back, own.back);
+        });
+      }
+      if (!same) return [];
       const text = (control.textContent ?? '').replace(/\s+/g, ' ').trim() || control.getAttribute('aria-label') || 'a button';
-      return [{ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', text: `«${text.slice(0, 40)}»` }];
+      return [{ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', region: Boolean(anchor?.hasAttribute('data-feel-region')), text: `«${text.slice(0, 40)}»` }];
     });
     still.remove();
     return found;
   });
 }
 
+/** How much two colors differ to the eye (WCAG): 1, the same; 21, black on white. */
+function contrastOf(a: PNG, i: number, b: PNG, j: number): number {
+  const light = (png: PNG, at: number) => {
+    const [r, g, bl] = [0, 1, 2].map((k) => {
+      const v = png.data[at + k]! / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [x, y] = [light(a, i), light(b, j)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+/** The pixels that change with a contrast of 3:1 or more, what WCAG 1.4.11 asks of the state of a control. */
+function changed(a: PNG, b: PNG): number {
+  let count = 0;
+  for (let y = 0; y < Math.min(a.height, b.height); y += 1) {
+    for (let x = 0; x < Math.min(a.width, b.width); x += 1) if (contrastOf(a, (y * a.width + x) * 4, b, (y * b.width + x) * 4) >= 3) count += 1;
+  }
+  return count;
+}
+
+const MARK_PIXELS = 12; // a line under one letter
+
 /**
- * Radios whose chosen option does not look chosen: the same as when it is not, or, chosen from the start, not as it looks once a
- * person picks it. Picks other options, so it is the last thing done on a page. Native radios, which the browser marks, are not looked at.
+ * Radios whose chosen option cannot be told from the rest: it is photographed chosen and not, and what changes has to be seen (a
+ * shadow or a pale ring is not). Also when it is chosen from the start and only looks so once a person picks it. Picks other options,
+ * so it is the last thing done on a page. Native radios, which the browser marks, are not looked at.
  */
 async function unmarked(page: Page, scope = 'body'): Promise<{ anchor: string; text: string; actual: string }[]> {
-  return page.evaluate(async (within) => {
+  const still = await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const groups = await page.evaluate((within) => {
     const root = document.querySelector(within) ?? document.body;
-    const still = document.createElement('style');
-    still.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
-    document.head.append(still);
-    const settled = () => new Promise((done) => setTimeout(done, 80));
     const holder = (input: HTMLInputElement) => input.closest('label') ?? input.labels?.[0] ?? input;
-    const look = (input: HTMLInputElement) =>
-      [...new Set([input, holder(input), ...Array.from(holder(input).querySelectorAll('*'))])]
-        .flatMap((node) =>
-          [null, '::before', '::after'].map((pseudo) => {
-            const cs = getComputedStyle(node, pseudo);
-            if (pseudo && cs.content === 'none') return '';
-            return [cs.color, cs.opacity, cs.display, cs.visibility, cs.backgroundColor, cs.backgroundImage, cs.boxShadow, cs.fontWeight, cs.textDecorationLine, cs.transform, cs.scale, cs.filter, cs.clipPath, cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor, cs.outlineStyle === 'none' ? '' : `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}`].join('|');
-          }),
-        )
-        .join('\n');
-    const groups = new Map<string, HTMLInputElement[]>();
+    const all = new Map<string, HTMLInputElement[]>();
     for (const input of Array.from(root.querySelectorAll<HTMLInputElement>('input[type="radio"]'))) {
       const box = holder(input).getBoundingClientRect();
       const own = input.getBoundingClientRect();
       const native = getComputedStyle(input).appearance !== 'none' && own.width > 4 && own.height > 4 && getComputedStyle(input).opacity !== '0';
       if (input.disabled || box.width === 0 || box.height === 0 || native) continue;
       const group = `${input.name}#${Array.from(document.querySelectorAll('[role="radiogroup"], fieldset, form')).findLastIndex((el) => el.contains(input))}`;
-      groups.set(group, [...(groups.get(group) ?? []), input]);
+      all.set(group, [...(all.get(group) ?? []), input]);
     }
-    const found: { anchor: string; text: string; actual: string }[] = [];
-    for (const options of groups.values()) {
-      if (options.length < 2) continue;
+    return [...all.values()].filter((options) => options.length > 1).map((options, i) => {
       const first = options.find((o) => o.checked);
       const one = first ?? options[0]!;
-      const other = options.find((o) => o !== one)!;
-      const atStart = first ? look(one) : null;
-      other.click();
-      await settled();
-      // What picking does (another page, another list of options) may take the group away: nothing to compare.
-      if (!one.isConnected || !other.checked) continue;
-      const unchosen = look(one);
-      one.click();
-      await settled();
-      if (!one.isConnected || !one.checked) continue;
-      const chosen = look(one);
-      const actual = chosen === unchosen ? 'looks the same chosen and not' : atStart !== null && atStart !== chosen ? 'chosen when it opens, it does not look so until it is picked' : null;
-      if (!actual) continue;
+      // The furthest one: what is painted around it stays out of the picture.
+      const other = options.indexOf(one) < options.length / 2 ? options.at(-1)! : options[0]!;
+      one.setAttribute('data-feel-pick', `${i}-one`);
+      other.setAttribute('data-feel-pick', `${i}-other`);
+      holder(one).setAttribute('data-feel-pick-box', String(i));
       const anchor = one.closest('[data-feel-section], [data-feel-region]');
       const text = (holder(one).textContent ?? '').replace(/\s+/g, ' ').trim() || one.getAttribute('aria-label') || one.value;
-      found.push({ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', text: `«${text.slice(0, 40)}»`, actual });
-    }
-    still.remove();
-    return found;
+      return { i, first: Boolean(first), anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', text: `«${text.slice(0, 40)}»` };
+    });
   }, scope);
+  const pick = async (which: string) => {
+    const radio = page.locator(`[data-feel-pick="${which}"]`);
+    if (!(await radio.count())) return false;
+    await radio.evaluate((el: HTMLInputElement) => el.click());
+    await page.waitForTimeout(80);
+    return (await radio.count()) > 0 && radio.evaluate((el: HTMLInputElement) => el.checked);
+  };
+  const photo = async (i: number) => {
+    const box = page.locator(`[data-feel-pick-box="${i}"]`);
+    if (!(await box.count())) return null;
+    await box.scrollIntoViewIfNeeded();
+    const at = await box.boundingBox();
+    if (!at) return null;
+    const pad = 3;
+    const [x, y] = [Math.max(0, Math.floor(at.x) - pad), Math.max(0, Math.floor(at.y) - pad)];
+    return PNG.sync.read(await page.screenshot({ clip: { x, y, width: Math.ceil(at.width) + pad * 2, height: Math.ceil(at.height) + pad * 2 } }));
+  };
+  const found: { anchor: string; text: string; actual: string }[] = [];
+  for (const { i, first, anchor, text } of groups) {
+    const atStart = first ? await photo(i) : null;
+    // What picking does (another page, another list of options) may take the group away: nothing to compare.
+    if (!(await pick(`${i}-other`))) continue;
+    const unchosen = await photo(i);
+    if (!unchosen || !(await pick(`${i}-one`))) continue;
+    const chosen = await photo(i);
+    if (!chosen) continue;
+    if (changed(chosen, unchosen) < MARK_PIXELS) found.push({ anchor, text, actual: 'can hardly be told chosen from not' });
+    else if (atStart && changed(atStart, unchosen) < MARK_PIXELS) found.push({ anchor, text, actual: 'chosen when it opens, it does not look so until it is picked' });
+  }
+  await page.evaluate(() => document.querySelectorAll('[data-feel-pick], [data-feel-pick-box]').forEach((el) => ['data-feel-pick', 'data-feel-pick-box'].forEach((name) => el.removeAttribute(name))));
+  await still.evaluate((el) => (el as Element).remove());
+  return found;
 }
 
 /** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
@@ -1090,7 +1161,7 @@ test.describe('design-fidelity', () => {
           }, entry.stored);
         }
         const tall = new Map<string, number>(); // each header, as tall as it should be
-        for (const width of t.widths) {
+        for (const width of new Set([...t.widths, ...(entry.folds ?? [])])) {
           await page.setViewportSize({ width, height: 900 });
           await page.goto(entry.url);
           await ready(page);
@@ -1147,11 +1218,15 @@ test.describe('design-fidelity', () => {
           for (const { anchor, expected, actual } of await collisions(page)) {
             findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
           }
-          for (const { anchor, text } of await liveLooking(page)) {
-            if (!findings.some((f) => f.metric === 'disabled' && f.actual.startsWith(`${text} `))) {
-              findings.push({ anchor, metric: 'disabled', expected: 'a disabled control that looks disabled', actual: `${text} looks the same enabled` });
+          // What the layout draws is said once, in the first page that has it.
+          const said = plan.pages.slice(0, plan.pages.findIndex((p) => p.id === entry.id)).some((p) => p.layout && p.layout === entry.layout);
+          const lookLive = async () => {
+            for (const { anchor, region, text } of await liveLooking(page)) {
+              if ((region && said) || findings.some((f) => f.metric === 'disabled' && f.actual.startsWith(`${text} `))) continue;
+              findings.push({ anchor, metric: 'disabled', expected: 'a disabled control that looks disabled', actual: `${text} looks live, like the ones beside it` });
             }
-          }
+          };
+          await lookLive();
           if (width === t.widths[0]) {
             const missing = await page.evaluate((families) => {
               const plain = (name: string) => name.replace(/["']/g, '').trim().toLowerCase();
@@ -1181,7 +1256,7 @@ test.describe('design-fidelity', () => {
           }
           fs.mkdirSync(dir, { recursive: true });
           await page.screenshot({ path: path.join(dir, `overflow-${width}.png`), fullPage: true, animations: 'disabled' });
-          for (const { anchor, expected, actual } of await menusOut(page)) findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
+          for (const { anchor, expected, actual } of await menusOut(page, lookLive)) findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
           if (width === t.widths[0]) for (const { anchor, text, actual } of await unmarked(page)) findings.push({ anchor, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
           // Its modals too: the page is measured with each one open.
           for (const state of entry.states) {

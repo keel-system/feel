@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseFigmaUrl } from '../src/lib/figma.js';
+import { hasLogic } from '../src/gen/code/expressions.js';
 import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan, FIDELITY_METRICS } from '../src/gen/index.js';
 import { frameTargets, loadDesignFrames } from '../src/lib/design-frames.js';
 import { appDir, editYaml, feel, pageFile, workspace } from './helpers.js';
@@ -145,7 +146,7 @@ test('fidelityThresholds: un nivel y umbrales sueltos encima; sin nada, default'
   assert.deepEqual(strict.typography, { ...FIDELITY_LEVELS.strict.typography, color: 0.1 });
   assert.equal(fidelityThresholds({ level: 'otro' }).level, 'default');
   // Los anchos de desbordamiento: por defecto 1280/768/390; lo declarado los sustituye entero ([] no comprueba).
-  assert.deepEqual(fidelityThresholds(null).widths, [1280, 768, 390]);
+  assert.deepEqual(fidelityThresholds(null).widths, [1280, 1024, 768, 390]);
   assert.deepEqual(fidelityThresholds({ level: 'strict', widths: [] }).widths, []);
   assert.deepEqual(fidelityThresholds({ widths: [1024] }).widths, [1024]);
 });
@@ -310,7 +311,7 @@ test('fidelityFiles: sin frames, las páginas salen sin frame (el runner las sal
   model.designFrames = await loadDesignFrames(model, { online: false });
   assert.match(model.designFrames.warnings.join('\n'), /Sin frame de Figma para catalog\/product-list/);
   const plan = JSON.parse(fidelityFiles(model).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
-  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, features: null, frame: null, width: null, height: null, headers: ['header'], anchors: [], states: [] });
+  assert.deepEqual(plan.pages[0], { id: 'catalog/product-list', url: '/catalog', signIn: { roles: [], permissions: [] }, features: null, frame: null, width: null, height: null, layout: 'app/main', headers: ['header'], anchors: [], states: [] });
 
   editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
     delete p.reference;
@@ -388,6 +389,18 @@ test('runner: el sustituto se mide por su ancho, las acciones de una tabla a la 
   for (const piece of ['isReplaced', 'widthOff', 'weightsOut', 'in view without scrolling its table', 'to type in the field']) assert.ok(runner.includes(piece), piece);
 });
 
+test('runner: el ancho al que se despliega la cabecera, lo elegido a la vista y lo deshabilitado de menús y enlaces (F84-F86, F88)', () => {
+  // Sexta corrida de tienda, en Angular: siete puertas en verde con el carrito encima del buscador a 1024 px y el color elegido sin marca visible.
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  for (const piece of ['...(entry.folds ?? [])', 'contrastOf', 'MARK_PIXELS', 'a[aria-disabled="true"]', 'region && said']) assert.ok(runner.includes(piece), piece);
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const page = model.page('catalog/product-list');
+  model.layouts.find((l) => l.name === page.layout.name).regions.find((r) => r.type === 'header').collapse = { below: 640 };
+  const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+  assert.deepEqual(plan.pages.find((p) => p.id === page.id).folds, [640]);
+});
+
 test('F54: las métricas que emite la puerta son las que el plan admite en una excepción', () => {
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
   const emitted = new Set([...runner.matchAll(/metric: '([a-z]+)'/g)].map((m) => m[1]));
@@ -406,7 +419,7 @@ test('runner: el grupo o su panel por sus textos, lo animado, los menús cerrado
   assert.match(runner, /await still\(page\);\n\s+const shot = PNG/);
   assert.equal(runner.match(/el\.checkVisibility\(\{ visibilityProperty: true \}\)(?:\)|;) ?(?:el\.setAttribute\('data-feel-before'|\n)/g)?.length, 2);
   assert.match(runner, /await substitutes\(page, fontsOf\(entry\)\)/);
-  assert.match(runner, /await menusOut\(page\)/);
+  assert.match(runner, /await menusOut\(page, lookLive\)/);
   assert.match(runner, /await collisions\(page, dialog\)/);
   assert.match(runner, /room between the label of/);
 });
@@ -853,4 +866,11 @@ test('un modal con dirección se abre con el registro que su frame enseña, no c
   // Un frame con datos de ejemplo que el contrato no tiene: el primero.
   assert.equal(address(['Agente', 'Ada']), '/desk/activity/agents/g-1');
   fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test('F87: una sección custom que solo declara textos tiene lógica, que se los da', () => {
+  const page = { module: 'storefront', spec: { sections: [] } };
+  const ctx = { page, model: { pages: [page], operations: new Map() } };
+  assert.equal(hasLogic(ctx, { id: 'benefits', type: 'custom', texts: { eco: 'Eco-friendly' } }), true);
+  assert.equal(hasLogic(ctx, { id: 'benefits', type: 'custom' }), false);
 });

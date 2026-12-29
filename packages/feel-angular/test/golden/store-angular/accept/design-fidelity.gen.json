@@ -18,6 +18,7 @@
     },
     "widths": [
       1280,
+      1024,
       768,
       390
     ]
@@ -49,6 +50,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "admin/admin-shell",
       "headers": [
         "header"
       ],
@@ -70,6 +72,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "admin/admin-shell",
       "headers": [
         "header"
       ],
@@ -91,6 +94,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "admin/admin-shell",
       "headers": [
         "header"
       ],
@@ -105,6 +109,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],
@@ -119,6 +124,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],
@@ -133,6 +139,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],
@@ -147,6 +154,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],
@@ -180,6 +188,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],
@@ -194,6 +203,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],
@@ -208,6 +218,7 @@
       "frame": null,
       "width": null,
       "height": null,
+      "layout": "app/main",
       "headers": [
         "header"
       ],

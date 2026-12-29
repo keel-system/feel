@@ -11,6 +11,9 @@ and every file of `{{feel:docs}}/conventions/`, then review the unit the orchest
 `module <name>`): the files its builder reported with its `commonChanges` and `newComponents` (or every view of the unit if it lists
 none).
 
+A server you start, you stop, by its PID. Never by its name (`taskkill /IM node.exe`, `Stop-Process -Name`, `pkill`, `killall`): that
+closes what the person whose computer this is has open, and the other agents' work.
+
 ## Run first
 
 ```bash
@@ -45,7 +48,8 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
    own: they call the section hooks. No server data in Zustand, no URL state in `useState`, no
    `useEffect` syncing one state into another.
    An address or a label of the spec typed by hand in a view, a layout or a custom section, when its generated hook gives it,
-   is `blocking`: it goes stale with the next refresh.
+   is `blocking`: it goes stale with the next refresh. So is its state: a `disabled` or an empty `href` written in the view instead of
+   read from the action.
    A link or a button that looks live and does nothing is `blocking` too: without a declared destination it is `disabled`.
    The exception is a `kind: custom` action (and what the `notes` ask of a view): the generator gives no logic for it, so
    the view writes it, changing client state only through the `update` of its generated store. One whose `description` says

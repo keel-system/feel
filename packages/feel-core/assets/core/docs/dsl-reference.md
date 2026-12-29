@@ -224,7 +224,7 @@ fidelity:
   level: strict                  # loose (borrador) | default | strict (diseño cerrado)
   similarity: 0.8                # y, si hace falta, umbrales sueltos encima del nivel
   typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.05 }
-  widths: [1280, 768, 390]       # anchos a los que nada se desborda (por defecto, estos; [] no lo comprueba)
+  widths: [1280, 1024, 768, 390] # anchos a los que nada se desborda (por defecto, estos; [] no lo comprueba)
 ```
 
 Los valores sueltos son `similarity` y `pageSimilarity` (0–1), `height` (desvío de la altura de la página),

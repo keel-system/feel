@@ -178,12 +178,12 @@ export function navigateTarget(ctx, ref, given = {}, scope = {}) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * ¿Tiene la sección lógica que generar? Todas, salvo una `custom` que ni lee ni declara acciones ni condiciones: esa es entera
+ * ¿Tiene la sección lógica que generar? Todas, salvo una `custom` que ni lee ni declara acciones, textos ni condiciones: esa es entera
  * del agente. Sin lectura, el mismo id en dos páginas del módulo comparte componente, y no puede llevar la de una sola.
  */
 export function hasLogic(ctx, section) {
   if (section.type !== 'custom' || readOf(ctx, section)) return true;
-  if (!section.actions?.length && !conditional(section.visible) && !featureOf(section)) return false;
+  if (!section.actions?.length && !Object.keys(section.texts ?? {}).length && !conditional(section.visible) && !featureOf(section)) return false;
   const { page, model } = ctx;
   return !model.pages.some((p) => p !== page && p.module === page.module && pageSections(p).some((e) => e.section.type === 'custom' && e.section.id === section.id));
 }

@@ -11,6 +11,9 @@ look, compare and report. You are not the agent that composed the views, and you
 for granted. Read `{{feel:docs}}/architecture.md` and `{{feel:docs}}/conventions/styling.md` first; phrase fixes
 with the classes of `{{feel:docs}}/ui-classes.md` when the library names the structure.
 
+A server you start, you stop, by its PID. Never by its name (`taskkill /IM node.exe`, `Stop-Process -Name`, `pkill`, `killall`): that
+closes what the person whose computer this is has open, and the other agents' work.
+
 ## Your units
 
 The orchestrator gives you one unit: `shell` or `module <name>`. In `accept/design-screens.gen.json`, its screens are
@@ -62,7 +65,7 @@ once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
 | `spacing` | the rhythm between and inside sections clearly differs (not a few pixels) |
 | `color` | a different role of color (primary vs neutral, error vs warning, surface vs base) |
 | `typography` | size or weight of a text role clearly differs |
-| `states` | an empty, error, selected or disabled state looks other than the frame shows |
+| `states` | an empty, error or selected state looks other than the frame shows, or the chosen option can hardly be told from the rest. What the spec marks `disabled` must look disabled and be readable: that difference with a frame that draws it live is right, never a finding |
 
 **Ignore**: text that differs because the spec corrected it, antialiasing, a font substitution that keeps size
 and weight, and differences of a few pixels. The mocks carry the frame's own content when the contract has

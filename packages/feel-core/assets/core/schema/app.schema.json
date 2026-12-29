@@ -294,7 +294,7 @@
             "minimum": 240
           },
           "uniqueItems": true,
-          "description": "Anchos (px) a los que cada página no debe desbordarse: sin scroll horizontal ni secciones fuera de pantalla. Por defecto [1280, 768, 390]; [] no lo comprueba."
+          "description": "Anchos (px) a los que cada página no debe desbordarse: sin scroll horizontal ni secciones fuera de pantalla. Por defecto [1280, 1024, 768, 390], y siempre el ancho al que se despliega un `collapse`; [] no lo comprueba."
         }
       }
     },
