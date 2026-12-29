@@ -41,7 +41,7 @@ pliega en móvil y el primer color se ve marcado.
 | P2 — huecos conocidos | hecho; redes 20/21 (lote 20261228-1643), la que falló es F68 | F31–F33 y F66 cerrados. `rowLink` abre un modal, `titleHidden`, `labelHidden`; similitud que tolera el desplazamiento de filas finas; el modal se mide con el registro que dibuja su frame |
 | P3 — móvil declarado | hecho; redes 26/26 (lote 20261228-1735) | `collapse` y paneles (D21 de `PLAN-DSL-0.3.md`), métricas `height` (cabecera) y `chosen`. La app de la cuarta corrida falla por ambas; `tienda` recién generada, por ninguna, y pasa 49 de 49 en React y Angular |
 | P4 — uso real de una SPA | hecho; redes 26/26 (lote 20261228-1844) | Casos nuevos en la aceptación de cada página (`web` en `gen/acceptance.js`): carga lenta, recarga con búsqueda y con sesión, atrás y adelante, respuestas fuera de orden, doble envío, Intro, sesión que caduca a mitad (se renueva o va al login), modal con el teclado y foco en el primer error. `store`: 137 de 137 en React y Angular, 133 de 133 en Astro. Huecos F69–F71. Fuera: llevar el foco al contenido al cambiar de página |
-| P5 — corridas reales | en curso: 2 de 4 | [React](docs/corridas/2026-12-28-tienda-react.md) (quinta de las 8, en local): 58/58 y dos defectos que las puertas no veían. Huecos F75–F83, hechos; redes 26/26 (lote 20261229-0017). [Angular](docs/corridas/2026-12-29-tienda-angular.md) (sexta, en local): 66/66 y tres defectos que las puertas no veían. Huecos F84–F91, hechos salvo F89; redes 26/26 (lote 20261229-0935). Falta un control de cada una |
+| P5 — corridas reales | en curso: 3 de 4 | [React](docs/corridas/2026-12-28-tienda-react.md) (quinta de las 8, en local): 58/58 y dos defectos que las puertas no veían. Huecos F75–F83, hechos; redes 26/26 (lote 20261229-0017). [Angular](docs/corridas/2026-12-29-tienda-angular.md) (sexta, en local): 66/66 y tres defectos que las puertas no veían. Huecos F84–F91, hechos salvo F89; redes 26/26 (lote 20261229-0935). Falta un control de cada una [Control de React](docs/corridas/2026-12-29-tienda-react-control.md) (séptima, en local): 66/66 y tres defectos que las puertas no veían. Huecos F92–F99, hechos salvo F98 |
 | P6 — regenerar sin perder trabajo | hecho; redes 26/26 (lote 20261228-1844) | 22 cambios de diseño sobre `store` con sus archivos del agente tocados, en React y Angular: `--refresh --prune` los conserva todos, y `EVOLUTION.md` nombra cada archivo que deja de compilar. Huecos F72 y F73. `feel-react/test/evolution-names.test.js` |
 
 ## Huecos encontrados
@@ -78,6 +78,14 @@ pliega en móvil y el primer color se ve marcado.
 | F89 | El enlace y el botón de su submenú se llaman igual, porque la aceptación lo exige | ídem; también React | **abierto**: pide un texto nuevo en cada idioma |
 | F90 | Tres revisores cerraron todos los Node del equipo (`taskkill /IM node.exe`) | ídem, corrida local | `scripts/cloud-runs/lib/guard.js`, un hook que lo bloquea, y las reglas de los agentes |
 | F91 | Iconos dibujados de memoria, imágenes retocadas y estados escritos a mano | las dos corridas | reglas de constructor y revisor de código |
+| F92 | Una banda `absolute` tapaba otra sección al apilarse en estrecho, y la puerta descarta lo que está fuera del flujo | `tienda`, control de React, navegador | `sectionsOver`: solo cubre lo que ya cubre en la ventana más ancha; regla del constructor |
+| F93 | Un icono recortado por la clase de la foto de su tarjeta: solo se ve al pasar el ratón | ídem | `stretched` mide las proporciones de cada imagen, se vea o no; regla del constructor |
+| F94 | El buscador de la cabecera no se cerraba con nada; la regla estaba, y nada la comprobaba | ídem | métrica `closing` en `menusOut` |
+| F95 | La puerta pedía quitar una excepción de fuente que ella misma usaba, y exigía repetirla en otra página | ídem | vale por el nombre de la familia, una vez para toda la app |
+| F96 | Un texto cuyo elemento es el propio ancla no se medía (resto de F80) | ídem | `measure` se incluye a sí mismo |
+| F97 | Una fuente sustituta más estrecha pasaba en verde (resto de F78) | ídem | `widthOff` en los dos sentidos, salvo si la caja de Figma es de ancho fijo |
+| F98 | Nadie mide dónde está una imagen dentro de su región: logos a 66 px de su sitio | ídem | **abierto**: hay que leer la caja de cada imagen al leer Figma |
+| F99 | La cabecera se sembraba con «Cerrar sesión» en una app sin sesión | ídem | `hasSession` en `gen/code/layout.js`, en React, Angular y Astro |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
