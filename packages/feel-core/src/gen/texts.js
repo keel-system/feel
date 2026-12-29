@@ -86,7 +86,6 @@ export const tabDetailText = (detail) => (typeof detail === 'string' ? detail : 
 export function sectionTexts(section) {
   const out = {};
   if (section.title) out.title = section.title;
-  if (section.description) out.description = section.description;
   if (section.type === 'chart') out.label = section.title ?? humanize(section.id);
   if (section.content) out.content = section.content;
   if (section.empty) out.empty = section.empty;

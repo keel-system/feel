@@ -5,7 +5,7 @@
 // (`x-feel-need`): es también la propuesta exacta para el equipo de backend. `/feel-sync-contract` lo sustituye
 // por el contrato real.
 
-import { sectionActions, sourceOf } from './app.js';
+import { metaField, sectionActions, sourceOf } from './app.js';
 
 export const PROVISIONAL_FLAG = 'x-feel-provisional';
 
@@ -113,7 +113,7 @@ function shownFields(section) {
   for (const column of section.columns ?? []) uses.set(column.field, column);
   for (const field of section.fields ?? []) uses.set(field.name, field);
   for (const key of ['title', 'subtitle', 'badge', 'image']) if (section.item?.[key]) uses.set(section.item[key], { format: 'text' });
-  for (const meta of section.item?.meta ?? []) uses.set(meta, {});
+  for (const meta of section.item?.meta ?? []) uses.set(metaField(meta), typeof meta === 'string' ? {} : { format: meta.format });
   return uses;
 }
 

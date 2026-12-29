@@ -105,7 +105,7 @@ export interface ItemSlots {
   subtitle?: string;
   image?: string;
   badge?: string;
-  meta?: readonly string[];
+  meta?: readonly (string | { field: string; format: Format })[];
 }
 
 export interface SortState {

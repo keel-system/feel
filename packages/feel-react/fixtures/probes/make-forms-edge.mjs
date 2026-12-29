@@ -118,9 +118,16 @@ edit('modules/people/pages/directory.page.feel.yaml', (p) => {
       id: 'team',
       type: 'cards',
       title: 'Equipo destacado',
-      needs: { service: 'people', description: 'Personas destacadas', output: ['id', 'fullName', 'role', 'avatar'] },
+      // Lo que se lee en el visor, no un texto de la pantalla (F75); filtros de opciones, uno de varios valores (F76, F81);
+      // un dato con formato junto a otro sin él (F77).
+      description: 'Rejilla de tarjetas con las personas del mes.',
+      needs: { service: 'people', description: 'Personas destacadas', input: ['area', 'since'], output: ['id', 'fullName', 'role', 'avatar', 'office', 'joinedAt'] },
+      filters: [
+        { name: 'area', label: 'Área', widget: 'multiselect', options: [{ value: 'design', label: 'Diseño' }, { value: 'data', label: 'Datos' }] },
+        { name: 'since', label: 'Antigüedad', widget: 'select', default: 'any', options: [{ value: 'any', label: 'Cualquiera' }, { value: 'year', label: 'Más de un año' }] }
+      ],
       loading: 'spinner',
-      item: { title: 'fullName', subtitle: 'role', image: 'avatar' },
+      item: { title: 'fullName', subtitle: 'role', image: 'avatar', meta: ['office', { field: 'joinedAt', format: 'date' }] },
       empty: 'Sin destacados'
     },
     {

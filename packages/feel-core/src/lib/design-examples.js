@@ -16,7 +16,7 @@
 
 import { TOTAL_KEYS, collectionOf } from '../gen/model.js';
 import { sampleFromSchema } from '../gen/samples.js';
-import { walkSections } from './app.js';
+import { metaField, walkSections } from './app.js';
 import { deref } from './contracts.js';
 import { parseFigmaUrl } from './figma.js';
 
@@ -154,7 +154,7 @@ export function shownSlots(section) {
     add(section.item?.title);
     add(section.item?.subtitle);
     add(section.item?.badge);
-    for (const meta of section.item?.meta ?? []) add(meta);
+    for (const meta of section.item?.meta ?? []) add(metaField(meta));
   }
   const image = typeof section.item?.image === 'string' && !section.item.image.includes('.') ? section.item.image : null;
   return { image, fields: fields.filter((f) => f !== image) };

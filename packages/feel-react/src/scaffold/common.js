@@ -897,6 +897,7 @@ export function SearchBox({ value, label, placeholder, live = false, onSearch, s
 `,
   'item-list': `import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { metaTexts } from '../../lib/format';
 import { fieldValue, textOf } from '../../lib/record';
 import { messages } from '../../messages';
 import type { ItemSlots } from '../../sections/section-types';
@@ -929,7 +930,7 @@ export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, r
               <p className="font-medium">{rowLink ? rowLink(row, name) : name}</p>
               {item.subtitle ? <p className="text-sm text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
               {item.meta?.length ? (
-                <p className="text-xs text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
+                <p className="text-xs text-base-content/60">{metaTexts(row, item.meta).join(' · ')}</p>
               ) : null}
             </div>
             {item.badge ? <Badge>{textOf(fieldValue(row, item.badge))}</Badge> : null}
@@ -943,6 +944,7 @@ export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, r
 `,
   'card-grid': `import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
+import { metaTexts } from '../../lib/format';
 import { fieldValue, textOf } from '../../lib/record';
 import { messages } from '../../messages';
 import type { ItemSlots } from '../../sections/section-types';
@@ -979,7 +981,7 @@ export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, r
           >
             {item.subtitle ? <p className="text-base-content/70">{textOf(fieldValue(row, item.subtitle))}</p> : null}
             {item.meta?.length ? (
-              <p className="text-sm text-base-content/60">{item.meta.map((meta) => textOf(fieldValue(row, meta))).filter(Boolean).join(' · ')}</p>
+              <p className="text-sm text-base-content/60">{metaTexts(row, item.meta).join(' · ')}</p>
             ) : null}
             {item.badge ? <Badge className="self-start">{textOf(fieldValue(row, item.badge))}</Badge> : null}
           </Card>

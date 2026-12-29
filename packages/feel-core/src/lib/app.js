@@ -324,3 +324,6 @@ export function operationUsage(model) {
   }
   return new Map([...usage].map(([ref, pages]) => [ref, [...pages].sort()]));
 }
+
+/** El campo de un dato suelto de un elemento (item.meta): solo su nombre o, con formato, `{ field, format }` (DSL 0.3). */
+export const metaField = (meta) => (typeof meta === 'string' ? meta : meta.field);

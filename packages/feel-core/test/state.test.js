@@ -237,6 +237,26 @@ test('un formulario que solo cambia el estado no necesita operación (OBL-FORM-O
   assert.equal(messages(run(stateWorkspace({ list })).pending, 'OBL-FORM-OPERATION').length, 1);
 });
 
+test('F81: lo que añade un formulario se ve en el carrito, y una fila guardada se quita y se vacía', () => {
+  const list = structuredClone(LIST);
+  list.sections[0].rowActions = [];
+  list.sections.push({
+    id: 'picker',
+    type: 'form',
+    fields: [{ name: 'name', label: 'Nombre', widget: 'input', required: true }],
+    actions: [{ label: 'Agregar', kind: 'add', to: 'state.cart.items', key: 'productId', value: { productId: 'form.name', name: 'form.name', price: 1, quantity: 1 } }]
+  });
+  const ws = stateWorkspace({ list });
+  const plans = acceptancePlan(buildAppModel({ root: ws, appDir: appDir(ws) }));
+  const casesOf = (id) => plans.find((p) => p.page === id).cases;
+  const added = casesOf('catalog/product-list').find((c) => c.title === '«Agregar» añade lo elegido y se ve en «lines»');
+  assert.ok(added, casesOf('catalog/product-list').map((c) => c.title).join('\n'));
+  assert.deepEqual(added.steps.slice(-3), [{ press: 'Agregar', scope: 'page' }, { goto: '/shop/cart' }, { gone: 'Tu carrito está vacío' }]);
+  const titles = casesOf('shop/cart').map((c) => c.title);
+  for (const title of ['«Quitar» quita la fila guardada', '«Vaciar» vacía «lines»']) assert.ok(titles.includes(title), titles.join('\n'));
+  assert.ok(casesOf('shop/cart').find((c) => c.title === '«Quitar» quita la fila guardada').steps.some((s) => s.store));
+});
+
 test('increment suma al elemento que ya está: validación, versión y aceptación', () => {
   const list = structuredClone(LIST);
   const add = list.sections[0].rowActions[0];

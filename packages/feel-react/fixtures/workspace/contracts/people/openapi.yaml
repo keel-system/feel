@@ -61,6 +61,15 @@ paths:
       x-feel-need:
         where: people/directory · team
         description: Personas destacadas
+      parameters:
+        - name: area
+          in: query
+          schema:
+            type: string
+        - name: since
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: ok
@@ -82,6 +91,11 @@ paths:
                           type: string
                         avatar:
                           type: string
+                        office:
+                          type: string
+                        joinedAt:
+                          type: string
+                          format: date
                 required:
                   - items
   /newsletter:

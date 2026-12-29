@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
+import { metaTexts } from '../../lib/format';
 import { fieldValue, textOf } from '../../lib/record';
 import { messages } from '../../messages';
 import type { ItemSlots } from '../../sections/section-types';
@@ -29,7 +30,7 @@ export function ItemList<Row extends object>({ item, rows, rowKey, rowActions, r
       {rows.map((row) => {
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
         const title = <Text className="text-base font-medium text-base-content">{item.title ? textOf(fieldValue(row, item.title)) : ''}</Text>;
-        const meta = item.meta?.map((field) => textOf(fieldValue(row, field))).filter(Boolean) ?? [];
+        const meta = metaTexts(row, item.meta);
         return (
           <View key={rowKey(row)} role="listitem" className={itemListRowVariants({ appearance })}>
             {image ? <Image source={{ uri: image }} contentFit="cover" className="size-12 rounded-box" /> : null}

@@ -433,8 +433,20 @@
             },
             "meta": {
               "type": "array",
+              "description": "Datos sueltos de cada elemento: un campo o, DSL 0.3, un campo con su formato ({ field: price, format: currency }).",
               "items": {
-                "$ref": "./common.schema.json#/definitions/fieldName"
+                "oneOf": [
+                  { "$ref": "./common.schema.json#/definitions/fieldName" },
+                  {
+                    "type": "object",
+                    "required": ["field", "format"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "field": { "$ref": "./common.schema.json#/definitions/fieldName" },
+                      "format": { "enum": ["text", "number", "currency", "percent", "date", "datetime"] }
+                    }
+                  }
+                ]
               }
             }
           }

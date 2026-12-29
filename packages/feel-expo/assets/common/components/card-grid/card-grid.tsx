@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
+import { metaTexts } from '../../lib/format';
 import { fieldValue, textOf } from '../../lib/record';
 import { messages } from '../../messages';
 import type { ItemSlots } from '../../sections/section-types';
@@ -25,7 +26,7 @@ export function CardGrid<Row extends object>({ item, rows, rowKey, rowActions, r
       {rows.map((row) => {
         const title = item.title ? textOf(fieldValue(row, item.title)) : '';
         const image = item.image ? textOf(fieldValue(row, item.image)) : '';
-        const meta = item.meta?.map((field) => textOf(fieldValue(row, field))).filter(Boolean) ?? [];
+        const meta = metaTexts(row, item.meta);
         return (
           <Card
             key={rowKey(row)}

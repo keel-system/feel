@@ -38,7 +38,6 @@ export const messages = localized({
           },
           viewer: {
             title: 'Vista 3D',
-            description: 'Visor 3D del producto que gira con el ratón.',
           },
         },
       },
@@ -187,7 +186,6 @@ export const messages = localized({
           },
           viewer: {
             title: '3D view',
-            description: '3D viewer of the product that turns with the mouse.',
           },
         },
       },

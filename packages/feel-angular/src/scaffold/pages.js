@@ -323,25 +323,28 @@ export function actionsSlot(ctx, v, section, list, { open, ...opts }) {
 }
 
 function filtersSlot(section, v) {
-  v.use('src/common/components/form-controls/form-controls.ts', 'Input');
   v.use('src/common/components/button/button.ts', 'Button');
   v.common = true;
   v.imports.add('src/common/lib/filters.ts', 'filterValues');
   v.members.push('  protected readonly filterValues = filterValues;');
-  let inputs = false;
   const controls = section.filters.map((f) => {
     const label = `section.text.filters${prop(f.name)}.label`;
     const value = `section.filters${prop(f.name)} ?? ''`;
-    if (f.widget === 'select' && Array.isArray(f.options)) {
-      v.use('src/common/components/form-controls/form-controls.ts', 'Select');
+    const several = f.widget === 'multiselect';
+    if ((f.widget === 'select' || several) && Array.isArray(f.options)) {
+      if (!several) v.use('src/common/components/form-controls/form-controls.ts', 'Select');
       const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
+      // Varios valores viajan separados por comas, como los escribe un enlace a la página ya filtrada.
+      if (several) {
+        v.use('src/common/components/form-controls/form-controls.ts', 'FilterSelect');
+        return `  <select appFilterSelect multiple name="${f.name}" [attr.aria-label]="${label}" [options]="${options}" [selected]="${value}"></select>`;
+      }
       return `  <select appSelect name="${f.name}" [attr.aria-label]="${label}" [options]="${options}" placeholder="" [selected]="${value}"></select>`;
     }
-    inputs = true;
+    v.use('src/common/components/form-controls/form-controls.ts', 'Input');
     const type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'search';
     return `  <input appInput name="${f.name}" type="${type}" [attr.aria-label]="${label}" [value]="${value}" />`;
   });
-  if (!inputs) v.used.delete('Input');
   return [
     '<ng-template #filters>',
     '  <form class="flex flex-wrap items-end gap-3" (submit)="section.setFilters(filterValues($event))">',
@@ -361,7 +364,6 @@ function sectionMarkup(ctx, v, section, info, place) {
   const slots = [];
   const t = sectionTexts(section);
   if (t.title) p.push('[heading]="section.text.title"');
-  if (t.description && section.type !== 'hero') p.push('[description]="section.text.description"');
   switch (section.type) {
     case 'table':
     case 'list':

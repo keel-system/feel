@@ -23,6 +23,12 @@ function filtersJsx(section, view, indent) {
       const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
       return [`<Select aria-label={${label}} value={${value}} onChange={(value) => ${apply('value')}} options={${options}} placeholder="" />`];
     }
+    // Varios valores viajan separados por comas, como los escribe un enlace a la pantalla ya filtrada.
+    if (f.widget === 'multiselect' && Array.isArray(f.options)) {
+      view.imports.add('src/common/components/form-controls/form-controls.tsx', 'MultiSelect');
+      const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
+      return [`<MultiSelect aria-label={${label}} value={section.filters${prop(f.name)}?.split(',') ?? []} onChange={(values) => ${apply("values.join(',')")}} options={${options}} />`];
+    }
     view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Input');
     const mode = f.type === 'number' ? 'decimal' : f.type === 'date' ? 'numeric' : 'search';
     return [

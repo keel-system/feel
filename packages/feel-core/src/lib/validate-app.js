@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Ajv from 'ajv';
 import { schemaDir } from './assets.js';
-import { effectiveLayout, fullRoute, nestedFields, sectionActions, walkSections } from './app.js';
+import { effectiveLayout, fullRoute, metaField, nestedFields, sectionActions, walkSections } from './app.js';
 import { deref, loadContract, requestBodyMedia, requestBodyShape, responseSchema, schemaHasPath } from './contracts.js';
 import { SESSION_FIELDS, breadcrumbOf, childRoutes, collectionOf, collectionQuery, formFields, liveDataOf, optimisticOf, optionDefaultOf, paginationOf, parseExpression, pageRecord, parseSort, pathParams, remoteParam, rowLinkOf, templateParts, valueKind } from '../gen/model.js';
 import { conditionComparisons, conditionExpressions, parseCondition } from '../gen/conditions.js';
@@ -268,7 +268,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
       const inRow = (field) => !missing([...(collection.path ? [collection.path] : []), ...String(field).split('.')]);
       for (const column of section.columns ?? []) if (!inRow(column.field)) say('CHK-COLUMN-FIELD', `columns.${column.field}`, column.field);
       for (const [slot, value] of Object.entries(section.item ?? {}).filter(([key]) => key !== 'titleHidden')) {
-        for (const field of [value].flat()) if (!inRow(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
+        for (const field of [value].flat().map(metaField)) if (!inRow(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
       }
     } else if (['detail', 'stats'].includes(section.type)) {
       for (const field of section.fields ?? []) if (missing(String(field.name).split('.'))) say('CHK-DETAIL-FIELD', `fields.${field.name}`, field.name);
@@ -489,7 +489,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     const say = (id, at, field) => add('warnings', id, file, `${where}.${at}: «${field}» no está en los elementos de ${stateText(read)}`);
     for (const column of section.columns ?? []) if (!has(column.field)) say('CHK-COLUMN-FIELD', `columns.${column.field}`, column.field);
     for (const [slot, value] of Object.entries(section.item ?? {}).filter(([key]) => key !== 'titleHidden')) {
-      for (const field of [value].flat()) if (!has(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
+      for (const field of [value].flat().map(metaField)) if (!has(field)) say('CHK-ITEM-FIELD', `item.${slot}`, field);
     }
   };
 
@@ -623,6 +623,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         if (Array.isArray(node.tabs) && node.tabs.some((tab) => tab?.detail)) found.add('tabs[].detail');
         if (node.rowLink?.modal) found.add('rowLink.modal');
         if (node.titleHidden) found.add('item.titleHidden');
+        if (Array.isArray(node.meta) && node.meta.some((meta) => meta?.format)) found.add('item.meta con formato');
         if (node.labelHidden) found.add('labelHidden');
         for (const value of Object.values(node)) if (value && typeof value === 'object') newer(value, found);
       }

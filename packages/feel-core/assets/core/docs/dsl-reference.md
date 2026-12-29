@@ -496,7 +496,7 @@ otra ruta (`CHK-MODAL-ROUTE`).
 |---|---|---|
 | `form` | Capturar y enviar | `fields` (obligatorio), `operation` (la que envía), `on` |
 | `table` | Colección en columnas | `columns` (obligatorio), `operation` (la que carga), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `selection`, `bulkActions`, `empty` |
-| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta; `titleHidden: true` si el diseño no dibuja el título, DSL 0.3; en el móvil se sigue viendo), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
+| `list` · `cards` | Colección en filas o tarjetas | `item` (title, subtitle, image, badge, meta: campos sueltos, o con su formato, `{ field: price, format: currency }`, DSL 0.3; `titleHidden: true` si el diseño no dibuja el título, DSL 0.3; en el móvil se sigue viendo), `filters`, `search`, `sort`, `pagination`, `rowLink`, `rowActions`, `empty` |
 | `detail` | Un registro | `operation`, `fields` (con `widget: text` y `format`; `labelHidden: true` si el diseño no dibuja la etiqueta, DSL 0.3) |
 | `stats` · `chart` | Métricas | `operation`, `fields` |
 | `hero` · `content` | Texto estático que se lee en pantalla | `content` (el texto tal cual se ve, nunca una nota) |

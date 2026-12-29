@@ -105,18 +105,40 @@ export async function offers(control: Locator, names: string[], chosen?: { value
   await page.keyboard.press('Escape');
 }
 
+/** Ticks a box or a radio; one the design draws with its label (its input is hidden to the eye) is ticked with the keyboard. */
+async function tick(control: Locator) {
+  if (await control.evaluate((el) => el.getBoundingClientRect().width > 4)) return control.click();
+  await control.focus();
+  await control.press('Space');
+}
+
 /** Picks the first real option of a select (or radio group), waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {
-  if (await isRadioGroup(select)) return select.getByRole('radio').first().check();
+  if (await isRadioGroup(select)) return tick(select.getByRole('radio').first());
   const [first] = await realOptions(select, 1);
   if (first !== undefined) await select.selectOption(first);
+}
+
+/** Picks an option of a filter, however it is drawn (a select, boxes, a menu) and applied (on the spot or with its button). */
+export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string) {
+  const native = page.getByRole('combobox', { name: named(label) }).or(page.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
+  if (await native.count()) await native.first().selectOption({ label: option });
+  else {
+    const roles = ['checkbox', 'radio', 'option', 'menuitemradio', 'menuitemcheckbox', 'switch'] as const;
+    const choice = roles.map((role) => page.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
+    // Folded: what opens it is named like the filter or shows its current value.
+    if (!(await choice.isVisible())) await field(page, label).or(page.locator('main summary, main button').filter({ hasText: label, visible: true })).first().click();
+    await tick(choice);
+  }
+  const send = action(page, apply);
+  if (!new URL(page.url()).searchParams.has(key) && (await send.isVisible())) await send.click();
 }
 
 /** Picks a real option other than the current one (to change a select that others depend on). */
 export async function chooseNext(select: Locator) {
   if (await isRadioGroup(select)) {
     const radios = select.getByRole('radio');
-    for (const radio of await radios.all()) if (!(await radio.isChecked())) return radio.check();
+    for (const radio of await radios.all()) if (!(await radio.isChecked())) return tick(radio);
     return;
   }
   const current = await select.inputValue();

@@ -54,6 +54,17 @@ const EMITTED = {
     assert.ok(read(project, 'accept/people/sign-up.accept.gen.ts').includes('field(page, "Color favorito").fill("#336699")'));
     // F20: un éxito sin nada a la vista (on.success: {}) se comprueba en el servidor, no con un aviso que nadie emite.
     assert.match(read(project, 'accept/people/directory.accept.gen.ts'), /«newsletter» se envía[\s\S]*?await expect\.poll\(\(\) => mocks\.sent\("POST", "\/[^"]+"\)\)\.toBe\(true\);/);
+    const accept = read(project, 'accept/people/directory.accept.gen.ts');
+    const view = read(project, 'src/modules/people/pages/directory/directory-page.tsx');
+    // F75: la descripción de una sección es del plano, no un texto de la pantalla.
+    assert.doesNotMatch(read(project, 'src/modules/people/messages.gen.ts') + view, /Rejilla de tarjetas/);
+    // F76: un filtro de varios valores se siembra con sus opciones y viaja separado por comas; F81: la aceptación lo elige.
+    assert.match(view, /<MultiSelect name="area"/);
+    assert.match(view, /data\.getAll\('area'\)\.join\(','\)/);
+    assert.match(accept, /await pickFilter\(page, "Área", "Diseño", "area", labels\.search\);/);
+    assert.match(accept, /await pickFilter\(page, "Antigüedad", "Más de un año", "since", labels\.search\);/);
+    // F77: un dato suelto de la tarjeta con su formato.
+    assert.match(read(project, 'src/modules/people/pages/directory/use-directory.gen.ts'), /field: 'joinedAt',\s*format: 'date'/);
   },
   'contract-edge': (project) => {
     const items = read(project, 'src/modules/stock/pages/items/use-items.gen.ts');

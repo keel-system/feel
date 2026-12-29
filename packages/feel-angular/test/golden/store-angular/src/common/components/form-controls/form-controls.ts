@@ -74,6 +74,25 @@ export class Select extends Control {
   protected readonly classes = computed(() => selectVariants({ size: this.size(), invalid: this.hasError() }));
 }
 
+/** Several values of a filter, in a native form: `selected` holds them separated by commas, as the URL does. */
+@Component({
+  selector: 'select[appFilterSelect]',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class]': 'classes()' },
+  template: `
+    @for (option of options(); track option.value) {
+      <option [value]="option.value" [selected]="chosen().includes(option.value)">{{ option.label }}</option>
+    }
+  `,
+})
+export class FilterSelect {
+  readonly options = input.required<readonly Option[]>();
+  readonly selected = input('');
+
+  protected readonly chosen = computed(() => this.selected().split(','));
+  protected readonly classes = computed(() => multiSelectVariants());
+}
+
 /** A control of its own: `[formField]` gives it the value and the disabled state. */
 @Directive()
 abstract class CustomControl {

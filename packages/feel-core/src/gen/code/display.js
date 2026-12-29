@@ -7,8 +7,9 @@ export function displayFiles(model, { header, file = { type: 'File', declare: ''
   // locale.ts, que es del agente.
   const i18n = Boolean(model.i18n);
   const zone = i18n ? ', timeZone: TIME_ZONE' : '';
-  const format = `${header}import type { Format } from '../sections/section-types';
+  const format = `${header}import type { Format, ItemSlots } from '../sections/section-types';
 ${i18n ? "import { CURRENCY, LOCALE, TIME_ZONE } from './i18n';" : "import { CURRENCY, LOCALE } from './locale';"}
+import { fieldValue, textOf } from './record';
 
 const number = new Intl.NumberFormat(LOCALE);
 const currency = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: CURRENCY });
@@ -47,6 +48,11 @@ export function formatValue(value: unknown, format: Format = 'text'): string {
       if (Array.isArray(value)) return value.map((item) => formatValue(item, format)).filter(Boolean).join(', ');
       return typeof value === 'object' ? JSON.stringify(value) : String(value);
   }
+}
+
+/** The loose data of an item of a collection (item.meta), each in its format, without the empty ones. */
+export function metaTexts(row: object, meta: ItemSlots['meta'] = []): string[] {
+  return meta.map((slot) => (typeof slot === 'string' ? textOf(fieldValue(row, slot)) : formatValue(fieldValue(row, slot.field), slot.format))).filter(Boolean);
 }
 `;
 
@@ -162,7 +168,7 @@ export interface ItemSlots {
   subtitle?: string;
   image?: string;
   badge?: string;
-  meta?: readonly string[];
+  meta?: readonly (string | { field: string; format: Format })[];
 }
 
 export interface SortState {

@@ -2,5 +2,7 @@
 export function filterValues(event: SubmitEvent): Record<string, string | undefined> {
   event.preventDefault();
   const data = new FormData(event.target as HTMLFormElement);
-  return Object.fromEntries([...data.entries()].map(([name, value]) => [name, typeof value === 'string' && value !== '' ? value : undefined]));
+  const names = [...(event.target as HTMLFormElement).elements].map((control) => control.getAttribute('name')).filter((name) => name !== null);
+  // Several values of one filter travel separated by commas.
+  return Object.fromEntries([...new Set(names)].map((name) => [name, data.getAll(name).join(',') || undefined]));
 }

@@ -586,7 +586,8 @@ export function sectionLogic(ctx, entry, imports) {
         ret.push(`selection: { mode: ${str(section.selection)} as const, selected, onChange: setSelected }`);
       }
     } else {
-      ret.push(`item: ${literal(section.item ?? {}, I)}`);
+      const typed = (section.item?.meta ?? []).some((meta) => typeof meta !== 'string') ? ` satisfies ${imports.add('src/common/sections/section-types.ts', 'ItemSlots', { type: true }) ?? 'ItemSlots'}` : '';
+      ret.push(`item: ${literal(section.item ?? {}, I)}${typed}`);
     }
     ret.push('rows');
     const idKey = sourceKey ?? recordKey(sample);

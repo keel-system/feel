@@ -63,11 +63,34 @@ sections:
   - id: team
     type: cards
     title: Equipo destacado
+    description: Rejilla de tarjetas con las personas del mes.
+    filters:
+      - name: area
+        label: Área
+        widget: multiselect
+        options:
+          - value: design
+            label: Diseño
+          - value: data
+            label: Datos
+      - name: since
+        label: Antigüedad
+        widget: select
+        default: any
+        options:
+          - value: any
+            label: Cualquiera
+          - value: year
+            label: Más de un año
     loading: spinner
     item:
       title: fullName
       subtitle: role
       image: avatar
+      meta:
+        - office
+        - field: joinedAt
+          format: date
     empty: Sin destacados
     operation: people.listTeam
   - id: newsletter

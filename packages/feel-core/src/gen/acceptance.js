@@ -238,7 +238,7 @@ export function acceptanceLabels(model) {
   let columns = false;
   for (const page of model.pages) {
     walkSections(page.spec, (section) => {
-      search ||= Boolean(section.search && !section.search.label);
+      search ||= Boolean((section.search && !section.search.label) || section.filters?.some((f) => ['select', 'multiselect'].includes(f.widget) && Array.isArray(f.options)));
       columns ||= (section.columns ?? []).some((c) => c.toggleable);
       next ||= paginationOf(section)?.mode === 'pages';
     });
@@ -544,6 +544,21 @@ function adderOf(model, list, target) {
       // Repetirla suma en ese campo (`increment`), si tras la primera vez se sigue en la página y se puede pulsar.
       increment: found.action.increment && !found.action.on?.success?.navigate && !gated(found.action, reader({ ...ctx, row: found.onRow ? found.row : null, state: { ...ctx.state, values: withElement(ctx.state.values, list, element) } })) ? found.action.increment : null
     };
+  }
+  return null;
+}
+
+/** La página que pinta una lista del estado que sobrevive a cambiar de página, con su texto de vacía: `{ url, section }` o null. */
+function listPage(model, list, from) {
+  if (list.state.persist === 'none') return null;
+  for (const page of model.pages) {
+    if (JSON.stringify(sessionFor(page)) !== JSON.stringify(sessionFor(from))) continue;
+    let found = null;
+    walkTop(page.spec, (section, tab) => {
+      const read = section.source && !tab ? readState(model.state, page.module, section.source) : null;
+      if (!found && read && !read.error && sameList(read, list) && section.empty && section.visible === undefined) found = section;
+    });
+    if (found) return { url: fill(page.path, routeValues(model, createMockState(mockData(model)), page)), section: found };
   }
   return null;
 }
@@ -1034,6 +1049,12 @@ export function acceptancePlan(model) {
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       for (const filter of section.filters ?? []) {
+        // Uno de opciones se elige y se aplica como lo pinte su vista: un select, casillas, un menú.
+        const option = Array.isArray(filter.options) ? filter.options.find((o) => String(o.value) !== String(filter.default ?? '')) : null;
+        if (['select', 'multiselect'].includes(filter.widget) && option) {
+          const label = filter.label ?? filter.name;
+          add(`el filtro «${label}» va a la URL`, [{ pickFilter: label, option: String(option.label ?? option.value), query: filter.name, value: String(option.value) }], { web: true });
+        }
         if ((filter.widget ?? 'input') !== 'input') continue;
         add(`el filtro «${filter.label ?? filter.name}» va a la URL`, [
           { fill: filter.label ?? filter.name, kind: 'text', value: 'prueba', scope: 'page', submit: true },
@@ -1184,6 +1205,18 @@ export function acceptancePlan(model) {
     const formCases = (section, scope, prefix) => {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
+      // Un formulario que no envía nada: elegir en él y añadir a una lista del estado de cliente (color y talla, al carrito).
+      const adds = !op && !submit ? (section.actions ?? []).find((a) => a.kind === 'add' && readsFormValue(a) && !a.access?.length && !a.permissions?.length) : null;
+      if (adds) {
+        const change = stateChange(model.state, page.module, adds);
+        const chosen = change && !change.error ? fillForm(section, rulesFor(section), scope, { ...ctx, route: values }) : null;
+        const shown = chosen ? listPage(model, change.target, page) : null;
+        const steps = [...prefix, ...(chosen?.steps ?? []), { press: adds.label, scope }, ...outcomeSteps(model, adds.on?.success, { scope, values })];
+        if (chosen && (shown || adds.on?.success)) {
+          add(`«${adds.label}» añade lo elegido${shown ? ` y se ve en «${shown.section.id}»` : ''}`, [...steps, ...(shown ? [{ goto: shown.url }, { gone: shown.section.empty }] : [])], { web: true });
+          return;
+        }
+      }
       if (!op || !submit) {
         if (formFields(section.fields).length) {
           gap(`formulario «${section.id}»`, `${!op ? 'no tiene operación a la que enviar' : 'no tiene acción de enviar (submit)'}: no se ejercen sus campos (condiciones, dependencias, filas)${unsavedOf(section) ? ' ni la salida con cambios' : ''}`);
@@ -1451,7 +1484,29 @@ export function acceptancePlan(model) {
       if (tab || !section.source || !shows(section.visible, reader({ ...ctx, route: values }))) return;
       const list = readState(model.state, page.module, section.source);
       const from = list.error || list.type.type !== 'list' ? null : adderOf(model, list, page);
-      if (!from) return;
+      if (!from) {
+        // Lo añade un formulario o la vista: se entra con una fila ya guardada, y se quita y se vacía.
+        const { stored } = list.error || list.type.type !== 'list' || !section.empty ? {} : storedLists(model, page);
+        const element = stored?.map(({ value }) => get(value.state, list.path.join('.'))?.[0]).find(Boolean);
+        if (!element) return;
+        const withRow = { ...ctx.state, values: withElement(ctx.state.values, list, element) };
+        for (const { action, list: where } of sectionActions(section)) {
+          const change = stateChange(model.state, page.module, action);
+          const removes = change?.kind === 'remove' && where === 'rowActions';
+          const clears = change?.kind === 'set' && action.value === undefined && where === 'actions';
+          if (!change || change.error || !sameList(change.target, list) || (!removes && !clears)) continue;
+          if (gated(action, reader({ ...ctx, route: values, row: removes ? element : null, state: withRow }))) continue;
+          const emptied = { text: section.empty, scope: 'page' };
+          cases.push({
+            title: removes ? `«${action.label}» quita la fila guardada` : `«${action.label}» vacía «${section.id}»`,
+            signIn,
+            mocks: [],
+            web: true,
+            steps: [{ goto: url }, emptied, { store: stored }, { reload: true }, { gone: section.empty }, { press: action.label, scope: 'page', row: removes }, ...confirmSteps(action), emptied, { reload: true }, emptied]
+          });
+        }
+        return;
+      }
       const label = rowLabel(section, from.element);
       const reach = (times) => [
         { goto: from.url },
@@ -1576,6 +1631,8 @@ const scopeOf = (step) => {
 function stepCode(step, dialect = null, served = null) {
   const own = dialect?.step?.(step, scopeOf(step));
   if (own !== undefined) return own;
+  if (step.pickFilter) return `await pickFilter(page, ${q(step.pickFilter)}, ${q(step.option)}, ${q(step.query)}, labels.search);\n    await expect.poll(() => new URL(page.url()).searchParams.get(${q(step.query)})?.split(',')).toContain(${q(step.value)});`;
+  if (step.store) return `await page.evaluate((stored) => stored.forEach(({ area, key, value }) => window[area].setItem(key, JSON.stringify(value))), ${JSON.stringify(step.store).replace(/"(localStorage|sessionStorage)"/g, '"$1" as const')});`;
   if (step.goto) return `await page.goto(${q(step.goto)});\n    await ready(page);`;
   if (step.noHeading) return `await expect(page.getByRole('heading', { level: 1, name: ${q(step.noHeading)} })).toHaveCount(0);`;
   if (step.tracked) {
@@ -1777,7 +1834,7 @@ function pageTest(plan, header, dialect = null, structure = [], served = null) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
-  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'offers', 'pageAsPlanned', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
+  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'offers', 'pageAsPlanned', 'pickFilter', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -1929,18 +1986,40 @@ export async function offers(control: Locator, names: string[], chosen?: { value
   await page.keyboard.press('Escape');
 }
 
+/** Ticks a box or a radio; one the design draws with its label (its input is hidden to the eye) is ticked with the keyboard. */
+async function tick(control: Locator) {
+  if (await control.evaluate((el) => el.getBoundingClientRect().width > 4)) return control.click();
+  await control.focus();
+  await control.press('Space');
+}
+
 /** Picks the first real option of a select (or radio group), waiting for options that load from an operation. */
 export async function chooseFirst(select: Locator) {
-  if (await isRadioGroup(select)) return select.getByRole('radio').first().check();
+  if (await isRadioGroup(select)) return tick(select.getByRole('radio').first());
   const [first] = await realOptions(select, 1);
   if (first !== undefined) await select.selectOption(first);
+}
+
+/** Picks an option of a filter, however it is drawn (a select, boxes, a menu) and applied (on the spot or with its button). */
+export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string) {
+  const native = page.getByRole('combobox', { name: named(label) }).or(page.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
+  if (await native.count()) await native.first().selectOption({ label: option });
+  else {
+    const roles = ['checkbox', 'radio', 'option', 'menuitemradio', 'menuitemcheckbox', 'switch'] as const;
+    const choice = roles.map((role) => page.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
+    // Folded: what opens it is named like the filter or shows its current value.
+    if (!(await choice.isVisible())) await field(page, label).or(page.locator('main summary, main button').filter({ hasText: label, visible: true })).first().click();
+    await tick(choice);
+  }
+  const send = action(page, apply);
+  if (!new URL(page.url()).searchParams.has(key) && (await send.isVisible())) await send.click();
 }
 
 /** Picks a real option other than the current one (to change a select that others depend on). */
 export async function chooseNext(select: Locator) {
   if (await isRadioGroup(select)) {
     const radios = select.getByRole('radio');
-    for (const radio of await radios.all()) if (!(await radio.isChecked())) return radio.check();
+    for (const radio of await radios.all()) if (!(await radio.isChecked())) return tick(radio);
     return;
   }
   const current = await select.inputValue();

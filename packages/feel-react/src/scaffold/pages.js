@@ -489,19 +489,22 @@ export function actionsJsx(ctx, section, list, opts, indent) {
 }
 
 function filtersJsx(section, view, indent) {
-  view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Input');
   view.imports.add('src/common/components/button/button.tsx', 'Button');
   view.imports.add('src/common/messages.ts', 'messages as common');
-  const values = section.filters.map((f) => `${objKey(f.name)}: String(data.get(${str(f.name)}) ?? '') || undefined`).join(', ');
+  // Varios valores viajan separados por comas, como los escribe un enlace a la página ya filtrada.
+  const several = (f) => f.widget === 'multiselect' && Array.isArray(f.options);
+  const values = section.filters.map((f) => `${objKey(f.name)}: ${several(f) ? `data.getAll(${str(f.name)}).join(',')` : `String(data.get(${str(f.name)}) ?? '')`} || undefined`).join(', ');
   const controls = section.filters.flatMap((f) => {
     const label = `section.text.filters${prop(f.name)}.label`;
     const value = `section.filters${prop(f.name)} ?? ''`;
-    if (f.widget === 'select' && Array.isArray(f.options)) {
-      view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Select');
+    if ((f.widget === 'select' || several(f)) && Array.isArray(f.options)) {
+      view.imports.add('src/common/components/form-controls/form-controls.tsx', several(f) ? 'MultiSelect' : 'Select');
       const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
+      if (several(f)) return [`<MultiSelect name="${f.name}" aria-label={${label}} defaultValue={section.filters${prop(f.name)}?.split(',') ?? []} options={${options}} />`];
       return [`<Select name="${f.name}" aria-label={${label}} defaultValue={${value}} options={${options}} placeholder="" />`];
     }
     const type = f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'search';
+    view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Input');
     return [`<Input name="${f.name}" type="${type}" aria-label={${label}} defaultValue={${value}} />`];
   });
   return [
@@ -548,7 +551,6 @@ function sectionView(ctx, entry, info, view) {
   const t = sectionTexts(section);
   if (t.title && section.type !== 'chart') p.push('title={section.text.title}');
   if (section.type === 'chart' && t.title) p.push('title={section.text.title}');
-  if (t.description && section.type !== 'hero') p.push('description={section.text.description}');
   const toolbar = section.type === 'form' ? null : actionsJsx(ctx, section, 'actions', { ...opts, list: 'actions' }, '        ');
   switch (section.type) {
     case 'table':
