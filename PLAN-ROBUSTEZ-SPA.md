@@ -41,7 +41,7 @@ pliega en móvil y el primer color se ve marcado.
 | P2 — huecos conocidos | hecho; redes 20/21 (lote 20261228-1643), la que falló es F68 | F31–F33 y F66 cerrados. `rowLink` abre un modal, `titleHidden`, `labelHidden`; similitud que tolera el desplazamiento de filas finas; el modal se mide con el registro que dibuja su frame |
 | P3 — móvil declarado | hecho; redes 26/26 (lote 20261228-1735) | `collapse` y paneles (D21 de `PLAN-DSL-0.3.md`), métricas `height` (cabecera) y `chosen`. La app de la cuarta corrida falla por ambas; `tienda` recién generada, por ninguna, y pasa 49 de 49 en React y Angular |
 | P4 — uso real de una SPA | hecho; redes 26/26 (lote 20261228-1844) | Casos nuevos en la aceptación de cada página (`web` en `gen/acceptance.js`): carga lenta, recarga con búsqueda y con sesión, atrás y adelante, respuestas fuera de orden, doble envío, Intro, sesión que caduca a mitad (se renueva o va al login), modal con el teclado y foco en el primer error. `store`: 137 de 137 en React y Angular, 133 de 133 en Astro. Huecos F69–F71. Fuera: llevar el foco al contenido al cambiar de página |
-| P5 — corridas reales | pendiente | |
+| P5 — corridas reales | en curso: 1 de 4 | [React](docs/corridas/2026-12-28-tienda-react.md) (quinta de las 8, en local): 58/58 y dos defectos que las puertas no veían. Huecos F75–F83, hechos. Falta la de Angular y un control de cada una |
 | P6 — regenerar sin perder trabajo | hecho; redes 26/26 (lote 20261228-1844) | 22 cambios de diseño sobre `store` con sus archivos del agente tocados, en React y Angular: `--refresh --prune` los conserva todos, y `EVOLUTION.md` nombra cada archivo que deja de compilar. Huecos F72 y F73. `feel-react/test/evolution-names.test.js` |
 
 ## Huecos encontrados
@@ -61,6 +61,15 @@ pliega en móvil y el primer color se ve marcado.
 | F74 | La paridad de Astro fallaba por un caso que en una app servida no existe (la carga, si la página ya llega con los datos) | redes de P4 | `acceptanceGap` en `scripts/lib/parity.js`: descuenta ese caso y ningún otro |
 | F72 | Renombrar una página, una sección o un layout salía en `EVOLUTION.md` como «nuevo» y «borrado», con la orden de borrar el archivo donde seguía el trabajo del agente | `store`, 22 cambios de diseño | `renamed` en `gen/evolution.js`: se reconoce si solo hay un candidato, y se dice de dónde a dónde moverlo |
 | F73 | El orden de las secciones, el título, el frame de Figma y los modales de una página salían como «cambió el spec», o no salían si además cambiaba una sección | ídem | `order` y `facets` en `gen/evolution.js` |
+| F75 | La `description` de una sección, que es para quien compone, salía como texto de la pantalla | `tienda`, React | `gen/texts.js` ya no la emite; el visor la sigue enseñando |
+| F76 | Un filtro `multiselect` se sembraba como un campo de texto | ídem | `filtersSlot` en los generadores: una lista con sus opciones; los valores viajan separados por comas |
+| F77 | `item.meta` no admitía formato: el precio salía sin moneda | ídem | `{ field, format }` (D22 de `PLAN-DSL-0.3.md`) |
+| F78 | Con la fuente sustituida y declarada, la puerta seguía exigiendo el tamaño del original | ídem | compara el ancho del texto |
+| F79 | Un peso que dibuja el frame y nadie carga pasaba en verde | ídem | `fontWeights` en el plan; métrica `font` |
+| F80 | Los textos fuera de toda sección con nodo no se medían (resto de F47) | ídem | `texts` de cada página en el plan |
+| F81 | La aceptación no probaba los filtros de opciones ni el carrito que llena un formulario | ídem | `pickFilter` y los casos «añade lo elegido» y «quita la fila guardada» |
+| F82 | «Quitar» fuera de la vista a 768 px, tras el desplazamiento de la tabla | ídem, navegador | `collisions` |
+| F83 | El buscador se abría con 30 px y cortaba el importe del carrito | ídem, navegador | `menusOut` |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
