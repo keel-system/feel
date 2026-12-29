@@ -34,7 +34,8 @@
     "overflow",
     "font",
     "disabled",
-    "chosen"
+    "chosen",
+    "closing"
   ],
   "pages": [
     {

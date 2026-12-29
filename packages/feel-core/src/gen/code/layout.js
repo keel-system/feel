@@ -7,6 +7,9 @@ import { localizedLiteral } from './i18n.js';
 import { codeKeys } from './page.js';
 import { sectionLogic } from './section.js';
 
+/** ¿Hay sesión en la app: `auth`, o una página que pide haber entrado? Sin ella, la cabecera no lleva «Cerrar sesión». */
+export const hasSession = (model) => Boolean(model.auth) || model.modules.some((m) => m.access === 'authenticated') || model.pages.some((p) => p.access === 'authenticated');
+
 /** ¿Declara la región algo que pintar: acciones o textos sueltos (DSL 0.3)? */
 export const regionSpeaks = (region) => region.type !== 'outlet' && Boolean(region.actions?.length || region.texts);
 

@@ -1,7 +1,7 @@
 // La lógica de las regiones de un layout (gen/code/layout.js) y la de las secciones custom sin lectura (hasLogic).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { coversNavigation, hasLogic, layoutPage, layoutsWithActions, menuDismissal, menuItems, narrowOnly, onlyLinks, panelClasses, usesConditions, usesListChanges, usesTracking, wideOnly } from '../src/gen/code/index.js';
+import { coversNavigation, hasLogic, hasSession, layoutPage, layoutsWithActions, menuDismissal, menuItems, narrowOnly, onlyLinks, panelClasses, usesConditions, usesListChanges, usesTracking, wideOnly } from '../src/gen/code/index.js';
 import { appTexts } from '../src/gen/index.js';
 import { structurePlan } from '../src/gen/structure.js';
 
@@ -104,4 +104,11 @@ test('collapse: cada ancho del DSL se pliega con su clase de Tailwind y con el m
     assert.match(panelClasses(below), new RegExp(`${at}:static ${at}:flex .*max-${at}:`));
   }
   assert.doesNotMatch(panelClasses(), /static|(sm|md|lg|xl):/);
+});
+
+test('F99: sin auth ni páginas que pidan entrar, no hay sesión que cerrar', () => {
+  const app = (own, access = 'public') => ({ auth: null, modules: [{ access: 'public' }], pages: [{ access }], ...own });
+  assert.equal(hasSession(app({})), false);
+  assert.equal(hasSession(app({}, 'authenticated')), true);
+  assert.equal(hasSession(app({ auth: { signIn: {} } })), true);
 });

@@ -2,7 +2,7 @@
 // los módulos (generada). Los de la app viven en src/common/layouts (los usa más de un módulo); los
 // de un módulo, en src/modules/<módulo>/layouts.
 
-import { coversNavigation, navAttrs, panelClasses, panelId, panelOf } from '@feel-system/feel-core/gen/code';
+import { coversNavigation, hasSession, navAttrs, panelClasses, panelId, panelOf } from '@feel-system/feel-core/gen/code';
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
 import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
@@ -121,12 +121,12 @@ ${pad}`);
         </nav>`
             : ''
         }${nav.locales ? `
-        <LocaleSelect />` : ''}
+        <LocaleSelect />` : ''}${nav.session ? `
         {user ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void signOut()}>
             {messages.signOut}
           </button>
-        ) : null}
+        ) : null}` : ''}
       </header>`;
     case 'sidebar':
       return `        <aside className="w-64 shrink-0 bg-base-200">${
@@ -172,7 +172,7 @@ function layoutView(model, layout) {
   const file = layoutFile(layout);
   const regions = layout.regions;
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout, model };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout, model, session: hasSession(model) };
   const lists = regions.some((r) => r.source === 'navigation' || (r.type === 'header' && !nav.sidebar && !nav.covered));
   const hasNav = lists || regions.some((r) => r.type === 'header');
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
@@ -189,22 +189,22 @@ function layoutView(model, layout) {
   const imports = [
     `import { ${hasNav || crumbs ? 'Link, ' : ''}Outlet } from '@tanstack/react-router';`,
     crumbs ? `import { useBreadcrumbs } from ${str(relativeImport(file, BREADCRUMBS_FILE))};` : null,
-    usesHeader || crumbs ? `import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};` : null,
+    (usesHeader && nav.session) || crumbs ? `import { messages } from ${str(relativeImport(file, 'src/common/messages.ts'))};` : null,
     hasNav || usesFooter
       ? `import { ${[usesHeader || usesFooter ? 'APP_TITLE' : null, lists ? 'NAVIGATION' : null].filter(Boolean).join(', ')} } from ${str(relativeImport(file, NAV_FILE))};`
       : null,
     banner ? `import { OfflineBanner } from ${str(relativeImport(file, OFFLINE_BANNER_FILE))};` : null,
     actions.length ? `import { ${actions.map((a) => a.name).sort().join(', ')} } from ${str(relativeImport(file, actions[0].file))};` : null,
     usesHeader && nav.locales ? `import { LocaleSelect } from ${str(relativeImport(file, LOCALE_SELECT_FILE))};` : null,
-    usesHeader ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
-    usesHeader || hasNav
+    usesHeader && nav.session ? `import { useSignOut } from ${str(relativeImport(file, SIGN_OUT_FILE))};` : null,
+    (usesHeader && nav.session) || lists
       ? `import { ${lists ? 'canAccess, ' : ''}useSessionStore } from ${str(relativeImport(file, 'src/common/stores/session.store.ts'))};`
       : null
   ].filter(Boolean);
 
   const hooks = [];
-  if (usesHeader || hasNav) hooks.push('  const user = useSessionStore((state) => state.user);');
-  if (usesHeader) hooks.push('  const signOut = useSignOut();');
+  if ((usesHeader && nav.session) || lists) hooks.push('  const user = useSessionStore((state) => state.user);');
+  if (usesHeader && nav.session) hooks.push('  const signOut = useSignOut();');
   if (crumbs) hooks.push('  const crumbs = useBreadcrumbs();');
   if (lists) {
     hooks.push('  const items = NAVIGATION.filter((item) => !item.authenticated || (user !== null && canAccess(user, item)));');

@@ -28,7 +28,7 @@ export const FIDELITY_EXCEPTIONS = 'accept/design-fidelity.exceptions.json';
 export const FRAMES_DIR = 'accept/design-frames';
 
 /** Lo que la puerta mide, y por tanto lo que admite una excepción. Va en el plan: `feel:check` lo lee de ahí (F54). */
-export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow', 'font', 'disabled', 'chosen']);
+export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow', 'font', 'disabled', 'chosen', 'closing']);
 
 /**
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve

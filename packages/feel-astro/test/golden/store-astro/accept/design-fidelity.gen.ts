@@ -9,19 +9,21 @@
 //   present     the anchor is on the screen
 //   order       the anchors come in the frame's vertical order
 //   geometry    x, width and height match the node's box (tolerance: max(px, ratio × the node's size))
-//   images      no broken image, and at least as many images as the node has image fills
+//   images      no broken image, none stretched out of its proportions (also what only shows on hover), and at least as many
+//               images as the node has image fills
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
 //   typography  each text of the frame found on the screen keeps its size, weight and color, in a section with a node or not;
 //               with a font declared as replaced (a `font` exception), its width instead of its size
 //   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll, no anchor out of the window, nothing
 //               drawn out of its own region, section, cell or control, no text over another text or stuck to the edge
 //               of its button, no action of a table out of view; also with each menu of the layout and each modal open, and
-//               an opened field has room to type in
+//               an opened field has room to type in; a section out of the flow covers no other one than in the widest window
 //   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's),
 //               with each weight the frame draws them in
 //   disabled    a disabled control does not look like an enabled one
 //   height      a header does not grow on a narrow window: it folds its entries (`collapse` in the layout)
 //   chosen      the chosen option of a group (a color, a size) looks chosen, also when it is chosen from the start
+//   closing     what a button of the layout opens over the page (a search box, a menu) closes with Escape
 //
 // and the whole page: its height and its similarity. The thresholds are the designer's (`fidelity` in
 // app.feel.yaml). Side-by-side crops (frame | app) and the report go to accept/design-fidelity/. A difference the
@@ -350,9 +352,60 @@ async function collisions(page: Page, within: string | null = null): Promise<{ a
   }, within);
 }
 
-/** The menus of the layout, opened one by one: what each shows stays inside the window, on both sides. */
-async function menusOut(page: Page, opened: () => Promise<void> = async () => {}): Promise<{ anchor: string; expected: string; actual: string }[]> {
-  const found: { anchor: string; expected: string; actual: string }[] = [];
+/**
+ * The sections drawn over another one, as «a» over «b»: one of them is out of the flow (a band over a hero). In the widest window it is
+ * the design; a pair that only appears in a narrower one, where the sections stack, hides the content of the other.
+ */
+async function sectionsOver(page: Page): Promise<{ over: string; under: string; px: number }[]> {
+  return page.evaluate(() => {
+    const sections = Array.from(document.querySelectorAll('[data-feel-section]')).flatMap((el) => {
+      const boxes: { rect: DOMRect; out: boolean }[] = [];
+      const walk = (node: Element) => {
+        const cs = getComputedStyle(node);
+        if (cs.display === 'contents') return Array.from(node.children).forEach(walk);
+        const rect = node.getBoundingClientRect();
+        // What follows the scroll covers a bit of everything.
+        if (rect.width > 1 && rect.height > 1 && !['fixed', 'sticky'].includes(cs.position) && node.checkVisibility({ visibilityProperty: true, opacityProperty: true })) boxes.push({ rect, out: cs.position === 'absolute' });
+      };
+      walk(el);
+      return boxes.length && !el.closest('dialog, [role="dialog"]') ? [{ el, id: el.getAttribute('data-feel-section') ?? '', boxes }] : [];
+    });
+    return sections.flatMap((a) =>
+      sections.flatMap((b) => {
+        if (a === b || a.el.contains(b.el) || b.el.contains(a.el)) return [];
+        const over = a.boxes.filter((box) => box.out).flatMap(({ rect: r }) => b.boxes.map(({ rect: q }) => ({ w: Math.min(r.right, q.right) - Math.max(r.left, q.left), h: Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) }))).filter(({ w, h }) => w > 8 && h > 8);
+        return over.length ? [{ over: a.id, under: b.id, px: Math.round(Math.max(...over.map(({ h }) => h))) }] : [];
+      })
+    );
+  });
+}
+
+/** The images stretched out of their own proportions, each once: also in what only shows on hover, which no picture catches. */
+async function stretched(page: Page): Promise<{ anchor: string; actual: string }[]> {
+  return page.evaluate(() => {
+    const seen = new Set<string>();
+    return Array.from(document.images).flatMap((image) => {
+      const cs = getComputedStyle(image);
+      const w = image.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = image.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      // A line or a thin shape is stretched on purpose.
+      // An icon cut by the object-cover of the photo beside it is as wrong as a stretched one.
+      const icon = cs.objectFit === 'cover' && Math.max(image.naturalWidth, image.naturalHeight) <= 64;
+      if ((cs.objectFit !== 'fill' && !icon) || !image.checkVisibility() || Math.min(w, h) < 8 || Math.min(image.naturalWidth, image.naturalHeight) < 8) return [];
+      const ratio = w / h / (image.naturalWidth / image.naturalHeight);
+      if (ratio < 1.2 && ratio > 1 / 1.2) return [];
+      const holder = image.closest('[data-feel-section], [data-feel-region]');
+      const anchor = holder?.getAttribute('data-feel-section') ?? holder?.getAttribute('data-feel-region') ?? 'page';
+      const what = `${image.alt ? `«${image.alt.slice(0, 30)}»` : `the image of ${`«${(image.closest('a, button')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}»`.replace('«»', 'its box')}`} is drawn ${Math.round(w)}×${Math.round(h)}px and is ${image.naturalWidth}×${image.naturalHeight}`;
+      if (seen.has(anchor + what)) return [];
+      seen.add(anchor + what);
+      return [{ anchor, actual: what }];
+    });
+  });
+}
+
+/** The menus of the layout, opened one by one: what each shows stays inside the window, on both sides, and closes with Escape. */
+async function menusOut(page: Page, opened: () => Promise<void> = async () => {}): Promise<{ anchor: string; expected: string; actual: string; closing?: true }[]> {
+  const found: { anchor: string; expected: string; actual: string; closing?: true }[] = [];
   const openers = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded="false"]:visible, [data-feel-region] button[popovertarget]:not([aria-expanded]):visible');
   for (let i = 0, count = await openers.count(); i < count; i += 1) {
     const opener = page.locator('[data-feel-region] summary:visible, [data-feel-region] button[aria-expanded]:visible, [data-feel-region] button[popovertarget]:not([aria-expanded]):visible').nth(i);
@@ -369,6 +422,9 @@ async function menusOut(page: Page, opened: () => Promise<void> = async () => {}
       const anchor = el.closest('[data-feel-region]')?.getAttribute('data-feel-region') ?? 'page';
       const label = el.getAttribute('aria-label') || (el.textContent ?? '').replace(/\s+/g, ' ').trim() || 'a menu';
       const wrong: { anchor: string; expected: string; actual: string }[] = [];
+      // Over the page, not pushing it (the branch of a tree stays open).
+      const over = Array.from(document.querySelectorAll('body *:not([data-feel-shown])')).some((node) => node.checkVisibility({ visibilityProperty: true }) && ['absolute', 'fixed'].includes(getComputedStyle(node).position));
+      if (over) el.setAttribute('data-feel-over', label);
       if (boxes.length && (left < -2 || right > edge + 2)) wrong.push({ anchor, expected: `the menu «${label}» inside the window`, actual: `from ${Math.round(left)}px to ${Math.round(right)}px` });
       // A field it opens has room for some letters, and opening it cuts no label of the region.
       for (const field of Array.from(document.querySelectorAll('input:not([data-feel-shown], [type="checkbox"], [type="radio"], [type="range"]), textarea:not([data-feel-shown])'))) {
@@ -385,6 +441,16 @@ async function menusOut(page: Page, opened: () => Promise<void> = async () => {}
     found.push(...out);
     await opened();
     await page.keyboard.press('Escape');
+    await still(page);
+    const left = await opener
+      .evaluate((el) => {
+        const label = el.getAttribute('data-feel-over');
+        el.removeAttribute('data-feel-over');
+        const open = el.parentElement instanceof HTMLDetailsElement ? el.parentElement.open : el.getAttribute('aria-expanded') === 'true';
+        return label !== null && open ? { anchor: el.closest('[data-feel-region]')?.getAttribute('data-feel-region') ?? 'page', label } : null;
+      })
+      .catch(() => null);
+    if (left) found.push({ anchor: left.anchor, expected: `what «${left.label}» opens closes with Escape (and with a press outside it, and once it is used)`, actual: 'it stays open over the page', closing: true });
     await opener.evaluate((el) => {
       if (el.parentElement instanceof HTMLDetailsElement) el.parentElement.open = false;
       else if (el.getAttribute('aria-expanded') === 'true') (el as HTMLElement).click();
@@ -623,7 +689,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       };
       // Elements that hold text of their own, with what they show (innerText applies text-transform) and where.
       const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
-      const holders = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) =>
+      const holders = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))].filter((node) =>
         Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
       );
       const shown = holders.map((node) => ({ node, text: collapse(node.innerText ?? ''), rect: node.getBoundingClientRect() }));
@@ -659,7 +725,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         const candidates = exact.length ? exact : shown.filter((s) => normalize(s.text) === normalize(want.text));
         if (!candidates.length) {
           // Drawn in several elements (a breadcrumb, a bold word): the smallest one that reads the whole text, and its parts.
-          const whole = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) => normalize(node.innerText ?? '') === normalize(want.text)).at(-1);
+          const whole = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))].filter((node) => normalize(node.innerText ?? '') === normalize(want.text)).at(-1);
           const parts = shown.filter((s) => whole?.contains(s.node) && /[\p{L}\p{N}]/u.test(s.text)).map((s) => styleOf(s.node));
           return parts.length ? { ...parts[0], parts } : null;
         }
@@ -695,8 +761,13 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
   // A text drawn in several elements, or changed, matches none: it is not measured, and the report says so.
   const unmatched = texts.filter((_, i) => !styles[i]).map((text) => text.text.slice(0, 60));
   // Another font in its place (declared): the same size draws other letters, so what counts is the room the text takes.
-  const widthOff = (text: Text, s: Styled) =>
-    text.box && text.size && text.box.h < text.size * 2 && s.lines === 1 && !text.runs && s.width > text.box.w * 1.15 + 4 ? [`width ${px(text.box.w)} → ${px(s.width)} (the font that replaces «${text.family}» is wider: a smaller size)`] : [];
+  const widthOff = (text: Text, s: Styled) => {
+    if (!text.box || !text.size || text.box.h >= text.size * 2 || s.lines !== 1 || text.runs) return [];
+    const wide = s.width > text.box.w * 1.15 + 4;
+    // The box of a text with a fixed width in Figma says nothing of its letters: they never fill three quarters of their size.
+    const hugged = text.box.w < text.text.length * text.size * 0.75;
+    return wide || (hugged && s.width < text.box.w / 1.15 - 4) ? [`width ${px(text.box.w)} → ${px(s.width)} (the font that replaces «${text.family}» is ${wide ? 'wider: a smaller' : 'narrower: a larger'} size, or a size-adjust in its @font-face)`] : [];
+  };
   const differences = (run: Run, s: Styled, replaced = false) => {
     const wrong: string[] = [];
     if (!replaced && run.size !== null && Math.abs(s.size - run.size) > Math.max(tol.size.px, tol.size.ratio * run.size)) wrong.push(`size ${px(run.size)} → ${px(s.size)}`);
@@ -824,10 +895,11 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
   }
 }
 
+/** The family a `font` finding is about. */
+const familyIn = (finding: Finding) => (/«(.+?)»/.exec(finding.expected)?.[1] ?? '').toLowerCase();
+// A font is excused by its name, once for the whole app: the gate asks for it in one page, whichever has it first.
 const excused = (entry: Entry, finding: Finding, among: Exception[] = exceptions) =>
-  among.some((e) => e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && e.reason?.trim() &&
-    // A font is excused by its name: an exception for one says nothing of another.
-    (finding.metric !== 'font' || e.reason.toLowerCase().includes((/«(.+?)»/.exec(finding.expected)?.[1] ?? '').toLowerCase())));
+  among.some((e) => finding.metric === 'font' ? e.metric === 'font' && Boolean(e.reason?.toLowerCase().includes(familyIn(finding))) : e.page === entry.id && (e.width ?? null) === (entry.variant ?? null) && (e.anchor ?? 'page') === finding.anchor && e.metric === finding.metric && Boolean(e.reason?.trim()));
 
 /** Families every system has, or that name none. */
 const SYSTEM = /^(arial|helvetica( neue)?|times( new roman)?|courier( new)?|georgia|verdana|system-ui|sans-serif|serif|monospace)$/i;
@@ -905,6 +977,14 @@ test.describe('design-fidelity', () => {
   // An exception that excuses nothing in the reports of its page says something that is no longer true.
   test.afterAll(() => {
     for (const exception of exceptions) {
+      // A font counts for every page: only a run that measured them all can say that nothing needs it.
+      if (exception.metric === 'font') {
+        const reports = plan.pages.map((page) => path.join(OUT, ...page.id.split('/'), 'overflow-report.json'));
+        if (!reports.every((file) => fs.existsSync(file))) continue;
+        const asked = reports.flatMap((file) => JSON.parse(fs.readFileSync(file, 'utf8')).findings as Finding[]).filter((finding) => finding.metric === 'font');
+        if (!asked.some((finding) => exception.reason?.toLowerCase().includes(familyIn(finding)))) console.log(`Exception that excuses nothing, remove it: ${exception.page} · font`);
+        continue;
+      }
       const base = plan.pages.find((page) => page.id === exception.page);
       const dir = base ? path.join(OUT, ...base.id.split('/')) : null;
       if (!base || !dir || !fs.existsSync(dir)) continue;
@@ -1161,6 +1241,7 @@ test.describe('design-fidelity', () => {
           }, entry.stored);
         }
         const tall = new Map<string, number>(); // each header, as tall as it should be
+        const drawnOver = new Set<string>(); // the sections the design draws over another
         for (const width of new Set([...t.widths, ...(entry.folds ?? [])])) {
           await page.setViewportSize({ width, height: 900 });
           await page.goto(entry.url);
@@ -1218,6 +1299,11 @@ test.describe('design-fidelity', () => {
           for (const { anchor, expected, actual } of await collisions(page)) {
             findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
           }
+          for (const { over, under, px: tallness } of await sectionsOver(page)) {
+            if (width === t.widths[0]) drawnOver.add(`${over}>${under}`);
+            else if (!drawnOver.has(`${over}>${under}`)) findings.push({ anchor: over, metric: 'overflow', expected: `not over the section «${under}» at ${width}px: anchor it to what it goes with`, actual: `it covers ${tallness}px of it` });
+          }
+          for (const { anchor, actual } of await stretched(page)) if (!findings.some((f) => f.metric === 'images' && f.anchor === anchor && f.actual.split(' is drawn ')[0] === actual.split(' is drawn ')[0])) findings.push({ anchor, metric: 'images', expected: `its own proportions at ${width}px (object-fit, or a class of its container that also reaches it)`, actual });
           // What the layout draws is said once, in the first page that has it.
           const said = plan.pages.slice(0, plan.pages.findIndex((p) => p.id === entry.id)).some((p) => p.layout && p.layout === entry.layout);
           const lookLive = async () => {
@@ -1256,7 +1342,10 @@ test.describe('design-fidelity', () => {
           }
           fs.mkdirSync(dir, { recursive: true });
           await page.screenshot({ path: path.join(dir, `overflow-${width}.png`), fullPage: true, animations: 'disabled' });
-          for (const { anchor, expected, actual } of await menusOut(page, lookLive)) findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
+          for (const { anchor, expected, actual, closing } of await menusOut(page, lookLive)) {
+            if (!closing) findings.push({ anchor, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
+            else if (!said && !findings.some((f) => f.metric === 'closing' && f.expected === expected)) findings.push({ anchor, metric: 'closing', expected, actual });
+          }
           if (width === t.widths[0]) for (const { anchor, text, actual } of await unmarked(page)) findings.push({ anchor, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
           // Its modals too: the page is measured with each one open.
           for (const state of entry.states) {

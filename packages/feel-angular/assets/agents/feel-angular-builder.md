@@ -147,6 +147,10 @@ variant over changing an existing one; when you must change one, check the other
   or a `summary` whose `aria-label` is the entry's label; the open submenu never covers that link, and
   it closes with Escape and with a press outside it (a `details.dropdown` already does; anything else, you write it). If the design collapses the
   search box, a `button` with the label of the action shows it. `accept/layouts/` checks both.
+- **What only shows on hover is part of the design:** put the pointer on it and look at it. A class that a container gives to its photos
+  (`w-full`, `object-cover`) also reaches the icon of a button inside it.
+- **A piece drawn over another one belongs to it:** a band over the hero is placed inside the hero, not in the grid that also holds the
+  next section: on a narrow window they stack, and it would cover both.
 - **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)
   or somebody left a server: stop that one, by the PID that listens on its port. Never by its name (`taskkill /IM node.exe`, `Stop-Process -Name`,
   `pkill`, `killall`): that closes what the person whose computer this is has open, and the other agents' work.

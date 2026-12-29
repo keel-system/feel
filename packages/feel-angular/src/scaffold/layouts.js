@@ -1,7 +1,7 @@
 // Layouts: una vista por layout del diseño (sembrada: es del agente) y la navegación declarada por los módulos (generada).
 // Los de la app viven en src/common/layouts (los usa más de un módulo); los de un módulo, en src/modules/<módulo>/layouts.
 
-import { coversNavigation, navAttrs, panelClasses, panelId, panelOf } from '@feel-system/feel-core/gen/code';
+import { coversNavigation, hasSession, navAttrs, panelClasses, panelId, panelOf } from '@feel-system/feel-core/gen/code';
 import { SIGN_OUT_FILE } from './auth.js';
 import { BREADCRUMBS_FILE } from './head.js';
 import { OFFLINE_BANNER_FILE, offlineBanner } from './errors.js';
@@ -121,10 +121,10 @@ function regionElement(region, nav) {
     ${navList('menu menu-horizontal px-1', '    ')}
   </nav>`
       : ''
-  }${nav.locales ? '\n  <app-locale-select />' : ''}
+  }${nav.locales ? '\n  <app-locale-select />' : ''}${nav.session ? `
   @if (session.user()) {
     <button type="button" class="btn btn-ghost btn-sm" (click)="signOut()">{{ messages.signOut }}</button>
-  }
+  }` : ''}
 </header>`;
     case 'sidebar':
       return `<aside class="w-64 shrink-0 bg-base-200">
@@ -162,7 +162,7 @@ function layoutView(model, layout) {
   const regions = layout.regions;
   const has = (type) => regions.some((r) => r.type === type);
   const banner = offlineBanner(model) && regions.some((r) => r.source === 'notifications');
-  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout, model };
+  const nav = { sidebar: regions.some((r) => r.type === 'sidebar' && r.source === 'navigation'), covered: regions.some((r) => r.type === 'header' && coversNavigation(model, r)), locales: multiLocale(model), banner, layout, model, session: hasSession(model) };
   const outletIndex = regions.findIndex((r) => r.type === 'outlet');
   const outlet = regions[outletIndex] ?? { id: 'content', type: 'outlet' };
   const before = regions.slice(0, outletIndex);

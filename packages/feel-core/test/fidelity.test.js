@@ -401,6 +401,12 @@ test('runner: el ancho al que se despliega la cabecera, lo elegido a la vista y 
   assert.deepEqual(plan.pages.find((p) => p.id === page.id).folds, [640]);
 });
 
+test('runner: una sección sobre otra, imágenes deformadas, lo que no se cierra y las fuentes por su nombre (F92-F97)', () => {
+  // Lo que mide se probó con la app de la séptima corrida, que falla por cada uno; aquí, que sigue en la puerta.
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  for (const piece of ['await sectionsOver(page)', 'await stretched(page)', "metric: 'closing'", 'familyIn(finding)', '[el as HTMLElement, ...Array.from(', 'narrower: a larger']) assert.ok(runner.includes(piece), piece);
+});
+
 test('F54: las métricas que emite la puerta son las que el plan admite en una excepción', () => {
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
   const emitted = new Set([...runner.matchAll(/metric: '([a-z]+)'/g)].map((m) => m[1]));
