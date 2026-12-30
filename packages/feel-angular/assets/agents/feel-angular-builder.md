@@ -81,7 +81,8 @@ variant over changing an existing one; when you must change one, check the other
    it on something else. The regions stay on their side of the page and the sections in the order and nesting of the
    spec, in the DOM; each uses its logic. Place them with grid or flex classes. If the frame asks for another order or
    another section, that is a `designGaps` entry: never move the plan in the view.
-6. **Pass the fidelity gate of your module**: `npm run design:fidelity -- -g "<module>/"`. It captures each page at
+6. **Pass the fidelity gate of your module**: `npm run design:fidelity -- -g "<module>/"`. While you fix one screen,
+   run only that one (`-g "modal <id>"`, `-g "@393"`: the title it failed with), and the whole module once at the end. It captures each page at
    its frame's width and measures every section and region with a Figma node: present and in order, geometry
    (x, width, height), images (none broken, at least as many as the node), similarity and the typography of
    each text of the node the screen shows (size, weight, color: take them from the frame's text styles into
