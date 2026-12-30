@@ -125,6 +125,15 @@ pliega en móvil y el primer color se ve marcado.
 | F136 | Una casilla deshabilitada dentro de una tarjeta atenuada se atenúa dos veces y casi no se ve | ídem | La métrica `disabled` rechaza un control atenuado dos veces que queda por debajo del 30 %, también en los estados y los modales. En `offering`, las casillas al 10 % (20 % × 50 %) de React y del control de Angular |
 | F137 | No se miden el fondo tras un drawer, las esquinas ni las sombras | ídem | **abierto** |
 | F138 | Un icono dibujado con una fuente de iconos (Font Awesome) contaba como texto: la puerta exigía cargar esa fuente y no medía el icono | `ecomerce`, al leer sus frames, antes de su corrida | Un texto de solo caracteres de uso privado es un icono: se mide con `icons` y su familia no se pide |
+| F139 | Dos secciones con un filtro que se llama igual comparten el search param: filtrar una filtra la otra | [`ecomerce` en React](docs/corridas/2026-12-30-ecomerce-react.md), navegador | `filterKey`: cada una el suyo (`newArrivalsCategory`), salvo que el diseño use el nombre como `param`, `query.<x>` o en un enlace. La aceptación comprueba que la otra no cambia |
+| F140 | La vista no sabe si un envío fue bien: no puede vaciar el formulario, como piden las `notes` | ídem | `submit` devuelve si se envió; `form.clear()` en Angular. Probado en el navegador en React y Angular. El DSL sigue sin poder declararlo |
+| F141 | Un filtro `radio` se siembra como caja de texto y la aceptación no lo prueba | ídem | se siembra como desplegable, con sus opciones, y entra en la aceptación |
+| F142 | La puerta toma por icono el elemento que lo contiene y da por habilitado un icono deshabilitado | ídem | cuenta el de más adentro |
+| F143 | El nodo de un hero que empieza arriba de la página incluye la cabecera y la puerta le exige esa altura | ídem | `holdsRegions`: se compara con los dos juntos. Sin el margen negativo del agente, el hero pasa |
+| F144 | El contenido pegado al borde de la ventana (1280 px, columna de 1320) pasa en verde | ídem, navegador | la puerta rechaza el texto a menos de 4 px del borde si el frame no lo dibuja así. Señala las seis piezas de esta app; ninguna falsa alarma en dos de `offering` y dos de `tienda` |
+| F145 | Una entrada del menú queda escondida en un contenedor con scroll, sin ninguna señal (1024 px) | ídem | **abierto** |
+| F146 | Nadie mide las flechas de un carrusel sin nada que mover ni las del teclado en unas pestañas hechas a mano | ídem, navegador | **abierto** |
+| F147 | El orquestador espera a los constructores con `sleep` fijos: unos 7 minutos perdidos | ídem | **abierto** |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
