@@ -112,8 +112,9 @@ export interface FieldConfig<Name extends string = string> {
   onSearch?: (term: string) => void;
   /** group: its fields (full names, address.street) · repeater: the fields of each row (names within the row). */
   fields?: readonly FieldConfig[];
-  /** repeater: the values of a new row, and how many rows it takes. */
+  /** repeater: the values of a new row. */
   row?: Readonly<Record<string, unknown>>;
+  /** repeater: how many rows it takes · multiselect: how many options (the view may lock the rest at the max, or count what is left). */
   min?: number;
   max?: number;
   /** file: the types it takes (accept attribute), the largest size in bytes and whether it takes several. */

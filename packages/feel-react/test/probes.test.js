@@ -163,3 +163,15 @@ test('dos páginas de un módulo con el mismo id de custom, y una lee datos: se 
     fs.rmSync(ws, { recursive: true, force: true });
   }
 });
+
+test('F122: el máximo de un multiselect llega a la vista con su campo', () => {
+  const ws = fixtureWorkspace({ app: 'store' });
+  const file = path.join(ws, 'specs/store/modules/admin/pages/product-new.page.feel.yaml');
+  const spec = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, spec.replace(/( +)widget: multiselect\n/, '$&$1validation: { max: 3 }\n'));
+  assert.notEqual(fs.readFileSync(file, 'utf8'), spec);
+  const built = feelReact(ws, 'build', 'store', '--defaults', '--accept-unapproved');
+  assert.equal(built.status, 0, built.stderr);
+  const hook = fs.readFileSync(path.join(ws, 'apps/store-react/src/modules/admin/pages/product-new/use-product-new.gen.ts'), 'utf8');
+  assert.match(hook, /widget: 'multiselect'.*max: 3/);
+});

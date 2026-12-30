@@ -826,6 +826,8 @@ export function sectionLogic(ctx, entry, imports) {
       if (field.widget === 'group') {
         parts.push(`fields: [${(field.fields ?? []).map((child) => configOf(child, { prefix: name, texts: `${textRef}.fields`, row })).join(', ')}]`);
       }
+      // Cuántas opciones admite un multiselect: la vista puede bloquear las demás o contar las que quedan (F122).
+      if (field.widget === 'multiselect') for (const key of ['min', 'max']) if (typeof rules[key] === 'number') parts.push(`${key}: ${rules[key]}`);
       if (field.widget === 'repeater') {
         const children = formFields(field.fields);
         parts.push(`fields: [${children.map((child) => configOf(child, { prefix: name, texts: `${textRef}.fields`, row: true })).join(', ')}]`);
