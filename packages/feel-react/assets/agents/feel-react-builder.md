@@ -94,7 +94,7 @@ variant over changing an existing one; when you must change one, check the other
    `fidelity.widths` (1280, 1024, 768 and 390 by default, and the one a `collapse` unfolds at) the gate also checks that nothing overflows: lay the desktop frame out responsively with the library's classes (columns
    that wrap, images that shrink), without horizontal scroll or sections out of the window. **The header
    too**: its rows stay inside it (`min-h-*`, never a fixed height, on what wraps; or the entries fold into the menu), no text is drawn
-   over another, a label fits its button with a long value (a cart of $99.990), and what is `disabled` looks disabled and can still be read (its ink at half the strength
+   over another, a label fits its button with a long value (a cart of $99.990) and the row does not break with it, a button around an icon keeps its size beside a wide one (`shrink-0`), and what is `disabled` looks disabled and can still be read (its ink at half the strength
    of the ones beside it, menus included), **also when the frame draws it live**: the spec decided it, and the frame is no reason for an
    exception. What is chosen is told at a glance from what is not (3:1 of contrast: a pale ring or a shadow is not seen). On a phone it takes at most two rows: when the design
    folds it (`collapse`), its panel is seeded and works (`popover`): style it, keep its `id` and its button; when it does not, fold the

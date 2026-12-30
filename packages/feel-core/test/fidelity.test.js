@@ -407,6 +407,14 @@ test('runner: una sección sobre otra, imágenes deformadas, lo que no se cierra
   for (const piece of ['await sectionsOver(page)', 'await stretched(page)', "metric: 'closing'", 'familyIn(finding)', '[el as HTMLElement, ...Array.from(', 'narrower: a larger']) assert.ok(runner.includes(piece), piece);
 });
 
+test('runner: textos en un host sin caja, controles sin tamaño o cortados, la cabecera con importe y lo que no cierra al pulsar fuera (F101-F106)', () => {
+  // Lo que mide se probó con la app de la octava corrida, que falla por cada uno; aquí, que sigue en la puerta.
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  for (const piece of ['await squeezed(page)', 'await squeezed(page, dialog)', 'await clipped(page)', 'await grown(page, id)', 'await pressedOutside(page, opener)']) assert.ok(runner.includes(piece), piece);
+  // En Angular el texto de una celda cuelga de un host con display: contents, y checkVisibility lo daba por oculto.
+  assert.doesNotMatch(runner, /(?:!node|text\.parentElement\?)\.checkVisibility\(\)/);
+});
+
 test('F54: las métricas que emite la puerta son las que el plan admite en una excepción', () => {
   const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
   const emitted = new Set([...runner.matchAll(/metric: '([a-z]+)'/g)].map((m) => m[1]));
