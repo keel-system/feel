@@ -1,6 +1,6 @@
 // Una página del diseño vista por el código: sus secciones, los nombres de sus search params y acciones, y sus textos.
 
-import { allFields, camelCase, childRoutes, collectionKeys, collectionQuery, conditionExpressions, paginationOf, parseCondition, parseExpression } from '../index.js';
+import { allFields, camelCase, childRoutes, collectionKeys, collectionQuery, conditionExpressions, filterKey, paginationOf, parseCondition, parseExpression } from '../index.js';
 import { sectionConditions } from './conditions.js';
 import { I18N_FILE, localizedLiteral, multiLocale } from './i18n.js';
 import { usesRealtime } from './live.js';
@@ -91,7 +91,7 @@ export function pageSearch(page) {
   for (const name of page.queryParams) entries.set(name, 'z.string().optional()');
   for (const name of queryReferences(page)) entries.set(name, 'z.string().optional()');
   for (const { section } of pageSections(page)) {
-    for (const filter of section.filters ?? []) entries.set(filter.name, 'z.string().optional()');
+    for (const filter of section.filters ?? []) entries.set(filterKey(page, section, filter), 'z.string().optional()');
     const { sort, search } = collectionOptions(section);
     if (search) entries.set(search.param, 'z.string().optional()');
     if (sort) entries.set(sortKey(section), 'z.string().optional()');

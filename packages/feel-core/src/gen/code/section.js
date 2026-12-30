@@ -13,7 +13,7 @@
 // El código emitido lee siempre las mismas constantes (`params`, `search`, `user`, `values`, `<estado>State`, `navigate`,
 // `navigateSearch`, `queryClient`, `confirm`, `setAlert`, `setSelected`): declararlas es cosa del dialecto.
 
-import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, optionSetOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
+import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, filterKey, formFields, liveDataOf, optionDefaultOf, optionSetOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
 import { AUTH_FILE, authOf } from './auth.js';
 import { STATE_ACTIONS, readsFormValue } from '../state.js';
 import { ONCE_FILE, styleToVariants } from './components.js';
@@ -41,7 +41,8 @@ export const HOOK_ROOTS = { session: 'user', route: 'params', query: 'search', s
 export function readCall(ctx, section, read, imports) {
   const pageParam = paginated(section) ? pageKey(section) : null;
   const paging = COLLECTIONS.has(section.type) ? paginationOf(section, read.op) : null;
-  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam, paging, sort: sortArgument(section, read.op, imports) });
+  const filters = Object.fromEntries((section.filters ?? []).map((f) => [f.name, filterKey(ctx.page, section, f)]));
+  const args = operationArgs(ctx, read.op, read.params, {}, { pageParam, paging, sort: sortArgument(section, read.op, imports), filters });
   if (infiniteOf(ctx.model, section)) {
     // pagination: infinite: las infiniteQueryOptions de la operación, con la paginación de la sección en la clave.
     const name = ctx.platform.logic.queryCall(read.op, imports, { infinite: true });
@@ -598,10 +599,14 @@ export function sectionLogic(ctx, entry, imports) {
       ctx.uses.search = true;
       state.navigateSearch = true;
       const names = section.filters.map((f) => f.name);
-      ret.push(`filters: { ${section.filters.map((f) => `${objKey(f.name)}: search${prop(f.name)}${defaultOf(f) === null ? '' : ` ?? ${str(defaultOf(f))}`}`).join(', ')} }`);
+      ret.push(`filters: { ${section.filters.map((f) => `${objKey(f.name)}: search${prop(filterKey(ctx.page, section, f))}${defaultOf(f) === null ? '' : ` ?? ${str(defaultOf(f))}`}`).join(', ')} }`);
       const reset = paginated(section) ? `, ${pageKey(section)}: undefined` : '';
+      const keys = section.filters.map((f) => filterKey(ctx.page, section, f));
+      // Con search param propio, los valores se guardan con él (y no con el nombre del filtro).
+      const own = keys.some((key, i) => key !== names[i]);
+      const next = own ? keys.map((key, i) => `, ...(${str(names[i])} in values ? { ${objKey(key)}: values${prop(names[i])} } : {})`).join('') : ', ...values';
       ret.push(
-        `setFilters: (values: { ${names.map((n) => `${objKey(n)}?: string | undefined`).join('; ')} }) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev, ...values${reset} }) });\n${I}}`
+        `setFilters: (values: { ${names.map((n) => `${objKey(n)}?: string | undefined`).join('; ')} }) => {\n${I}  void navigateSearch({ search: (prev) => ({ ...prev${next}${reset} }) });\n${I}}`
       );
     }
     const { sort, search } = collectionOptions(section, read?.op ?? null);

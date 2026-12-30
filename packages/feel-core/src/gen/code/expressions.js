@@ -2,7 +2,7 @@
 // de secciones, acciones, opciones y outcomes pasan todos por valueOf. La lógica de una sección lee la ruta, la query,
 // la sesión y el estado en constantes locales (params, search, user, <estado>State): las pone cada generador.
 
-import { SESSION_FIELDS, collectionOf, confirmOf, customReadOf, emptyValue, featureOf, optimisticOf, parseExpression, recordKey, valueType } from '../index.js';
+import { SESSION_FIELDS, collectionOf, confirmOf, customReadOf, emptyValue, featureOf, filterKey, optimisticOf, parseExpression, recordKey, valueType } from '../index.js';
 import { keysVar } from './api.js';
 import { inlineLiteral, objKey, prop } from './imports.js';
 import { OPTIMISTIC_FILE } from './live.js';
@@ -38,7 +38,7 @@ export function coerce(expr, kind, from, { fallback = null } = {}) {
 export const defaultOf = (filter) => (['string', 'number', 'boolean'].includes(typeof filter?.default) ? String(filter.default) : null);
 const filterDefault = (page, name) => {
   for (const { section } of page?.spec ? pageSections(page) : []) {
-    const value = defaultOf((section.filters ?? []).find((f) => f.name === name));
+    const value = defaultOf((section.filters ?? []).find((f) => filterKey(page, section, f) === name));
     if (value !== null) return value;
   }
   return null;
@@ -94,7 +94,7 @@ export function valueOf(raw, kind, scope, ctx) {
  * nombre (un :id de la ruta, un filtro o search param, el campo de la fila, la página).
  * Devuelve el literal de params, las entradas de cuerpo y lo que no se pudo resolver.
  */
-export function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, paging = null, sort = null } = {}) {
+export function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = null, paging = null, sort = null, filters = {} } = {}) {
   const path = [];
   const query = [];
   const body = [];
@@ -121,7 +121,7 @@ export function operationArgs(ctx, op, given = {}, scope = {}, { pageParam = nul
       ctx.uses.search = true;
       expr = kind?.enum ? `${sort.expr} as never` : sort.expr;
     } else if (scope.term && param.name === 'q') expr = scope.term;
-    else if (ctx.search.has(param.name)) expr = valueOf(`query.${param.name}`, kind, scope, ctx);
+    else if (filters[param.name] || ctx.search.has(param.name)) expr = valueOf(`query.${filters[param.name] ?? param.name}`, kind, scope, ctx);
     else if (paging && param.name === paging.param && pageParam) {
       ctx.uses.search = true;
       expr = kind?.type === 'string' ? `String(search.${pageParam} ?? 1)` : `search.${pageParam} ?? 1`;

@@ -312,6 +312,40 @@ export function collectionKeys(section) {
   return { page: `${base}Page`, sort: `${base}Sort` };
 }
 
+/**
+ * El search param de un filtro: su nombre o, si otra sección de la página tiene uno que se llama igual, el suyo propio
+ * (`newArrivalsCategory`), para que filtrar una no filtre la otra. Lo comparten si el diseño usa ese nombre como dato de
+ * la página: un `params` con `in: query`, un `query.<nombre>` o un enlace desde otra página.
+ */
+export const filterKey = (page, section, filter) => page.filterKeys?.[`${section.id}/${filter.name}`] ?? filter.name;
+
+/** Los nombres que otras piezas del diseño dan a una página en su dirección: los `params` de sus enlaces y el de un buscador. */
+function givenNames(node, id, names = new Set()) {
+  if (Array.isArray(node)) for (const item of node) givenNames(item, id, names);
+  else if (node && typeof node === 'object') {
+    if (node.to === id || node.navigate === id) {
+      for (const name of Object.keys(node.params ?? {})) names.add(name);
+      if (node.param) names.add(node.param);
+    }
+    for (const value of Object.values(node)) givenNames(value, id, names);
+  }
+  return names;
+}
+
+/** Los filtros de una página con search param propio: `{ '<sección>/<filtro>': clave }` (`filterKey`). */
+function ownFilterKeys(page, pieces) {
+  const owners = new Map();
+  walkSections(page.spec, (section) => {
+    for (const filter of section.filters ?? []) owners.set(filter.name, [...(owners.get(filter.name) ?? []), section]);
+  });
+  const repeated = [...owners].filter(([name, sections]) => sections.length > 1 && !page.queryParams.includes(name));
+  if (!repeated.length) return {};
+  const given = givenNames(pieces, page.id);
+  const text = JSON.stringify(page.spec);
+  const own = repeated.filter(([name]) => !given.has(name) && !new RegExp(`\\bquery\\.${name}\\b`).test(text));
+  return Object.fromEntries(own.flatMap(([name, sections]) => sections.map((section) => [`${section.id}/${name}`, camelCase(`${section.id}-${name}`)])));
+}
+
 /** Parámetros de query con los que un contrato suele recibir la página y su tamaño. */
 const PAGE_PARAMS = ['page', 'pageNumber', 'page_number'];
 const SIZE_PARAMS = ['size', 'pageSize', 'page_size', 'limit', 'perPage', 'per_page'];
@@ -676,6 +710,8 @@ export function buildAppModel({ root, appDir }) {
 
   const pages = modules.flatMap((m) => m.pages);
   const pageById = new Map(pages.map((p) => [p.id, p]));
+  const pieces = [manifest, loaded.layouts, loaded.modules].map((piece) => JSON.parse(JSON.stringify(piece)));
+  for (const page of pages) page.filterKeys = ownFilterKeys(page, pieces);
   const navigation = modules
     .filter((m) => m.navigation && !m.navigation.hidden)
     .map((m) => {

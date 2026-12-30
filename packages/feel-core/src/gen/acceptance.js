@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { storedLists } from './stored.js';
-import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, optionSetOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, filterKey, formFields, liveDataOf, optimisticOf, optionDefaultOf, optionSetOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { layoutTests, responseRows } from './layout-acceptance.js';
 import { fidelityFiles, frameImageOf, nodeOf } from './fidelity.js';
 import { motionJourney } from './motion.js';
@@ -1083,16 +1083,20 @@ export function acceptancePlan(model) {
     walkTop(page.spec, (section, tab) => {
       if (tab) return;
       for (const filter of section.filters ?? []) {
+        // Con search param propio (otra sección tiene un filtro que se llama igual), se busca dentro de su sección.
+        const key = filterKey(page, section, filter);
+        const own = key !== filter.name;
+        const others = own ? Object.entries(page.filterKeys).filter(([at, other]) => other !== key && at.endsWith(`/${filter.name}`)).map(([, other]) => other) : [];
         // Uno de opciones se elige y se aplica como lo pinte su vista: un select, casillas, un menú.
         const option = Array.isArray(filter.options) ? filter.options.find((o) => String(o.value) !== String(filter.default ?? '')) : null;
         if (['select', 'multiselect'].includes(filter.widget) && option) {
           const label = filter.label ?? filter.name;
-          add(`el filtro «${label}» va a la URL`, [{ pickFilter: label, option: String(option.label ?? option.value), query: filter.name, value: String(option.value) }], { web: true });
+          add(`el filtro «${label}» ${own ? `de «${section.id}» ` : ''}va a la URL${others.length ? ' y no filtra las demás secciones' : ''}`, [{ pickFilter: label, option: String(option.label ?? option.value), query: key, value: String(option.value), ...(own ? { section: section.id, others } : {}) }], { web: true });
         }
         if ((filter.widget ?? 'input') !== 'input') continue;
-        add(`el filtro «${filter.label ?? filter.name}» va a la URL`, [
-          { fill: filter.label ?? filter.name, kind: 'text', value: 'prueba', scope: 'page', submit: true },
-          { query: filter.name }
+        add(`el filtro «${filter.label ?? filter.name}» ${own ? `de «${section.id}» ` : ''}va a la URL`, [
+          { fill: filter.label ?? filter.name, kind: 'text', value: 'prueba', scope: 'page', ...(own ? { section: section.id } : {}), submit: true },
+          { query: key }
         ]);
       }
     }, { tabs: 'first' });
@@ -1699,9 +1703,10 @@ export function acceptancePlan(model) {
 // ── Emisión: Playwright ─────────────────────────────────────────────────────────────────────
 
 const q = (text) => JSON.stringify(text);
-/** Dónde se busca: la página o el diálogo y, dentro, la fila de un repeater (`within`). */
+const sectionCode = (id) => `page.locator(${q(`[data-feel-section="${id}"]`)})`;
+/** Dónde se busca: la página, una de sus secciones o el diálogo y, dentro, la fila de un repeater (`within`). */
 const scopeOf = (step) => {
-  const base = step.scope === 'dialog' ? 'dialog(page)' : 'page';
+  const base = step.scope === 'dialog' ? 'dialog(page)' : step.section ? sectionCode(step.section) : 'page';
   return step.within ? `group(${base}, ${q(step.within)})` : base;
 };
 
@@ -1714,7 +1719,7 @@ const scopeOf = (step) => {
 function stepCode(step, dialect = null, served = null) {
   const own = dialect?.step?.(step, scopeOf(step));
   if (own !== undefined) return own;
-  if (step.pickFilter) return `await pickFilter(page, ${q(step.pickFilter)}, ${q(step.option)}, ${q(step.query)}, labels.search);\n    await expect.poll(() => new URL(page.url()).searchParams.get(${q(step.query)})?.split(',')).toContain(${q(step.value)});`;
+  if (step.pickFilter) return `await pickFilter(page, ${q(step.pickFilter)}, ${q(step.option)}, ${q(step.query)}, labels.search${step.section ? `, ${sectionCode(step.section)}` : ''});\n    await expect.poll(() => new URL(page.url()).searchParams.get(${q(step.query)})?.split(',')).toContain(${q(step.value)});${(step.others ?? []).map((other) => `\n    expect(new URL(page.url()).searchParams.has(${q(other)}), 'the filter of another section').toBe(false);`).join('')}`;
   if (step.store) return `await page.evaluate((stored) => stored.forEach(({ area, key, value }) => window[area].setItem(key, JSON.stringify(value))), ${JSON.stringify(step.store).replace(/"(localStorage|sessionStorage)"/g, '"$1" as const')});`;
   if (step.goto) return `await page.goto(${q(step.goto)});\n    await ready(page);`;
   if (step.noHeading) return `await expect(page.getByRole('heading', { level: 1, name: ${q(step.noHeading)} })).toHaveCount(0);`;
@@ -2085,17 +2090,17 @@ export async function chooseFirst(select: Locator) {
 }
 
 /** Picks an option of a filter, however it is drawn (a select, boxes, a menu) and applied (on the spot or with its button). */
-export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string) {
-  const native = page.getByRole('combobox', { name: named(label) }).or(page.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
+export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string, scope: Page | Locator = page) {
+  const native = scope.getByRole('combobox', { name: named(label) }).or(scope.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
   if (await native.count()) await native.first().selectOption({ label: option });
   else {
     const roles = ['checkbox', 'radio', 'option', 'menuitemradio', 'menuitemcheckbox', 'switch'] as const;
-    const choice = roles.map((role) => page.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
+    const choice = roles.map((role) => scope.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
     // Folded: what opens it is named like the filter or shows its current value.
-    if (!(await choice.isVisible())) await field(page, label).or(page.locator('main summary, main button').filter({ hasText: label, visible: true })).first().click();
+    if (!(await choice.isVisible())) await field(scope, label).or(scope.locator(scope === page ? 'main summary, main button' : 'summary, button').filter({ hasText: label, visible: true })).first().click();
     await tick(choice);
   }
-  const send = action(page, apply);
+  const send = action(scope, apply);
   if (!new URL(page.url()).searchParams.has(key) && (await send.isVisible())) await send.click();
 }
 

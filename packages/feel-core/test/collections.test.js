@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { collectionOf, acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, downloadName, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
+import { collectionOf, acceptanceFiles, acceptanceLabels, acceptancePlan, buildAppModel, collectionKeys, collectionQuery, createMockState, decodeSort, downloadName, encodeSort, mockData, mockRespond, paginationOf, parseSort } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -380,4 +380,27 @@ test('F43: el valor de partida de un filtro es el que se ve elegido y el que se 
   assert.equal(valueOf('query.size', { type: 'integer' }, {}, ctx), "Number((search.size ?? '12'))");
   assert.equal(valueOf('query.q', { type: 'string' }, {}, ctx), 'search.q');
   assert.equal(defaultOf({ default: ['a'] }), null);
+});
+
+test('F139: dos secciones con un filtro que se llama igual no comparten su valor, salvo que el diseño use ese nombre', () => {
+  const filters = [{ name: 'category', label: 'Categoría', widget: 'select', options: [{ value: 'home', label: 'Hogar' }] }];
+  const list = structuredClone(LIST);
+  list.sections[0].filters = structuredClone(filters);
+  list.sections.push({ id: 'best-sellers', type: 'cards', operation: 'catalog.listProducts', item: { title: 'name' }, filters: structuredClone(filters), empty: 'Nada' });
+  const keysOf = (change = () => {}) => {
+    const spec = structuredClone(list);
+    change(spec);
+    const ws = collectionsWorkspace(spec);
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    return { model, page: model.page('catalog/product-list') };
+  };
+  const { model, page } = keysOf();
+  assert.deepEqual(page.filterKeys, { 'products/category': 'productsCategory', 'best-sellers/category': 'bestSellersCategory' });
+  const code = acceptanceFiles(model).map((f) => f.content).join('\n');
+  assert.match(code, /pickFilter\(page, "Categoría", "Hogar", "bestSellersCategory", labels\.search, page\.locator\("\[data-feel-section=\\"best-sellers\\"\]"\)\)/);
+  assert.match(code, /searchParams\.has\("productsCategory"\), 'the filter of another section'\)\.toBe\(false\)/);
+  assert.deepEqual(keysOf((spec) => (spec.params = [{ name: 'category', in: 'query' }])).page.filterKeys, {}, 'un param de la página');
+  assert.deepEqual(keysOf((spec) => (spec.sections[1].params = { category: 'query.category' })).page.filterKeys, {}, 'un query.<nombre>');
+  assert.deepEqual(keysOf((spec) => (spec.sections[0].actions = [{ id: 'home', label: 'Hogar', kind: 'navigate', to: 'catalog/product-list', params: { category: 'home' } }])).page.filterKeys, {}, 'un enlace');
+  assert.deepEqual(keysOf((spec) => delete spec.sections[1].filters).page.filterKeys, {}, 'uno solo');
 });
