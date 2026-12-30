@@ -101,8 +101,9 @@ pliega en móvil y el primer color se ve marcado.
 | F112 | `feel:catalog` no escribía los `defaults` ni avisaba si no cuadraban | ídem | salen de los `defaultVariants`, y `feel:check` los compara |
 | F113 | Lo que se guarda de la opción elegida (la etiqueta de la talla) no se puede declarar, y la aceptación solo mira que el carrito no esté vacío | ídem | decidido por el usuario: `options.set` (D22 de `PLAN-DSL-0.3.md`). La aceptación busca en la lista lo elegido (nombre, color y talla), también en un modal con dirección propia |
 | F114 | La X de una ventana queda sobre la foto al apilarse en estrecho | ídem | `overlaid`: solo lo que no está ya encima en la ventana más ancha; redes 26/26 (lote 20261230-0246) |
-| F115 | Un texto dibujado con el peso 400 en vez de 500 pasa la puerta | ídem | decidido por el usuario: `weight` baja de 100 a 50. En las cinco apps locales señala cinco textos distintos, todos 500 dibujados en 400, y ninguno de más |
+| F115 | Un texto dibujado con el peso 400 en vez de 500 pasa la puerta | ídem | decidido por el usuario: `weight` baja de 100 a 50. En las cinco apps locales señala cinco textos distintos, todos 500 dibujados en 400, y ninguno de más; en cuatro apps de otros tres diseños (`offering` en React y Angular, `ecomerce`, `data-client`), solo uno nuevo, un 700 dibujado en 600. Redes 26/26 (lote 20261230-0453) |
 | F116 | Dos constructores a la vez chocan en el puerto 4318 | ídem | **abierto**: la skill lo prohíbe y nada lo impide |
+| F117 | Un diseño con desplegables obligatorios sin opciones (`options: []`) pasaba `--ready`, y su formulario no se podía enviar | `data-client`, generada sin agente | `OBL-FIELD-OPTIONS`: no está listo, y dice en qué campos |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
