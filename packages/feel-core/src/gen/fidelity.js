@@ -34,6 +34,7 @@ export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', '
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
  * distinta (calibrado en ecomerce); `strict`, para un diseño cerrado; `loose`, para uno aún en borrador. `widths`:
  * anchos a los que la página no debe desbordarse (sin compararla con el frame, que suele ser de escritorio).
+ * `weight`: por defecto, el peso del diseño (un 500 dibujado en 400 falla); 50 deja pasar los raros de Figma (410).
  */
 export const FIDELITY_LEVELS = Object.freeze({
   loose: {
@@ -49,7 +50,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     similarity: 0.6,
     pageSimilarity: 0.55,
     height: 0.15,
-    typography: { size: { ratio: 0.1, px: 1 }, weight: 100, color: 0.12 },
+    typography: { size: { ratio: 0.1, px: 1 }, weight: 50, color: 0.12 },
     widths: [1280, 1024, 768, 390]
   },
   strict: {

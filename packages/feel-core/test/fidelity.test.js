@@ -888,3 +888,9 @@ test('F87: una sección custom que solo declara textos tiene lógica, que se los
   assert.equal(hasLogic(ctx, { id: 'benefits', type: 'custom', texts: { eco: 'Eco-friendly' } }), true);
   assert.equal(hasLogic(ctx, { id: 'benefits', type: 'custom' }), false);
 });
+
+test('F115: un texto dibujado en 400 donde el diseño lo dibuja en 500 no pasa; un peso raro de Figma (410), sí', () => {
+  const { weight } = fidelityThresholds().typography;
+  assert.ok(Math.abs(500 - 400) > weight);
+  assert.ok(Math.abs(410 - 400) <= weight);
+});
