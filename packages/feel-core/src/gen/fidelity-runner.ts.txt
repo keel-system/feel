@@ -19,7 +19,8 @@
 //               an opened field has room to type in; a section out of the flow covers no other one than in the widest window
 //   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's),
 //               with each weight the frame draws them in
-//   disabled    a disabled control does not look like an enabled one
+//   icons       each icon of the frame that the screen draws in its place has its color
+//   disabled    a disabled control does not look like an enabled one, nor is it dimmed twice until it can hardly be seen
 //   height      a header does not grow on a narrow window: it folds its entries (`collapse` in the layout)
 //   chosen      the chosen option of a group (a color, a size) looks chosen, also when it is chosen from the start
 //   closing     what a button of the layout opens over the page (a search box, a menu) closes with Escape
@@ -44,15 +45,15 @@ interface Text extends Run { text: string; align?: 'left' | 'center' | 'right'; 
 interface Line extends Box { color: string }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
 /** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. */
-interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[] }
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
-interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; anchors: Anchor[] }
+interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
 /** One step towards a state the design draws: open a control, press an action, check a box or fill a field. */
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; lines?: Line[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; lines?: Line[]; icons?: Box[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -75,6 +76,7 @@ const exceptionsFile = path.join(ACCEPT, 'design-fidelity.exceptions.json');
 const exceptions: Exception[] = fs.existsSync(exceptionsFile) ? (JSON.parse(fs.readFileSync(exceptionsFile, 'utf8')).exceptions ?? []) : [];
 const t = plan.thresholds;
 const DEFAULT_WIDTH = 1440;
+const ICON_COLOR = 0.2; // looser than a text: another drawing of the same icon has other edges
 
 // ── Images ────────────────────────────────────────────────────────────────────────────────────────────────
 const SIDE = 64;
@@ -711,6 +713,32 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
   });
 }
 
+/**
+ * The disabled controls dimmed twice, by themselves and by what holds them (a card at half its strength around a checkbox that
+ * the library already dims): both multiply, and the control can hardly be seen. One layer alone is the look of the theme.
+ */
+async function faded(page: Page): Promise<Finding[]> {
+  return page.evaluate((least) => {
+    const controls = 'button, input, select, textarea, a, [role="checkbox"], [role="radio"], [role="switch"]';
+    const out: Finding[] = [];
+    for (const control of Array.from(document.querySelectorAll<HTMLElement>(controls))) {
+      if (!control.matches(':disabled, [aria-disabled="true"]')) continue;
+      const r = control.getBoundingClientRect();
+      // An input hidden under its own drawing (opacity 0) is not what is seen.
+      if (Math.min(r.width, r.height) < 8 || !control.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const layers: number[] = [];
+      for (let up: Element | null = control; up; up = up.parentElement) if (Number(getComputedStyle(up).opacity) < 1) layers.push(Number(getComputedStyle(up).opacity));
+      const seen = layers.reduce((all, one) => all * one, 1);
+      if (layers.length < 2 || seen >= least) continue;
+      const anchor = control.closest('[data-feel-section], [data-feel-region]');
+      const name = control.getAttribute('aria-label') || (control as HTMLInputElement).labels?.[0]?.textContent || control.textContent || control.tagName.toLowerCase();
+      const actual = `«${name.replace(/\s+/g, ' ').trim().slice(0, 40)}» at ${Math.round(seen * 100)}% (${layers.map((one) => `${Math.round(one * 100)}%`).join(' × ')})`;
+      out.push({ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', metric: 'disabled', expected: 'a disabled control dimmed once, by itself or by what holds it', actual });
+    }
+    return out;
+  }, 0.3);
+}
+
 /** How much two colors differ to the eye (WCAG): 1, the same; 21, black on white. */
 function contrastOf(a: PNG, i: number, b: PNG, j: number): number {
   const light = (png: PNG, at: number) => {
@@ -1134,6 +1162,73 @@ function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: numb
 }
 
 /**
+ * The color an icon is drawn with: the pixels furthest from what is behind it (the most repeated color just around it: at its edge
+ * there may be a border of its own). null, a blank. */
+function inkOf(png: PNG, box: Box): string | null {
+  const cut = crop(png, { x: box.x - 2, y: box.y - 2, w: box.w + 4, h: box.h + 4 });
+  const at = (x: number, y: number) => {
+    const k = (y * cut.width + x) * 4;
+    const a = cut.data[k + 3]! / 255;
+    return [0, 1, 2].map((c) => cut.data[k + c]! * a + 255 * (1 - a));
+  };
+  const pixels = Array.from({ length: cut.width * cut.height }, (_, i) => ({ x: i % cut.width, y: Math.floor(i / cut.width), rgb: at(i % cut.width, Math.floor(i / cut.width)) }));
+  const edge = new Map<string, { n: number; rgb: number[] }>();
+  for (const { x, y, rgb } of pixels) {
+    if (x > 0 && y > 0 && x < cut.width - 1 && y < cut.height - 1) continue;
+    const key = rgb.map((v) => Math.round(v / 8)).join();
+    edge.set(key, { n: (edge.get(key)?.n ?? 0) + 1, rgb });
+  }
+  const back = [...edge.values()].sort((a, b) => b.n - a.n)[0]?.rgb;
+  if (!back) return null;
+  const far = pixels.map(({ rgb }) => ({ rgb, d: Math.hypot(...rgb.map((v, c) => v - back[c]!)) })).sort((a, b) => b.d - a.d);
+  if (far[0]!.d < 40) return null;
+  const ink = far.filter(({ d }) => d >= far[0]!.d * 0.85);
+  return `#${[0, 1, 2].map((c) => Math.round(ink.reduce((sum, { rgb }) => sum + rgb[c]!, 0) / ink.length).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The icons of the frame (`from`, where its node is in the picture) against those the screen draws in their place, by the color
+ * that is seen in both pictures: an <img> has no computed one. An icon that is not there is only said in the report, and one of a
+ * disabled control has its own color.
+ */
+async function iconsOff(page: Page, anchor: string, selector: string, wanted: Box[] | undefined, frame: PNG, from: Box, shot: PNG, area: Box, findings: Finding[]) {
+  if (!wanted?.length) return {};
+  const drawn = await page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    return Array.from(root?.querySelectorAll('*') ?? []).flatMap((el) => {
+      const cs = getComputedStyle(el);
+      if (!(el.matches('svg, img') || (!el.textContent?.trim() && /url\(/.test(`${cs.maskImage} ${cs.backgroundImage}`))) || el.parentElement?.closest('svg')) return [];
+      const r = el.getBoundingClientRect();
+      if (Math.min(r.width, r.height) < 8 || Math.max(r.width, r.height) > 80 || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
+      return [{ x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height, disabled: el.closest(':disabled, [aria-disabled="true"]') !== null }];
+    });
+  }, selector);
+  const middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+  // From the nearest side of the area, as the texts: a box a little wider moves nothing.
+  const away = (icon: Box, el: Box) => {
+    const [a, b] = [middle(icon), middle(el)];
+    const x = b.x - area.x - a.x;
+    return Math.hypot([x, x - (area.w - from.w), x - (area.w - from.w) / 2].sort((p, q) => Math.abs(p) - Math.abs(q))[0]!, b.y - area.y - a.y);
+  };
+  const alike = (icon: Box, el: Box) => Math.max(el.w, el.h) / Math.max(icon.w, icon.h) < 1.8 && Math.max(icon.w, icon.h) / Math.max(el.w, el.h) < 1.8;
+  const pairs = wanted.flatMap((icon) => drawn.filter((el) => alike(icon, el)).map((el) => ({ icon, el, d: away(icon, el) }))).filter(({ d }) => d <= 24).sort((a, b) => a.d - b.d);
+  const taken = new Set<Box>();
+  const all: Record<string, unknown>[] = [];
+  const off: string[] = [];
+  for (const { icon, el, d } of pairs) {
+    if (taken.has(icon) || taken.has(el)) continue;
+    taken.add(icon).add(el);
+    const [ink, app] = [inkOf(frame, { ...icon, x: from.x + icon.x, y: from.y + icon.y }), inkOf(shot, el)];
+    if (!ink || !app) continue;
+    const far = colorDistance(ink, app);
+    all.push({ icon: `${icon.w}×${icon.h} at ${icon.x},${icon.y}`, ink, app, away: Math.round(d), color: Number(far.toFixed(3)), ...(el.disabled ? { disabled: true } : {}) });
+    if (!el.disabled && far > ICON_COLOR) off.push(`the icon at ${icon.x},${icon.y} ${ink} → ${app}`);
+  }
+  if (off.length) findings.push({ anchor, metric: 'icons', expected: 'each icon in the color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
+  return { icons: { drawn: wanted.length, compared: all.length, all } };
+}
+
+/**
  * Opens the popup controls of the page (a select, a combobox, a menu button) one by one until `selector` is on
  * screen: the frame may draw a control open (CHK-FIGMA-STATE), and its anchor then lives on the popup. Without
  * scrolling: a scroll may close it. True if it appeared; the page stays with that control open.
@@ -1266,8 +1361,9 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     if (score < t.similarity) ctx.findings.push({ anchor: anchor.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
     const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings, m.reads);
     const placed = placing(anchor.id, { texts: anchor.texts, lines: anchor.lines, w: anchor.box.w }, m, m.box, ctx.findings);
+    const icons = await iconsOff(page, anchor.id, selector, anchor.icons, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
     sideBySide(frameCrop, appCrop, path.join(ctx.dir, `${ctx.prefix}${anchor.kind}-${anchor.id}.png`));
-    ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types, placing: placed });
+    ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons });
   }
 }
 
@@ -1418,7 +1514,8 @@ test.describe('design-fidelity', () => {
       const loose = entry.texts ?? [];
       const drawn = loose.length || entry.lines?.length ? await measure(page, 'body', loose) : null;
       const types = drawn ? { typography: typography('page', loose, drawn.styles, findings), placing: placing('page', { texts: loose, lines: entry.lines, w: entry.width! }, drawn, { x: 0, y: 0, w: shot.width, h: shot.height }, findings) } : {};
-      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)), ...types });
+      const icons = await iconsOff(page, 'page', 'body', entry.icons, frame, { x: 0, y: 0, w: entry.width!, h: entry.height! }, shot, { x: 0, y: 0, w: shot.width, h: shot.height }, findings);
+      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)), ...types, ...icons });
       await checkAnchors(page, entry.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix: at, findings, report });
       conclude(entry, at, dir, findings, report);
     });
@@ -1432,6 +1529,9 @@ test.describe('design-fidelity', () => {
         fs.mkdirSync(dir, { recursive: true });
         const node = state.kind === 'modal' ? { w: state.width, h: state.height } : { w: state.anchors[0]?.box.w ?? null, h: state.anchors[0]?.box.h ?? null };
         const frame = readPng(state.frame, node);
+        const fadedIn = async () => {
+          for (const found of await faded(page)) findings.push(found);
+        };
         if (state.kind === 'modal') {
           // The modal, opened as the acceptance opens it (or by its address), against its own node.
           if (state.goto) {
@@ -1508,7 +1608,9 @@ test.describe('design-fidelity', () => {
             // A modal whose texts are not compared passes without having been read: said, so that somebody looks at it.
             if (types.compared === 0) console.log(`${title} · modal ${state.id}: ${texts.length ? 'none of the texts of its node is on screen as the frame writes it' : 'its node brings no text of the panel'}, so its typography is not measured: compare its crop by eye`);
             sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
-            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types, placing: placed });
+            const icons = await iconsOff(page, state.id, 'dialog[open], [role="dialog"]', screen ? state.icons?.filter(inPanel) : state.icons, frame, { x: 0, y: 0, w: state.width, h: state.height }, shot, area, findings);
+            await fadedIn();
+            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons });
             // Its sections, laid out inside the modal's node.
             await checkAnchors(page, state.anchors, { entry, frame, shot, origin: screen ? { x: 0, y: 0 } : { x: at.x, y: at.y }, dir, prefix, findings, report });
           }
@@ -1588,6 +1690,7 @@ test.describe('design-fidelity', () => {
             if (opened) await ready(page);
             else findings.push({ anchor: state.anchors[0]!.id, metric: 'present', expected: 'the popup its steps open (a listbox, a menu, a dialog, what a button with aria-expanded and aria-controls unfolds)', actual: 'nothing opened' });
           }
+          await fadedIn();
           await still(page);
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
           await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix, findings, report }, { geometryX: false, order: false });
@@ -1596,6 +1699,7 @@ test.describe('design-fidelity', () => {
           await page.getByRole('tab', { name: state.tab, exact: true }).first().click();
           await ready(page);
           await settle(page);
+          await fadedIn();
           const shot = PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled' }));
           await checkAnchors(page, state.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix, findings, report }, { geometryX: false, order: false });
         }
@@ -1705,6 +1809,7 @@ test.describe('design-fidelity', () => {
             }
           };
           await lookLive();
+          for (const found of await faded(page)) if (!findings.some((f) => f.metric === 'disabled' && f.actual === found.actual)) findings.push(found);
           if (width === t.widths[0]) {
             const missing = await page.evaluate((families) => {
               const plain = (name: string) => name.replace(/["']/g, '').trim().toLowerCase();

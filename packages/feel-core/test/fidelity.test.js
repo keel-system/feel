@@ -358,6 +358,23 @@ test('runner: solapes, contenido fuera de su caja, deshabilitados que parecen ac
   assert.match(runner, /Exception that excuses nothing/);
 });
 
+test('runner: el color de los iconos y lo atenuado dos veces, también en los estados y los modales (F133, F136)', () => {
+  // Control de offering en Angular: el regalo del aviso activado salía azul, y las casillas bloqueadas al 10 %.
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  assert.equal(runner.match(/await iconsOff\(/g).length, 3);
+  assert.equal(runner.match(/await fadedIn\(\)/g).length, 3);
+  assert.match(runner, /await faded\(page\)/);
+  const js = (name) => new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}\\n`).exec(runner)[0];
+  const plain = (code) => code.replace('(png: PNG, box: Box): string | null', '(png, box)').replace('(png: PNG, box: Box): PNG', '(png, box)').replace('(x: number, y: number)', '(x, y)').replace(/new Map<[^(]*>\(/, 'new Map(').replace(/(\w|\])!/g, '$1');
+  class PNG { constructor({ width, height }) { Object.assign(this, { width, height, data: Buffer.alloc(width * height * 4, 255) }); } }
+  const inkOf = new Function('PNG', `${plain(js('crop'))}${plain(js('inkOf'))}return inkOf;`)(PNG);
+  const png = new PNG({ width: 40, height: 40 });
+  // Una casilla: el borde gris con el blanco dentro. Su tinta es el borde, y no lo de dentro.
+  for (let i = 8; i < 32; i++) for (const [x, y] of [[i, 8], [i, 31], [8, i], [31, i]]) png.data.set([0x82, 0x82, 0x82, 255], (y * 40 + x) * 4);
+  assert.equal(inkOf(png, { x: 8, y: 8, w: 24, h: 24 }), '#828282');
+  assert.equal(inkOf(png, { x: 12, y: 12, w: 14, h: 14 }), null);
+});
+
 test('F42: el plan lleva las familias de cada frame, si lo guardado las trae', () => {
   const ws = withFrames();
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
@@ -935,6 +952,8 @@ test('F126: lo guardado sin fuentes ni marca de lectura vale, y avisa de lo que 
   assert.equal(old.nodes.size, 1);
   assert.ok(old.warnings.some((w) => /versión anterior: no trae las fuentes/.test(w)), old.warnings.join('\n'));
   save({ reads: 3 }, { family: 'Ubuntu' });
+  assert.ok((await loadDesignFrames(model, { online: false })).warnings.some((w) => /no trae los iconos, que no se medirán/.test(w)));
+  save({ reads: 4 }, { family: 'Ubuntu' });
   assert.ok(!(await loadDesignFrames(model, { online: false })).warnings.some((w) => /versión anterior/.test(w)));
 });
 
@@ -943,7 +962,7 @@ test('runner: lo que solo oye un lector de pantalla no cambia cómo se lee un te
   for (const piece of ['const unseen =', 'so its typography is not measured', "(run.chars ?? 3) > 2", '([$€£¥]) (?=\\d)']) assert.ok(runner.includes(piece), piece);
 });
 
-test('F125, F128: un nodo guarda a qué lado se alinea cada texto y sus separadores, no los recuadros', async () => {
+test('F125, F128, F133: un nodo guarda a qué lado se alinea cada texto y sus separadores, no los recuadros; y sus iconos, no las letras de un logo', async () => {
   const ws = withFrames();
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
   const solid = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }];
@@ -954,6 +973,9 @@ test('F125, F128: un nodo guarda a qué lado se alinea cada texto y sus separado
       { id: 'a', type: 'LINE', strokes: solid, strokeWeight: 1.1, ...at(200, 1016, 0, 47) },
       { id: 'b', type: 'FRAME', strokes: solid, individualStrokeWeights: { top: 0, right: 0, bottom: 1, left: 0 }, ...at(100, 1000, 1440, 80) },
       { id: 'c', type: 'FRAME', strokes: solid, strokeWeight: 1, ...at(300, 1100, 184, 40) },
+      { id: 'g', type: 'INSTANCE', ...at(400, 1300, 24, 24), children: [{ id: 'g1', type: 'VECTOR', ...at(402, 1302, 18, 18) }] },
+      { id: 'h', type: 'GROUP', ...at(110, 1010, 200, 40), children: [{ id: 'h1', type: 'VECTOR', ...at(110, 1010, 10, 11) }, { id: 'h2', type: 'VECTOR', ...at(122, 1010, 10, 11) }] },
+      { id: 'i', type: 'FRAME', visible: false, ...at(500, 1300, 24, 24), children: [{ id: 'i1', type: 'VECTOR', ...at(500, 1300, 24, 24) }] },
       { id: 'd', type: 'LINE', visible: false, strokes: solid, ...at(300, 1200, 400, 0) },
       { id: 'e', type: 'TEXT', characters: '$0', style: { fontSize: 16, fontWeight: 400, textAlignHorizontal: 'RIGHT' }, fills: solid, ...at(900, 1100, 80, 20) }
     ]
@@ -971,11 +993,14 @@ test('F125, F128: un nodo guarda a qué lado se alinea cada texto y sus separado
     const { fileKey, nodeId } = parseFigmaUrl(url('1-2'));
     const node = nodes.get(`${fileKey}/${nodeId}`);
     assert.deepEqual(node.lines, [{ x: 100, y: 16, w: 1.1, h: 47, color: '#000000' }, { x: 0, y: 79, w: 1440, h: 1, color: '#000000' }]);
+    assert.deepEqual(node.icons, [{ x: 300, y: 300, w: 24, h: 24 }]);
     assert.equal(node.texts[0].align, 'right');
     model.designFrames = { nodes };
     const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
     assert.deepEqual(plan.thresholds.spacing, { edge: 10, gap: 10 });
     assert.ok(JSON.stringify(plan.pages).includes('"lines":['));
+    assert.ok(JSON.stringify(plan.pages).includes('"icons":['));
+    assert.ok(plan.metrics.includes('icons'));
   } finally {
     delete process.env.FIGMA_TOKEN;
   }

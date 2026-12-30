@@ -28,7 +28,7 @@ export const FIDELITY_EXCEPTIONS = 'accept/design-fidelity.exceptions.json';
 export const FRAMES_DIR = 'accept/design-frames';
 
 /** Lo que la puerta mide, y por tanto lo que admite una excepción. Va en el plan: `feel:check` lo lee de ahí (F54). */
-export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'spacing', 'lines', 'height', 'overflow', 'font', 'disabled', 'chosen', 'closing']);
+export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'spacing', 'lines', 'icons', 'height', 'overflow', 'font', 'disabled', 'chosen', 'closing']);
 
 /**
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
@@ -92,8 +92,8 @@ export function nodeOf(model, url) {
 
 const anchorOf = (kind, id, node, origin) => ({ kind, id, box: relative(node.box, origin), images: node.images ?? null, texts: node.texts ?? [], ...linesIn(node) });
 
-/** Las líneas de un nodo, si las tiene. */
-const linesIn = (node) => (node?.lines?.length ? { lines: node.lines } : {});
+/** Las líneas y los iconos de un nodo, si los tiene. */
+const linesIn = (node) => ({ ...(node?.lines?.length ? { lines: node.lines } : {}), ...(node?.icons?.length ? { icons: node.icons } : {}) });
 
 const holds = (frame, box) => {
   const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
@@ -182,7 +182,8 @@ function fontsOf(frame) {
 function looseTexts(frame, anchors) {
   const texts = (frame?.texts ?? []).filter((text) => text.box && !anchors.some((anchor) => holds(anchor.box, text.box)));
   const lines = (frame?.lines ?? []).filter((line) => !anchors.some((anchor) => holds(anchor.box, line)));
-  return { ...(texts.length ? { texts } : {}), ...(lines.length ? { lines } : {}) };
+  const icons = (frame?.icons ?? []).filter((icon) => !anchors.some((anchor) => holds(anchor.box, icon)));
+  return { ...(texts.length ? { texts } : {}), ...(lines.length ? { lines } : {}), ...(icons.length ? { icons } : {}) };
 }
 
 /** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */

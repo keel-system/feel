@@ -22,9 +22,9 @@ import { parseFigmaUrl } from './figma.js';
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
 const CACHE_VERSION = 4;
-// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos; 3: líneas y alineación). Lo guardado con menos sigue
+// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos; 3: líneas y alineación; 4: iconos). Lo guardado con menos sigue
 // valiendo, porque sin token no se puede volver a leer, pero se avisa de lo que no se mide (F126).
-const CACHE_READS = 3;
+const CACHE_READS = 4;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
 
 const boxOf = (node) => {
@@ -71,6 +71,33 @@ function linesOf(node, opacity = 1, out = []) {
   return out;
 }
 
+const SHAPES = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'LINE', 'ELLIPSE', 'REGULAR_POLYGON', 'RECTANGLE']);
+const HOLDERS = new Set(['GROUP', 'FRAME', 'INSTANCE', 'COMPONENT']);
+
+/**
+ * Los iconos que se ven en un nodo (F133): dibujos sin texto ni imagen, de 8 a 64 px. Los trazos sueltos de un dibujo mayor (las
+ * letras de un logo) no lo son. Solo la caja: el color se mira en el render, que también tiene los degradados y las opacidades.
+ */
+function iconsOf(root) {
+  const out = [];
+  const drawing = (node) =>
+    !visible(node) || ((SHAPES.has(node.type) || HOLDERS.has(node.type)) && !(node.fills ?? []).some((f) => f?.type === 'IMAGE' && f.visible !== false) && (node.children ?? []).every(drawing));
+  const strokes = (node) => visible(node) && (['VECTOR', 'BOOLEAN_OPERATION', 'STAR'].includes(node.type) || (node.children ?? []).some(strokes));
+  const walk = (node, within = false) => {
+    if (!visible(node) || out.length >= 120) return;
+    const pure = drawing(node);
+    const b = node.absoluteBoundingBox;
+    const loose = within && !['FRAME', 'INSTANCE', 'COMPONENT'].includes(node.type);
+    if (b && pure && !loose && Math.min(b.width, b.height) >= 8 && Math.max(b.width, b.height) <= 64 && strokes(node)) {
+      out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+      return;
+    }
+    for (const child of node.children ?? []) walk(child, pure);
+  };
+  walk(root);
+  return out;
+}
+
 /** Busca un nodo por id dentro de un árbol. */
 function findNode(tree, id) {
   if (!tree) return null;
@@ -94,7 +121,8 @@ function describe(node) {
   }));
   const tenth = (n) => Math.round(n * 10) / 10;
   const lines = box ? linesOf(node).map((l) => ({ x: Math.round(l.x - box.x), y: Math.round(l.y - box.y), w: tenth(l.w), h: tenth(l.h), color: l.color })) : [];
-  return { box, images: imagesIn(node), texts, ...(lines.length ? { lines } : {}) };
+  const icons = box ? iconsOf(node).map((i) => ({ x: Math.round(i.x - box.x), y: Math.round(i.y - box.y), w: Math.round(i.w), h: Math.round(i.h) })) : [];
+  return { box, images: imagesIn(node), texts, ...(lines.length ? { lines } : {}), ...(icons.length ? { icons } : {}) };
 }
 
 /**
@@ -254,7 +282,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   for (const [key, entry] of Object.entries(stored.nodes ?? {})) {
     const png = entry.png ? path.join(dir, entry.png) : null;
     if (png && !fs.existsSync(png)) continue;
-    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: entry.texts ?? [], ...(entry.lines ? { lines: entry.lines } : {}) });
+    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: entry.texts ?? [], ...(entry.lines ? { lines: entry.lines } : {}), ...(entry.icons ? { icons: entry.icons } : {}) });
   }
   for (const target of targets) {
     if (nodes.get(`${target.fileKey}/${target.frame}`)?.png) continue;
@@ -265,7 +293,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   }
   if (source === 'cache' && nodes.size && (stored.reads ?? 1) < CACHE_READS) {
     const noFonts = ![...nodes.values()].some((node) => node.texts.some((text) => text.family));
-    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}no trae la alineación de los textos ni las líneas, que no se medirán. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
+    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}no trae ${(stored.reads ?? 1) < 3 ? 'la alineación de los textos, las líneas ni los iconos' : 'los iconos'}, que no se medirán. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
   }
   const missing = targets.filter((t) => !nodes.get(`${t.fileKey}/${t.frame}`)?.png).map((t) => t.page);
   if (missing.length) {

@@ -119,10 +119,10 @@ pliega en móvil y el primer color se ve marcado.
 | F130 | `format: currency` escribe «$ 30.500» en `es-CO` y el diseño «$30.500»: el agente rehace el formato y el texto no se emparejaba | ídem | La puerta los empareja; el formato del generador sigue **abierto** |
 | F131 | Cada arreglo repite la fidelidad del módulo entero | ídem | El constructor itera solo con la pantalla que falla y pasa el módulo una vez al final |
 | F132 | Un texto con dos palabras pegadas no se empareja con el del frame y pasa sin medir | [offering en Angular, control](docs/corridas/2026-12-30-offering-angular-control.md) | La puerta lo dice («without a space»); medida en cuatro apps, sin falsas alarmas |
-| F133 | Nadie compara el color de los iconos: el regalo del aviso activado sale azul y no verde | ídem | **abierto** |
+| F133 | Nadie compara el color de los iconos: el regalo del aviso activado sale azul y no verde | ídem | Métrica `icons`: el color de cada icono de hasta 64 px, leído en las dos imágenes, con margen 0,2. En las tres apps de `offering`, lo correcto llega a 0,18 y los defectos empiezan en 0,27: el regalo azul y tres iconos sin atenuar en la primera de Angular. Un icono que falta no falla. Pide volver a leer Figma (`build` lo avisa) |
 | F134 | Los desvíos verticales de menos de 10 px se acumulan, y el primer texto no tiene otro encima con que medirse | ídem | **abierto** |
 | F135 | De un separador no se juzga la posición ni la longitud | ídem | **abierto** |
-| F136 | Una casilla deshabilitada dentro de una tarjeta atenuada se atenúa dos veces y casi no se ve | ídem | **abierto** |
+| F136 | Una casilla deshabilitada dentro de una tarjeta atenuada se atenúa dos veces y casi no se ve | ídem | La métrica `disabled` rechaza un control atenuado dos veces que queda por debajo del 30 %, también en los estados y los modales. En `offering`, las casillas al 10 % (20 % × 50 %) de React y del control de Angular |
 | F137 | No se miden el fondo tras un drawer, las esquinas ni las sombras | ídem | **abierto** |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin

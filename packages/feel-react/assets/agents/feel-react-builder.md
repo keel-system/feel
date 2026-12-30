@@ -87,7 +87,7 @@ variant over changing an existing one; when you must change one, check the other
    (x, width, height), images (none broken, at least as many as the node), similarity and the typography of
    each text of the node the screen shows (size, weight, color: take them from the frame's text styles into
    `theme.css` tokens and variants, not by eye), where each text falls (`spacing`: the side it is aligned to, the gap with
-   the text above and the height of its lines) and the separators (`lines`: color and thickness). It also opens each modal and activates each tab whose section
+   the text above and the height of its lines) the separators (`lines`: color and thickness) and the icons (`icons`: their color, also in each drawn state: an icon may change with it). It also opens each modal and activates each tab whose section
    has a node of its own, and measures them against their node. The thresholds are the designer's (`fidelity`
    in `app.feel.yaml`): never relax them. A page the design also draws at other widths (`reference.variants` in
    its spec: tablet, mobile) is measured at each of them against that frame, with the sections, regions and
@@ -97,7 +97,7 @@ variant over changing an existing one; when you must change one, check the other
    that wrap, images that shrink), without horizontal scroll or sections out of the window. **The header
    too**: its rows stay inside it (`min-h-*`, never a fixed height, on what wraps; or the entries fold into the menu), no text is drawn
    over another, a label fits its button with a long value (a cart of $99.990) and the row does not break with it, a button around an icon keeps its size beside a wide one (`shrink-0`), and what is `disabled` looks disabled and can still be read (its ink at half the strength
-   of the ones beside it, menus included), **also when the frame draws it live**: the spec decided it, and the frame is no reason for an
+   of the ones beside it, menus included; dimmed once, by its card or by itself: a checkbox the library dims inside a card with `opacity-50` can hardly be seen), **also when the frame draws it live**: the spec decided it, and the frame is no reason for an
    exception. What is chosen is told at a glance from what is not (3:1 of contrast: a pale ring or a shadow is not seen). On a phone it takes at most two rows: when the design
    folds it (`collapse`), its panel is seeded and works (`popover`): style it, keep its `id` and its button; when it does not, fold the
    entries the same way, with their submenus, instead of letting them wrap one under another. What you size or place only from `lg:` up
