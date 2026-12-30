@@ -82,6 +82,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D19 — movimiento | hecho (2026-12-26) | `motion` en la app (nivel y navegación), en una página (`enter`) y en una sección (`enter`, `shared`), siempre con su `why`; `CHK-MOTION-*`. La skill `/feel-motion` lo propone y el diseñador decide. En React y Angular, una hoja y una función idénticas (`gen/code/motion.js`) sobre View Transitions; regla `motion` en `feel:check` y `accept/motion.accept.gen.ts` con y sin movimiento reducido. En Expo, solo la transición de pantallas. Medido en `store`: 200–310 ms por navegación también con la CPU a un cuarto, sin tareas largas y con CLS 0 |
 | D20 — la cabecera se declara | hecho (2026-12-27) | En las acciones de una región de un layout: `menu` (submenú fijo o de una lectura), `kind: search` y `total` (suma de una lista del estado). En React, Angular y Astro, con `CHK-LAYOUT-*` y una aceptación propia por layout (`accept/layouts/`). La sonda `contract-edge` los usa |
 | D21 — lo que se pliega y lo que no se dibuja | hecho (2026-12-28) | `collapse` y `kind: open` hacia una región en un layout; `rowLink: { modal, params }`, `item.titleHidden` y `labelHidden` en una página. En React, Angular y Astro, con `CHK-LAYOUT-COLLAPSE`, `CHK-LAYOUT-NARROW` y `CHK-ITEM-NAME`. Sondas: `live-edge` y `contract-edge` |
+| D22 — lo que se guarda de la opción elegida | hecho (2026-12-30) | `options.set: { campo: campo de la opción }` en un campo de un formulario. En React, Angular, Astro y Expo, con `CHK-OPTIONS-SET` y la aceptación de lo que se añade a una lista. Sonda: `forms-edge` |
 | D22 — un dato suelto con formato | hecho (2026-12-29) | `item.meta: [stock, { field: price, format: currency }]`, con los formatos de una columna (F77). En los cuatro generadores, con `CHK-DSL-VERSION`. Sonda: `forms-edge` |
 | D23 — los textos sueltos de una región | hecho (2026-12-29) | `texts` en una región de un layout, como en una sección: el copyright de un pie, el `alt` de una tira de logos. En React, Angular y Astro, con su traducción, `CHK-LAYOUT-TEXTS` y `spec-texts` de `feel:check`. En Expo no se dibujan, como el resto de la región. Sonda: `live-edge` |
 | Ajustes de `tienda` | hecho (2026-12-26) | `pagination.total` en la lógica generada (y en los mocks), la regla `spec-texts` de `feel:check`, y las regiones del layout medidas en el frame de cada página. En una copia de `tienda`: fidelidad 16 de 16 (4 páginas fallaban en falso), el pie de 0,57–0,74 a 0,98–0,99, y añadir una unidad a una línea de 3 deja 4 |
@@ -148,6 +149,15 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **Misma forma que `texts` de una sección,** así que el catálogo, la traducción y `feel:check` son los mismos. La vista sembrada los
   pinta en un párrafo; uno que sea un nombre accesible lo coloca el agente en su imagen.
 - **No en `outlet` ni en los avisos:** esas regiones las llena la app.
+
+### D22
+
+- **Nace de la novena corrida de `tienda`:** la talla se guardaba vacía en el carrito porque solo la contaban las `notes`.
+- **El valor sigue siendo uno;** lo demás va a otros campos del formulario, normalmente `hidden`, y se lee con `form.<campo>`
+  como siempre: ni expresiones nuevas ni acciones que lean la opción.
+- **Se rellena al cambiar lo elegido, venga de donde venga** (el usuario, `options.default`, `reset`). Sin nada elegido, se vacía; si
+  las opciones aún no han llegado o ya no traen ese valor, se queda como está.
+- **No cuenta como un cambio sin guardar** lo que sale de la opción que llega elegida.
 
 ### D21
 
