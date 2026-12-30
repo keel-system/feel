@@ -45,8 +45,8 @@ interface Text extends Run { text: string; align?: 'left' | 'center' | 'right'; 
 /** A line of the frame (a separator, the border of one side): its thickness is its short side. */
 interface Line extends Box { color: string }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
-/** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. */
-interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[] }
+/** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. `holdsRegions`: those of the layout (a hero drawn from the top of the page, with the header on it). */
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; holdsRegions?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
 interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
@@ -1200,6 +1200,8 @@ async function iconsOff(page: Page, anchor: string, selector: string, wanted: Bo
       const cs = getComputedStyle(el);
       const text = el.textContent?.trim() ?? '';
       // Also one of an icon font: a character for private use, in the element or in its ::before.
+      // The innermost one: a list item around the button of an icon has the same text and is not the icon.
+      if (text && Array.from(el.children).some((child) => child.textContent?.trim() === text)) return [];
       const glyph = /^\p{Co}+$/u.test(text || getComputedStyle(el, '::before').content.replace(/["']/g, '').trim());
       if (!(el.matches('svg, img') || glyph || (!text && /url\(/.test(`${cs.maskImage} ${cs.backgroundImage}`))) || el.parentElement?.closest('svg')) return [];
       const r = el.getBoundingClientRect();
@@ -1289,6 +1291,34 @@ async function perform(page: Page, steps: Step[]) {
   }
 }
 
+/** The texts that touch a side of the window (nothing to slide them away from it): one per section or region. */
+function edgeTexts(page: Page) {
+  return page.evaluate(() => {
+    const found = new Map<string, string>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const el = node.parentElement;
+      if (text.length < 2 || !el?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      const anchor = el.closest('[data-feel-section], [data-feel-region]');
+      const id = anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page';
+      if (found.has(id)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const r = range.getBoundingClientRect();
+      // A text of one pixel is only for screen readers; one that slides or is cut on purpose is not at rest there.
+      if (r.width < 4 || r.height < 4 || r.left < -1 || r.right > window.innerWidth + 1 || (r.left >= 4 && r.right <= window.innerWidth - 4)) continue;
+      let moves = false;
+      for (let up: Element | null = el; up && up !== document.body; up = up.parentElement) {
+        const cs = getComputedStyle(up);
+        if ((cs.overflowX !== 'visible' && up.scrollWidth > up.clientWidth + 2) || (up.clientWidth <= 1 && cs.position === 'absolute')) moves = true;
+      }
+      if (!moves) found.set(id, `«${text.slice(0, 40)}» at ${Math.round(r.left < 4 ? r.left : window.innerWidth - r.right)}px`);
+    }
+    return Array.from(found, ([anchor, actual]) => ({ anchor, actual }));
+  });
+}
+
 /**
  * A node that also holds other sections is the panel around them, not one section: of the section alone, all of them
  * together and the element that contains them, the one whose size is nearest to the node is compared with it.
@@ -1313,7 +1343,7 @@ async function around(page: Page, anchor: Anchor, selector: string, m: Measured)
       panel.setAttribute('data-feel-around', '');
       return [box(nodes.flatMap((node) => rects(node!))), box(rects(panel))];
     },
-    { own: selector, others: (anchor.holds ?? []).map((id) => `[data-feel-section="${id}"]`) }
+    { own: selector, others: [...(anchor.holds ?? []).map((id) => `[data-feel-section="${id}"]`), ...(anchor.holdsRegions ?? []).map((id) => `[data-feel-region="${id}"]`)] }
   );
   if (!found) return m;
   const off = (box: Box) => Math.abs(box.w - anchor.box.w) + Math.abs(box.h - anchor.box.h);
@@ -1345,7 +1375,7 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
       ctx.report.push({ anchor: anchor.id, kind: anchor.kind, present: false });
       continue;
     }
-    if (anchor.holds?.length) m = await around(page, anchor, selector, m);
+    if (anchor.holds?.length || anchor.holdsRegions?.length) m = await around(page, anchor, selector, m);
     if (!m.box) continue;
     const at = { ...m.box, x: m.box.x - ctx.origin.x, y: m.box.y - ctx.origin.y };
     if (order && previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4 && at.y < previous.app.y + previous.app.h - 4) {
@@ -1797,6 +1827,12 @@ test.describe('design-fidelity', () => {
             const key = `on>${anchor}>${name}>${under}`;
             if (width === t.widths[0]) drawnOver.add(key);
             else if (!drawnOver.has(key)) findings.push({ anchor, metric: 'overflow', expected: `the control «${name}» beside the content at ${width}px, as in the wide window: leave room for it`, actual: `it is drawn over ${what}` });
+          }
+          for (const { anchor, actual } of await edgeTexts(page)) {
+            // The frame may draw it so.
+            const drawn = entry.anchors.find((a) => a.id === anchor);
+            const atEdge = drawn?.texts.some((text) => text.box && (drawn.box.x + text.box.x < 8 || drawn.box.x + text.box.x + text.box.w > entry.width! - 8));
+            if (!atEdge) findings.push({ anchor, metric: 'overflow', expected: `room between the text and the sides of the window at ${width}px`, actual });
           }
           for (const { anchor, name } of await squeezed(page)) findings.push({ anchor, metric: 'overflow', expected: `the control «${name}» drawn at ${width}px (it must not shrink: shrink-0)`, actual: 'it has no size: nobody sees it' });
           for (const { over, under, px: tallness } of await sectionsOver(page)) {

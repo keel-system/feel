@@ -154,6 +154,10 @@ variant over changing an existing one; when you must change one, check the other
   search box, a `button` with the label of the action shows it. `accept/layouts/` checks both.
 - **What only shows on hover is part of the design:** put the pointer on it and look at it. A class that a container gives to its photos
   (`w-full`, `object-cover`) also reaches the icon of a button inside it.
+- **The column keeps a margin until the window is wider than it plus both margins:** at 1280 px a column of 1320 px still needs its
+  side padding (`px-4 2xl:px-0`, not `xl:px-0`); the gate rejects a text that touches the window. A hero whose node starts at the top of
+  the page includes the header: place it below the header and size what is left, with no negative margin.
+- **A transform of Figma goes whole on one element, in its order:** a flip and a rotation split into two nested boxes turn the other way.
 - **A piece drawn over another one belongs to it:** a band over the hero is placed inside the hero, not in the grid that also holds the
   next section: on a narrow window they stack, and it would cover both.
 - **Servers.** The gates start and stop their own, on fixed ports. «Port already used» means another gate is running (wait for it)

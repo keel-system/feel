@@ -1020,3 +1020,26 @@ test('F132: un texto del frame que la app lee con dos palabras pegadas se dice; 
   assert.equal(gluedIn('Sin costo .', 'Sin costo.'), null);
   assert.equal(gluedIn('$ 30.500 al mes', '$30.500 al mes'), null);
 });
+
+test('F143: una sección dibujada desde el borde de la página lleva en holdsRegions la cabecera que tiene dentro', () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const held = (section) => {
+    const node = (x, y, w, h) => ({ box: { x, y, w, h }, png: Buffer.from('x'), images: 0, texts: [] });
+    const nodes = { '1-2': node(0, 0, 1440, 900), '1-3': node(60, 20, 1320, 80), '1-4': section };
+    model.designFrames = { nodes: new Map(Object.entries(nodes).map(([id, n]) => [`${parseFigmaUrl(url('1-2')).fileKey}/${id}`, { ...node(0, 0, 1, 1), ...n }])) };
+    const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+    return plan.pages.find((p) => p.id === 'catalog/product-list').anchors.find((a) => a.id === 'products').holdsRegions;
+  };
+  assert.deepEqual(held({ box: { x: 0, y: 0, w: 1440, h: 600 } }), ['header']);
+  assert.equal(held({ box: { x: 0, y: 120, w: 1440, h: 600 } }), undefined);
+});
+
+test('F142, F144: el icono es el elemento de más adentro y un texto pegado al borde de la ventana no pasa', () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  model.designFrames = { nodes: new Map([[`${parseFigmaUrl(url('1-2')).fileKey}/1-2`, { box: { x: 0, y: 0, w: 1440, h: 900 }, png: Buffer.from('x'), images: 0, texts: [] }]]) };
+  const runner = fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.ts').content;
+  assert.match(runner, /children\)\.some\(\(child\) => child\.textContent\?\.trim\(\) === text\)\) return \[\]/);
+  assert.match(runner, /of await edgeTexts\(page\)/);
+});
