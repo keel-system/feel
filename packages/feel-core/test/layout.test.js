@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { coversNavigation, hasLogic, hasSession, layoutPage, layoutsWithActions, menuDismissal, menuItems, narrowOnly, onlyLinks, panelClasses, usesConditions, usesListChanges, usesTracking, wideOnly } from '../src/gen/code/index.js';
 import { appTexts } from '../src/gen/index.js';
 import { structurePlan } from '../src/gen/structure.js';
+import { submenuName } from '../src/gen/code/i18n.js';
 
 const region = (id, actions, type = 'header') => ({ id, type, actions });
 const layout = (regions, scope = 'app') => ({ name: 'main', scope, regions });
@@ -111,4 +112,10 @@ test('F99: sin auth ni páginas que pidan entrar, no hay sesión que cerrar', ()
   assert.equal(hasSession(app({})), false);
   assert.equal(hasSession(app({}, 'authenticated')), true);
   assert.equal(hasSession(app({ auth: { signIn: {} } })), true);
+});
+
+test('F89: lo que abre un submenú no se llama como su enlace, en el idioma de la app', () => {
+  assert.equal(submenuName('es-CL', 'Productos'), 'Submenú de Productos');
+  assert.equal(submenuName('de', 'Produkte'), 'Untermenü von Produkte');
+  assert.equal(submenuName('ja', 'X'), 'Submenu of X');
 });

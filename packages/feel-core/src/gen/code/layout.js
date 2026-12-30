@@ -3,8 +3,8 @@
 // cuyas secciones son sus regiones. Cada generador pone el archivo y la vista.
 
 import { camelCase, trackOf } from '../index.js';
-import { localizedLiteral } from './i18n.js';
-import { codeKeys } from './page.js';
+import { localizedLiteral, submenuName } from './i18n.js';
+import { actionKeys, codeKeys } from './page.js';
 import { sectionLogic } from './section.js';
 
 /** ¿Hay sesión en la app: `auth`, o una página que pide haber entrado? Sin ella, la cabecera no lleva «Cerrar sesión». */
@@ -48,9 +48,18 @@ export const usedLayouts = (model) => {
 export const layoutsWithActions = (model) => usedLayouts(model).filter((l) => speakingRegions(l).length).map((layout) => ({ layout, page: layoutPage(layout) }));
 
 /** Los textos de un layout, por región, en un idioma y con las claves del código. */
-function layoutMessages(layout, page, texts) {
+function layoutMessages(layout, page, texts, locale) {
   const own = (layout.scope === 'app' ? texts.app : texts.modules[layout.scope]).layouts[layout.name];
-  return Object.fromEntries(page.spec.sections.map((region) => [camelCase(region.id), codeKeys(own[region.id], region)]));
+  return Object.fromEntries(
+    page.spec.sections.map((region) => {
+      const spoken = codeKeys(own[region.id], region);
+      const keys = actionKeys(region.actions);
+      region.actions.forEach((action, i) => {
+        if (action.menu) spoken.actions[keys[i]] = { ...spoken.actions[keys[i]], submenu: submenuName(locale, spoken.actions[keys[i]].label) };
+      });
+      return [camelCase(region.id), spoken];
+    })
+  );
 }
 
 /**
@@ -63,7 +72,7 @@ export function layoutLogic(ctx, layout, imports) {
     const entry = { section, modal: null, tab: null };
     return { entry, ...sectionLogic(ctx, entry, imports) };
   });
-  return { hooks, texts: localizedLiteral(model, (texts) => layoutMessages(layout, page, texts)) };
+  return { hooks, texts: localizedLiteral(model, (texts, locale) => layoutMessages(layout, page, texts, locale)) };
 }
 
 /**

@@ -4,11 +4,12 @@
 //
 // Lo que las vistas tienen que cumplir, sea cual sea su aspecto:
 //   - la entrada es un enlace con su etiqueta, y se puede pulsar también con su submenú abierto;
-//   - lo que abre el submenú es un `summary` o un `button` con esa etiqueta como `aria-label`;
+//   - lo que abre el submenú es un `summary` o un `button` que se llama «Submenú de <etiqueta>» (`submenu` en la lógica);
 //   - el submenú abierto se cierra con Escape;
 //   - lo que se pliega (collapse) no se ve a 390 px hasta pulsar la acción que lo abre, y se cierra con Escape y al seguirlo;
 //   - la caja de búsqueda tiene la etiqueta de la acción; si está recogida, la enseña un botón con esa misma etiqueta.
 
+import { submenuName } from './code/i18n.js';
 import { listsNavigation } from './code/layout.js';
 import { collectionOf } from './model.js';
 
@@ -48,7 +49,7 @@ export function layoutTests(model, { header, screens, signInCode, rowsOf }) {
           ];
         }
         if (!action.menu || action.kind !== 'navigate') return [];
-        const opener = `region.locator(${q(['summary', 'button'].map((tag) => `${tag}[aria-label=${q(action.label)}]`).join(', '))}).first()`;
+        const opener = `region.locator(${q(['summary', 'button'].map((tag) => `${tag}[aria-label=${q(submenuName(model.i18n?.default ?? 'en', action.label))}]`).join(', '))}).first()`;
         const own = (label) => `region.getByRole('link', { name: ${q(label)}, exact: true }).first()`;
         const items = submenu(model, region, action, rowsOf);
         // Uno que lleve a otra página que la de partida: si no, llegar no dice nada.

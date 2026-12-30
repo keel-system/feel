@@ -580,7 +580,8 @@ async function menusOut(page: Page, opened: () => Promise<void> = async () => {}
 
 /**
  * The disabled controls on the screen that look live: exactly as they would enabled (each is enabled for an instant and compared), or
- * with the ink and the background of an enabled control beside them. Links count too (`aria-disabled`): they have no disabled look of their own.
+ * with the ink and the background of an enabled control beside them, or with more than about half the strength of ink they have enabled.
+ * Links count too (`aria-disabled`): they have no disabled look of their own.
  */
 async function liveLooking(page: Page): Promise<{ anchor: string; region: boolean; text: string }[]> {
   return page.evaluate(() => {
@@ -616,6 +617,18 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
       const [r, g, b, a] = painted(getComputedStyle(holder).color);
       return { words: Boolean(label), color: [r!, g!, b!, a! * opacityOf(holder)], back: painted(getComputedStyle(control).backgroundColor) };
     };
+    // How far its ink is from what is behind it. Half the strength is the rule; a bit more is let pass for the rounding of a theme.
+    const FAINT = 0.6;
+    const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => (top[i]! * top[3]! + under[i]! * (255 - top[3]!)) / 255);
+    const behind = (from: Element | null): number[] => {
+      if (!from) return [255, 255, 255];
+      const own = painted(getComputedStyle(from).backgroundColor);
+      return own[3] === 255 ? own : over(own, behind(from.parentElement));
+    };
+    const strength = (control: Element) => {
+      const under = behind(control);
+      return Math.max(...over(ink(control).color, under).map((v, i) => Math.abs(v - under[i]!)));
+    };
     const near = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!))) < 24;
     const shown = (node: Element) => node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length > 0;
     const holderOf = (node: Element) => node.closest('[data-feel-section], [data-feel-region]');
@@ -623,14 +636,16 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
     const found = Array.from(document.querySelectorAll<HTMLElement>('button:disabled, a[aria-disabled="true"], button[aria-disabled="true"]')).flatMap((control) => {
       if (!shown(control)) return [];
       // Dimmed by a class and not by its state counts as well.
-      if (opacityOf(control) < 0.75) return [];
+      if (opacityOf(control) <= FAINT) return [];
       const anchor = holderOf(control);
       let same = false;
       if (control instanceof HTMLButtonElement && control.disabled) {
         const disabled = look(control);
         control.disabled = false;
         same = look(control) === disabled;
+        const full = strength(control);
         control.disabled = true;
+        same ||= full > 40 && strength(control) / full > FAINT;
       }
       if (!same && anchor) {
         const own = ink(control);
@@ -1435,7 +1450,7 @@ test.describe('design-fidelity', () => {
           const lookLive = async () => {
             for (const { anchor, region, text } of await liveLooking(page)) {
               if ((region && said) || findings.some((f) => f.metric === 'disabled' && f.actual.startsWith(`${text} `))) continue;
-              findings.push({ anchor, metric: 'disabled', expected: 'a disabled control that looks disabled', actual: `${text} looks live, like the ones beside it` });
+              findings.push({ anchor, metric: 'disabled', expected: 'a disabled control that looks disabled: its ink at half the strength it has enabled', actual: `${text} looks live, or almost` });
             }
           };
           await lookLive();

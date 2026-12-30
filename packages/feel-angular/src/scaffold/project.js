@@ -61,8 +61,7 @@ function angularJson(model) {
           },
           serve: {
             builder: builder('dev-server'),
-            options: { buildTarget: `${name}:build:development` },
-            configurations: { accept: { buildTarget: `${name}:build:accept`, port: ACCEPT_PORT, liveReload: false, watch: false } }
+            options: { buildTarget: `${name}:build:development` }
           },
           test: {
             builder: builder('unit-test'),

@@ -118,14 +118,6 @@
           "builder": "@angular/build:dev-server",
           "options": {
             "buildTarget": "store-angular:build:development"
-          },
-          "configurations": {
-            "accept": {
-              "buildTarget": "store-angular:build:accept",
-              "port": 4317,
-              "liveReload": false,
-              "watch": false
-            }
           }
         },
         "test": {

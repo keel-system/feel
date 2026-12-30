@@ -311,7 +311,7 @@ const viewOf = (ctx) => ctx.platform?.view ?? WEB_VIEW;
 
 /**
  * Una entrada con submenú (menu, D20): su enlace y, al lado, lo que lo abre. Es un `details`: se abre sin JavaScript y no
- * tapa el enlace. Lo que lo abre se llama como la entrada: es como lo busca la aceptación.
+ * tapa el enlace. Lo que lo abre se llama «Submenú de <entrada>» (`submenu`): es como lo busca la aceptación.
  */
 const CLOSE = "onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}";
 function menuJsx(ctx, action, ref, lines, { view, list, sectionVar, section }) {
@@ -328,7 +328,7 @@ function menuJsx(ctx, action, ref, lines, { view, list, sectionVar, section }) {
     '<div className="flex items-center">',
     ...lines.map((l) => `  ${l}`),
     '  <details className="dropdown dropdown-end">',
-    `    <summary className="btn btn-square btn-ghost btn-sm" aria-label={${ref}.label}>`,
+    `    <summary className="btn btn-square btn-ghost btn-sm" aria-label={${ref}.submenu}>`,
     '      <span aria-hidden="true">▾</span>',
     '    </summary>',
     '    <ul className="menu dropdown-content z-10 mt-1 w-52 rounded-box bg-base-100 text-base-content shadow-sm">',

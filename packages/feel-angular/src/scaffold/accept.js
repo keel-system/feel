@@ -87,7 +87,7 @@ export default defineConfig({
       reuseExistingServer: false, // a server left running answers with an older build
     },
     {
-      command: 'npx ng serve --configuration accept',
+      command: 'node ${ACCEPT_DIR}/serve.mjs ${ACCEPT_PORT}', // builds the app only when something changed since the last time
       url: 'http://localhost:${ACCEPT_PORT}',
       timeout: 180_000,
       reuseExistingServer: false, // a server left running answers with an older build
@@ -98,10 +98,66 @@ export default defineConfig({
   );
 }
 
+/** Sirve la app construida para las pruebas, y solo la reconstruye si cambió algo de lo que sale: cada orden de Playwright la pedía de cero (F107). */
+function serveFile(model) {
+  return generated(
+    `${ACCEPT_DIR}/serve.mjs`,
+    `${HEADER(model.name)}// What the tests open: the app built against the stateful mock server (the "accept" configuration of angular.json), as a static server
+// gives it. It is built again only when a file it is made of changed since the last build: node accept/serve.mjs <port>
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+
+const OUT = 'dist-accept';
+const STAMP = path.join(OUT, 'built-from.txt');
+const TYPES = { '.css': 'text/css', '.gif': 'image/gif', '.html': 'text/html; charset=utf-8', '.jpg': 'image/jpeg', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+
+/** A digest of everything the build reads: the sources, the public files, the media of the mocks, the packages and their settings. */
+function madeOf() {
+  const digest = createHash('sha256');
+  const add = (file) => {
+    if (!fs.existsSync(file)) return;
+    if (fs.statSync(file).isDirectory()) {
+      for (const name of fs.readdirSync(file).sort()) add(path.join(file, name));
+      return;
+    }
+    digest.update(file.split(path.sep).join('/')).update('\\0').update(fs.readFileSync(file)).update('\\0');
+  };
+  const settings = fs.readdirSync('.').filter((name) => /^(angular|package|package-lock|tsconfig.*)\\.json$|^\\.postcssrc/.test(name)).sort();
+  for (const entry of ['src', 'public', 'mocks', 'vendor', ...settings]) add(entry);
+  return digest.digest('hex');
+}
+
+const now = madeOf();
+if (!fs.existsSync(STAMP) || fs.readFileSync(STAMP, 'utf8') !== now) {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  const { status } = spawnSync(process.execPath, ['node_modules/@angular/cli/bin/ng.js', 'build', '--configuration', 'accept', '--output-path', OUT], { stdio: 'inherit' });
+  if (status !== 0) process.exit(status ?? 1);
+  fs.writeFileSync(STAMP, now);
+}
+
+const root = path.resolve(OUT, 'browser');
+http
+  .createServer((request, response) => {
+    const asked = path.join(root, path.normalize(decodeURIComponent(new URL(request.url, 'http://localhost').pathname)));
+    const found = asked.startsWith(root) && fs.existsSync(asked) && fs.statSync(asked).isFile();
+    // An address of the app is its index.html; a file that is not there is missing.
+    const file = found ? asked : path.join(root, 'index.html');
+    if (!found && TYPES[path.extname(asked)] && path.extname(asked) !== '.html') return response.writeHead(404).end();
+    response.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+    fs.createReadStream(file).pipe(response);
+  })
+  .listen(Number(process.argv[2]));
+`
+  );
+}
+
 export function acceptFiles(model) {
   // feel-core pone la cabecera @generated en todo menos en los JSON (no admiten comentarios) y los PNG de los frames.
   const neutral = acceptanceFiles(model, { header: HEADER(model.name) }).map((file) => generated(file.path, file.content));
   // Las excepciones de la puerta de fidelidad son del agente: cada una, con su motivo (las revisa el revisor de diseño).
   const exceptions = neutral.some((file) => file.path === FIDELITY_PLAN) ? [seed(FIDELITY_EXCEPTIONS, '{\n  "exceptions": []\n}\n')] : [];
-  return [...neutral, adapterFile(model), configFile(model), ...exceptions];
+  return [...neutral, adapterFile(model), serveFile(model), configFile(model), ...exceptions];
 }

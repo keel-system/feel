@@ -194,7 +194,7 @@ export function view(file) {
 
 /**
  * Una entrada con submenú (menu, D20): su enlace y, al lado, lo que lo abre. Es un `details`: no tapa el enlace. Lo que lo
- * abre se llama como la entrada: es como lo busca la aceptación.
+ * abre se llama «Submenú de <entrada>» (`submenu`): es como lo busca la aceptación.
  */
 function menuMarkup(v, action, ref, lines, { section, list }) {
   v.use('@angular/router', 'RouterLink');
@@ -211,7 +211,7 @@ function menuMarkup(v, action, ref, lines, { section, list }) {
     '<div class="flex items-center">',
     ...lines.map((l) => `  ${l}`),
     `  <details #${box} class="dropdown dropdown-end">`,
-    `    <summary class="btn btn-square btn-ghost btn-sm" [attr.aria-label]="${ref}.label"><span aria-hidden="true">▾</span></summary>`,
+    `    <summary class="btn btn-square btn-ghost btn-sm" [attr.aria-label]="${ref}.submenu"><span aria-hidden="true">▾</span></summary>`,
     '    <ul class="menu dropdown-content z-10 mt-1 w-52 rounded-box bg-base-100 text-base-content shadow-sm">',
     ...items.map((l) => `      ${l}`),
     '    </ul>',

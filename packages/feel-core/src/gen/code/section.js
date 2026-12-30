@@ -308,6 +308,7 @@ export function actionEntry(ctx, state, action, key, { list, section, textRef, s
   }
   // menu (D20): el submenú de una entrada. El de acciones de la región no pide nada: cada una tiene ya su enlace. El de una
   // lectura no retiene la cabecera: mientras llega, está vacío.
+  if (action.menu) fields.push(`submenu: ${textRef}.submenu`);
   if (action.menu && !Array.isArray(action.menu)) {
     const op = ctx.model.operations.get(action.menu.operation);
     const collection = op?.kind === 'query' ? collectionOf(op.success.body) : null;

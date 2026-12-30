@@ -15,11 +15,15 @@ export const multiLocale = (model) => (model.i18n?.locales.length ?? 0) > 1;
  * y devuelve el valor. Con un solo idioma, el literal de siempre; con varios, `localized({ es: …, en: … })`.
  */
 export function localizedLiteral(model, build, indent = '') {
-  if (!multiLocale(model)) return literal(build(model.texts), indent);
+  if (!multiLocale(model)) return literal(build(model.texts, model.i18n?.default ?? 'en'), indent);
   const inner = `${indent}  `;
-  const entries = model.i18n.locales.map((locale) => `${inner}${/^[a-z]+$/.test(locale) ? locale : str(locale)}: ${literal(build(model.textsIn(locale)), inner)},`);
+  const entries = model.i18n.locales.map((locale) => `${inner}${/^[a-z]+$/.test(locale) ? locale : str(locale)}: ${literal(build(model.textsIn(locale), locale), inner)},`);
   return `localized({\n${entries.join('\n')}\n${indent}})`;
 }
+
+// Cómo se llama lo que abre el submenú de una entrada: distinto de su enlace, que está al lado (F89).
+const SUBMENU_OF = { en: 'Submenu of', es: 'Submenú de', fr: 'Sous-menu de', de: 'Untermenü von', pt: 'Submenu de', it: 'Sottomenu di' };
+export const submenuName = (locale, label) => `${SUBMENU_OF[locale] ?? SUBMENU_OF[String(locale).split('-')[0]] ?? SUBMENU_OF.en} ${label}`;
 
 // Textos de los componentes compartidos (common/messages.ts), por idioma. Es del agente: se siembra con los de
 // cada idioma que se conocen; otro idioma sale en inglés con un TODO(feel).

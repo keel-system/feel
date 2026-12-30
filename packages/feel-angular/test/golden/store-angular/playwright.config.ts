@@ -25,7 +25,7 @@ export default defineConfig({
       reuseExistingServer: false, // a server left running answers with an older build
     },
     {
-      command: 'npx ng serve --configuration accept',
+      command: 'node accept/serve.mjs 4317', // builds the app only when something changed since the last time
       url: 'http://localhost:4317',
       timeout: 180_000,
       reuseExistingServer: false, // a server left running answers with an older build

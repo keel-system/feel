@@ -144,7 +144,7 @@ variant over changing an existing one; when you must change one, check the other
   heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
   not say what it does; then draw it `disabled`, never live and inert.
 - **Submenus and search of a layout.** An entry with a submenu stays a link to its own page, and what opens the submenu is a `button`
-  or a `summary` whose `aria-label` is the entry's label; the open submenu never covers that link, and
+  or a `summary` whose `aria-label` is the entry's `submenu` text (the generated logic has it; the link keeps `label`); the open submenu never covers that link, and
   it closes with Escape and with a press outside it (a `details.dropdown` already does; anything else, you write it). If the design collapses the
   search box, a `button` with the label of the action shows it. `accept/layouts/` checks both.
 - **What only shows on hover is part of the design:** put the pointer on it and look at it. A class that a container gives to its photos
