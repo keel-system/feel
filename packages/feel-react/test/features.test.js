@@ -53,7 +53,7 @@ test('una acción con { not }, su evento al pulsarla y el del envío de un formu
   assert.match(list, /visible: !isOn\('beta'\),/);
   assert.match(list, /track: \(\) => track\('help_opened'\),/);
   assert.match(read(ws, 'src/modules/catalog/pages/product-list/product-list-page.tsx'), /onClick=\{\(\) => section\.actions\.custom\d*\.track\(\) \/\* TODO\(feel\)/);
-  assert.match(read(ws, 'src/modules/admin/pages/product-new/use-product-new.gen.ts'), /submit: async \(values: [^)]+\) => \{\n\s+await once\('admin\/product-new\/[^']+', async \(\) => \{\n\s+track\('product_created', \{ name: values\.name \}\);/);
+  assert.match(read(ws, 'src/modules/admin/pages/product-new/use-product-new.gen.ts'), /submit: async \(values: [^)]+\) => \{\n\s+return await once\('admin\/product-new\/[^']+', async \(\) => \{\n\s+track\('product_created', \{ name: values\.name \}\);/);
   assert.match(read(ws, 'src/common/lib/analytics.gen.ts'), /export type TrackEvent = 'help_opened' \| 'product_created';/);
   assert.match(read(ws, 'src/common/lib/analytics.ts'), /export function sendEvent\(event: string, props: Readonly<Record<string, unknown>>\): void \{/);
 });
