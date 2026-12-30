@@ -160,3 +160,9 @@ test('modelo, evolución y aceptación: textos por idioma y el caso de cambio de
   const single = acceptancePlan(buildAppModel({ root: ws, appDir: appDir(ws) }));
   assert.ok(single.every((p) => p.cases.every((c) => !c.steps.some((s) => s.chooseLocale))));
 });
+
+test('CHK-I18N-REGION (F120): un idioma sin país escribe los importes de otra forma que el país de su moneda', () => {
+  const warned = (i18n) => messages(run(shop({ i18n })).warnings, 'CHK-I18N-REGION');
+  assert.match(warned({ default: 'es', currency: 'COP' })[0], /«35\.400 COP»; en su país se escriben «\$ 35\.400».*declara es-CO/);
+  for (const i18n of [{ default: 'es-CO', currency: 'COP' }, { default: 'es', currency: 'EUR' }, { default: 'es', currency: 'USD' }, { default: 'pt', currency: 'BRL' }]) assert.deepEqual(warned(i18n), [], JSON.stringify(i18n));
+});

@@ -799,7 +799,7 @@ async function unmarked(page: Page, scope = 'body'): Promise<{ anchor: string; t
 
 /** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
 interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean; width: number; lines: number; parts?: Styled[] }
-interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[] }
+interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[]; reads: string }
 
 /**
  * An element's box (the union of its rendered boxes: a `display: contents` wrapper has none), its images and, for
@@ -809,7 +809,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
   return page.evaluate(
     ({ sel, wanted }) => {
       const el = document.querySelector(sel);
-      if (!el) return { box: null, images: 0, broken: 0, styles: wanted.map(() => null) };
+      if (!el) return { box: null, images: 0, broken: 0, styles: wanted.map(() => null), reads: '' };
       const rects: DOMRect[] = [];
       const walk = (node: Element) => {
         if (getComputedStyle(node).display === 'contents') {
@@ -911,8 +911,9 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
           want.x === null || want.y === null ? 0 : Math.hypot(s.rect.left - x - want.x, s.rect.top - y - want.y);
         return styleOf(candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best)).node);
       });
-      if (!box) return { box: null, images: 0, broken: 0, styles };
-      return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles };
+      const reads = (el as HTMLElement).innerText ?? '';
+      if (!box) return { box: null, images: 0, broken: 0, styles, reads };
+      return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles, reads };
     },
     { sel: selector, wanted: texts.map((text) => ({ text: text.text, x: text.box?.x ?? null, y: text.box?.y ?? null })) }
   );
@@ -932,10 +933,30 @@ const colorDistance = (a: string, b: string) => {
 /** A font of the frame the app cannot have: a `font` exception says so by its name, in any page. */
 const isReplaced = (family: string) => exceptions.some((e) => e.metric === 'font' && e.reason?.toLowerCase().includes(`«${family.toLowerCase()}»`));
 
+/** How amounts are written: the symbol before the number («$30.500»), after it («30.500 $») or as a code («30.500 COP»). */
+const amountsIn = (text: string) => ({
+  before: /[$€£¥]\s?\d/.exec(text)?.[0],
+  after: /[\d.,]*\d\s?[$€£¥](?!\s?\d)/.exec(text)?.[0],
+  code: /[\d.,]*\d\s?[A-Z]{3}\b/.exec(text)?.[0],
+});
+
+/** An amount of the screen written another way than those of its frame, whatever its number (the data differ); null if none. */
+function amountOff(texts: Text[], reads: string): string | null {
+  const [frame, app] = [amountsIn(texts.map((text) => text.text).join('\n')), amountsIn(reads)];
+  if (frame.before && !frame.after) {
+    if (app.after) return `«${app.after}» with the symbol after the number → before it`;
+    if (app.code && !app.before && !frame.code) return `«${app.code}» with the code of the currency → its symbol before the number`;
+  }
+  if (frame.after && !frame.before && app.before && !app.after) return `«${app.before}…» with the symbol before the number → after it`;
+  return null;
+}
+
 /** The texts of a node whose style differs on the screen beyond the tolerances (only texts the screen shows). */
-function typography(anchor: string, texts: Text[], styles: (Styled | null)[], findings: Finding[]) {
+function typography(anchor: string, texts: Text[], styles: (Styled | null)[], findings: Finding[], reads = '') {
   const tol = t.typography;
   const off: string[] = [];
+  const amount = amountOff(texts, reads);
+  if (amount) off.push(amount);
   // A text drawn in several elements, or changed, matches none: it is not measured, and the report says so.
   const unmatched = texts.filter((_, i) => !styles[i]).map((text) => text.text.slice(0, 60));
   // Another font in its place (declared): the same size draws other letters, so what counts is the room the text takes.
@@ -1067,7 +1088,7 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     const appCrop = crop(ctx.shot, m.box);
     const score = similarity(frameCrop, appCrop);
     if (score < t.similarity) ctx.findings.push({ anchor: anchor.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
-    const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings);
+    const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings, m.reads);
     sideBySide(frameCrop, appCrop, path.join(ctx.dir, `${ctx.prefix}${anchor.kind}-${anchor.id}.png`));
     ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types });
   }
@@ -1303,7 +1324,7 @@ test.describe('design-fidelity', () => {
             const m = await measure(page, 'dialog[open], [role="dialog"]', texts);
             if (m.broken > 0) findings.push({ anchor: state.id, metric: 'images', expected: 'every image loads', actual: `${m.broken} broken` });
             if (!screen && state.images !== null && m.images < state.images) findings.push({ anchor: state.id, metric: 'images', expected: `≥ ${state.images} images`, actual: String(m.images) });
-            const types = typography(state.id, texts, m.styles, findings);
+            const types = typography(state.id, texts, m.styles, findings, m.reads);
             sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
             report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types });
             // Its sections, laid out inside the modal's node.

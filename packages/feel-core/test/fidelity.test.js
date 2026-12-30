@@ -386,7 +386,7 @@ test('F79, F80: el plan lleva los pesos de cada familia y los textos del frame q
 
 test('runner: el sustituto se mide por su ancho, las acciones de una tabla a la vista y un campo abierto con sitio (F78, F82, F83)', () => {
   const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
-  for (const piece of ['isReplaced', 'widthOff', 'weightsOut', 'in view without scrolling its table', 'to type in the field']) assert.ok(runner.includes(piece), piece);
+  for (const piece of ['amountOff', 'isReplaced', 'widthOff', 'weightsOut', 'in view without scrolling its table', 'to type in the field']) assert.ok(runner.includes(piece), piece);
 });
 
 test('runner: el ancho al que se despliega la cabecera, lo elegido a la vista y lo deshabilitado de menús y enlaces (F84-F86, F88)', () => {

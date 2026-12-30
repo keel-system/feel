@@ -1592,6 +1592,14 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     if (!i18n.currency && usesCurrency(model)) {
       add('pending', 'OBL-I18N-CURRENCY', file, 'hay valores con format: currency: declara i18n.currency (la moneda en que se muestran)');
     }
+    // «es» a secas escribe «30.500 COP» donde el país escribe «$ 30.500»: con la moneda de un solo país, el idioma lo lleva.
+    const region = i18n.currency && !/^(USD|EUR|X)/.test(i18n.currency) ? i18n.currency.slice(0, 2) : null;
+    for (const locale of region ? [i18n.default] : []) {
+      if (!/^[a-z]{2,3}$/.test(locale)) continue;
+      const amount = (tag) => new Intl.NumberFormat(tag, { style: 'currency', currency: i18n.currency }).format(35400).replace(/\s/g, ' ');
+      const own = `${locale}-${region}`;
+      if (amount(locale) !== amount(own)) add('warnings', 'CHK-I18N-REGION', file, `i18n.default: con «${locale}» los importes salen «${amount(locale)}»; en su país se escriben «${amount(own)}»: si el diseño los dibuja así, declara ${own}`);
+    }
     const texts = appTexts(model);
     const byLocale = new Map(translations.map((t) => [t.locale, t]));
     const sample = (paths) => `${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ', …' : ''}`;

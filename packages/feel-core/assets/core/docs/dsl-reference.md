@@ -799,6 +799,9 @@ diálogo que se abre con su nodo. Si la sección no tiene con qué (ninguna acci
 pasos, como los de un estado dibujado (el último, el que sale); y `reference.variants`, su nodo a otros anchos.
 Avisos: `CHK-FIGMA-STATES`.
 
+Abrir un modal o una pestaña con dirección propia de la misma página no es salir: no pregunta. Y un formulario dentro
+de una pestaña conserva lo escrito al pasar a otra.
+
 **`texts`** (DSL 0.3, en cualquier sección): los textos que la sección enseña y que no son de ningún campo, columna
 ni acción (un aviso, una leyenda, la cabecera de una columna propia, un contador), cada uno con su id en camelCase.
 Van al catálogo de textos con los demás, traducidos como ellos, y la vista los toma de ahí en vez de escribirlos. El
@@ -1126,6 +1129,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-DETAIL-FIELD` | aviso | Un campo de un `detail` o un `stats` (o el `item.*` de `document.title` o `breadcrumb.from`) no está en la respuesta de su operación. |
 | `CHK-CONDITION` | aviso | Una condición compara un campo del formulario con un valor que no puede tomar (sus opciones o el enum del contrato), o usa `disabled`/`readonly`/`required`/`reset` fuera de un formulario (o cualquier condición en un filtro), o una condición, un `reset` u opciones que dependen del formulario en la fila de un `repeater`. |
 | `CHK-I18N` | error / aviso | DSL 0.2: `i18n.default` no está en `locales`, o una traducción usa un `{marcador}` que su original no tiene (error); una traducción de un idioma que la app no ofrece (o sin `i18n`), del de por defecto o con claves que el diseño ya no tiene (aviso: `feel i18n extract` las quita). |
+| `CHK-I18N-REGION` | aviso | `i18n.default` no lleva país y su moneda es de uno que escribe los importes de otra forma (`es` con `COP`: «35.400 COP» en vez de «$ 35.400»): declara `es-CO` si el diseño los dibuja así. |
 | `CHK-AUTH-FORM` | aviso | La página de `routing.login` no tiene ningún formulario que envíe `auth.signIn`. |
 | `CHK-STATE` | error / aviso | DSL 0.2: dos estados con el mismo id a la vista de una página (error); un `badge` que no es un número o un literal de `value` que no es del tipo de su campo (aviso). |
 | `CHK-STATE-SERVER` | aviso | DSL 0.2: un objeto del `shape` de un estado tiene los campos de la respuesta de una lectura del contrato: eso es de la caché de esa lectura, no del estado de cliente. |
