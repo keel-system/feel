@@ -187,7 +187,9 @@ const sectionProblems = (scope: Locator, sections: PlannedSection[]) =>
     const dialogOf = (node: Element) => node.closest('dialog, [role="dialog"]');
     const shown = (node: Element) => [node, ...node.querySelectorAll('*')].some((n) => n.getClientRects().length > 0);
     const base = root.hasAttribute('data-feel-section') ? root : owner(root);
-    const nodes = [...root.querySelectorAll('[data-feel-section]')].filter((node) => dialogOf(node) === dialogOf(root));
+    // A tab that keeps what was typed stays in the document, out of sight, when another one is shown.
+    const away = (node: Element) => node.closest('[role="tabpanel"]')?.getClientRects().length === 0;
+    const nodes = [...root.querySelectorAll('[data-feel-section]')].filter((node) => dialogOf(node) === dialogOf(root) && !away(node));
     let previous: Element | null = null;
     for (const section of plan) {
       const all = nodes.filter((node) => idOf(node) === section.id);

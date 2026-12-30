@@ -420,6 +420,25 @@ export function childRoutes(page) {
   return out;
 }
 
+/** ¿Guarda una pestaña lo que se escribe en ella? Con un formulario, sigue montada al pasar a otra (F119). */
+export const keepsTab = (tab) => (tab.sections ?? []).some((section) => section.type === 'form');
+
+/**
+ * Las direcciones de una página: la suya y las de sus modales y pestañas con ruta (D5), como fuente de una expresión
+ * regular cuyo primer grupo es la de la página (con su registro). null si solo tiene la suya. Abrir uno de esos modales
+ * no es salir de la página (F118); otra página que caiga en el patrón de uno queda fuera.
+ */
+export function pageAddresses(model, page) {
+  const children = childRoutes(page);
+  if (!children.length) return null;
+  const source = (path) => path.split('/').map((part) => (/^[:{]/.test(part) ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/');
+  const own = source(page.path === '/' ? '' : page.path);
+  const inside = children.map((child) => source(`/${child.segment}`)).join('|');
+  const taken = new RegExp(`^${own}(?:${inside})$`);
+  const others = model.pages.filter((p) => p.path !== page.path && taken.test(p.path.replace(/[:{][^/]+/g, 'x'))).map((p) => source(p.path));
+  return `^${others.length ? `(?!(?:${others.join('|')})/?$)` : ''}(${own})(?:${inside})?/?$`;
+}
+
 /** A dónde lleva un clic en un elemento de una colección (`rowLink`, D4): `{ to, modal, params }` (una página o un modal) o null. */
 export function rowLinkOf(section) {
   if (!section.rowLink) return null;

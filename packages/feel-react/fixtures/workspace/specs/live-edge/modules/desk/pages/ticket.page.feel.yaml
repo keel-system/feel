@@ -25,6 +25,9 @@ sections:
       - label: Responder
         kind: open
         to: reply
+      - label: Ver la guía
+        kind: open
+        to: guide
   - id: help
     type: tabs
     tabs:
@@ -44,6 +47,29 @@ sections:
           - id: hours-note
             type: content
             content: De 9 a 18.
+      - id: note
+        label: Nota
+        sections:
+          - id: note-form
+            type: form
+            operation: helpdesk.createReply
+            params:
+              id: route.id
+            unsaved: confirm
+            fields:
+              - name: message
+                label: Nota interna
+                widget: textarea
+                type: text
+                required: true
+            actions:
+              - label: Guardar nota
+                kind: submit
+            on:
+              success:
+                toast: Nota guardada
+              error:
+                alert: No se pudo guardar
 params:
   - name: id
     in: route
@@ -87,3 +113,11 @@ modals:
             toast: Respuesta enviada
           error:
             alert: No se pudo enviar
+  - id: guide
+    title: Guía
+    kind: drawer
+    route: guide
+    sections:
+      - id: guide-note
+        type: content
+        content: Saluda, pregunta y resume.

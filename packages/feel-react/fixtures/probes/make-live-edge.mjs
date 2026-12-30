@@ -145,14 +145,16 @@ page('ticket', (p) => {
       operation: 'helpdesk.getTicket',
       params: { id: 'route.id' },
       fields: [{ name: 'subject', label: 'Asunto', widget: 'text' }, { name: 'status', label: 'Estado', widget: 'text' }],
-      actions: [{ label: 'Responder', kind: 'open', to: 'reply' }]
+      actions: [{ label: 'Responder', kind: 'open', to: 'reply' }, { label: 'Ver la guía', kind: 'open', to: 'guide' }]
     },
     {
       id: 'help',
       type: 'tabs',
       tabs: [
         { id: 'team', label: 'Equipo', detail: { operation: 'helpdesk.getSummary', field: 'team', format: 'text' }, sections: [{ id: 'team-note', type: 'content', content: 'Responde en una hora.' }] },
-        { id: 'hours', label: 'Horario', sections: [{ id: 'hours-note', type: 'content', content: 'De 9 a 18.' }] }
+        { id: 'hours', label: 'Horario', sections: [{ id: 'hours-note', type: 'content', content: 'De 9 a 18.' }] },
+        // Un formulario dentro de una pestaña: ni cambiar de pestaña ni abrir la guía pierde lo escrito.
+        { id: 'note', label: 'Nota', sections: [{ id: 'note-form', type: 'form', operation: 'helpdesk.createReply', params: { id: 'route.id' }, unsaved: 'confirm', fields: [{ name: 'message', label: 'Nota interna', widget: 'textarea', type: 'text', required: true }], actions: [{ label: 'Guardar nota', kind: 'submit' }], on: { success: { toast: 'Nota guardada' }, error: { alert: 'No se pudo guardar' } } }] }
       ]
     }
   ];
@@ -173,7 +175,7 @@ page('ticket', (p) => {
       actions: [{ label: 'Enviar', kind: 'submit', style: 'btn-primary' }],
       on: { success: { close: true, toast: 'Respuesta enviada' }, error: { alert: 'No se pudo enviar' } }
     }]
-  }];
+  }, { id: 'guide', title: 'Guía', kind: 'drawer', route: 'guide', sections: [{ id: 'guide-note', type: 'content', content: 'Saluda, pregunta y resume.' }] }];
 });
 page('activity', (p) => {
   p.sections = [

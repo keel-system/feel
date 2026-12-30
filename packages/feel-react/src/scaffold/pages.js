@@ -10,7 +10,7 @@
 //   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee
 //     una operación o declara acciones, su hook se genera como el de las demás secciones y el componente ya lo usa.
 
-import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, pageRecord, parseExpression, pascalCase, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
+import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, keepsTab, pageRecord, parseExpression, pascalCase, sectionTexts, templateParts, words } from '@feel-system/feel-core/gen';
 import { conditionsFile, usesConditions } from './conditions.js';
 import { infiniteOf, pagingLibFile } from './paging.js';
 import { DOCUMENT_FILE, headFiles, needsHead } from './head.js';
@@ -605,7 +605,7 @@ function sectionView(ctx, entry, info, view) {
       const tabs = section.tabs.map((tab) => {
         const children = pageSections({ spec: { sections: tab.sections } }).filter((e) => e.tab === null);
         const content = children.map((child) => indentBlock(view.usage(child.section), '                ')).join('\n');
-        return `          {\n            id: ${str(tab.id)},\n            label: section.text.tabs${prop(tab.id)},\n${tab.detail ? `            detail: section.${tab.detail.operation ? 'details' : 'text.tabDetails'}${prop(tab.id)},\n` : ''}            content: (\n              <>\n${content}\n              </>\n            ),\n          },`;
+        return `          {\n            id: ${str(tab.id)},\n            label: section.text.tabs${prop(tab.id)},\n${tab.detail ? `            detail: section.${tab.detail.operation ? 'details' : 'text.tabDetails'}${prop(tab.id)},\n` : ''}${keepsTab(tab) ? '            keep: true,\n' : ''}            content: (\n              <>\n${content}\n              </>\n            ),\n          },`;
       });
       const visibleTabs = section.tabs.some((tab) => conditional(tab.visible)) ? '.filter((tab) => section.visibleTabs.includes(tab.id))' : '';
       p.push('active={section.active}', 'onChange={section.setActive}', `tabs={[\n${tabs.join('\n').replace(/^ {2}/gm, '')}\n      ]${visibleTabs}}`);

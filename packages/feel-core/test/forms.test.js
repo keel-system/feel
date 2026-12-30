@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadApp } from '../src/lib/app.js';
 import { validateApp } from '../src/lib/validate-app.js';
-import { acceptanceLabels, acceptancePlan, buildAppModel, byteSize, fieldRules, formFields, remoteParam } from '../src/gen/index.js';
+import { acceptanceLabels, acceptancePlan, buildAppModel, byteSize, fieldRules, formFields, pageAddresses, remoteParam } from '../src/gen/index.js';
 import { appDir, pageFile, workspace, writeYamlFile } from './helpers.js';
 
 const run = (ws) => validateApp(loadApp(appDir(ws)), { root: ws });
@@ -471,4 +471,18 @@ test('OBL-FIELD-OPTIONS (F117): un campo de elegir sin nada que elegir no está 
   assert.equal(pending.length, 1, pending.join('\n'));
   assert.match(pending[0], /sin opciones que elegir en city, gender: declara options/);
   assert.deepEqual(messages(run(formsWorkspace(EDIT)).pending, 'OBL-FIELD-OPTIONS'), []);
+});
+
+test('pageAddresses (F118): los modales y pestañas con ruta son de la página; otra página que cae en su patrón, no', () => {
+  const page = { path: '/tickets/:id', spec: { modals: [{ id: 'guide', route: 'guide' }, { id: 'agent', route: 'agents/:agentId' }] } };
+  const at = (pages, where, path) => new RegExp(pageAddresses({ pages }, where)).exec(path)?.[1];
+  assert.equal(at([page], page, '/tickets/7'), '/tickets/7');
+  assert.equal(at([page], page, '/tickets/7/agents/2'), '/tickets/7');
+  assert.equal(at([page], page, '/tickets/7/history'), undefined);
+  const list = { path: '/people', spec: { modals: [{ id: 'person', route: ':id' }] } };
+  assert.equal(at([list, { path: '/people/new' }], list, '/people/new'), undefined);
+  assert.equal(at([list, { path: '/people/new' }], list, '/people/9'), '/people');
+  const home = { path: '/', spec: { modals: [{ id: 'cart', route: 'cart' }] } };
+  assert.equal(at([home], home, '/'), at([home], home, '/cart'));
+  assert.equal(pageAddresses({ pages: [] }, { path: '/a', spec: {} }), null);
 });

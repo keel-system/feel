@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { tabsTabVariants, tabsTextVariants, tabsVariants, type TabsVariants } from './tabs.variants';
 
@@ -7,6 +7,8 @@ export interface TabItem {
   label: string;
   /** A second line under the label: it describes the tab, the label alone names it. */
   detail?: string;
+  /** Its content holds a form: once shown it stays mounted, out of sight, so what was typed is not lost. */
+  keep?: boolean;
   content: ReactNode;
 }
 
@@ -20,6 +22,8 @@ export interface TabsProps extends Omit<TabsVariants, 'active'> {
 
 export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsProps) {
   const current = tabs.find((tab) => tab.id === active) ?? tabs[0];
+  const [kept, setKept] = useState<readonly string[]>([]);
+  if (current?.keep && !kept.includes(current.id)) setKept([...kept, current.id]);
   return (
     <View>
       <View role="tablist" aria-label={label} className={tabsVariants({ appearance, size })}>
@@ -40,11 +44,13 @@ export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsPr
           );
         })}
       </View>
-      {current ? (
-        <View role="tabpanel" aria-label={current.label} className="pt-4">
-          {current.content}
-        </View>
-      ) : null}
+      {tabs
+        .filter((tab) => tab.id === current?.id || (tab.keep && kept.includes(tab.id)))
+        .map((tab) => (
+          <View key={tab.id} role="tabpanel" aria-label={tab.label} className={tab.id === current?.id ? 'pt-4' : 'hidden'}>
+            {tab.content}
+          </View>
+        ))}
     </View>
   );
 }

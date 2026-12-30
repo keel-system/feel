@@ -2,7 +2,7 @@
 // Form, stores de Zustand y el router de la plataforma. Cada función de sección es un hook, use<Sección>Section.
 
 import { conditional, conditionCode, conditionUses, featureCode, HOOK_ROOTS, importConditionHelpers, infiniteQueryName, literalEntry, stateIn, stateStoreFile, stateVar, todoComment } from '@feel-system/feel-core/gen/code';
-import { camelCase, pascalCase } from '@feel-system/feel-core/gen';
+import { camelCase, pageAddresses, pascalCase } from '@feel-system/feel-core/gen';
 import { mutationName, queryName } from './api.js';
 import { AUTH_FILE, SIGN_OUT_FILE } from './auth.js';
 import { ERRORS_FILE } from './errors.js';
@@ -137,7 +137,15 @@ export const REACT_LOGIC = {
     }
   },
   /** unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña). */
-  unsaved(ctx, state, body, imports, question = 'common.unsaved') {
+  unsaved(ctx, state, body, imports, question = 'common.unsaved', { modal = false } = {}) {
+    // Un formulario de la página: sus modales y pestañas con dirección propia no son salir de ella (F118).
+    const within = modal ? null : pageAddresses(ctx.model, ctx.page);
+    if (within) {
+      body.push(
+        '  // The page, its modals and its tabs with their own address: moving between them loses nothing.',
+        `  const pageOf = (path: string) => /${within.replace(/(\[\^\/\])|\//g, (_, inClass) => inClass ?? '\\/')}/.exec(path)?.[1];`
+      );
+    }
     imports.add(routerOf(ctx).module, 'useBlocker');
     imports.add('react-hook-form', 'useFormState');
     imports.add('react', 'useRef');
@@ -145,7 +153,7 @@ export const REACT_LOGIC = {
       '  // unsaved: leaving with changes that were not sent asks first (not after a successful submit).',
       '  const { isDirty } = useFormState({ control: form.control });',
       '  const sent = useRef(false);',
-      `  useBlocker({\n    // Only leaving the page: a step or a filter changes the search params of the same path.\n    shouldBlockFn: async ({ current, next }) =>\n      current.pathname !== next.pathname && isDirty && !sent.current && !(await confirm(${question})),\n    enableBeforeUnload: () => isDirty && !sent.current,\n  });`
+      `  useBlocker({\n    // Only leaving the page: a step or a filter changes the search params of the same path.\n    shouldBlockFn: async ({ current, next }) =>\n      current.pathname !== next.pathname && ${within ? '(pageOf(next.pathname) === undefined || pageOf(current.pathname) !== pageOf(next.pathname)) && ' : ''}isDirty && !sent.current && !(await confirm(${question})),\n    enableBeforeUnload: () => isDirty && !sent.current,\n  });`
     );
   },
   sent: (value) => `sent.current = ${value};`,

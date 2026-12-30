@@ -237,9 +237,9 @@ export const ANGULAR_LOGIC = {
     }
   },
   /** unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña). */
-  unsaved(ctx, state, body, imports, question = 'common.unsaved') {
+  unsaved(ctx, state, body, imports, question = 'common.unsaved', { modal = false } = {}) {
     outer(state).after.push(
-      `// unsaved: leaving with changes that were not sent asks first (not after a successful submit).\n${imports.add(UNSAVED_FILE, 'guardUnsaved')}(form.dirty, () => confirm(${question}));`
+      `// unsaved: leaving with changes that were not sent asks first (not after a successful submit).\n${imports.add(UNSAVED_FILE, 'guardUnsaved')}(form.dirty, () => confirm(${question})${modal ? ', { inModal: true }' : ''});`
     );
   },
   // Lo enviado ya no está pendiente: el formulario parte de lo que tiene.

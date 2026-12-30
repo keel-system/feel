@@ -869,7 +869,7 @@ export function sectionLogic(ctx, entry, imports) {
       // su propia pregunta (DSL 0.3), la del diseño: título, mensaje, botones y tono; sin ella, la general de la app.
       state.confirm = true;
       if (!asks.own) state.common = true;
-      D.unsaved(ctx, state, body, imports, asks.own ? `${textBase}.unsaved${asks.tone && asks.tone !== 'default' ? `, ${str(asks.tone)}` : ''}` : 'common.unsaved');
+      D.unsaved(ctx, state, body, imports, asks.own ? `${textBase}.unsaved${asks.tone && asks.tone !== 'default' ? `, ${str(asks.tone)}` : ''}` : 'common.unsaved', { modal: Boolean(modal) });
     }
 
     const submit = [];

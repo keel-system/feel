@@ -9,6 +9,8 @@ export interface TabItem {
   label: string;
   /** A second line under the label: it describes the tab, the label alone names it. */
   detail?: string;
+  /** Its content holds a form: once shown it stays rendered, out of sight, so what was typed is not lost. */
+  keep?: boolean;
 }
 
 /** The content of a tab, created only while the tab is active: `<ng-template appTabContent="reviews">…</ng-template>`. */
@@ -47,8 +49,8 @@ export class TabContent {
         }
       </div>
       @for (tab of items(); track tab.id) {
-        <div ngTabPanel class="pt-4" [value]="tab.id" [hidden]="tab.id !== current()">
-          <!-- ngTabContent renders the panel only while its tab is the active one. -->
+        <div ngTabPanel class="pt-4" [preserveContent]="tab.keep ?? false" [value]="tab.id" [hidden]="tab.id !== current()">
+          <!-- ngTabContent renders the panel only while its tab is the active one (or, with keep, from then on). -->
           <ng-template ngTabContent>
             <ng-container [ngTemplateOutlet]="tab.template" />
           </ng-template>

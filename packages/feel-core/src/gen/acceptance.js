@@ -1236,6 +1236,43 @@ export function acceptancePlan(model) {
       ], { web: true });
     };
 
+    // Lo escrito en un formulario de la página sigue ahí tras abrir uno de sus modales con dirección propia (que no es
+    // salir: no pregunta, F118) y tras pasar a otra pestaña y volver (F119).
+    const keptCases = (section, prefix, values, initial) => {
+      const read = reader({ ...ctx, route: values, form: initial });
+      const stepOf = stepIndex(section);
+      const field = formFields(section.fields).find(
+        (f) => TEXT_WIDGETS.has(f.widget ?? 'input') && !['date', 'time', 'datetime', 'number'].includes(f.type) && (!stepOf || stepOf(f) === 0) && shows(f.visible, read) && !mayHold(f.disabled, read) && !mayHold(f.readonly, read)
+      );
+      const holder = (page.spec.sections ?? []).find((s) => s.type === 'tabs' && s.tabs?.some((t) => t.sections?.includes(section)));
+      const own = holder?.tabs.find((t) => t.sections?.includes(section));
+      let opener = null;
+      walkTop(page.spec, (s, tab) => {
+        if (opener || (tab && tab !== own)) return;
+        for (const action of (s.actions ?? []).filter((a) => a.kind === 'open' && !gated(a, s === section ? read : reader({ ...ctx, route: values })))) {
+          const child = childRoutes({ path: page.path, spec: page.spec }).find((c) => c.kind === 'modal' && c.id === action.to);
+          const address = child ? modalPath(child, action, null, values) : null;
+          if (address) opener ??= { action, modal: child.modal, address };
+        }
+      });
+      const other = holder?.tabs.find((t) => t !== own && t.visible === undefined);
+      if (!field) {
+        if (opener || other) gap(`lo escrito en «${section.id}» se conserva`, 'no tiene un campo de texto a la vista que cambiar');
+        return;
+      }
+      const label = field.label ?? field.name;
+      const type = { fill: label, kind: 'text', value: 'Sin guardar', scope: 'page' };
+      const kept = { kept: label, value: 'Sin guardar', scope: 'page' };
+      if (opener) {
+        add(`«${opener.action.label}» no pierde lo escrito en «${section.id}»`, [
+          ...prefix, type, { press: opener.action.label, scope: 'page' }, { dialog: opener.modal.title ?? null }, { path: opener.address }, { back: true }, { dialogClosed: true }, kept
+        ]);
+      }
+      if (other) {
+        add(`cambiar de pestaña no pierde lo escrito en «${section.id}»`, [...prefix, type, { selectTab: other.label ?? other.id }, { selectTab: own.label ?? own.id }, kept], holder.routed ? { web: true } : {});
+      }
+    };
+
     const formCases = (section, scope, prefix, values) => {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
@@ -1258,6 +1295,7 @@ export function acceptancePlan(model) {
         return;
       }
       const initial = formDefaults(section, prefillOf(model, state, section, values));
+      if (scope === 'page') keptCases(section, prefix, values, initial);
       for (const [title, steps] of behaviorCases(section, rulesFor(section), scope, { ...ctx, route: values }, initial)) add(title, [...prefix, ...steps]);
       const filled = fillForm(section, rulesFor(section), scope, { ...ctx, route: values }, initial);
       if (!filled) {
@@ -1468,6 +1506,15 @@ export function acceptancePlan(model) {
       }
       if (section.type === 'form') formCases(section, 'page', [], values);
     }, { tabs: 'first' });
+    // Los formularios de las demás pestañas: se llega a ellos por la suya.
+    for (const holder of (page.spec.sections ?? []).filter((s) => s.type === 'tabs')) {
+      for (const tab of (holder.tabs ?? []).slice(1)) {
+        if (!shows(tab.visible, reader({ ...ctx, route: values }))) continue;
+        for (const section of (tab.sections ?? []).filter((s) => s.type === 'form')) {
+          keptCases(section, [{ selectTab: tab.label ?? tab.id }], values, formDefaults(section, prefillOf(model, state, section, values)));
+        }
+      }
+    }
 
     // Lo que queda fuera por dónde está: en una pestaña que no es la primera, o dentro de un modal.
     const acts = (section) => sectionActions(section).filter(({ action, list }) => list !== 'bulkActions' && ['navigate', 'open', 'operation', 'download', 'signOut', 'custom'].includes(action.kind));
@@ -1796,6 +1843,7 @@ function stepCode(step, dialect = null, served = null) {
   if (step.hiddenField) return `await expect(field(${scopeOf(step)}, ${q(step.hiddenField)})).toHaveCount(0);`;
   if (step.disabledField) return `await expect(field(${scopeOf(step)}, ${q(step.disabledField)})).toBeDisabled();`;
   if (step.enabledField) return `await expect(field(${scopeOf(step)}, ${q(step.enabledField)})).toBeEnabled();`;
+  if (step.kept) return `await expect(field(${scopeOf(step)}, ${q(step.kept)})).toHaveValue(${q(step.value)});`;
   if (step.emptyField) return `await expect(field(${scopeOf(step)}, ${q(step.emptyField)})).toHaveValue('');`;
   if (step.invalid) return `await expect(field(${scopeOf(step)}, ${q(step.invalid)})).toHaveAttribute('aria-invalid', 'true');`;
   if ('confirm' in step) {

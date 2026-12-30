@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { tabsVariants, type TabsVariants } from './tabs.variants';
 
@@ -7,6 +7,8 @@ export interface TabItem {
   label: ReactNode;
   /** A second line under the label: it describes the tab, the label alone names it. */
   detail?: string;
+  /** Its content holds a form: once shown it stays mounted, out of sight, so what was typed is not lost. */
+  keep?: boolean;
   content: ReactNode;
 }
 
@@ -21,6 +23,8 @@ export interface TabsProps extends TabsVariants {
 export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsProps) {
   const base = useId();
   const current = tabs.find((tab) => tab.id === active) ?? tabs[0];
+  const [kept, setKept] = useState<readonly string[]>([]);
+  if (current?.keep && !kept.includes(current.id)) setKept([...kept, current.id]);
   const move = (event: KeyboardEvent, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     const next = tabs[(index + step + tabs.length) % tabs.length];
@@ -57,11 +61,13 @@ export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsPr
           </button>
         ))}
       </div>
-      {current ? (
-        <div role="tabpanel" id={`${base}-${current.id}-panel`} aria-labelledby={`${base}-${current.id}`} className="pt-4">
-          {current.content}
-        </div>
-      ) : null}
+      {tabs
+        .filter((tab) => tab.id === current?.id || (tab.keep && kept.includes(tab.id)))
+        .map((tab) => (
+          <div key={tab.id} role="tabpanel" id={`${base}-${tab.id}-panel`} aria-labelledby={`${base}-${tab.id}`} hidden={tab.id !== current?.id} className="pt-4">
+            {tab.content}
+          </div>
+        ))}
     </div>
   );
 }

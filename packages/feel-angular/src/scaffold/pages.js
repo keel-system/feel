@@ -8,7 +8,7 @@
 //   - custom: un componente en modules/<m>/components/ con la descripción y las notas del spec (del agente). Si lee una
 //     operación, su lógica se genera como la de las demás secciones y el componente ya la usa.
 
-import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, kebabCase, pageRecord, parseExpression, pascalCase, sectionTexts, templateParts } from '@feel-system/feel-core/gen';
+import { allFields, breadcrumbOf, camelCase, childRoutes, customReadOf, kebabCase, keepsTab, pageRecord, parseExpression, pascalCase, sectionTexts, templateParts } from '@feel-system/feel-core/gen';
 import { DOCUMENT_FILE, needsHead } from './head.js';
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, FORM_FILE, LOAD_FILE, UNSAVED_FILE, UPLOAD_FILE, childId, injections, logicName, queryFactory, scopeLines } from './logic.js';
 import { ANGULAR } from './platform.js';
@@ -414,7 +414,7 @@ function sectionMarkup(ctx, v, section, info, place) {
       v.use('src/common/components/tabs/tabs.ts', 'TabContent');
       v.imports.add('src/common/components/tabs/tabs.ts', 'TabItem', { type: true });
       const visible = section.tabs.some((tab) => conditional(tab.visible));
-      const items = section.tabs.map((tab) => `{ id: ${str(tab.id)}, label: view.text.tabs${prop(tab.id)}${tab.detail ? `, detail: view.${tab.detail.operation ? 'details' : 'text.tabDetails'}${prop(tab.id)}` : ''} }`).join(', ');
+      const items = section.tabs.map((tab) => `{ id: ${str(tab.id)}, label: view.text.tabs${prop(tab.id)}${tab.detail ? `, detail: view.${tab.detail.operation ? 'details' : 'text.tabDetails'}${prop(tab.id)}` : ''}${keepsTab(tab) ? ', keep: true' : ''} }`).join(', ');
       v.imports.add(CORE, 'computed');
       v.members.push(`  protected readonly tabs = computed<TabItem[]>(() => {\n    const view = this.logic.view();\n    return [${items}]${visible ? '.filter((tab) => view.visibleTabs.includes(tab.id))' : ''};\n  });`);
       p.push('[tabs]="tabs()"', '[active]="section.active"', '(activeChange)="section.setActive($event)"');
