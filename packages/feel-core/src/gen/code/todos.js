@@ -36,12 +36,23 @@ export const KINDS = [
   { id: 'body-required', where: 'pages.js (envío de formularios)', match: /^the contract requires .* and the form does not always send/ },
   { id: 'form-no-submit', where: 'pages.js (formularios)', match: /send the values when its contract arrives/ },
   { id: 'button-style', where: 'pages.js (botones)', match: /is no variant of Button/ },
+  { id: 'section-notes', where: 'pages.js (notas de una sección)', match: /^build what the notes of this section say/ },
   { id: 'custom-section', where: 'pages.js (sección custom)', match: /^build it from common components/ },
   // Los botones sin cablear llevan solo el nombre de la operación, `needs` o `download`; los `kind: custom`, su
   // descripción (texto libre): por eso van los últimos, y el contexto (`() => undefined`) decide.
   { id: 'button-unwired', where: 'pages.js (botones)', match: /^(needs|download|[\w-]+\.[\w-]+)$/ },
   { id: 'custom-action', where: 'pages.js (acciones custom)', match: /.*/, context: /=>\s*undefined\s*\/\*\s*TODO\(feel\)|TODO\(feel\): custom action/ }
 ];
+
+/**
+ * Lo que las `notes` de una sección piden a su vista (una miniatura que cambia la foto): el generador solo sabe pintar lo declarado, y
+ * sin esto se perdía sin aviso (F111). Una sección custom ya las lleva en su comentario.
+ */
+export function notesTodo(section) {
+  if (!section.notes) return '';
+  const lines = section.notes.trim().split('\n').map((line) => `// ${line.trim()}`.trimEnd());
+  return `// TODO(feel): build what the notes of this section say and its view does not do yet, then remove this comment:\n${lines.join('\n')}\n`;
+}
 
 const TODO = /TODO\(feel\):?\s*(.*?)\s*(?:\*\/\s*\}?|\*\/.*|-->.*|['"`]\)+.*)?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-accept', 'test-results', '.git', 'vendor']);

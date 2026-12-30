@@ -53,7 +53,7 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
    A link or a button that looks live and does nothing is `blocking` too: without a declared destination it is `disabled`.
    The exception is a `kind: custom` action (and what the `notes` ask of a view): the generator gives no logic for it, so
    the view writes it, changing client state only through the `update` of its generated store. One whose `description` says
-   what it does and is left without effect, or `disabled`, is `blocking`.
+   what it does and is left without effect, or `disabled`, is `blocking`; so is a sentence of the `notes` that nothing in the view does.
    **Modern Angular.** `input()`/`output()`, `computed`, `@if`/`@for` with `track`, `inject()`, `OnPush`, standalone; an
    NgModule, `@Input()`, `*ngIf`, `ngClass`, `ChangeDetectorRef` or a method call that computes in the template is a finding.
 6. **Texts.** No user-visible literal in a template; everything from `messages`.

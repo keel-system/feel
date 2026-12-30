@@ -403,6 +403,49 @@ async function clipped(page: Page): Promise<{ anchor: string; name: string; px: 
 }
 
 /**
+ * The controls out of the flow (the X of a modal, a button in a corner) that are drawn over a photo or a text: on a wide window they have
+ * their own place, and when the columns stack the content goes under them.
+ */
+async function overlaid(page: Page, within: string | null = null): Promise<{ anchor: string; name: string; what: string; under: string }[]> {
+  return page.evaluate((inside) => {
+    const root = inside === null ? document.body : document.querySelector(inside);
+    if (!root) return [];
+    const visible = (el: Element) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const anchorOf = (el: Element) => {
+      const at = el.closest('[data-feel-section], [data-feel-region]');
+      return at?.getAttribute('data-feel-section') ?? at?.getAttribute('data-feel-region') ?? 'page';
+    };
+    const floats = (el: Element) => {
+      for (let up: Element | null = el; up && up !== root; up = up.parentElement) if (/absolute|fixed/.test(getComputedStyle(up).position)) return true;
+      return false;
+    };
+    const away = (el: Element) => inside === null && el.closest('dialog, [role="dialog"], [popover]');
+    const targets: { el: Element; rect: DOMRect; what: string }[] = Array.from(root.querySelectorAll('img')).flatMap((el) => {
+      const rect = el.getBoundingClientRect();
+      return visible(el) && !away(el) && !floats(el) && rect.width >= 48 && rect.height >= 48 ? [{ el, rect, what: 'a photo' }] : [];
+    });
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const el = node.parentElement;
+      const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (!el || !text || !visible(el) || away(el) || floats(el)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      targets.push(...Array.from(range.getClientRects()).map((rect) => ({ el, rect, what: `«${text.slice(0, 30)}»` })));
+    }
+    return Array.from(root.querySelectorAll('button, a[href]')).flatMap((control) => {
+      const r = control.getBoundingClientRect();
+      if (!visible(control) || away(control) || !floats(control) || r.width < 4 || r.height < 4 || r.width > window.innerWidth * 0.6) return [];
+      // What is seen of it: its drawing, not the room around it.
+      const drawn = control.querySelector('svg, img')?.getBoundingClientRect() ?? r;
+      const hit = targets.find(({ el, rect }) => !control.contains(el) && Math.min(drawn.right, rect.right) - Math.max(drawn.left, rect.left) > 6 && Math.min(drawn.bottom, rect.bottom) - Math.max(drawn.top, rect.top) > 6);
+      const name = control.getAttribute('aria-label') || (control.textContent ?? '').replace(/\s+/g, ' ').trim() || 'a button';
+      return hit ? [{ anchor: anchorOf(control), name: name.slice(0, 40), what: hit.what, under: anchorOf(hit.el) }] : [];
+    });
+  }, within);
+}
+
+/**
  * How many pixels taller a header gets when the figures it shows grow (a cart with an amount, a counter with two digits): the page is
  * measured as it starts, with everything at zero, and a row that fits by a hair breaks in two with the first purchase.
  */
@@ -1439,6 +1482,11 @@ test.describe('design-fidelity', () => {
             if (width === t.widths[0]) drawnOver.add(`cut>${anchor}>${name}`);
             else if (!drawnOver.has(`cut>${anchor}>${name}`)) findings.push({ anchor, metric: 'overflow', expected: `the control «${name}» whole at ${width}px: place it in % of what holds it`, actual: `${gone}px of it are cut` });
           }
+          for (const { anchor, name, what, under } of await overlaid(page)) {
+            const key = `on>${anchor}>${name}>${under}`;
+            if (width === t.widths[0]) drawnOver.add(key);
+            else if (!drawnOver.has(key)) findings.push({ anchor, metric: 'overflow', expected: `the control «${name}» beside the content at ${width}px, as in the wide window: leave room for it`, actual: `it is drawn over ${what}` });
+          }
           for (const { anchor, name } of await squeezed(page)) findings.push({ anchor, metric: 'overflow', expected: `the control «${name}» drawn at ${width}px (it must not shrink: shrink-0)`, actual: 'it has no size: nobody sees it' });
           for (const { over, under, px: tallness } of await sectionsOver(page)) {
             if (width === t.widths[0]) drawnOver.add(`${over}>${under}`);
@@ -1504,6 +1552,11 @@ test.describe('design-fidelity', () => {
             const wide = await page.locator(dialog).first().evaluate((el) => [el, ...Array.from(el.querySelectorAll('*'))].filter((node) => /auto|scroll/.test(getComputedStyle(node).overflowX) && node.scrollWidth > node.clientWidth + 2 && !node.closest('table, [role="table"]') && !node.querySelector('table')).map((node) => node.scrollWidth - node.clientWidth)[0] ?? 0);
             if (wide) findings.push({ anchor: state.id, metric: 'overflow', expected: `the modal without horizontal scroll at ${width}px`, actual: `${wide}px of it are cut` });
             for (const { expected, actual } of await collisions(page, dialog)) findings.push({ anchor: state.id, metric: 'overflow', expected: `${expected} at ${width}px`, actual });
+            for (const { name, what } of await overlaid(page, dialog)) {
+              const key = `on>${state.id}>${name}`;
+              if (width === t.widths[0]) drawnOver.add(key);
+              else if (!drawnOver.has(key)) findings.push({ anchor: state.id, metric: 'overflow', expected: `the control «${name}» beside the content at ${width}px, as in the wide window: leave room for it`, actual: `it is drawn over ${what}` });
+            }
             for (const { name } of await squeezed(page, dialog)) findings.push({ anchor: state.id, metric: 'overflow', expected: `the control «${name}» drawn at ${width}px (it must not shrink: shrink-0)`, actual: 'it has no size: nobody sees it' });
             await page.screenshot({ path: path.join(dir, `overflow-${width}-${state.id.replace(/\//g, '-')}.png`), animations: 'disabled' });
             if (width === t.widths[0]) for (const { text, actual } of await unmarked(page, dialog)) findings.push({ anchor: state.id, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });

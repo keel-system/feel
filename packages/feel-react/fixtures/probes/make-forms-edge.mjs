@@ -121,6 +121,8 @@ edit('modules/people/pages/directory.page.feel.yaml', (p) => {
       // Lo que se lee en el visor, no un texto de la pantalla (F75); filtros de opciones, uno de varios valores (F76, F81);
       // un dato con formato junto a otro sin él (F77).
       description: 'Rejilla de tarjetas con las personas del mes.',
+      // Lo que solo se cuenta en prosa llega a la vista como un TODO (F111).
+      notes: 'Al pasar el puntero, la foto de la tarjeta se agranda.',
       needs: { service: 'people', description: 'Personas destacadas', input: ['area', 'since'], output: ['id', 'fullName', 'role', 'avatar', 'office', 'joinedAt'] },
       filters: [
         { name: 'area', label: 'Área', widget: 'multiselect', options: [{ value: 'design', label: 'Diseño' }, { value: 'data', label: 'Datos' }] },

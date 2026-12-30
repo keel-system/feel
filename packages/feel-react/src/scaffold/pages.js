@@ -18,7 +18,7 @@ import { optimisticLibFile, realtimeLibFile, usesOptimistic, usesRealtime } from
 import { DEBOUNCE_FILE, DOWNLOAD_FILE, hookName, REACT_LOGIC, UPLOAD_FILE } from './logic.js';
 import { WEB } from './platform.js';
 import { generated, HEADER, messagesFile, pageComponent, pageDir, pageFile, seed, str } from './render.js';
-import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hasRowLink, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, narrowOnly, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
+import { actionKeys, buttonProps, childOf, collectionOptions, columnsLibFile, conditional, formSchemaFile, hasLogic, hasRowLink, hooksInfo, Imports, indentBlock, localModals, menuItems, messagesFor, narrowOnly, notesTodo, objKey, opensModal, operationPrefix, pageReads, pageSearch, pageSections, paginated, prop, readCall, readOf, sectionLogic, sortLibFile } from '@feel-system/feel-core/gen/code';
 export { hookName } from './logic.js';
 export { Imports, messagesFor, pageNeeds, pageSearch } from '@feel-system/feel-core/gen/code';
 
@@ -649,7 +649,7 @@ function sectionComponent(ctx, section, info, view, { name: component, body, exp
 `
     : '';
   if (info.visibleHook) view.imports.add(pageHookFile(ctx.page), info.visibleHook);
-  return `${gate}${info.visibleHook ? '' : exports}function ${name}(${signature}) {
+  return `${exported ? '' : notesTodo(section)}${gate}${info.visibleHook ? '' : exports}function ${name}(${signature}) {
 ${body}
 }
 `;

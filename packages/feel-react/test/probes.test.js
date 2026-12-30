@@ -12,7 +12,7 @@ import { appDir, feelReact, fixtureWorkspace } from './helpers.js';
 const EXPECTED = {
   // Todos los widgets, tipos, validaciones, formatos y condiciones: el generador lo resuelve todo, salvo la acción
   // masiva `custom`, que es del agente.
-  'forms-edge': { 'custom-action': 1 },
+  'forms-edge': { 'custom-action': 1, 'section-notes': 1 },
   // Un contrato pobre: cada sitio donde el generador se rinde sin que el diseño deje de estar listo.
   'contract-edge': {
     'action-is-read': 1,

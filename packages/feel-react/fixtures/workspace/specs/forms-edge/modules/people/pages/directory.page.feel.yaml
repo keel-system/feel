@@ -64,6 +64,7 @@ sections:
     type: cards
     title: Equipo destacado
     description: Rejilla de tarjetas con las personas del mes.
+    notes: Al pasar el puntero, la foto de la tarjeta se agranda.
     filters:
       - name: area
         label: Área

@@ -143,6 +143,9 @@ variant over changing an existing one; when you must change one, check the other
   through the generated store of the `state` (`use<Id>Store.getState().update(…)`), read it back to draw its result (a filled
   heart, a disabled «−» at 1) and remove the TODO. It is a `designGaps` entry only when the `description` and the `notes` do
   not say what it does; then draw it `disabled`, never live and inert.
+- **The `notes` of a section are part of its spec.** The generator leaves them above its view as a `TODO(feel)`: go through them
+  sentence by sentence (a value the view stores when an option is chosen, a thumbnail that swaps the photo), check each one in the
+  running app and only then remove the comment. What you leave out goes in your report by name.
 - **Submenus and search of a layout.** An entry with a submenu stays a link to its own page, and what opens the submenu is a `button`
   or a `summary` whose `aria-label` is the entry's `submenu` text (the generated logic has it; the link keeps `label`); the open submenu never covers that link, and
   it closes with Escape and with a press outside it (a `details.dropdown` already does; anything else, you write it). If the design collapses the

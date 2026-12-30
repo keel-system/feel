@@ -8,7 +8,7 @@ import { todoInventory } from '../src/lib/todos.js';
 
 const EXPECTED = {
   store: null,
-  'forms-edge': { 'custom-action': 1 },
+  'forms-edge': { 'custom-action': 1, 'section-notes': 1 },
   'contract-edge': {
     'action-is-read': 1,
     'body-required': 1,

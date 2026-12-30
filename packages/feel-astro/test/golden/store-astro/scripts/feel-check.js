@@ -256,6 +256,22 @@ function realVariants(name) {
   return Object.fromEntries(names.map((n) => [n.replace(/Variants$/, ''), exportsOf[n]]));
 }
 
+/** The `defaultVariants` of its cvas, as the catalog writes them: one object for all the parts of the component. */
+function realDefaults(name) {
+  const text = read(`src/common/components/${name}/${name}.variants.ts`);
+  const out = {};
+  for (const match of text.matchAll(/\bdefaultVariants\s*:\s*(?=\{)/g)) {
+    const at = match.index + match[0].length;
+    for (const [axis, value] of objectKeys(text, at)) {
+      const literal = /^(?:'([^']*)'|"([^"]*)"|(true|false)|(\d+))/.exec(text.slice(value, closing(text, at)));
+      if (literal && !(axis in out)) out[axis] = literal[1] ?? literal[2] ?? (literal[3] ? literal[3] === 'true' : Number(literal[4]));
+    }
+  }
+  return out;
+}
+
+const sorted = (record) => JSON.stringify(Object.entries(record ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)));
+
 const CATALOG = 'src/common/components/catalog.json';
 if (exists(CATALOG)) {
   const catalog = JSON.parse(read(CATALOG));
@@ -276,10 +292,19 @@ if (exists(CATALOG)) {
       }
     }
   }
+  for (const entry of catalog.components) {
+    if (!exists(`src/common/components/${entry.name}/${entry.name}.variants.ts`)) continue;
+    const defaults = realDefaults(entry.name);
+    if (sorted(defaults) === sorted(entry.defaults)) continue;
+    if (writeCatalog) {
+      entry.defaults = defaults;
+      changed = true;
+    } else fail('catalog', CATALOG, `defaults of "${entry.name}" differ from the defaultVariants of ${entry.name}.variants.ts: run npm run feel:catalog.`);
+  }
   for (const name of commonComponents) {
     if (listed.has(name) || !exists(`src/common/components/${name}/${name}.variants.ts`)) continue;
     if (writeCatalog) {
-      catalog.components.push({ name, import: `src/common/components/${name}/${name}`, description: 'TODO: what it is for.', aliases: [], variants: realVariants(name), defaults: {} });
+      catalog.components.push({ name, import: `src/common/components/${name}/${name}`, description: 'TODO: what it is for.', aliases: [], variants: realVariants(name), defaults: realDefaults(name) });
       changed = true;
     } else {
       fail('catalog', CATALOG, `"${name}" is not listed: run npm run feel:catalog and describe it.`);

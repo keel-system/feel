@@ -34,6 +34,7 @@ const SAMPLES = {
   'body-required': '// TODO(feel): the contract requires vatId and the form does not always send it: make the field required in the spec or send a value here.',
   'form-no-submit': '// TODO(feel): catalog.getProduct is a read, not a submit: send the values when its contract arrives.',
   'button-style': '{/* TODO(feel): style "btn-wide" is no variant of Button: add one in button.variants.ts or drop it. */}',
+  'section-notes': '// TODO(feel): build what the notes of this section say and its view does not do yet, then remove this comment:',
   'custom-section': '  // TODO(feel): build it from common components and variants (src/common/components/catalog.json).',
   'button-unwired': '<Button onClick={() => undefined /* TODO(feel): catalog.archiveProduct */}>',
   'custom-action': '<Button onClick={() => undefined /* TODO(feel): Opens the share sheet */}>'
