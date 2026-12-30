@@ -894,3 +894,23 @@ test('F115: un texto dibujado en 400 donde el diseño lo dibuja en 500 no pasa; 
   assert.ok(Math.abs(500 - 400) > weight);
   assert.ok(Math.abs(410 - 400) <= weight);
 });
+
+test('F121: una sección cuyo nodo contiene el de una hermana (o el de su estado) la lleva en holds; la contenida, no', () => {
+  const ws = withFrames();
+  const pick = { id: 'on', when: [{ press: 'Alta rápida' }] };
+  editYaml(pageFile(ws, 'catalog', 'product-list'), (p) => {
+    p.sections.find((s) => s.id === 'more').tabs[1].sections = [
+      { id: 'banner', type: 'content', content: 'Aviso', reference: { figma: url('8-2'), states: [{ ...pick, figma: url('8-4') }] } },
+      { id: 'panel', type: 'content', content: 'Notas', reference: { figma: url('8-1'), states: [{ ...pick, figma: url('8-3') }] } },
+      { id: 'after', type: 'content', content: 'Fuera', reference: { figma: url('8-5') } }
+    ];
+  });
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const node = (x, y, w, h) => ({ box: { x, y, w, h }, png: Buffer.from('x'), images: 0, texts: [] });
+  const { fileKey, nodeId } = parseFigmaUrl(url('1-2'));
+  const nodes = { '8:1': node(0, 0, 800, 900), '8:2': node(32, 32, 736, 100), '8:3': node(2000, 0, 800, 900), '8:4': node(2032, 32, 736, 90), '8:5': node(0, 950, 800, 90), [nodeId]: node(5000, 0, 1440, 900) };
+  model.designFrames = { nodes: new Map(Object.entries(nodes).map(([id, n]) => [`${fileKey}/${nodeId.includes('-') ? id.replace(':', '-') : id}`, n])) };
+  const page = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content).pages.find((p) => p.id === 'catalog/product-list');
+  const held = Object.fromEntries(page.states.flatMap((s) => s.anchors.map((a) => [a.id, a.holds])));
+  assert.deepEqual(held, { banner: undefined, panel: ['banner'], after: undefined, 'banner@on': undefined, 'panel@on': ['banner'] });
+});

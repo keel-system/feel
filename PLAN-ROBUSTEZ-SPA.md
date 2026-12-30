@@ -106,9 +106,9 @@ pliega en móvil y el primer color se ve marcado.
 | F117 | Un diseño con desplegables obligatorios sin opciones (`options: []`) pasaba `--ready`, y su formulario no se podía enviar | `data-client`, generada sin agente | `OBL-FIELD-OPTIONS`: no está listo, y dice en qué campos |
 | F118 | Con cambios sin enviar, abrir un modal con ruta de la misma página pregunta si se quiere salir (React y Expo; Angular, si la página pide sesión) | `offering`, [corrida en React](docs/corridas/2026-12-30-offering-react.md), navegador | `pageAddresses` (núcleo) y `keepsPage` (Angular): no es salir de la página. Lo prueba la aceptación |
 | F119 | Cambiar de pestaña borra lo escrito en su formulario, sin avisar (los cuatro generadores) | ídem | `keep`: una pestaña con formulario sigue montada. Lo prueba la aceptación (sonda `live-edge`) |
-| F120 | Los importes salen «30.500$» donde el diseño dibuja «$30.500», en verde | ídem | `amountOff` en la puerta de fidelidad; `CHK-I18N-REGION` avisa de `es` con `COP`, y `/feel-design` pregunta el país |
-| F121 | Una sección cuyo nodo de Figma contiene el de otra se compara con las dos, y obliga a exceptuarla | ídem | **abierto** |
-| F122 | El máximo de un `multiselect` (`validation.max`) no llega a la vista: el agente lo escribe a mano | ídem | **abierto** |
+| F120 | Los importes salen «30.500$» donde el diseño dibuja «$30.500», en verde | ídem | `amountOff` en la puerta de fidelidad; `CHK-I18N-REGION` avisa de `es` con `COP`, y `/feel-design` pregunta el país. Con F118 y F119, redes 26/26 (lote 20261230-0703) |
+| F121 | Una sección cuyo nodo de Figma contiene el de otra se compara con las dos, y obliga a exceptuarla | ídem | `holds` en el plan: la puerta compara el panel entero. En la app de esa corrida, sin excepciones, el formulario pasa de 734 a 936 px (los del frame) y de 0,464 a 0,983 |
+| F122 | El máximo de un `multiselect` (`validation.max`) no llega a la vista: el agente lo escribe a mano | ídem | `min` y `max` van en el campo que recibe la vista |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

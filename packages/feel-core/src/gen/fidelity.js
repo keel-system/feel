@@ -95,6 +95,23 @@ const holds = (frame, box) => {
 };
 
 /**
+ * Las hermanas de una sección cuyo nodo (el suyo o el de uno de sus estados) está dentro del de ella (F121): el
+ * recuadro de Figma es un panel que las tiene a las dos, y la puerta lo compara con lo que en la app las contiene.
+ */
+function heldSections(model, sections, section, url, urlOf, stateUrl = (state) => state.figma) {
+  const outer = nodeOf(model, url)?.box;
+  if (!outer) return {};
+  const inside = (other) => {
+    const box = fileKeyOf(other) === fileKeyOf(url) ? nodeOf(model, other)?.box : null;
+    return Boolean(box) && box.w * box.h < outer.w * outer.h && box.x >= outer.x - 1 && box.y >= outer.y - 1 && box.x + box.w <= outer.x + outer.w + 1 && box.y + box.h <= outer.y + outer.h + 1;
+  };
+  const held = (sections ?? [])
+    .filter((other) => other !== section && [urlOf(other.reference), ...drawnStates(other).filter((s) => s.part !== 'popup').map(stateUrl)].some((u) => u && inside(u)))
+    .map((other) => other.id);
+  return held.length ? { holds: held } : {};
+}
+
+/**
  * La caja de una región dentro del frame de una página. Un layout cita sus regiones en un solo frame, y las demás
  * páginas dibujan las suyas en el propio: la región se sitúa como está en el frame que la contiene (`owners`), a la
  * misma distancia del borde vertical más cercano (un pie va abajo aunque la página mida otra cosa) o de los dos si
@@ -128,6 +145,10 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
   };
   for (const region of layout?.regions ?? []) add('region', region.id, urlOf(region.reference));
   for (const section of page.spec.sections ?? []) add('section', section.id, urlOf(section.reference));
+  for (const anchor of anchors.filter((a) => a.kind === 'section')) {
+    const section = page.spec.sections.find((s) => s.id === anchor.id);
+    Object.assign(anchor, heldSections(model, page.spec.sections, section, urlOf(section.reference), urlOf));
+  }
   return anchors;
 }
 
@@ -204,7 +225,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
             id: `${section.id}/${tab.id}/${inner.id}`,
             tab: tab.label,
             frame: frameFile(files, `${base}--${section.id}-${tab.id}-${inner.id}${suffix}.png`, node),
-            anchors: [{ kind: 'section', id: inner.id, box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) }, images: node.images ?? null, texts: node.texts ?? [] }]
+            anchors: [{ kind: 'section', id: inner.id, box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) }, images: node.images ?? null, texts: node.texts ?? [], ...heldSections(model, tab.sections, inner, urlOf(inner.reference), urlOf, stateUrl) }]
           });
         }
         walk(tab.sections);
@@ -215,7 +236,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
   walk(page.spec.sections);
   // reference.states (DSL 0.3): un estado de una sección que el diseño dibuja aparte (el menú abierto, tres elegidos).
   // Se llega con sus pasos y se compara con su nodo: la sección en ese estado o, con `part: popup`, lo que abren.
-  const drawn = (section, { tab = null, modal = null } = {}) => {
+  const drawn = (section, { tab = null, modal = null, among = [] } = {}) => {
     for (const state of drawnStates(section)) {
       // A otro ancho, el nodo del estado a ese ancho (`variants` del estado): sin él, allí no se mide.
       const node = nodeOf(model, stateUrl(state));
@@ -236,7 +257,8 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
             selector: state.part === 'popup' ? `[data-feel-state="${id}"]` : `[data-feel-section="${section.id}"]`,
             box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) },
             images: node.images ?? null,
-            texts: node.texts ?? []
+            texts: node.texts ?? [],
+            ...(state.part === 'popup' ? {} : heldSections(model, among, section, stateUrl(state), urlOf, stateUrl))
           }
         ]
       });
@@ -244,7 +266,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
   };
   const drawnIn = (sections, tab = null) => {
     for (const section of sections ?? []) {
-      drawn(section, { tab });
+      drawn(section, { tab, among: sections });
       for (const inner of section.tabs ?? []) drawnIn(inner.sections, inner.label);
     }
   };
@@ -252,7 +274,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
     drawnIn(page.spec.sections);
     for (const modal of page.spec.modals ?? []) {
       const open = screens.find((s) => s.id === `${page.id}#${modal.id}`)?.open;
-      if (open) for (const section of modal.sections ?? []) drawn(section, { modal: { ...(open.goto ? { goto: open.goto } : { press: open.press }), dialog: open.dialog } });
+      if (open) for (const section of modal.sections ?? []) drawn(section, { among: modal.sections, modal: { ...(open.goto ? { goto: open.goto } : { press: open.press }), dialog: open.dialog } });
     }
   }
   return states;

@@ -40,7 +40,8 @@ interface Run { size: number | null; weight: number | null; color: string | null
 /** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
 interface Text extends Run { text: string; family?: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
-interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; box: Box; images: number | null; texts: Text[] }
+/** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. */
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; box: Box; images: number | null; texts: Text[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
 interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
@@ -1049,6 +1050,40 @@ async function perform(page: Page, steps: Step[]) {
   }
 }
 
+/**
+ * A node that also holds other sections is the panel around them, not one section: of the section alone, all of them
+ * together and the element that contains them, the one whose size is nearest to the node is compared with it.
+ */
+async function around(page: Page, anchor: Anchor, selector: string, m: Measured): Promise<Measured> {
+  const found = await page.evaluate(
+    ({ own, others }) => {
+      const nodes = [own, ...others].map((s) => document.querySelector(s));
+      if (nodes.length < 2 || nodes.some((node) => !node)) return null;
+      const rects = (node: Element): DOMRect[] => {
+        const r = node.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 ? [r] : Array.from(node.children).flatMap(rects);
+      };
+      const box = (list: DOMRect[]) => {
+        if (!list.length) return null;
+        const [x, y] = [Math.min(...list.map((r) => r.left)), Math.min(...list.map((r) => r.top))];
+        return { x: x + window.scrollX, y: y + window.scrollY, w: Math.max(...list.map((r) => r.right)) - x, h: Math.max(...list.map((r) => r.bottom)) - y };
+      };
+      let panel = nodes[0]!.parentElement;
+      while (panel && !nodes.every((node) => panel!.contains(node))) panel = panel.parentElement;
+      if (!panel) return null;
+      panel.setAttribute('data-feel-around', '');
+      return [box(nodes.flatMap((node) => rects(node!))), box(rects(panel))];
+    },
+    { own: selector, others: (anchor.holds ?? []).map((id) => `[data-feel-section="${id}"]`) }
+  );
+  if (!found) return m;
+  const off = (box: Box) => Math.abs(box.w - anchor.box.w) + Math.abs(box.h - anchor.box.h);
+  const best = [m.box!, ...found.filter((box) => box !== null)].reduce((a, b) => (off(b) < off(a) ? b : a));
+  const all = best === m.box ? m : { ...(await measure(page, '[data-feel-around]', anchor.texts)), box: best };
+  await page.evaluate(() => document.querySelector('[data-feel-around]')?.removeAttribute('data-feel-around'));
+  return all;
+}
+
 interface Context { entry: Entry; frame: PNG; shot: PNG; origin: { x: number; y: number }; dir: string; prefix: string; findings: Finding[]; report: Record<string, unknown>[] }
 
 /** Measures anchors laid out inside a frame (their boxes relative to it) against the screen, from `origin`. */
@@ -1071,6 +1106,8 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
       ctx.report.push({ anchor: anchor.id, kind: anchor.kind, present: false });
       continue;
     }
+    if (anchor.holds?.length) m = await around(page, anchor, selector, m);
+    if (!m.box) continue;
     const at = { ...m.box, x: m.box.x - ctx.origin.x, y: m.box.y - ctx.origin.y };
     if (order && previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4 && at.y < previous.app.y + previous.app.h - 4) {
       ctx.findings.push({ anchor: anchor.id, metric: 'order', expected: 'below the previous anchor, as in the frame', actual: `${name} starts above its end` });
