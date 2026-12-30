@@ -40,8 +40,12 @@ export function asset(model, file, { owner = 'generator' } = {}) {
   return owner === 'agent' ? seed(file, text) : generated(file, HEADER(model.name) + text);
 }
 
-/** El código de un componente con la plantilla en línea. `template` va tal cual (sin acentos graves ni `${`). */
-export function component({ selector, imports = [], template, templateUrl = null, name, body = '', doc = '' }) {
+/** Los comentarios de una plantilla llevan prosa del diseño, que puede traer acentos graves o `${`: cerrarían la cadena (F110). */
+const quietComments = (template) => template.replace(/<!--[\s\S]*?-->/g, (note) => note.replaceAll('`', "'").replaceAll('${', '$ {'));
+
+/** El código de un componente con la plantilla en línea. Fuera de sus comentarios, `template` va tal cual (sin acentos graves ni `${`). */
+export function component({ selector, imports = [], template: markup, templateUrl = null, name, body = '', doc = '' }) {
+  const template = markup == null ? markup : quietComments(markup);
   if (/`|\$\{/.test(template ?? '')) throw new Error(`plantilla de ${name}: no admite acentos graves ni \${`);
   const lines = [
     `  selector: '${selector}',`,

@@ -96,6 +96,7 @@ pliega en móvil y el primer color se ve marcado.
 | F107 | En Angular cada prueba recompila la app: unos 35 min de la corrida | ídem | `accept/serve.mjs` compila solo si cambió algo de lo que sale la app: con `tienda` recién generada, 13 s por orden en vez de 22 |
 | F108 | La similitud de una sección de una línea (la miga) pide ajustar píxeles con posición y tipografía ya bien; y la excepción de una fuente puede contar algo que ya no es cierto | ídem | **abierto** |
 | F109 | Lo deshabilitado al 80 % de la tinta pasa la puerta, y la regla pide la mitad | ídem | decidido por el usuario: la mitad. `strength` compara su tinta deshabilitado y habilitado (admite hasta el 60 %) |
+| F110 | Angular no generaba la app si la descripción de una acción o sección a medida llevaba acentos graves | `tienda`, al declarar el carrusel | `quietComments` en `render.js`: la prosa va en comentarios de la plantilla |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

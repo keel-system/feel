@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { feelAngular, projectDir, read, readyWorkspace } from './helpers.js';
+import { component } from '../src/scaffold/render.js';
 
 const ws = readyWorkspace();
 const first = feelAngular(ws, 'build', 'shop', '--defaults');
@@ -74,4 +75,10 @@ test('--refresh sin cambios no escribe EVOLUTION.md; con ellos sigue al diseño 
   assert.match(evolution, /— feel-angular /);
   assert.match(evolution, /New section `intro` \(content, `sections\.intro`\): compose it with `injectIntroSection`/);
   assert.match(evolution, /### Agent files whose seed changed\n\n[\s\S]*product-new-page\.html/);
+});
+
+test('F110: la prosa del diseño con acentos graves no rompe la plantilla', () => {
+  const code = component({ selector: 'app-x', name: 'X', template: '    <!-- TODO(feel): custom action: se llama como `texts.resume` y ${algo}. -->\n    <p>hola</p>' });
+  assert.match(code, /se llama como 'texts\.resume' y \$ \{algo\}/);
+  assert.throws(() => component({ selector: 'app-x', name: 'X', template: '<p>`</p>' }), /no admite acentos graves/);
 });
