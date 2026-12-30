@@ -109,6 +109,7 @@ pliega en móvil y el primer color se ve marcado.
 | F120 | Los importes salen «30.500$» donde el diseño dibuja «$30.500», en verde | ídem | `amountOff` en la puerta de fidelidad; `CHK-I18N-REGION` avisa de `es` con `COP`, y `/feel-design` pregunta el país. Con F118 y F119, redes 26/26 (lote 20261230-0703) |
 | F121 | Una sección cuyo nodo de Figma contiene el de otra se compara con las dos, y obliga a exceptuarla | ídem | `holds` en el plan: la puerta compara el panel entero. En la app de esa corrida, sin excepciones, el formulario pasa de 734 a 936 px (los del frame) y de 0,464 a 0,983 |
 | F122 | El máximo de un `multiselect` (`validation.max`) no llega a la vista: el agente lo escribe a mano | ídem | `min` y `max` van en el campo que recibe la vista |
+| F123 | Los tests generados de React no desmontan la página: sigue viva en el siguiente, y puede fallar al cerrar («window is not defined») | red `react-check forms-edge`, lote 20261230-0754 (las otras 25, OK) | `cleanup` tras cada test y un turno de espera antes de cerrar, en `src/test/setup.ts` |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

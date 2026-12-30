@@ -259,7 +259,7 @@ export function NotFoundView() {
   const commonMessages = commonMessagesContent(model);
 
   const testSetup = `${header}import '@testing-library/jest-dom/vitest';
-import { configure } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { server } from './server';
 
@@ -268,8 +268,16 @@ configure({ asyncUtilTimeout: 5000 });
 
 // Every test runs against the mocked backend; a request nobody mocks fails the test.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
-afterEach(() => server.resetHandlers());
-afterAll(() => server.close());
+afterEach(() => {
+  // Without the globals of Vitest, Testing Library does not unmount by itself: a page would outlive its test.
+  cleanup();
+  server.resetHandlers();
+});
+afterAll(async () => {
+  server.close();
+  // The work React had already scheduled runs while there is still a window.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+});
 
 // jsdom has no scrolling; the router restores the scroll position on every navigation.
 window.scrollTo = () => {};
