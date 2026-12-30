@@ -387,7 +387,7 @@ test('F79, F80: el plan lleva los pesos de cada familia y los textos del frame q
 
 test('runner: el sustituto se mide por su ancho, las acciones de una tabla a la vista y un campo abierto con sitio (F78, F82, F83)', () => {
   const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
-  for (const piece of ['amountOff', 'isReplaced', 'widthOff', 'weightsOut', 'in view without scrolling its table', 'to type in the field']) assert.ok(runner.includes(piece), piece);
+  for (const piece of ['amountOff', 'gluedIn', 'isReplaced', 'widthOff', 'weightsOut', 'in view without scrolling its table', 'to type in the field']) assert.ok(runner.includes(piece), piece);
 });
 
 test('runner: el ancho al que se despliega la cabecera, lo elegido a la vista y lo deshabilitado de menús y enlaces (F84-F86, F88)', () => {
@@ -979,4 +979,16 @@ test('F125, F128: un nodo guarda a qué lado se alinea cada texto y sus separado
   } finally {
     delete process.env.FIGMA_TOKEN;
   }
+});
+
+test('F132: un texto del frame que la app lee con dos palabras pegadas se dice; un espacio de más del frame, no', () => {
+  const runner = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'gen', 'fidelity-runner.ts.txt'), 'utf8');
+  const code = /function gluedIn\([\s\S]*?\n\}\n/.exec(runner)[0].replace('(text: string, reads: string): string | null', '(text, reads)').replace('(s: string)', '(s)');
+  const gluedIn = new Function(`${code}return gluedIn;`)();
+  const frame = 'Has activado las asistencias de viaje. (Para el titular)';
+  assert.equal(gluedIn(frame, 'Has activado las asistencias de viaje.(Para el titular)'), 'ncias de viaje.(para el titula');
+  assert.equal(gluedIn(frame, 'Has activado las asistencias de viaje.\n(Para el titular)'), null);
+  assert.equal(gluedIn(frame, 'Otra cosa'), null);
+  assert.equal(gluedIn('Sin costo .', 'Sin costo.'), null);
+  assert.equal(gluedIn('$ 30.500 al mes', '$30.500 al mes'), null);
 });

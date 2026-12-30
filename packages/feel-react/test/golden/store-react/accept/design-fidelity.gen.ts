@@ -999,12 +999,31 @@ function amountOff(texts: Text[], reads: string): string | null {
   return null;
 }
 
+/**
+ * A text of the frame that the screen reads with two of its words stuck together (a space lost between two elements): where, or null.
+ * Only before a letter, a number or an opening sign: a space before a period is a slip of the frame.
+ */
+function gluedIn(text: string, reads: string): string | null {
+  const flat = (s: string) => s.replace(/\s+/g, ' ').replace(/([$€£¥]) (?=\d)/g, '$1').trim().toLowerCase();
+  const [frame, app] = [flat(text), flat(reads)];
+  if (!frame.includes(' ') || app.includes(frame)) return null;
+  for (const { index } of frame.matchAll(/ (?=[\p{L}\p{N}(«¿¡])/gu)) {
+    const stuck = frame.slice(0, index) + frame.slice(index + 1);
+    if (app.includes(stuck)) return stuck.slice(Math.max(0, index - 15), index + 15);
+  }
+  return null;
+}
+
 /** The texts of a node whose style differs on the screen beyond the tolerances (only texts the screen shows). */
 function typography(anchor: string, texts: Text[], styles: (Styled | null)[], findings: Finding[], reads = '') {
   const tol = t.typography;
   const off: string[] = [];
   const amount = amountOff(texts, reads);
   if (amount) off.push(amount);
+  texts.forEach((text, i) => {
+    const glued = styles[i] ? null : gluedIn(text.text, reads);
+    if (glued) off.push(`«${text.text.slice(0, 40)}» without a space: «…${glued}…»`);
+  });
   // A text drawn in several elements, or changed, matches none: it is not measured, and the report says so.
   const unmatched = texts.filter((_, i) => !styles[i]).map((text) => text.text.slice(0, 60));
   // Another font in its place (declared): the same size draws other letters, so what counts is the room the text takes.
