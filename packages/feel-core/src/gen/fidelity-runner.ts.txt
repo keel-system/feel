@@ -36,7 +36,8 @@ import { ready, signIn } from './adapter';
 import { action, chooseFirst, field, mocks } from './feel.gen';
 
 interface Box { x: number; y: number; w: number; h: number }
-interface Run { size: number | null; weight: number | null; color: string | null }
+/** `chars`: how many letters it covers. */
+interface Run { size: number | null; weight: number | null; color: string | null; chars?: number }
 /** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
 interface Text extends Run { text: string; family?: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
@@ -822,7 +823,9 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       walk(el);
       const images = Array.from(el.querySelectorAll('img'));
       const backgrounds = Array.from(el.querySelectorAll('*')).filter((node) => /url\(/.test(getComputedStyle(node).backgroundImage));
-      const normalize = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+      // «$ 30.500» and «$30.500» are the same amount: the space is the locale's.
+      const collapse = (s: string) => s.replace(/\s+/g, ' ').replace(/([$€£¥]) (?=\d)/g, '$1').trim();
+      const normalize = (s: string) => collapse(s).toLowerCase();
       // Any CSS color (oklch, color(), rgb…, translucent or not) to #rrggbb through a canvas, over white: the browser
       // does the conversion, and Figma's colors are blended over white with their opacity the same way.
       const canvas = document.createElement('canvas');
@@ -866,10 +869,13 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         return scaled.find(({ family }) => cs.fontFamily.includes(family.replace(/["']/g, '')) && Math.abs(width(cs.fontFamily) - width(`${family}, monospace`)) < 0.5)?.scale ?? 1;
       };
       // Elements that hold text of their own, with what they show (innerText applies text-transform) and where.
-      const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
       const holders = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))].filter((node) =>
         Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
       );
+      // What only a screen reader gets is not seen, and would change how a text reads: out while the texts are read.
+      const unseen = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) => node.clientWidth <= 1 && node.clientHeight <= 1 && getComputedStyle(node).position === 'absolute' && getComputedStyle(node).overflow !== 'visible' && node.textContent?.trim());
+      const displays = unseen.map((node) => [node.style.getPropertyValue('display'), node.style.getPropertyPriority('display')] as const);
+      for (const node of unseen) node.style.setProperty('display', 'none', 'important');
       const shown = holders.map((node) => ({ node, text: collapse(node.innerText ?? ''), rect: node.getBoundingClientRect() }));
       // How an element draws its text: what is seen, not only what is declared.
       const styleOf = (node: HTMLElement): Styled => {
@@ -912,6 +918,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         return styleOf(candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best)).node);
       });
       const reads = (el as HTMLElement).innerText ?? '';
+      unseen.forEach((node, i) => node.style.setProperty('display', ...displays[i]));
       if (!box) return { box: null, images: 0, broken: 0, styles, reads };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles, reads };
     },
@@ -980,7 +987,9 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
     const replaced = Boolean(text.family && isReplaced(text.family));
     // In several elements: each style of the frame is drawn by one of them.
     if (s.parts) {
-      const missing = (text.runs ?? [text]).map((run) => s.parts!.map((part) => differences(run, part, replaced)).sort((a, b) => a.length - b.length)[0] ?? []).find((wrong) => wrong.length);
+      // One or two letters in another style (the «al» of «$4.700 al mes») are a slip of the frame, not a style of it.
+      const asked = (text.runs ?? []).filter((run) => (run.chars ?? 3) > 2);
+      const missing = (asked.length ? asked : [text]).map((run) => s.parts!.map((part) => differences(run, part, replaced)).sort((a, b) => a.length - b.length)[0] ?? []).find((wrong) => wrong.length);
       if (missing) off.push(`«${text.text.slice(0, 40)}» ${missing.join(', ')}`);
       return;
     }
@@ -1361,6 +1370,8 @@ test.describe('design-fidelity', () => {
             if (m.broken > 0) findings.push({ anchor: state.id, metric: 'images', expected: 'every image loads', actual: `${m.broken} broken` });
             if (!screen && state.images !== null && m.images < state.images) findings.push({ anchor: state.id, metric: 'images', expected: `≥ ${state.images} images`, actual: String(m.images) });
             const types = typography(state.id, texts, m.styles, findings, m.reads);
+            // A modal whose texts are not compared passes without having been read: said, so that somebody looks at it.
+            if (types.compared === 0) console.log(`${title} · modal ${state.id}: ${texts.length ? 'none of the texts of its node is on screen as the frame writes it' : 'its node brings no text of the panel'}, so its typography is not measured: compare its crop by eye`);
             sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
             report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types });
             // Its sections, laid out inside the modal's node.

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { parseFigmaUrl } from '../src/lib/figma.js';
 import { hasLogic } from '../src/gen/code/expressions.js';
 import { FIDELITY_LEVELS, acceptanceFiles, buildAppModel, fidelityAnchors, fidelityFiles, fidelityThresholds, screensPlan, FIDELITY_METRICS } from '../src/gen/index.js';
+import { visibleTexts } from '../src/lib/figma-texts.js';
 import { frameTargets, loadDesignFrames } from '../src/lib/design-frames.js';
 import { appDir, editYaml, feel, pageFile, workspace } from './helpers.js';
 
@@ -449,7 +450,6 @@ test('fidelity en app.feel.yaml: el schema rechaza un nivel que no existe', () =
 });
 
 test('visibleTexts: el texto como se ve (caja de letra de Figma), su color sobre blanco con opacidad y su caja', async () => {
-  const { visibleTexts } = await import('../src/lib/figma-texts.js');
   const node = {
     type: 'FRAME',
     opacity: 0.5,
@@ -467,7 +467,6 @@ test('visibleTexts: el texto como se ve (caja de letra de Figma), su color sobre
 });
 
 test('visibleTexts: un texto con estilos por tramos toma el más largo y los da todos en runs', async () => {
-  const { visibleTexts } = await import('../src/lib/figma-texts.js');
   const solid = (r, g, b) => [{ type: 'SOLID', color: { r, g, b, a: 1 } }];
   // La base dice Bold, pero todas las letras están en Regular (lo normal en una instancia).
   const regular = {
@@ -495,8 +494,8 @@ test('visibleTexts: un texto con estilos por tramos toma el más largo y los da 
   const [text] = visibleTexts(mixed);
   assert.deepEqual([text.size, text.weight, text.color], [16, 500, '#000000'], 'el tramo más largo');
   assert.deepEqual(text.runs, [
-    { size: 16, weight: 500, color: '#000000' },
-    { size: 16, weight: 700, color: '#0000ff' }
+    { size: 16, weight: 500, color: '#000000', chars: 36 },
+    { size: 16, weight: 700, color: '#0000ff', chars: 18 }
   ]);
 });
 
@@ -913,4 +912,33 @@ test('F121: una sección cuyo nodo contiene el de una hermana (o el de su estado
   const page = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content).pages.find((p) => p.id === 'catalog/product-list');
   const held = Object.fromEntries(page.states.flatMap((s) => s.anchors.map((a) => [a.id, a.holds])));
   assert.deepEqual(held, { banner: undefined, panel: ['banner'], after: undefined, 'banner@on': undefined, 'panel@on': ['banner'] });
+});
+
+test('F124, F127: un nodo guarda más de 40 textos y cuántas letras lleva cada tramo', () => {
+  const box = { absoluteBoundingBox: { x: 0, y: 0, width: 10, height: 10 } };
+  const many = { type: 'FRAME', children: Array.from({ length: 60 }, (_, i) => ({ type: 'TEXT', characters: `Texto ${i}`, style: { fontSize: 14, fontWeight: 400 }, ...box })) };
+  assert.equal(visibleTexts(many).length, 60);
+  const mixed = { type: 'TEXT', characters: '$4 al mes', style: { fontSize: 16, fontWeight: 400 }, characterStyleOverrides: [0, 0, 0, 1, 1], styleOverrideTable: { 1: { fontSize: 14 } }, ...box };
+  assert.deepEqual(visibleTexts(mixed)[0].runs.map((run) => [run.size, run.chars]), [[16, 5], [14, 2]]);
+});
+
+test('F126: lo guardado sin fuentes ni marca de lectura vale, y avisa de lo que no se mide', async () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const dir = path.join(model.dir, '.preview', 'fidelity');
+  fs.mkdirSync(dir, { recursive: true });
+  const { fileKey, nodeId } = parseFigmaUrl(url('1-2'));
+  fs.writeFileSync(path.join(dir, 'f.png'), 'PNG');
+  const save = (extra, text) => fs.writeFileSync(path.join(dir, 'fidelity.json'), JSON.stringify({ version: 4, ...extra, nodes: { [`${fileKey}/${nodeId}`]: { box: { x: 0, y: 0, w: 1440, h: 900 }, images: 0, png: 'f.png', texts: [{ text: 'Hola', ...text }] } } }));
+  save({}, {});
+  const old = await loadDesignFrames(model, { online: false });
+  assert.equal(old.nodes.size, 1);
+  assert.ok(old.warnings.some((w) => /versión anterior: no trae las fuentes/.test(w)), old.warnings.join('\n'));
+  save({ reads: 2 }, { family: 'Ubuntu' });
+  assert.ok(!(await loadDesignFrames(model, { online: false })).warnings.some((w) => /versión anterior/.test(w)));
+});
+
+test('runner: lo que solo oye un lector de pantalla no cambia cómo se lee un texto, y un modal sin textos medidos se dice (F124, F130)', () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  for (const piece of ['const unseen =', 'so its typography is not measured', "(run.chars ?? 3) > 2", '([$€£¥]) (?=\\d)']) assert.ok(runner.includes(piece), piece);
 });

@@ -22,6 +22,9 @@ import { parseFigmaUrl } from './figma.js';
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
 const CACHE_VERSION = 4;
+// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos). Lo guardado con menos sigue
+// valiendo, porque sin token no se puede volver a leer, pero se avisa de lo que no se mide (F126).
+const CACHE_READS = 2;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
 
 const boxOf = (node) => {
@@ -208,6 +211,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
         }
       }
       fs.writeFileSync(path.join(dir, '.gitignore'), '*\n');
+      stored.reads = CACHE_READS;
       fs.writeFileSync(cacheFile, JSON.stringify(stored));
       source = 'figma';
     } catch (error) {
@@ -226,6 +230,10 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
     if (!preview) continue;
     for (const [key, entry] of preview) if (!nodes.has(key) || key.endsWith(`/${target.frame}`)) nodes.set(key, entry);
     if (source !== 'figma') source = 'preview';
+  }
+  if (source === 'cache' && nodes.size && (stored.reads ?? 1) < CACHE_READS) {
+    const noFonts = ![...nodes.values()].some((node) => node.texts.some((text) => text.family));
+    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}puede faltar parte de los textos. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
   }
   const missing = targets.filter((t) => !nodes.get(`${t.fileKey}/${t.frame}`)?.png).map((t) => t.page);
   if (missing.length) {

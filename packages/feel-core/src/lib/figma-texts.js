@@ -4,8 +4,8 @@
 import { walkSections } from './app.js';
 import { parseFigmaUrl } from './figma.js';
 
-/** Textos por nodo que se guardan: los primeros en orden del árbol. */
-const MAX_TEXTS = 40;
+/** Textos por nodo que se guardan, en orden del árbol: con pocos, la página de detrás se come los del modal que dibuja encima (F124). */
+const MAX_TEXTS = 300;
 
 const visible = (node) => node && node.visible !== false;
 const hex = (n) => Math.round(Math.max(0, Math.min(1, n)) * 255).toString(16).padStart(2, '0');
@@ -59,7 +59,7 @@ function runsOf(node, alpha) {
  * caja de letra); el color, en #rrggbb, mezclado sobre blanco con su opacidad (la del relleno y la de las capas
  * que lo contienen): la puerta mezcla igual el color calculado del navegador. `box`, la absoluta del texto. Con
  * estilos por tramos, size, weight y color son los del tramo más largo y `runs` los da todos ({ size, weight,
- * color }): el navegador da el estilo del elemento que lo contiene, que puede ser el de cualquiera.
+ * color, chars }): el navegador da el estilo del elemento que lo contiene, que puede ser el de cualquiera.
  */
 export function visibleTexts(node, out = [], opacity = 1, trail = null) {
   if (!visible(node) || out.length >= MAX_TEXTS) return out;
@@ -77,7 +77,7 @@ export function visibleTexts(node, out = [], opacity = 1, trail = null) {
       lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
       color: main.color,
       box: b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null,
-      ...(runs.length > 1 ? { runs: runs.map(({ size, weight, color }) => ({ size, weight, color })) } : {}),
+      ...(runs.length > 1 ? { runs: runs.map(({ size, weight, color, chars }) => ({ size, weight, color, chars })) } : {}),
       // Con `trail` (el camino del nodo raíz: ''), dónde está en el árbol: «0.2.1» es el hijo 1 del hijo 2 del hijo 0.
       ...(trail === null ? {} : { path: trail })
     });
