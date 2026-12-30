@@ -10,7 +10,7 @@ cada generador): [`PLAN-VISOR.md`](PLAN-VISOR.md). Plan y estado del
 generador Angular: [`PLAN-FEEL-ANGULAR.md`](PLAN-FEEL-ANGULAR.md). Plan y estado del
 generador móvil (Expo, Android + iOS, servicios EAS): [`PLAN-FEEL-EXPO.md`](PLAN-FEEL-EXPO.md); su recorrido para un
 desarrollador, de punta a punta: [`GUIA-FEEL-EXPO.md`](GUIA-FEEL-EXPO.md). Plan y estado del
-generador Astro y de las corridas de agentes en la nube: [`PLAN-FEEL-ASTRO.md`](PLAN-FEEL-ASTRO.md). Plan en curso para robustecer
+generador Astro y de las corridas de agentes en la nube: [`PLAN-FEEL-ASTRO.md`](PLAN-FEEL-ASTRO.md). Plan (cerrado, con huecos abiertos) para robustecer
 las SPA de React y Angular: [`PLAN-ROBUSTEZ-SPA.md`](PLAN-ROBUSTEZ-SPA.md).
 
 ## Mapa
