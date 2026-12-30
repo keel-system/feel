@@ -104,6 +104,11 @@ pliega en móvil y el primer color se ve marcado.
 | F115 | Un texto dibujado con el peso 400 en vez de 500 pasa la puerta | ídem | decidido por el usuario: `weight` baja de 100 a 50. En las cinco apps locales señala cinco textos distintos, todos 500 dibujados en 400, y ninguno de más; en cuatro apps de otros tres diseños (`offering` en React y Angular, `ecomerce`, `data-client`), solo uno nuevo, un 700 dibujado en 600. Redes 26/26 (lote 20261230-0453) |
 | F116 | Dos constructores a la vez chocan en el puerto 4318 | ídem | **abierto**: la skill lo prohíbe y nada lo impide |
 | F117 | Un diseño con desplegables obligatorios sin opciones (`options: []`) pasaba `--ready`, y su formulario no se podía enviar | `data-client`, generada sin agente | `OBL-FIELD-OPTIONS`: no está listo, y dice en qué campos |
+| F118 | Con cambios sin enviar, abrir un modal con ruta de la misma página pregunta si se quiere salir (React y Expo; Angular, si la página pide sesión) | `offering`, [corrida en React](docs/corridas/2026-12-30-offering-react.md), navegador | `pageAddresses` (núcleo) y `keepsPage` (Angular): no es salir de la página. Lo prueba la aceptación |
+| F119 | Cambiar de pestaña borra lo escrito en su formulario, sin avisar (los cuatro generadores) | ídem | `keep`: una pestaña con formulario sigue montada. Lo prueba la aceptación (sonda `live-edge`) |
+| F120 | Los importes salen «30.500$» donde el diseño dibuja «$30.500», en verde | ídem | `amountOff` en la puerta de fidelidad; `CHK-I18N-REGION` avisa de `es` con `COP`, y `/feel-design` pregunta el país |
+| F121 | Una sección cuyo nodo de Figma contiene el de otra se compara con las dos, y obliga a exceptuarla | ídem | **abierto** |
+| F122 | El máximo de un `multiselect` (`validation.max`) no llega a la vista: el agente lo escribe a mano | ídem | **abierto** |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
