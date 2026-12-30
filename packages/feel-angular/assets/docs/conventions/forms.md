@@ -9,8 +9,8 @@ For each `form` section, `inject<Section>Section()` in `<page>.logic.gen.ts` dec
 - the Zod schema from `fields[].validation`, `required` and the contract's request body (`required`, enums,
   integer types). `match` becomes a `refine`;
 - `form = injectForm({ … })` (`src/common/lib/form.ts`): a model signal, the field tree over it, validated with the schema
-  (`validateStandardSchema`), and `values()`, `dirty()`, `submit()`, `reset()`. Errors show after a failed submit;
-- the submit: mutation, outcomes, alert on error;
+  (`validateStandardSchema`), and `values()`, `dirty()`, `submit()`, `reset()`, `clear()`. Errors show after a failed submit;
+- the submit: mutation, outcomes, alert on error; it resolves to `true` when it was sent;
 - the conditions of the design: a field hidden by its `visible` is absent from `fields`; a conditional `required` is a
   refine that only fires when the condition holds; `disabled`/`readOnly` arrive on the field config and `form.describe`
   applies them to the field tree; options that depend on another field are a query `enabled` once it has a value;

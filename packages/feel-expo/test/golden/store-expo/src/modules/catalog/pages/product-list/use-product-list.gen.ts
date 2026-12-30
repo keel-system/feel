@@ -218,17 +218,18 @@ export function useQuickFormSection(options: { close: () => void }) {
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof quickFormSchema>) => {
-      await once('catalog/product-list/quick-form', async () => {
+      return await once('catalog/product-list/quick-form', async () => {
         setAlert(null);
         try {
           await mutation.mutateAsync({ body: values });
         } catch {
           setAlert(texts.quickForm.on.error.alert);
-          return;
+          return false;
         }
         await reload(queryClient);
         useToastStore.getState().show(texts.quickForm.on.success.toast);
         options.close();
+        return true;
       });
     },
     alert,

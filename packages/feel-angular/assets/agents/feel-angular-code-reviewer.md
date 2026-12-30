@@ -42,6 +42,7 @@ Their failures are findings (`severity: blocking`). Then review what tools canno
    behavior on screen that the spec does not declare (that is a design gap, not a feature). Static content of
    the frame (logo, images, icons, header and footer links) is expected. A spec text hidden in the DOM to pass
    the acceptance (`sr-only` with `aria-hidden`, `hidden`, zero opacity) is `blocking`: it is a design gap.
+   `sr-only` alone, for screen readers, is not blocking: report it as a design gap (a text the frame does not draw).
    So is an anchor (`data-feel-section`, `data-feel-region`, `data-feel-layout`) that does not hold the section, region
    or layout it names: the structure check trusts it.
 5. **Logic stays generated.** Views do not fetch, validate, navigate after submit or show toasts on their

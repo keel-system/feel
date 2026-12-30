@@ -3,13 +3,14 @@ const running = new Set<string>();
 
 /**
  * Runs what sends something to the server, unless that same thing is still being sent: two quick presses are one. A button
- * disabled while it waits is not enough, because the second press arrives before it is painted.
+ * disabled while it waits is not enough, because the second press arrives before it is painted. Gives what `send` gives, or
+ * undefined for the press that is not sent.
  */
-export async function once(name: string, send: () => Promise<void>): Promise<void> {
-  if (running.has(name)) return;
+export async function once<T>(name: string, send: () => Promise<T>): Promise<T | undefined> {
+  if (running.has(name)) return undefined;
   running.add(name);
   try {
-    await send();
+    return await send();
   } finally {
     running.delete(name);
   }

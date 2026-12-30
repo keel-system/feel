@@ -31,6 +31,9 @@ Versions installed: `@angular/forms` {{feel:v_angular_forms}} (the `@angular/for
   compile: the field tree owns them.
 - A control of your own implements `FormValueControl<T>` (`readonly value = model.required<T>()`), and gets the errors as
   `hasError` / `describedBy`, like the ones in `form-controls.ts`.
+- `submit` resolves to whether it was sent. When the design asks for something after a successful submit that no outcome
+  covers (the form empties), the view does it with that: `[send]="send"`, with `send = async (values:
+  Parameters<ReturnType<typeof this.logic.view>['submit']>[0]) => { if (await this.logic.view().submit(values)) this.logic.form.clear(); }`.
 - The submit button shows `loading` while the mutation is pending; what you send yourself goes through `once()` (`common/lib/once.ts`).
 - Every field has its label and `aria-invalid="true"` when invalid: the acceptance relies on it.
 - Texts come from `messages.gen.ts`; generic messages from `src/common/messages.ts`.

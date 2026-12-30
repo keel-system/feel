@@ -106,19 +106,20 @@ export function useProductFormSection() {
     ] as const,
     pending: mutation.isPending,
     submit: async (values: z.output<typeof productFormSchema>) => {
-      await once('admin/product-edit/product-form', async () => {
+      return await once('admin/product-edit/product-form', async () => {
         setAlert(null);
         try {
           await mutation.mutateAsync({ params: { path: { id: params.id } }, body: values });
         } catch {
           setAlert(texts.productForm.on.error.alert);
-          return;
+          return false;
         }
         sent.current = true;
         useToastStore.getState().show(texts.productForm.on.success.toast);
         await navigate({ to: '/admin' });
         form.reset(form.getValues());
         sent.current = false;
+        return true;
       });
     },
     alert,

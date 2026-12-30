@@ -124,17 +124,18 @@ export function injectProductFormSection() {
       ] as const,
       pending: mutation.isPending(),
       submit: async (values: z.output<ReturnType<typeof productFormSchema>>) => {
-        await once('admin/product-edit/product-form', async () => {
+        return await once('admin/product-edit/product-form', async () => {
           setAlert(null);
           try {
             await mutation.mutateAsync({ params: { path: { id: params.id } }, body: values });
           } catch {
             setAlert(texts.productForm.on.error.alert);
-            return;
+            return false;
           }
           form.reset();
           toasts.show(texts.productForm.on.success.toast);
           await navigate({ to: '/admin' });
+          return true;
         });
       },
       alert,

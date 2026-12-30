@@ -9,7 +9,7 @@ For each `form` section the hook `use<Section>Section` in `use-<page>.gen.ts` de
 - the Zod schema from `fields[].validation`, `required` and the contract's request body (`required`, enums,
   integer types). `match` becomes a `refine`;
 - `useForm({ resolver: zodResolver(schema) })` (input and output types are inferred: no generics);
-- the submit handler: mutation, outcomes, alert on error;
+- the submit handler: mutation, outcomes, alert on error; it resolves to `true` when it was sent;
 - the conditions of the design (DSL 0.2): `useWatch` for the values they read; a field hidden by its `visible`
   left out of `fields`; a conditional `required` (or a required field that may be hidden) as a `refine` that
   only fires when the condition holds; `disabled`/`readOnly` on the field config; options that depend on another

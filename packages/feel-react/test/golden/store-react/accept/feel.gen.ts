@@ -120,17 +120,17 @@ export async function chooseFirst(select: Locator) {
 }
 
 /** Picks an option of a filter, however it is drawn (a select, boxes, a menu) and applied (on the spot or with its button). */
-export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string) {
-  const native = page.getByRole('combobox', { name: named(label) }).or(page.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
+export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string, scope: Page | Locator = page) {
+  const native = scope.getByRole('combobox', { name: named(label) }).or(scope.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
   if (await native.count()) await native.first().selectOption({ label: option });
   else {
     const roles = ['checkbox', 'radio', 'option', 'menuitemradio', 'menuitemcheckbox', 'switch'] as const;
-    const choice = roles.map((role) => page.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
+    const choice = roles.map((role) => scope.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
     // Folded: what opens it is named like the filter or shows its current value.
-    if (!(await choice.isVisible())) await field(page, label).or(page.locator('main summary, main button').filter({ hasText: label, visible: true })).first().click();
+    if (!(await choice.isVisible())) await field(scope, label).or(scope.locator(scope === page ? 'main summary, main button' : 'summary, button').filter({ hasText: label, visible: true })).first().click();
     await tick(choice);
   }
-  const send = action(page, apply);
+  const send = action(scope, apply);
   if (!new URL(page.url()).searchParams.has(key) && (await send.isVisible())) await send.click();
 }
 

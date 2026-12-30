@@ -91,19 +91,20 @@ export function useNewProductSection() {
     },
     pending: mutation.isPending,
     submit: async (values: z.output<typeof newProductSchema>) => {
-      await once('admin/product-new/new-product', async () => {
+      return await once('admin/product-new/new-product', async () => {
         setAlert(null);
         try {
           await mutation.mutateAsync({ body: values });
         } catch {
           setAlert(texts.newProduct.on.error.alert);
-          return;
+          return false;
         }
         sent.current = true;
         useToastStore.getState().show(texts.newProduct.on.success.toast);
         await navigate({ to: '/admin' });
         form.reset(form.getValues());
         sent.current = false;
+        return true;
       });
     },
     alert,

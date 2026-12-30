@@ -51,21 +51,22 @@ export function injectSignInSection() {
       ] as const,
       pending: mutation.isPending(),
       submit: async (values: z.output<ReturnType<typeof signInSchema>>) => {
-        await once('auth/login/sign-in', async () => {
+        return await once('auth/login/sign-in', async () => {
           setAlert(null);
           try {
             await mutation.mutateAsync(values);
           } catch {
             setAlert(texts.signIn.on.error.alert);
-            return;
+            return false;
           }
           toasts.show(texts.signIn.on.success.toast);
           const back = safeRedirect(search.redirect);
           if (back) {
             await navigate({ href: back });
-            return;
+            return true;
           }
           await navigate({ to: '/admin' });
+          return true;
         });
       },
       alert,

@@ -913,7 +913,7 @@ export function sectionLogic(ctx, entry, imports) {
       submit.push('try {');
       submit.push(`  await mutation.mutateAsync(${variables});`);
       submit.push(...catchLines(outcomeLines(ctx, state, section.on?.error, { textRef: `${textBase}.on`, phase: 'error', scope, indent: '  ' })));
-      submit.push('  return;');
+      submit.push('  return false;');
       submit.push('}');
       // unsaved: lo enviado ya no está pendiente: la navegación de on.success no se bloquea y, si se queda en la
       // página, lo enviado pasa a ser el valor inicial.
@@ -926,7 +926,7 @@ export function sectionLogic(ctx, entry, imports) {
         ctx.uses.search = true;
         state.navigate = true;
         submit.push(`const back = ${imports.add(AUTH_FILE, 'safeRedirect')}(search.redirect);`);
-        submit.push('if (back) {', '  await navigate({ href: back });', '  return;', '}');
+        submit.push('if (back) {', '  await navigate({ href: back });', '  return true;', '}');
         const fallback = to ? outcomeLines(ctx, state, { navigate: to, params }, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }) : [];
         submit.push(...(fallback.length ? fallback : ["await navigate({ to: '/' });"]));
       } else {
@@ -934,7 +934,9 @@ export function sectionLogic(ctx, entry, imports) {
       }
       if (unsaved) submit.push(...[D.resetForm, D.sent(false)].filter(Boolean));
       ret.push(`pending: ${D.pending('mutation')}`);
-      submit.push(...sentOnce(ctx, imports, section.id, submit.splice(0)));
+      // Dice si se envió: la vista lo necesita para lo que el diseño pide después (vaciar el formulario, F140).
+      submit.push('return true;');
+      submit.push(...sentOnce(ctx, imports, section.id, submit.splice(0)).map((line, i) => (i ? line : line.replace('await ', 'return await '))));
       const usesValues = submit.some((l) => /\bvalues\b/.test(l));
       ret.push(`submit: async (${usesValues ? `values: ${D.outputType(schemaName)}` : ''}) => {\n${submit.map((l) => `${I}  ${l}`).join('\n')}\n${I}}`);
     } else {

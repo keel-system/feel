@@ -95,17 +95,18 @@ export function injectNewProductSection() {
       },
       pending: mutation.isPending(),
       submit: async (values: z.output<ReturnType<typeof newProductSchema>>) => {
-        await once('admin/product-new/new-product', async () => {
+        return await once('admin/product-new/new-product', async () => {
           setAlert(null);
           try {
             await mutation.mutateAsync({ body: values });
           } catch {
             setAlert(texts.newProduct.on.error.alert);
-            return;
+            return false;
           }
           form.reset();
           toasts.show(texts.newProduct.on.success.toast);
           await navigate({ to: '/admin' });
+          return true;
         });
       },
       alert,

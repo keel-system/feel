@@ -22,6 +22,8 @@ export interface FormHandle<Values extends object = object, Output = unknown> {
   trigger: (names: readonly string[]) => Promise<boolean>;
   /** The current values become the initial ones: nothing is pending and no message shows. */
   reset: () => void;
+  /** Back to the values the form started with: it empties after a successful submit. */
+  clear: () => void;
   /** Sets other fields when the user changes this one (reset). */
   resetWhen: (name: string, targets: Readonly<Record<string, unknown>>) => void;
   /** Fills other fields with the option chosen in this one (options.set); undefined leaves them as they are. */
@@ -173,6 +175,12 @@ export function injectForm<Values extends object, Schema extends z.ZodType>({
       const wrong = result.error.issues.filter((issue) => names.some((name) => `${issue.path.join('.')}.`.startsWith(`${name}.`)));
       focusFirst(wrong);
       return wrong.length === 0;
+    },
+    clear: () => {
+      model.set(untracked(startingAt).values);
+      checked.set([]);
+      settled.set(untracked(model));
+      tree().reset();
     },
     reset: () => {
       checked.set([]);
