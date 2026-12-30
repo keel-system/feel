@@ -89,3 +89,24 @@ test('spec-texts: un texto del diseño que la vista no enseña avisa y, con --co
   fs.appendFileSync(view, '\nexport const shown = (texts: { plansLegend: string; requiredNote: string }) => texts.plansLegend + texts.requiredNote;\n');
   assert.doesNotMatch(check('--complete').out, /spec-texts|not shown yet/);
 });
+
+test('links: un modal con dirección que nada abre avisa y, con --complete, falla hasta que la vista lo enlaza (F129)', () => {
+  const dir = generate('forms-edge');
+  const check = (...args) => {
+    const { stdout, stderr } = spawnSync(process.execPath, ['scripts/feel-check.js', ...args], { cwd: dir, encoding: 'utf8' });
+    return `${stdout}${stderr}`;
+  };
+  assert.doesNotMatch(check('--complete'), /\[links\]/);
+  const file = path.join(dir, 'accept/structure.gen.json');
+  const plan = JSON.parse(fs.readFileSync(file, 'utf8'));
+  plan.pages[0].links = [{ id: 'help', path: '/help/:topicId' }];
+  fs.writeFileSync(file, JSON.stringify(plan));
+  assert.match(check(), /! modals that nothing links to yet \(1\): help/);
+  assert.match(check('--complete'), /\[links\] .*nothing links to the modal "help"/);
+  const view = path.join(dir, plan.pages[0].view);
+  const before = fs.readFileSync(view, 'utf8');
+  for (const link of ['export const to = "/help/$topicId";', 'export const to = (id: string) => `/help/${id}?tab=a`;', '// feel-unlinked: help — it opens from an email']) {
+    fs.writeFileSync(view, `${before}\n${link}\n`);
+    assert.doesNotMatch(check('--complete'), /\[links\]/, link);
+  }
+});

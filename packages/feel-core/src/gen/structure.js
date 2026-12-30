@@ -5,9 +5,21 @@
 // No juzga el aspecto (design:fidelity) ni los flujos (la aceptación): dice si la app está armada como el plano.
 
 import path from 'node:path';
-import { walkSections } from '../lib/app.js';
+import { sectionActions, walkSections } from '../lib/app.js';
+import { childRoutes, rowLinkOf } from './model.js';
 
 export const STRUCTURE_PLAN = 'accept/structure.gen.json';
+
+/** Los modales con dirección que ninguna acción declarada abre: los tiene que enlazar la vista (F129). */
+function linkedModals(page) {
+  const opened = new Set();
+  walkSections(page.spec, (section) => {
+    for (const { action } of sectionActions(section)) if (action.kind === 'open') opened.add(action.to);
+    if (rowLinkOf(section)?.modal) opened.add(rowLinkOf(section).modal);
+  });
+  const links = childRoutes(page).filter((child) => child.kind === 'modal' && !opened.has(child.id)).map(({ id, path: address }) => ({ id, path: address }));
+  return links.length ? { links } : {};
+}
 
 /**
  * El plano para la regla `structure` de feel:check: dónde está cada layout, página y sección en el proyecto. `content` son los
@@ -27,7 +39,7 @@ export function structurePlan(model, content, { layoutFile, pagePlan }) {
         ids.set(where, section.id);
         if (section.texts) texts.set(where, { texts: Object.keys(section.texts) });
       });
-      return { id: page.id, dir: path.posix.dirname(view), view, sections: Object.entries(sections).map(([where, piece]) => ({ where, id: ids.get(where), ...piece, ...texts.get(where) })) };
+      return { id: page.id, dir: path.posix.dirname(view), view, sections: Object.entries(sections).map(([where, piece]) => ({ where, id: ids.get(where), ...piece, ...texts.get(where) })), ...linkedModals(page) };
     })
   };
 }

@@ -23,6 +23,7 @@
 //                  an error with --complete, the gate of a finished module and of the finished app
 //   spec-texts     every text a section declares in the spec (`texts`) is read by its view: a warning, because a project
 //                  starts with its seeds; an error with --complete
+//   links          a modal with an address that no action opens is linked from its page: a warning; an error with --complete
 //   hidden-text    no element is hidden from everyone (sr-only and aria-hidden at once): text nobody sees or
 //                  hears only serves to pass a test; a spec text the design does not show is a design gap
 //   structure      the project is built as the plan the developer saw (accept/structure.gen.json): every view, layout
@@ -470,6 +471,22 @@ const missing = unshown.filter(({ file }) => complete && (!completeModule || mod
 for (const { file, section, keys } of missing) fail('spec-texts', file, `section "${section}" does not show ${keys.map((key) => `"${key}"`).join(', ')}, declared in its texts: take it from its messages. If the data it needs is not in its logic, report it as a gap.`);
 const later = unshown.filter((entry) => !missing.includes(entry));
 if (later.length) console.warn(`! texts of the design not shown yet (${later.length}): ${later.map(({ file, section, keys }) => `${file} (${section}: ${keys.join(', ')})`).join('; ')} — \`npm run feel:check -- --complete\` fails while they are.`);
+
+// ── links (a warning; an error with --complete) ─────────────────────────────────────────────
+// A modal with an address that no action of the design opens is reached by a link of its page: without it, nobody gets there.
+const unlinked = (exists('accept/structure.gen.json') ? JSON.parse(read('accept/structure.gen.json')).pages : []).flatMap(({ dir, links = [] }) => {
+  const module = moduleOf(`${dir}/x`);
+  const code = sources.filter((file) => (moduleOf(file) === module || layerOf(file) === 'common') && !/\.gen\.[a-z]+$/.test(file)).map((file) => ({ raw: read(file), text: stripComments(read(file)) }));
+  return links
+    .filter(({ id, path: address }) => {
+      const route = new RegExp(`['"\`]${address.split('/').map((part) => (/^[:$]/.test(part) ? "[^/'\"\`]+" : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}(?:[?#][^'"\`]*)?['"\`]`);
+      return !code.some(({ raw, text }) => route.test(text) || raw.includes(`feel-unlinked: ${id}`));
+    })
+    .map((link) => ({ ...link, dir, module }));
+});
+const deaf = unlinked.filter(({ module }) => complete && (!completeModule || module === completeModule));
+for (const { id, path: address, dir } of deaf) fail('links', dir, `nothing links to the modal "${id}" (${address}) and no action of the design opens it: link it where its notes say. If nothing of the app should open it, say why in a comment of the view: "feel-unlinked: ${id} — reason".`);
+if (unlinked.length > deaf.length) console.warn(`! modals that nothing links to yet (${unlinked.length - deaf.length}): ${unlinked.filter((one) => !deaf.includes(one)).map(({ id, path: address }) => `${id} (${address})`).join(', ')} — \`npm run feel:check -- --complete\` fails while they are.`);
 
 // ── texts (a warning, never a failure) ──────────────────────────────────────────────────────
 // Text written between a tag and its closing tag (<h2>Orders</h2>). Attributes and symbols (·, —) pass.

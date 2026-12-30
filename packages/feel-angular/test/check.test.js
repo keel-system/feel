@@ -86,3 +86,15 @@ test('spec-texts: un texto del diseño que la vista no enseña avisa y, con --co
   const after = changing(dir, page.view, (text) => `${text}\n// eslint-disable-next-line\nconst shown = (texts: any) => [texts.plansLegend, texts.requiredNote];\n`, () => feelCheck(dir, '--complete'));
   assert.doesNotMatch(after.out, /spec-texts/);
 });
+
+test('links: un modal con dirección que nada abre avisa y, con --complete, falla hasta que la vista lo enlaza (F129)', () => {
+  const dir = appDir(ws, 'forms-edge');
+  const [page] = planOf(dir).pages;
+  const linked = (text) => JSON.stringify({ ...JSON.parse(text), pages: JSON.parse(text).pages.map((p, i) => (i ? p : { ...p, links: [{ id: 'help', path: '/help/:topicId' }] })) });
+  changing(dir, 'accept/structure.gen.json', linked, () => {
+    assert.match(feelCheck(dir).out, /! modals that nothing links to yet \(1\): help/);
+    assert.match(feelCheck(dir, '--complete').out, /\[links\] .*nothing links to the modal "help"/);
+    const after = changing(dir, page.view, (text) => `${text}\nexport const to = '/help/:topicId';\n`, () => feelCheck(dir, '--complete'));
+    assert.doesNotMatch(after.out, /\[links\]/);
+  });
+});
