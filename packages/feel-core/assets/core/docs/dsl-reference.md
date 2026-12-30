@@ -1170,6 +1170,7 @@ Es un derivado: se regenera y no se edita.
 | `OBL-AUTH-LOGIN` | pendiente | Hay páginas `authenticated` y falta `routing.login`. |
 | `OBL-AUTH-SIGNIN` | pendiente | DSL 0.2: hay páginas `authenticated` y `routing.login`, y falta `auth.signIn` (nadie abre la sesión). |
 | `OBL-DATA-NEED` | pendiente | Una sección o acción declara `needs`: espera un contrato (`feel needs`). |
+| `OBL-FIELD-OPTIONS` | pendiente | Un `select`, `radio`, `multiselect` o `combobox` que se puede usar no tiene nada que elegir (sin `options`, o con una lista vacía): si es obligatorio, el formulario no se puede enviar. |
 | `OBL-FORM-OPERATION` | pendiente | Un formulario no dice qué envía (ni `operation` ni `needs`) ni cambia el estado de cliente (una acción `set`, `add` o `remove`). |
 | `OBL-FORM-OUTCOME` | pendiente | Un formulario no declara `on.success` y `on.error`. |
 | `OBL-COLLECTION-EMPTY` | pendiente | Una colección con datos no declara su estado vacío (`empty`). |

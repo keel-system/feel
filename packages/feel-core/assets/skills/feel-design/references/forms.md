@@ -30,6 +30,8 @@ pregunta y, si hace falta otro cuerpo, es una demanda al backend (`needs`).
 - **¿Select o combobox?** Select con una lista corta que cabe entera (`options` fijas o de una operación). Combobox
   cuando hay muchas: con `options.search` el servidor busca lo escrito (`?q=`); pide `needs` si esa búsqueda no
   existe. Con `options.operation` el combobox filtra en el cliente, solo para listas medianas.
+- **¿Qué se puede elegir?** Todo select, radio, multiselect o combobox lleva `options`. Si el frame lo dibuja cerrado, pregunta los
+  valores o qué operación los da; `options: []` no es un «ya vendrá»: queda pendiente (`OBL-FIELD-OPTIONS`).
 - **¿Se prellena?** Una edición casi siempre: `defaults: { operation: <la lectura del registro>, params: { id:
   route.id } }`. Cada campo toma el valor de su ruta en la respuesta; el que no esté empieza vacío
   (`CHK-FORM-DEFAULTS`). Un alta no lleva `defaults`; sus valores fijos van en `default` de cada campo.

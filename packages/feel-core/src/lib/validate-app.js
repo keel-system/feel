@@ -1012,6 +1012,12 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           if (field.widget !== 'hidden' && !placed.has(field.name)) add('warnings', 'CHK-FORM-STEP', file, `${where}.fields.${field.name}: no está en ningún paso (steps): no se verá`);
         }
       }
+      // OBL-FIELD-OPTIONS: un campo de elegir sin nada que elegir; si además es obligatorio, el formulario no se puede enviar.
+      const choices = [...(isForm ? leaves.flatMap((f) => [f, ...(f.widget === 'repeater' ? formFields(f.fields) : [])]) : []), ...(section.filters ?? [])];
+      const without = choices.filter((f) => ['select', 'radio', 'multiselect', 'combobox'].includes(f.widget) && f.disabled !== true && f.readonly !== true && !(Array.isArray(f.options) ? f.options.length : f.options));
+      if (without.length) {
+        add('pending', 'OBL-FIELD-OPTIONS', file, `${where}: sin opciones que elegir en ${without.map((f) => f.name).join(', ')}: declara options (una lista, o la operación que las da)`);
+      }
       for (const field of leaves.filter((f) => f.widget === 'repeater')) {
         // Las filas de un repeater no se generan con condiciones, opciones que dependen del formulario ni reset.
         for (const row of formFields(field.fields)) {

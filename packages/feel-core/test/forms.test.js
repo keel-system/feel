@@ -458,3 +458,17 @@ test('DSL 0.3: unsaved con su propia pregunta, texts de una sección y la segund
   assert.ok(schema.some((m) => /unsaved/.test(m)), schema.join('\n'));
   assert.ok(schema.some((m) => /texts/.test(m)), schema.join('\n'));
 });
+
+test('OBL-FIELD-OPTIONS (F117): un campo de elegir sin nada que elegir no está listo; uno bloqueado, sí', () => {
+  const page = structuredClone(EDIT);
+  page.sections[0].fields.push(
+    { name: 'city', label: 'Ciudad', widget: 'select', required: true, options: [] },
+    { name: 'gender', label: 'Género', widget: 'radio' },
+    { name: 'locked', label: 'Fijo', widget: 'select', options: [], disabled: true },
+    { name: 'plan', label: 'Plan', widget: 'select', options: [{ value: 'a', label: 'A' }] }
+  );
+  const pending = messages(run(formsWorkspace(page)).pending, 'OBL-FIELD-OPTIONS');
+  assert.equal(pending.length, 1, pending.join('\n'));
+  assert.match(pending[0], /sin opciones que elegir en city, gender: declara options/);
+  assert.deepEqual(messages(run(formsWorkspace(EDIT)).pending, 'OBL-FIELD-OPTIONS'), []);
+});
