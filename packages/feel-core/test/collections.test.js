@@ -386,7 +386,7 @@ test('F139: dos secciones con un filtro que se llama igual no comparten su valor
   const filters = [{ name: 'category', label: 'Categoría', widget: 'select', options: [{ value: 'home', label: 'Hogar' }] }];
   const list = structuredClone(LIST);
   list.sections[0].filters = structuredClone(filters);
-  list.sections.push({ id: 'best-sellers', type: 'cards', operation: 'catalog.listProducts', item: { title: 'name' }, filters: structuredClone(filters), empty: 'Nada' });
+  list.sections.push({ id: 'best-sellers', type: 'cards', operation: 'catalog.listProducts', item: { title: 'name' }, filters: [{ ...structuredClone(filters)[0], widget: 'radio' }], empty: 'Nada' });
   const keysOf = (change = () => {}) => {
     const spec = structuredClone(list);
     change(spec);

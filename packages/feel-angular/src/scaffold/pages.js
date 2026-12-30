@@ -331,7 +331,8 @@ function filtersSlot(section, v) {
     const label = `section.text.filters${prop(f.name)}.label`;
     const value = `section.filters${prop(f.name)} ?? ''`;
     const several = f.widget === 'multiselect';
-    if ((f.widget === 'select' || several) && Array.isArray(f.options)) {
+    // Un filtro `radio` se siembra como desplegable: con radios nadie podría quitarlo una vez elegido (F141).
+    if ((['select', 'radio'].includes(f.widget) || several) && Array.isArray(f.options)) {
       if (!several) v.use('src/common/components/form-controls/form-controls.ts', 'Select');
       const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
       // Varios valores viajan separados por comas, como los escribe un enlace a la página ya filtrada.

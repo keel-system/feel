@@ -238,7 +238,7 @@ export function acceptanceLabels(model) {
   let columns = false;
   for (const page of model.pages) {
     walkSections(page.spec, (section) => {
-      search ||= Boolean((section.search && !section.search.label) || section.filters?.some((f) => ['select', 'multiselect'].includes(f.widget) && Array.isArray(f.options)));
+      search ||= Boolean((section.search && !section.search.label) || section.filters?.some((f) => ['select', 'multiselect', 'radio'].includes(f.widget) && Array.isArray(f.options)));
       columns ||= (section.columns ?? []).some((c) => c.toggleable);
       next ||= paginationOf(section)?.mode === 'pages';
     });
@@ -1089,7 +1089,7 @@ export function acceptancePlan(model) {
         const others = own ? Object.entries(page.filterKeys).filter(([at, other]) => other !== key && at.endsWith(`/${filter.name}`)).map(([, other]) => other) : [];
         // Uno de opciones se elige y se aplica como lo pinte su vista: un select, casillas, un menú.
         const option = Array.isArray(filter.options) ? filter.options.find((o) => String(o.value) !== String(filter.default ?? '')) : null;
-        if (['select', 'multiselect'].includes(filter.widget) && option) {
+        if (['select', 'multiselect', 'radio'].includes(filter.widget) && option) {
           const label = filter.label ?? filter.name;
           add(`el filtro «${label}» ${own ? `de «${section.id}» ` : ''}va a la URL${others.length ? ' y no filtra las demás secciones' : ''}`, [{ pickFilter: label, option: String(option.label ?? option.value), query: key, value: String(option.value), ...(own ? { section: section.id, others } : {}) }], { web: true });
         }

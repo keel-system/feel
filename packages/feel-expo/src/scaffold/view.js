@@ -18,7 +18,8 @@ function filtersJsx(section, view, indent) {
     const label = `section.text.filters${prop(f.name)}.label`;
     const value = `section.filters${prop(f.name)} ?? ''`;
     const apply = (expr) => `section.setFilters({ ...section.filters, ${objKey(f.name)}: ${expr} || undefined })`;
-    if (f.widget === 'select' && Array.isArray(f.options)) {
+    // Un filtro `radio` se siembra como desplegable: con radios nadie podría quitarlo una vez elegido (F141).
+    if (['select', 'radio'].includes(f.widget) && Array.isArray(f.options)) {
       view.imports.add('src/common/components/form-controls/form-controls.tsx', 'Select');
       const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
       return [`<Select aria-label={${label}} value={${value}} onChange={(value) => ${apply('value')}} options={${options}} placeholder="" />`];

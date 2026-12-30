@@ -497,7 +497,8 @@ function filtersJsx(section, view, indent) {
   const controls = section.filters.flatMap((f) => {
     const label = `section.text.filters${prop(f.name)}.label`;
     const value = `section.filters${prop(f.name)} ?? ''`;
-    if ((f.widget === 'select' || several(f)) && Array.isArray(f.options)) {
+    // Un filtro `radio` se siembra como desplegable: con radios nadie podría quitarlo una vez elegido (F141).
+    if ((['select', 'radio'].includes(f.widget) || several(f)) && Array.isArray(f.options)) {
       view.imports.add('src/common/components/form-controls/form-controls.tsx', several(f) ? 'MultiSelect' : 'Select');
       const options = `[${f.options.map((o) => `{ value: ${str(String(o.value))}, label: section.text.filters${prop(f.name)}.options${prop(String(o.value))} }`).join(', ')}]`;
       if (several(f)) return [`<MultiSelect name="${f.name}" aria-label={${label}} defaultValue={section.filters${prop(f.name)}?.split(',') ?? []} options={${options}} />`];
