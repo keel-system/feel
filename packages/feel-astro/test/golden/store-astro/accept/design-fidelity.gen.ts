@@ -1198,7 +1198,10 @@ async function iconsOff(page: Page, anchor: string, selector: string, wanted: Bo
     const root = document.querySelector(sel);
     return Array.from(root?.querySelectorAll('*') ?? []).flatMap((el) => {
       const cs = getComputedStyle(el);
-      if (!(el.matches('svg, img') || (!el.textContent?.trim() && /url\(/.test(`${cs.maskImage} ${cs.backgroundImage}`))) || el.parentElement?.closest('svg')) return [];
+      const text = el.textContent?.trim() ?? '';
+      // Also one of an icon font: a character for private use, in the element or in its ::before.
+      const glyph = /^\p{Co}+$/u.test(text || getComputedStyle(el, '::before').content.replace(/["']/g, '').trim());
+      if (!(el.matches('svg, img') || glyph || (!text && /url\(/.test(`${cs.maskImage} ${cs.backgroundImage}`))) || el.parentElement?.closest('svg')) return [];
       const r = el.getBoundingClientRect();
       if (Math.min(r.width, r.height) < 8 || Math.max(r.width, r.height) > 80 || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
       return [{ x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height, disabled: el.closest(':disabled, [aria-disabled="true"]') !== null }];

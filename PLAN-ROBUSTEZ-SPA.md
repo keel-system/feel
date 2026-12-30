@@ -124,6 +124,7 @@ pliega en móvil y el primer color se ve marcado.
 | F135 | De un separador no se juzga la posición ni la longitud | ídem | **abierto** |
 | F136 | Una casilla deshabilitada dentro de una tarjeta atenuada se atenúa dos veces y casi no se ve | ídem | La métrica `disabled` rechaza un control atenuado dos veces que queda por debajo del 30 %, también en los estados y los modales. En `offering`, las casillas al 10 % (20 % × 50 %) de React y del control de Angular |
 | F137 | No se miden el fondo tras un drawer, las esquinas ni las sombras | ídem | **abierto** |
+| F138 | Un icono dibujado con una fuente de iconos (Font Awesome) contaba como texto: la puerta exigía cargar esa fuente y no medía el icono | `ecomerce`, al leer sus frames, antes de su corrida | Un texto de solo caracteres de uso privado es un icono: se mide con `icons` y su familia no se pide |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

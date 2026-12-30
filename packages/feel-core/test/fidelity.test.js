@@ -974,6 +974,7 @@ test('F125, F128, F133: un nodo guarda a qué lado se alinea cada texto y sus se
       { id: 'b', type: 'FRAME', strokes: solid, individualStrokeWeights: { top: 0, right: 0, bottom: 1, left: 0 }, ...at(100, 1000, 1440, 80) },
       { id: 'c', type: 'FRAME', strokes: solid, strokeWeight: 1, ...at(300, 1100, 184, 40) },
       { id: 'g', type: 'INSTANCE', ...at(400, 1300, 24, 24), children: [{ id: 'g1', type: 'VECTOR', ...at(402, 1302, 18, 18) }] },
+      { id: 'j', type: 'TEXT', characters: '\uf002', style: { fontFamily: 'Font Awesome 6 Free', fontSize: 20, fontWeight: 900 }, fills: solid, ...at(700, 1300, 20, 19) },
       { id: 'h', type: 'GROUP', ...at(110, 1010, 200, 40), children: [{ id: 'h1', type: 'VECTOR', ...at(110, 1010, 10, 11) }, { id: 'h2', type: 'VECTOR', ...at(122, 1010, 10, 11) }] },
       { id: 'i', type: 'FRAME', visible: false, ...at(500, 1300, 24, 24), children: [{ id: 'i1', type: 'VECTOR', ...at(500, 1300, 24, 24) }] },
       { id: 'd', type: 'LINE', visible: false, strokes: solid, ...at(300, 1200, 400, 0) },
@@ -993,7 +994,9 @@ test('F125, F128, F133: un nodo guarda a qué lado se alinea cada texto y sus se
     const { fileKey, nodeId } = parseFigmaUrl(url('1-2'));
     const node = nodes.get(`${fileKey}/${nodeId}`);
     assert.deepEqual(node.lines, [{ x: 100, y: 16, w: 1.1, h: 47, color: '#000000' }, { x: 0, y: 79, w: 1440, h: 1, color: '#000000' }]);
-    assert.deepEqual(node.icons, [{ x: 300, y: 300, w: 24, h: 24 }]);
+    assert.deepEqual(node.icons, [{ x: 300, y: 300, w: 24, h: 24 }, { x: 600, y: 300, w: 20, h: 19 }]);
+    // F138: el icono de una fuente de iconos es un icono, y no un texto ni una fuente que cargar.
+    assert.deepEqual(node.texts.map((text) => text.text), ['$0']);
     assert.equal(node.texts[0].align, 'right');
     model.designFrames = { nodes };
     const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);

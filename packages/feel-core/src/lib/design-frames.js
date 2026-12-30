@@ -72,6 +72,8 @@ function linesOf(node, opacity = 1, out = []) {
 }
 
 const SHAPES = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'LINE', 'ELLIPSE', 'REGULAR_POLYGON', 'RECTANGLE']);
+/** Un icono dibujado con una fuente de iconos (F138): solo caracteres de uso privado. Es un dibujo, no un texto que se lea ni una fuente que cargar. */
+const GLYPH = /^\p{Co}+$/u;
 const HOLDERS = new Set(['GROUP', 'FRAME', 'INSTANCE', 'COMPONENT']);
 
 /**
@@ -87,8 +89,9 @@ function iconsOf(root) {
     if (!visible(node) || out.length >= 120) return;
     const pure = drawing(node);
     const b = node.absoluteBoundingBox;
+    const glyph = node.type === 'TEXT' && GLYPH.test((node.characters ?? '').trim());
     const loose = within && !['FRAME', 'INSTANCE', 'COMPONENT'].includes(node.type);
-    if (b && pure && !loose && Math.min(b.width, b.height) >= 8 && Math.max(b.width, b.height) <= 64 && strokes(node)) {
+    if (b && (glyph || (pure && !loose && strokes(node))) && Math.min(b.width, b.height) >= 8 && Math.max(b.width, b.height) <= 64) {
       out.push({ x: b.x, y: b.y, w: b.width, h: b.height });
       return;
     }
@@ -282,7 +285,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   for (const [key, entry] of Object.entries(stored.nodes ?? {})) {
     const png = entry.png ? path.join(dir, entry.png) : null;
     if (png && !fs.existsSync(png)) continue;
-    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: entry.texts ?? [], ...(entry.lines ? { lines: entry.lines } : {}), ...(entry.icons ? { icons: entry.icons } : {}) });
+    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: (entry.texts ?? []).filter((text) => !GLYPH.test(text.text.trim())), ...(entry.lines ? { lines: entry.lines } : {}), ...(entry.icons ? { icons: entry.icons } : {}) });
   }
   for (const target of targets) {
     if (nodes.get(`${target.fileKey}/${target.frame}`)?.png) continue;
