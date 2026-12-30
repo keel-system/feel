@@ -287,6 +287,23 @@
             }
           }
         },
+        "spacing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Tolerancias de dónde cae cada texto frente a su frame.",
+          "properties": {
+            "edge": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Píxeles que puede moverse el borde al que va alineado."
+            },
+            "gap": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Píxeles que puede variar el hueco con el texto de encima."
+            }
+          }
+        },
         "widths": {
           "type": "array",
           "items": {

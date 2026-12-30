@@ -16,6 +16,10 @@
       "weight": 50,
       "color": 0.12
     },
+    "spacing": {
+      "edge": 10,
+      "gap": 10
+    },
     "widths": [
       1280,
       1024,
@@ -30,6 +34,8 @@
     "images",
     "similarity",
     "typography",
+    "spacing",
+    "lines",
     "height",
     "overflow",
     "font",

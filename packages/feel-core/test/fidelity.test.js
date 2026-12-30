@@ -181,7 +181,7 @@ test('loadDesignFrames + fidelityFiles: página, modal y pestaña, con imágenes
       ]
     );
     // Los textos visibles, con su estilo en Figma; el oculto no.
-    assert.deepEqual(page.anchors[1].texts, [{ text: 'Productos', size: 24, weight: 600, lineHeight: 36, color: '#1a1a1a', box: { x: 0, y: 0, w: 200, h: 32 } }]);
+    assert.deepEqual(page.anchors[1].texts, [{ text: 'Productos', size: 24, weight: 600, lineHeight: 36, color: '#1a1a1a', align: 'left', box: { x: 0, y: 0, w: 200, h: 32 } }]);
 
     const [modal, tab] = page.states;
     assert.deepEqual(
@@ -934,11 +934,49 @@ test('F126: lo guardado sin fuentes ni marca de lectura vale, y avisa de lo que 
   const old = await loadDesignFrames(model, { online: false });
   assert.equal(old.nodes.size, 1);
   assert.ok(old.warnings.some((w) => /versión anterior: no trae las fuentes/.test(w)), old.warnings.join('\n'));
-  save({ reads: 2 }, { family: 'Ubuntu' });
+  save({ reads: 3 }, { family: 'Ubuntu' });
   assert.ok(!(await loadDesignFrames(model, { online: false })).warnings.some((w) => /versión anterior/.test(w)));
 });
 
 test('runner: lo que solo oye un lector de pantalla no cambia cómo se lee un texto, y un modal sin textos medidos se dice (F124, F130)', () => {
   const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
   for (const piece of ['const unseen =', 'so its typography is not measured', "(run.chars ?? 3) > 2", '([$€£¥]) (?=\\d)']) assert.ok(runner.includes(piece), piece);
+});
+
+test('F125, F128: un nodo guarda a qué lado se alinea cada texto y sus separadores, no los recuadros', async () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const solid = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }];
+  const at = (x, y, width, height) => ({ absoluteBoundingBox: { x, y, width, height } });
+  const frame = {
+    id: '1:2', type: 'FRAME', ...at(100, 1000, 1440, 900),
+    children: [
+      { id: 'a', type: 'LINE', strokes: solid, strokeWeight: 1.1, ...at(200, 1016, 0, 47) },
+      { id: 'b', type: 'FRAME', strokes: solid, individualStrokeWeights: { top: 0, right: 0, bottom: 1, left: 0 }, ...at(100, 1000, 1440, 80) },
+      { id: 'c', type: 'FRAME', strokes: solid, strokeWeight: 1, ...at(300, 1100, 184, 40) },
+      { id: 'd', type: 'LINE', visible: false, strokes: solid, ...at(300, 1200, 400, 0) },
+      { id: 'e', type: 'TEXT', characters: '$0', style: { fontSize: 16, fontWeight: 400, textAlignHorizontal: 'RIGHT' }, fills: solid, ...at(900, 1100, 80, 20) }
+    ]
+  };
+  const fetch = async (target) => {
+    const u = new URL(String(target));
+    const ids = (u.searchParams.get('ids') ?? '').split(',');
+    if (u.pathname.endsWith('/nodes')) return { ok: true, json: async () => ({ nodes: Object.fromEntries(ids.map((id) => [id, { document: { ...frame, id } }])) }) };
+    if (u.pathname.startsWith('/v1/images/')) return { ok: true, json: async () => ({ err: null, images: Object.fromEntries(ids.map((id) => [id, `https://cdn/${id}`])) }) };
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('PNG').buffer };
+  };
+  process.env.FIGMA_TOKEN = 'x';
+  try {
+    const { nodes } = await loadDesignFrames(model, { fetch });
+    const { fileKey, nodeId } = parseFigmaUrl(url('1-2'));
+    const node = nodes.get(`${fileKey}/${nodeId}`);
+    assert.deepEqual(node.lines, [{ x: 100, y: 16, w: 1.1, h: 47, color: '#000000' }, { x: 0, y: 79, w: 1440, h: 1, color: '#000000' }]);
+    assert.equal(node.texts[0].align, 'right');
+    model.designFrames = { nodes };
+    const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+    assert.deepEqual(plan.thresholds.spacing, { edge: 10, gap: 10 });
+    assert.ok(JSON.stringify(plan.pages).includes('"lines":['));
+  } finally {
+    delete process.env.FIGMA_TOKEN;
+  }
 });

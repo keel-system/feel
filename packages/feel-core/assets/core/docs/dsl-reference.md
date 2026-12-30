@@ -224,11 +224,12 @@ fidelity:
   level: strict                  # loose (borrador) | default | strict (diseño cerrado)
   similarity: 0.8                # y, si hace falta, umbrales sueltos encima del nivel
   typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.05 }
+  spacing: { edge: 5, gap: 5 }   # px que puede moverse un texto de su borde, y su hueco con el de encima
   widths: [1280, 1024, 768, 390] # anchos a los que nada se desborda (por defecto, estos; [] no lo comprueba)
 ```
 
 Los valores sueltos son `similarity` y `pageSimilarity` (0–1), `height` (desvío de la altura de la página),
-`geometry` (`ratio` y `px`), `typography` (`size`, `weight` y `color`) y `widths`: a esos anchos la página no se
+`geometry` (`ratio` y `px`), `typography` (`size`, `weight` y `color`), `spacing` (`edge` y `gap`) y `widths`: a esos anchos la página no se
 compara con el frame (suele ser de escritorio), solo se comprueba que no hay scroll horizontal ni secciones fuera de
 la ventana. La build lee los frames de Figma con
 `FIGMA_TOKEN` (o los de `feel preview --figma`): sin ellos, la página no se mide y la build lo avisa.

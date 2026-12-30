@@ -15,16 +15,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fetchNodeTrees, findFigmaToken, renderNodes } from './figma-api.js';
-import { visibleTexts } from './figma-texts.js';
+import { colorOf, visibleTexts } from './figma-texts.js';
 import { drawnStates } from './design-states.js';
 import { parseFigmaUrl } from './figma.js';
 
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
 const CACHE_VERSION = 4;
-// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos). Lo guardado con menos sigue
+// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos; 3: líneas y alineación). Lo guardado con menos sigue
 // valiendo, porque sin token no se puede volver a leer, pero se avisa de lo que no se mide (F126).
-const CACHE_READS = 2;
+const CACHE_READS = 3;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
 
 const boxOf = (node) => {
@@ -39,6 +39,36 @@ function imagesIn(node) {
   if (!visible(node)) return 0;
   const own = (node.fills ?? []).some((f) => f?.type === 'IMAGE' && f.visible !== false) ? 1 : 0;
   return own + (node.children ?? []).reduce((sum, child) => sum + imagesIn(child), 0);
+}
+
+/**
+ * Las líneas que se ven en un nodo (F128): separadores (LINE o una caja de hasta 2 px) y bordes de uno o dos lados. El de
+ * los cuatro es el de un recuadro o un control, y ya cuenta en la similitud. { x, y, w, h, color }, con el grosor en su lado corto.
+ */
+function linesOf(node, opacity = 1, out = []) {
+  if (!visible(node) || out.length >= 80) return out;
+  const alpha = opacity * (node.opacity ?? 1);
+  const b = node.absoluteBoundingBox;
+  if (b) {
+    const add = (x, y, w, h, color) => {
+      if (color && Math.max(w, h) >= 16 && !out.some((l) => Math.hypot(l.x - x, l.y - y, l.w - w, l.h - h) < 2)) out.push({ x, y, w, h, color });
+    };
+    const stroke = colorOf(node.strokes, alpha);
+    const thick = node.strokeWeight ?? 1;
+    const sides = node.individualStrokeWeights;
+    if (node.type === 'LINE') {
+      if (b.width >= b.height) add(b.x, b.y, b.width, thick, stroke);
+      else add(b.x, b.y, thick, b.height, stroke);
+    } else if (Math.min(b.width, b.height) <= 2 && ['RECTANGLE', 'FRAME'].includes(node.type)) add(b.x, b.y, b.width, b.height, colorOf(node.fills, alpha) ?? stroke);
+    else if (stroke && sides && ['top', 'right', 'bottom', 'left'].filter((side) => sides[side] > 0).length <= 2) {
+      if (sides.top) add(b.x, b.y, b.width, sides.top, stroke);
+      if (sides.bottom) add(b.x, b.y + b.height - sides.bottom, b.width, sides.bottom, stroke);
+      if (sides.left) add(b.x, b.y, sides.left, b.height, stroke);
+      if (sides.right) add(b.x + b.width - sides.right, b.y, sides.right, b.height, stroke);
+    }
+  }
+  for (const child of node.children ?? []) linesOf(child, alpha, out);
+  return out;
 }
 
 /** Busca un nodo por id dentro de un árbol. */
@@ -62,7 +92,9 @@ function describe(node) {
     ...text,
     box: at && box ? { x: Math.round(at.x - box.x), y: Math.round(at.y - box.y), w: Math.round(at.w), h: Math.round(at.h) } : null
   }));
-  return { box, images: imagesIn(node), texts };
+  const tenth = (n) => Math.round(n * 10) / 10;
+  const lines = box ? linesOf(node).map((l) => ({ x: Math.round(l.x - box.x), y: Math.round(l.y - box.y), w: tenth(l.w), h: tenth(l.h), color: l.color })) : [];
+  return { box, images: imagesIn(node), texts, ...(lines.length ? { lines } : {}) };
 }
 
 /**
@@ -222,7 +254,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   for (const [key, entry] of Object.entries(stored.nodes ?? {})) {
     const png = entry.png ? path.join(dir, entry.png) : null;
     if (png && !fs.existsSync(png)) continue;
-    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: entry.texts ?? [] });
+    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: entry.texts ?? [], ...(entry.lines ? { lines: entry.lines } : {}) });
   }
   for (const target of targets) {
     if (nodes.get(`${target.fileKey}/${target.frame}`)?.png) continue;
@@ -233,7 +265,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   }
   if (source === 'cache' && nodes.size && (stored.reads ?? 1) < CACHE_READS) {
     const noFonts = ![...nodes.values()].some((node) => node.texts.some((text) => text.family));
-    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}puede faltar parte de los textos. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
+    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}no trae la alineación de los textos ni las líneas, que no se medirán. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
   }
   const missing = targets.filter((t) => !nodes.get(`${t.fileKey}/${t.frame}`)?.png).map((t) => t.page);
   if (missing.length) {

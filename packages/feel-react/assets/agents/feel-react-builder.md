@@ -86,7 +86,8 @@ variant over changing an existing one; when you must change one, check the other
    its frame's width and measures every section and region with a Figma node: present and in order, geometry
    (x, width, height), images (none broken, at least as many as the node), similarity and the typography of
    each text of the node the screen shows (size, weight, color: take them from the frame's text styles into
-   `theme.css` tokens and variants, not by eye). It also opens each modal and activates each tab whose section
+   `theme.css` tokens and variants, not by eye), where each text falls (`spacing`: the side it is aligned to, the gap with
+   the text above and the height of its lines) and the separators (`lines`: color and thickness). It also opens each modal and activates each tab whose section
    has a node of its own, and measures them against their node. The thresholds are the designer's (`fidelity`
    in `app.feel.yaml`): never relax them. A page the design also draws at other widths (`reference.variants` in
    its spec: tablet, mobile) is measured at each of them against that frame, with the sections, regions and

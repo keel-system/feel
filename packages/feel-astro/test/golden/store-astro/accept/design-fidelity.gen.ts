@@ -40,24 +40,27 @@ interface Box { x: number; y: number; w: number; h: number }
 /** `chars`: how many letters it covers. */
 interface Run { size: number | null; weight: number | null; color: string | null; chars?: number }
 /** `runs`: the styles of a text drawn in several (a bold link inside a sentence); size/weight/color, the longest. */
-interface Text extends Run { text: string; family?: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
+interface Text extends Run { text: string; align?: 'left' | 'center' | 'right'; family?: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
+/** A line of the frame (a separator, the border of one side): its thickness is its short side. */
+interface Line extends Box { color: string }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
 /** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. */
-interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; box: Box; images: number | null; texts: Text[] }
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
-interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; anchors: Anchor[] }
+interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
 /** One step towards a state the design draws: open a control, press an action, check a box or fill a field. */
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; lines?: Line[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
   pageSimilarity: number;
   height: number;
   typography: { size: { ratio: number; px: number }; weight: number; color: number };
+  spacing: { edge: number; gap: number };
   widths: number[];
 }
 /** The page at another width the design draws: its own frame, and what has a node at that width. */
@@ -800,8 +803,10 @@ async function unmarked(page: Page, scope = 'body'): Promise<{ anchor: string; t
 }
 
 /** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
-interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean; width: number; lines: number; parts?: Styled[] }
-interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[]; reads: string }
+interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean; width: number; lines: number; pitch: number; id: number; at: Spot | null; parts?: Styled[] }
+/** Where the letters of an element are on the page. */
+interface Spot { l: number; r: number; t: number; b: number }
+interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[]; reads: string; spots: (Spot & { id: number })[]; rules: Line[] }
 
 /**
  * An element's box (the union of its rendered boxes: a `display: contents` wrapper has none), its images and, for
@@ -811,7 +816,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
   return page.evaluate(
     ({ sel, wanted }) => {
       const el = document.querySelector(sel);
-      if (!el) return { box: null, images: 0, broken: 0, styles: wanted.map(() => null), reads: '' };
+      if (!el) return { box: null, images: 0, broken: 0, styles: wanted.map(() => null), reads: '', spots: [], rules: [] };
       const rects: DOMRect[] = [];
       const walk = (node: Element) => {
         if (getComputedStyle(node).display === 'contents') {
@@ -879,6 +884,14 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       for (const node of unseen) node.style.setProperty('display', 'none', 'important');
       const shown = holders.map((node) => ({ node, text: collapse(node.innerText ?? ''), rect: node.getBoundingClientRect() }));
       // How an element draws its text: what is seen, not only what is declared.
+      const every = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))];
+      const spotOf = (node: HTMLElement) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const drawn = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+        if (!drawn.length) return null;
+        return { l: Math.min(...drawn.map((r) => r.left)) + window.scrollX, r: Math.max(...drawn.map((r) => r.right)) + window.scrollX, t: Math.min(...drawn.map((r) => r.top)) + window.scrollY, b: Math.max(...drawn.map((r) => r.bottom)) + window.scrollY };
+      };
       const styleOf = (node: HTMLElement): Styled => {
         const cs = getComputedStyle(node);
         const lh = parseFloat(cs.lineHeight);
@@ -900,8 +913,12 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         range.selectNodeContents(node);
         const drawn = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
         const width = drawn.length ? Math.max(...drawn.map((r) => r.right)) - Math.min(...drawn.map((r) => r.left)) : 0;
-        const lines = new Set(drawn.map((r) => Math.round(r.top / 8))).size;
-        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity), disabled: node.closest(':disabled, [aria-disabled="true"]') !== null, width, lines };
+        // Pieces of one line may sit at different heights (a raised icon): another line is almost a letter below.
+        const rows: number[] = [];
+        for (const cy of drawn.map((r) => (r.top + r.bottom) / 2).sort((a, b) => a - b)) if (!rows.length || cy - rows.at(-1)! > size * 0.85) rows.push(cy);
+        const lines = rows.length;
+        const pitch = lines > 1 ? (rows.at(-1)! - rows[0]) / (lines - 1) : 0;
+        return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity), disabled: node.closest(':disabled, [aria-disabled="true"]') !== null, width, lines, pitch, id: every.indexOf(node), at: spotOf(node) };
       };
       // Each text of the node: the element that shows it as it reads (case included), else ignoring case; among
       // several (a column title «ABOUT US» and a link «About Us»), the nearest to where the frame puts it.
@@ -912,7 +929,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
           // Drawn in several elements (a breadcrumb, a bold word): the smallest one that reads the whole text, and its parts.
           const whole = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))].filter((node) => normalize(node.innerText ?? '') === normalize(want.text)).at(-1);
           const parts = shown.filter((s) => whole?.contains(s.node) && /[\p{L}\p{N}]/u.test(s.text)).map((s) => styleOf(s.node));
-          return parts.length ? { ...parts[0], parts } : null;
+          return parts.length ? { ...styleOf(whole!), parts } : null;
         }
         const distance = (s: (typeof shown)[number]) =>
           want.x === null || want.y === null ? 0 : Math.hypot(s.rect.left - x - want.x, s.rect.top - y - want.y);
@@ -920,8 +937,31 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       });
       const reads = (el as HTMLElement).innerText ?? '';
       unseen.forEach((node, i) => node.style.setProperty('display', ...displays[i]));
-      if (!box) return { box: null, images: 0, broken: 0, styles, reads };
-      return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles, reads };
+      const spots = shown.flatMap(({ node }) => {
+        const at = spotOf(node);
+        return at ? [{ ...at, id: every.indexOf(node) }] : [];
+      });
+      // The lines the screen draws: the borders of one or two sides, and boxes up to 2 px thick with a background.
+      const rules = every.flatMap((node): Line[] => {
+        const r = node.getBoundingClientRect();
+        if (Math.max(r.width, r.height) < 16 || getComputedStyle(node).visibility === 'hidden') return [];
+        const cs = getComputedStyle(node);
+        const [left, top] = [r.left + window.scrollX, r.top + window.scrollY];
+        const clear = (color: string) => color === 'transparent' || /[,/]\s*0(\.0+)?\)$/.test(color);
+        if (Math.min(r.width, r.height) <= 2 && !clear(cs.backgroundColor)) return [{ x: left, y: top, w: r.width, h: r.height, color: hexOf(cs.backgroundColor) }];
+        const side = (name: 'Top' | 'Right' | 'Bottom' | 'Left') => (cs[`border${name}Style`] === 'none' || clear(cs[`border${name}Color`]) ? 0 : parseFloat(cs[`border${name}Width`]));
+        const sides = { Top: side('Top'), Right: side('Right'), Bottom: side('Bottom'), Left: side('Left') };
+        const drawn = Object.values(sides).filter((n) => n > 0).length;
+        if (!drawn || (drawn > 2 && Math.min(r.width, r.height) > 2)) return [];
+        return [
+          ...(sides.Top ? [{ x: left, y: top, w: r.width, h: sides.Top, color: hexOf(cs.borderTopColor) }] : []),
+          ...(sides.Bottom ? [{ x: left, y: top + r.height - sides.Bottom, w: r.width, h: sides.Bottom, color: hexOf(cs.borderBottomColor) }] : []),
+          ...(sides.Left ? [{ x: left, y: top, w: sides.Left, h: r.height, color: hexOf(cs.borderLeftColor) }] : []),
+          ...(sides.Right ? [{ x: left + r.width - sides.Right, y: top, w: sides.Right, h: r.height, color: hexOf(cs.borderRightColor) }] : []),
+        ];
+      });
+      if (!box) return { box: null, images: 0, broken: 0, styles, reads, spots, rules };
+      return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles, reads, spots, rules };
     },
     { sel: selector, wanted: texts.map((text) => ({ text: text.text, x: text.box?.x ?? null, y: text.box?.y ?? null })) }
   );
@@ -1001,6 +1041,78 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
   });
   if (off.length) findings.push({ anchor, metric: 'typography', expected: 'the size, weight and color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
   return { compared: styles.filter(Boolean).length, off: off.length, ...(unmatched.length ? { unmatched } : {}) };
+}
+
+/**
+ * Where each text is, against the frame: the side it is aligned to (from the nearest side of `area`, so that a box a
+ * little wider moves nothing), the pitch of its lines and the gap with the text above it. A gap, not a position: what is
+ * taller at the top does not move everything below. And the lines of the frame: drawn, with their color and thickness.
+ */
+function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: number }, m: Measured, area: Box, findings: Finding[]) {
+  const texts = frame.texts;
+  const off: string[] = [];
+  const all: Record<string, unknown>[] = [];
+  const name = (text: Text) => `«${text.text.slice(0, 40)}»`;
+  const ids = m.styles.map((s) => s?.id ?? -1);
+  // A text that several of the frame share on the screen (the nearest one, twice) says nothing of where each is.
+  const own = (i: number) => (m.styles[i]?.at && texts[i].box && ids.indexOf(ids[i]) === ids.lastIndexOf(ids[i]) ? { s: m.styles[i]!, at: m.styles[i]!.at!, box: texts[i].box! } : null);
+  const heightOf = (i: number) => (m.styles[i]!.lines > 1 ? m.styles[i]!.lines * m.styles[i]!.pitch : texts[i].box!.h);
+  /** Does it wrap in the lines of the frame? With a pitch near its own, its box holds as many. */
+  const wraps = (i: number) => {
+    const { lines, pitch, size } = m.styles[i]!;
+    const rows = Math.max(1, Math.round(texts[i].box!.h / (texts[i].lineHeight || pitch || size * 1.3)));
+    return lines === rows;
+  };
+  texts.forEach((text, i) => {
+    const one = own(i);
+    if (!one) return;
+    const { s, at, box } = one;
+    if (text.align) {
+      const inFrame = text.align === 'left' ? box.x : text.align === 'right' ? box.x + box.w : box.x + box.w / 2;
+      const onScreen = (text.align === 'left' ? at.l : text.align === 'right' ? at.r : (at.l + at.r) / 2) - area.x;
+      const moved = [onScreen - inFrame, onScreen - area.w - (inFrame - frame.w), onScreen - area.w / 2 - (inFrame - frame.w / 2)].sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+      all.push({ text: text.text.slice(0, 40), edge: Math.round(moved * 10) / 10 });
+      if (Math.abs(moved) > t.spacing.edge) off.push(`${name(text)} ${px(Math.abs(moved))} too far ${moved > 0 ? 'right' : 'left'}`);
+    }
+    if (s.lines > 1 && wraps(i)) {
+      const pitch = box.h / s.lines;
+      all.push({ text: text.text.slice(0, 40), pitch: Math.round(pitch * 10) / 10, app: Math.round(s.pitch * 10) / 10 });
+      if (Math.abs(pitch - s.pitch) > Math.max(1.5, pitch * 0.08)) off.push(`${name(text)} line height ${Math.round(pitch * 10) / 10}px → ${Math.round(s.pitch * 10) / 10}px`);
+    }
+    // The text just above it in the frame, both on screen and with nothing else between them there.
+    const above = texts.map((_, j) => j).filter((j) => j !== i && texts[j].box && texts[j].box!.y + texts[j].box!.h <= box.y + 2 && texts[j].box!.x < box.x + box.w && texts[j].box!.x + texts[j].box!.w > box.x)
+      .sort((a, b) => texts[b].box!.y + texts[b].box!.h - texts[a].box!.y - texts[a].box!.h)[0];
+    const up = above === undefined ? null : own(above);
+    if (!up || !wraps(i) || !wraps(above)) return;
+    const [cy, upper] = [(at.t + at.b) / 2, (up.at.t + up.at.b) / 2];
+    if (upper >= cy || m.spots.some((o) => !ids.includes(o.id) && (o.t + o.b) / 2 > upper + 2 && (o.t + o.b) / 2 < cy - 2 && o.l < Math.max(at.r, up.at.r) && o.r > Math.min(at.l, up.at.l))) return;
+    const gap = box.y - up.box.y - up.box.h;
+    const now = cy - heightOf(i) / 2 - (upper + heightOf(above) / 2);
+    all.push({ text: text.text.slice(0, 40), above: texts[above].text.slice(0, 40), gap: Math.round(gap), app: Math.round(now) });
+    if (Math.abs(now - gap) > t.spacing.gap) off.push(`${name(text)} ${px(gap)} below ${name(texts[above])} → ${px(now)}`);
+  });
+  if (off.length) findings.push({ anchor, metric: 'spacing', expected: 'each text where the frame puts it, and as far from the one above', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
+  const wrong: string[] = [];
+  const taken = new Set<Line>();
+  for (const line of frame.lines ?? []) {
+    const flat = line.w >= line.h;
+    const mid = (l: Box, from = { x: 0, y: 0 }) => ({ x: l.x + l.w / 2 - from.x, y: l.y + l.h / 2 - from.y });
+    const want = mid(line);
+    const near = m.rules.filter((r) => r.w >= r.h === flat && !taken.has(r) && Math.max(r.w, r.h) > Math.max(line.w, line.h) * 0.5 && Math.max(r.w, r.h) < Math.max(line.w, line.h) * 2)
+      .map((r) => ({ r, d: Math.hypot(mid(r, area).x - want.x, mid(r, area).y - want.y) })).sort((a, b) => a.d - b.d)[0];
+    const what = `${flat ? 'horizontal' : 'vertical'} line ${line.color} at ${Math.round(line.x)},${Math.round(line.y)}`;
+    if (!near || near.d > 60) {
+      all.push({ line: what, app: null });
+      continue;
+    }
+    taken.add(near.r);
+    const [thick, app] = [Math.min(line.w, line.h), Math.min(near.r.w, near.r.h)];
+    all.push({ line: what, thick, app: { color: near.r.color, thick: app, away: Math.round(near.d) } });
+    if (colorDistance(line.color, near.r.color) > t.typography.color) wrong.push(`${what} → ${near.r.color}`);
+    else if (Math.abs(thick - app) > 0.75) wrong.push(`${what}, ${Math.round(thick * 10) / 10}px thick → ${Math.round(app * 10) / 10}px`);
+  }
+  if (wrong.length) findings.push({ anchor, metric: 'lines', expected: 'the separators of the frame, with their color and thickness', actual: `${wrong.slice(0, 5).join(' · ')}${wrong.length > 5 ? ` · and ${wrong.length - 5} more` : ''}` });
+  return all;
 }
 
 /**
@@ -1135,8 +1247,9 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     const score = similarity(frameCrop, appCrop);
     if (score < t.similarity) ctx.findings.push({ anchor: anchor.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
     const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings, m.reads);
+    const placed = placing(anchor.id, { texts: anchor.texts, lines: anchor.lines, w: anchor.box.w }, m, m.box, ctx.findings);
     sideBySide(frameCrop, appCrop, path.join(ctx.dir, `${ctx.prefix}${anchor.kind}-${anchor.id}.png`));
-    ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types });
+    ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types, placing: placed });
   }
 }
 
@@ -1285,7 +1398,8 @@ test.describe('design-fidelity', () => {
       if (pageScore < t.pageSimilarity) findings.push({ anchor: 'page', metric: 'similarity', expected: `≥ ${t.pageSimilarity}`, actual: pageScore.toFixed(2) });
       // The texts of the frame that belong to no node of its own (a section without one).
       const loose = entry.texts ?? [];
-      const types = loose.length ? { typography: typography('page', loose, (await measure(page, 'body', loose)).styles, findings) } : {};
+      const drawn = loose.length || entry.lines?.length ? await measure(page, 'body', loose) : null;
+      const types = drawn ? { typography: typography('page', loose, drawn.styles, findings), placing: placing('page', { texts: loose, lines: entry.lines, w: entry.width! }, drawn, { x: 0, y: 0, w: shot.width, h: shot.height }, findings) } : {};
       report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)), ...types });
       await checkAnchors(page, entry.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix: at, findings, report });
       conclude(entry, at, dir, findings, report);
@@ -1371,10 +1485,12 @@ test.describe('design-fidelity', () => {
             if (m.broken > 0) findings.push({ anchor: state.id, metric: 'images', expected: 'every image loads', actual: `${m.broken} broken` });
             if (!screen && state.images !== null && m.images < state.images) findings.push({ anchor: state.id, metric: 'images', expected: `≥ ${state.images} images`, actual: String(m.images) });
             const types = typography(state.id, texts, m.styles, findings, m.reads);
+            const area = screen ? { x: 0, y: 0, w: shot.width, h: shot.height } : at;
+            const placed = placing(state.id, { texts, lines: screen ? state.lines?.filter(inPanel) : state.lines, w: state.width }, m, area, findings);
             // A modal whose texts are not compared passes without having been read: said, so that somebody looks at it.
             if (types.compared === 0) console.log(`${title} · modal ${state.id}: ${texts.length ? 'none of the texts of its node is on screen as the frame writes it' : 'its node brings no text of the panel'}, so its typography is not measured: compare its crop by eye`);
             sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
-            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types });
+            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types, placing: placed });
             // Its sections, laid out inside the modal's node.
             await checkAnchors(page, state.anchors, { entry, frame, shot, origin: screen ? { x: 0, y: 0 } : { x: at.x, y: at.y }, dir, prefix, findings, report });
           }

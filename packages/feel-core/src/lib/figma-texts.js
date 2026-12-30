@@ -20,7 +20,7 @@ function displayed(characters, textCase) {
 }
 
 /** El color de unos rellenos en #rrggbb, mezclado sobre blanco con su opacidad y la de las capas; null sin sólido. */
-function colorOf(fills, alpha) {
+export function colorOf(fills, alpha) {
   const fill = (fills ?? []).find((f) => f?.type === 'SOLID' && f.visible !== false && f.color);
   if (!fill) return null;
   const a = alpha * (fill.opacity ?? 1) * (fill.color.a ?? 1);
@@ -76,6 +76,8 @@ export function visibleTexts(node, out = [], opacity = 1, trail = null) {
       ...(style.fontFamily ? { family: style.fontFamily } : {}),
       lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
       color: main.color,
+      // A qué lado se pega el texto en su caja, que puede ser más ancha que él: ese borde es el que se compara.
+      align: { CENTER: 'center', RIGHT: 'right' }[style.textAlignHorizontal] ?? 'left',
       box: b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null,
       ...(runs.length > 1 ? { runs: runs.map(({ size, weight, color, chars }) => ({ size, weight, color, chars })) } : {}),
       // Con `trail` (el camino del nodo raíz: ''), dónde está en el árbol: «0.2.1» es el hijo 1 del hijo 2 del hijo 0.

@@ -28,7 +28,7 @@ export const FIDELITY_EXCEPTIONS = 'accept/design-fidelity.exceptions.json';
 export const FRAMES_DIR = 'accept/design-frames';
 
 /** Lo que la puerta mide, y por tanto lo que admite una excepción. Va en el plan: `feel:check` lo lee de ahí (F54). */
-export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'height', 'overflow', 'font', 'disabled', 'chosen', 'closing']);
+export const FIDELITY_METRICS = Object.freeze(['present', 'order', 'geometry', 'images', 'similarity', 'typography', 'spacing', 'lines', 'height', 'overflow', 'font', 'disabled', 'chosen', 'closing']);
 
 /**
  * Niveles de exigencia. `default` tolera fuentes, antialiasing y algún píxel, no una sección que falta o se ve
@@ -43,6 +43,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     pageSimilarity: 0.45,
     height: 0.25,
     typography: { size: { ratio: 0.15, px: 2 }, weight: 200, color: 0.2 },
+    spacing: { edge: 24, gap: 16 },
     widths: [1280, 1024, 768, 390]
   },
   default: {
@@ -51,6 +52,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     pageSimilarity: 0.55,
     height: 0.15,
     typography: { size: { ratio: 0.1, px: 1 }, weight: 50, color: 0.12 },
+    spacing: { edge: 10, gap: 10 },
     widths: [1280, 1024, 768, 390]
   },
   strict: {
@@ -59,6 +61,7 @@ export const FIDELITY_LEVELS = Object.freeze({
     pageSimilarity: 0.7,
     height: 0.08,
     typography: { size: { ratio: 0.05, px: 1 }, weight: 0, color: 0.06 },
+    spacing: { edge: 5, gap: 5 },
     widths: [1280, 1024, 768, 390]
   }
 });
@@ -87,7 +90,10 @@ export function nodeOf(model, url) {
   return key ? (model.designFrames?.nodes?.get(key) ?? null) : null;
 }
 
-const anchorOf = (kind, id, node, origin) => ({ kind, id, box: relative(node.box, origin), images: node.images ?? null, texts: node.texts ?? [] });
+const anchorOf = (kind, id, node, origin) => ({ kind, id, box: relative(node.box, origin), images: node.images ?? null, texts: node.texts ?? [], ...linesIn(node) });
+
+/** Las líneas de un nodo, si las tiene. */
+const linesIn = (node) => (node?.lines?.length ? { lines: node.lines } : {});
 
 const holds = (frame, box) => {
   const [x, y] = [box.x + box.w / 2, box.y + box.h / 2];
@@ -175,7 +181,8 @@ function fontsOf(frame) {
 /** Los textos del frame que no caen en ninguna de sus anclas: los de una sección sin nodo propio también se miden. */
 function looseTexts(frame, anchors) {
   const texts = (frame?.texts ?? []).filter((text) => text.box && !anchors.some((anchor) => holds(anchor.box, text.box)));
-  return texts.length ? { texts } : {};
+  const lines = (frame?.lines ?? []).filter((line) => !anchors.some((anchor) => holds(anchor.box, line)));
+  return { ...(texts.length ? { texts } : {}), ...(lines.length ? { lines } : {}) };
 }
 
 /** El render de un nodo como archivo del proyecto, una sola vez aunque lo citen dos estados. */
@@ -211,6 +218,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
       height: Math.round(node.box.h),
       images: node.images ?? null,
       texts: node.texts ?? [],
+      ...linesIn(node),
       anchors
     });
   }
@@ -225,7 +233,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
             id: `${section.id}/${tab.id}/${inner.id}`,
             tab: tab.label,
             frame: frameFile(files, `${base}--${section.id}-${tab.id}-${inner.id}${suffix}.png`, node),
-            anchors: [{ kind: 'section', id: inner.id, box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) }, images: node.images ?? null, texts: node.texts ?? [], ...heldSections(model, tab.sections, inner, urlOf(inner.reference), urlOf, stateUrl) }]
+            anchors: [{ kind: 'section', id: inner.id, box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) }, images: node.images ?? null, texts: node.texts ?? [], ...linesIn(node), ...heldSections(model, tab.sections, inner, urlOf(inner.reference), urlOf, stateUrl) }]
           });
         }
         walk(tab.sections);
@@ -258,6 +266,7 @@ function pageStates(model, page, screens, files, { urlOf = (reference) => refere
             box: { x: 0, y: 0, w: Math.round(node.box.w), h: Math.round(node.box.h) },
             images: node.images ?? null,
             texts: node.texts ?? [],
+            ...linesIn(node),
             ...(state.part === 'popup' ? {} : heldSections(model, among, section, stateUrl(state), urlOf, stateUrl))
           }
         ]
