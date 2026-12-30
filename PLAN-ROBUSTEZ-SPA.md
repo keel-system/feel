@@ -110,6 +110,14 @@ pliega en móvil y el primer color se ve marcado.
 | F121 | Una sección cuyo nodo de Figma contiene el de otra se compara con las dos, y obliga a exceptuarla | ídem | `holds` en el plan: la puerta compara el panel entero. En la app de esa corrida, sin excepciones, el formulario pasa de 734 a 936 px (los del frame) y de 0,464 a 0,983 |
 | F122 | El máximo de un `multiselect` (`validation.max`) no llega a la vista: el agente lo escribe a mano | ídem | `min` y `max` van en el campo que recibe la vista |
 | F123 | Los tests generados de React no desmontan la página: sigue viva en el siguiente, y puede fallar al cerrar («window is not defined») | red `react-check forms-edge`, lote 20261230-0754 (las otras 25, OK) | `cleanup` tras cada test y un turno de espera antes de cerrar, en `src/test/setup.ts` |
+| F124 | En un modal cuyo nodo es la pantalla entera, los 40 textos guardados son los de la página de detrás; y un `sr-only` dentro de un texto impide emparejarlo: pasa sin medir | [offering en Angular](docs/corridas/2026-12-30-offering-angular.md) | Hasta 300 textos por nodo, lo que solo oye un lector de pantalla no cuenta, y la puerta dice qué modal queda sin tipografía. Hay que volver a leer Figma para tener los que faltan |
+| F125 | No se mide dónde cae cada texto ni su salto de línea | ídem | **abierto** |
+| F126 | Un `fidelity.json` guardado antes de F42 no trae fuentes, y la puerta no las exige sin decirlo | ídem | `build` avisa de lo que falta en lo guardado |
+| F127 | Un tramo de una o dos letras de otro tamaño en el frame obliga a exceptuar el texto si la app lo parte en elementos | ídem | No se exigen los tramos de una o dos letras (con lo leído desde ahora) |
+| F128 | Las líneas y los bordes finos no se miden | ídem | **abierto**, con F98 |
+| F129 | Nada comprueba que la página enlace a un modal con ruta que no abre ninguna acción | ídem | **abierto** |
+| F130 | `format: currency` escribe «$ 30.500» en `es-CO` y el diseño «$30.500»: el agente rehace el formato y el texto no se emparejaba | ídem | La puerta los empareja; el formato del generador sigue **abierto** |
+| F131 | Cada arreglo repite la fidelidad del módulo entero | ídem | El constructor itera solo con la pantalla que falla y pasa el módulo una vez al final |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
