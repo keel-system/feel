@@ -100,7 +100,7 @@ pliega en móvil y el primer color se ve marcado.
 | F111 | Las `notes` de una sección que no es `custom` no llegaban a la vista: la talla no se guardaba y las miniaturas no hacían nada, en verde | `tienda`, [novena corrida](docs/corridas/2026-12-30-tienda-angular-2.md), navegador | `notesTodo`: quedan sobre la vista como `TODO(feel)`, en React, Angular y Astro; regla del constructor y del revisor |
 | F112 | `feel:catalog` no escribía los `defaults` ni avisaba si no cuadraban | ídem | salen de los `defaultVariants`, y `feel:check` los compara |
 | F113 | Lo que se guarda de la opción elegida (la etiqueta de la talla) no se puede declarar, y la aceptación solo mira que el carrito no esté vacío | ídem | **abierto**: pide ampliar el DSL (decide el usuario) |
-| F114 | La X de una ventana queda sobre la foto al apilarse en estrecho | ídem | `overlaid`: solo lo que no está ya encima en la ventana más ancha |
+| F114 | La X de una ventana queda sobre la foto al apilarse en estrecho | ídem | `overlaid`: solo lo que no está ya encima en la ventana más ancha; redes 26/26 (lote 20261230-0246) |
 | F115 | Un texto dibujado con el peso 400 en vez de 500 pasa la puerta | ídem | **abierto**: es el umbral (`> 100`) |
 | F116 | Dos constructores a la vez chocan en el puerto 4318 | ídem | **abierto**: la skill lo prohíbe y nada lo impide |
 
