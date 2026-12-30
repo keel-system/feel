@@ -164,6 +164,10 @@ sections:
           value: code
           label: name
           default: recommended
+          set:
+            planName: name
+      - name: planName
+        widget: hidden
       - name: businessPlan
         label: Plan de empresa
         widget: select

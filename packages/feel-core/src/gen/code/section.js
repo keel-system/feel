@@ -13,7 +13,7 @@
 // El código emitido lee siempre las mismas constantes (`params`, `search`, `user`, `values`, `<estado>State`, `navigate`,
 // `navigateSearch`, `queryClient`, `confirm`, `setAlert`, `setSelected`): declararlas es cosa del dialecto.
 
-import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
+import { camelCase, childRoutes, collectionOf, downloadName, emptyValue, fieldRules, formFields, liveDataOf, optionDefaultOf, optionSetOf, paginationOf, unsavedOf, pascalCase, readState, recordKey, rowLinkOf, sectionTexts, stateChange } from '../index.js';
 import { AUTH_FILE, authOf } from './auth.js';
 import { STATE_ACTIONS, readsFormValue } from '../state.js';
 import { ONCE_FILE, styleToVariants } from './components.js';
@@ -789,6 +789,8 @@ export function sectionLogic(ctx, entry, imports) {
     }
     const formRoots = { ...HOOK_ROOTS, form: 'values' };
     const code = (raw) => (raw === undefined ? null : typeof raw === 'boolean' ? String(raw) : (conditionCode(raw, formRoots, state.cond) ?? 'true'));
+    // options.set (DSL 0.3): lo elegido en un campo rellena otros, con la fila de su opción (se emite tras las opciones).
+    const fills = [];
     // La configuración de cada campo, como en el diseño: un group lleva la de sus campos (nombres completos) y un
     // repeater la de los campos de cada fila (nombres dentro de la fila, sin condiciones).
     const configOf = (field, { prefix, texts, row }) => {
@@ -813,7 +815,11 @@ export function sectionLogic(ctx, entry, imports) {
       if (disabled.length) parts.push(`disabled: ${disabled.join(' || ')}`);
       const readOnly = code(own(field.readonly));
       if (readOnly && readOnly !== 'false') parts.push(`readOnly: ${readOnly}`);
-      const { options, onSearch } = (!row && chosen.get(name)) || optionsFrom(ctx, state, { ...field }, imports, '  ', textRef, name);
+      const offered = (!row && chosen.get(name)) || optionsFrom(ctx, state, { ...field }, imports, '  ', textRef, name);
+      const { options, onSearch } = offered;
+      const targets = row || !offered.rows ? [] : optionSetOf(field).map(([target, path]) => ({ name: target, path, entry: entries.find((e) => e.field.name === target) }))
+        .filter((t) => t.entry && t.name !== name).map(({ entry, ...t }) => ({ ...t, value: defaultValue(entry.field, entry.rules) })).filter((t) => t.value !== null);
+      if (targets.length) fills.push({ name, key: camelCase(name), option: field.options.value, dataVar: offered.dataVar, rows: offered.rows, loose: offered.loose, targets });
       if (options) parts.push(`options: ${options}`);
       if (onSearch) parts.push(`onSearch: ${onSearch}`);
       if (field.widget === 'file') parts.push(...fileConfig(ctx, rules.upload ?? fieldRules(field).upload, imports));
@@ -832,6 +838,10 @@ export function sectionLogic(ctx, entry, imports) {
       return conditional(visible) ? `...(${code(visible)} ? ([${config}] as const) : [])` : config;
     };
     const configs = (section.fields ?? []).map((field) => `${I}  ${configOf(field, { prefix: '', texts: `${textBase}.fields`, row: false })},`);
+    if (fills.length) {
+      for (const helper of ['chosenOption', 'fieldValue', 'valueOr']) imports.add('src/common/lib/record.ts', helper);
+      D.fills(state, imports, fills);
+    }
     ret.push('form');
     if (section.steps?.length) {
       // steps (D3): el paso va en la URL; «siguiente» valida solo los campos del paso y la vista pinta solo esos.

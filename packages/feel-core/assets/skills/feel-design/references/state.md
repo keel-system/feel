@@ -24,7 +24,8 @@ La pregunta que decide todo: **¿lo sabe el servidor?**
 Pregunta con `AskUserQuestion`, con la recomendación primero:
 
 1. **¿Qué se recuerda, con qué campos?** El `shape`: solo lo que la interfaz necesita para pintarlo y enviarlo
-   después (en un carrito, el id del producto, su nombre y precio para la lista, y la cantidad).
+   después (en un carrito, el id del producto, su nombre y precio para la lista, y la cantidad). Lo que sale de la
+   opción elegida en un formulario (la talla, además del id de la variante) se declara con `options.set`, no en `notes`.
 2. **¿Cuánto dura?** `persist`: `none` (se pierde al recargar), `session` (hasta cerrar la pestaña) o `local`
    (entre visitas). Un carrito suele ser `local`; un asistente a medias, `session`.
 3. **¿Lo ve toda la app o un módulo?** En `app.feel.yaml` si lo leen páginas de varios módulos o un layout común;

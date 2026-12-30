@@ -251,10 +251,40 @@ test('F81: lo que añade un formulario se ve en el carrito, y una fila guardada 
   const casesOf = (id) => plans.find((p) => p.page === id).cases;
   const added = casesOf('catalog/product-list').find((c) => c.title === '«Agregar» añade lo elegido y se ve en «lines»');
   assert.ok(added, casesOf('catalog/product-list').map((c) => c.title).join('\n'));
-  assert.deepEqual(added.steps.slice(-3), [{ press: 'Agregar', scope: 'page' }, { goto: '/shop/cart' }, { gone: 'Tu carrito está vacío' }]);
+  assert.deepEqual(added.steps.slice(-4), [{ press: 'Agregar', scope: 'page' }, { goto: '/shop/cart' }, { gone: 'Tu carrito está vacío' }, { text: 'Prueba name', scope: 'page' }]);
   const titles = casesOf('shop/cart').map((c) => c.title);
   for (const title of ['«Quitar» quita la fila guardada', '«Vaciar» vacía «lines»']) assert.ok(titles.includes(title), titles.join('\n'));
   assert.ok(casesOf('shop/cart').find((c) => c.title === '«Quitar» quita la fila guardada').steps.some((s) => s.store));
+});
+
+test('options.set (DSL 0.3): lo elegido rellena otros campos, y la aceptación lo busca en la lista a la que se añade (F113)', () => {
+  const list = structuredClone(LIST);
+  list.sections[0].rowActions = [];
+  const field = { name: 'product', label: 'Producto', widget: 'radio', required: true, options: { operation: 'catalog.listProducts', value: 'id', label: 'name', set: { title: 'name' } } };
+  list.sections.push({
+    id: 'picker',
+    type: 'form',
+    fields: [field, { name: 'title', widget: 'hidden' }],
+    actions: [{ label: 'Agregar', kind: 'add', to: 'state.cart.items', key: 'productId', value: { productId: 'form.product', name: 'form.title', price: 1, quantity: 1 } }]
+  });
+  const ws = stateWorkspace({ list });
+  const report = run(ws);
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(messages(report.warnings, 'CHK-OPTIONS-SET'), []);
+  assert.match(messages(report.warnings, 'CHK-DSL-VERSION').join('\n'), /fields\.product: usa options\.set, del DSL 0\.3/);
+  const added = acceptancePlan(buildAppModel({ root: ws, appDir: appDir(ws) })).find((p) => p.page === 'catalog/product-list').cases.find((c) => c.title.startsWith('«Agregar» añade'));
+  assert.deepEqual(added?.steps.slice(-2), [{ gone: 'Tu carrito está vacío' }, { text: 'Desk lamp', scope: 'page' }]);
+
+  const failing = (change, level = 'errors') => {
+    const bad = structuredClone(list);
+    change(bad.sections[1].fields[0], bad.sections[1].fields);
+    return messages(run(stateWorkspace({ list: bad }))[level], 'CHK-OPTIONS-SET').join('\n');
+  };
+  assert.match(failing((f) => { f.options.set = { size: 'name' }; }), /«size» no es otro campo del formulario/);
+  assert.match(failing((f) => { f.options.set = { product: 'name' }; }), /«product» no es otro campo del formulario/);
+  assert.match(failing((f) => { f.options.set = { title: 'size' }; }), /set\.title: «size» no está en las opciones que devuelve catalog\.listProducts/);
+  assert.match(failing((_, fields) => { fields[1].widget = 'file'; }), /«title» es un file/);
+  assert.match(failing((f) => { f.widget = 'multiselect'; }, 'warnings'), /un multiselect elige varias opciones/);
 });
 
 test('increment suma al elemento que ya está: validación, versión y aceptación', () => {

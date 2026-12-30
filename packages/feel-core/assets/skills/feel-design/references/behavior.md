@@ -12,6 +12,7 @@ generador lo cablea todo (lo que se ve, lo que se valida, lo que espera): el dis
 | Un campo aparece al elegir algo («Empresa» muestra el CIF) | `visible: { when: form.type, eq: business }` en el campo que aparece |
 | Un campo pasa a ser obligatorio por otro («si marcas regalo, pon una nota») | `required: { when: form.gift, eq: true }` |
 | Un select depende de otro (país → provincia) | `options.params: { country: form.country }` en el dependiente y `reset: [province]` en el del que depende |
+| Al elegir se guarda algo más de la opción (la talla, además de su id) | `options.set: { size: size }`, con un campo `hidden` que lo recibe (`size`) |
 | Un botón solo para ciertos usuarios o estados de la fila | `visible` de la acción con `session.permissions` o `item.status` |
 | Un bloque solo para un rol | `visible` de la sección con `session.roles` (oculta, no pide sus datos) |
 | Un campo que se ve pero no se cambia (el email en el perfil) | `readonly: true` (se envía) o `disabled` (no se edita) |

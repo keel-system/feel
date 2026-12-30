@@ -124,6 +124,18 @@ export const REACT_LOGIC = {
     );
     body.push(`  // reset: changing a field empties the ones that depend on it.\n  useEffect(() => {\n    const { unsubscribe } = form.watch((_, { name }) => {\n${cases.join('\n')}\n    });\n    return unsubscribe;\n  }, [form]);`);
   },
+  /** options.set (DSL 0.3): lo elegido en un campo rellena otros. Va con las queries: lee las filas de sus opciones. */
+  fills(state, imports, fills) {
+    imports.add('react', 'useEffect');
+    state.cond.roots.add('form');
+    for (const { name, key, option, rows, targets } of fills) {
+      state.queries.push(
+        `  // options.set: the option chosen in ${name} also fills ${targets.map((target) => target.name).join(', ')}.`,
+        `  const ${key}Chosen = chosenOption(${rows}, ${str(option)}, fieldValue(values, ${str(name)}));`,
+        `  useEffect(() => {\n    if (!${key}Chosen) return;\n${targets.map((target) => `    form.setValue(${str(target.name)}, valueOr(${key}Chosen, ${str(target.path)}, ${target.value}));`).join('\n')}\n  }, [form, ${key}Chosen]);`
+      );
+    }
+  },
   /** unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña). */
   unsaved(ctx, state, body, imports, question = 'common.unsaved') {
     imports.add(routerOf(ctx).module, 'useBlocker');

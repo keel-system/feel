@@ -1184,6 +1184,12 @@
                 "default": {
                   "$ref": "./common.schema.json#/definitions/fieldName",
                   "description": "DSL 0.3, con operation: el campo (booleano) de cada opción que la marca como la elegida de entrada. El campo empieza con ella, sin contar como un cambio sin guardar; lo que prellena el formulario (defaults) manda."
+                },
+                "set": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "description": "DSL 0.3: otros campos del formulario que se rellenan con la opción elegida, cada uno con el campo de la opción del que sale ({ size: size }). Sin nada elegido, se vacían.",
+                  "additionalProperties": { "$ref": "./common.schema.json#/definitions/fieldName" }
                 }
               }
             }

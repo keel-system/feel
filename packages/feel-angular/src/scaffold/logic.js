@@ -228,6 +228,14 @@ export const ANGULAR_LOGIC = {
       outer(state).after.push(`// reset: changing ${name} empties the fields that depend on it.\nform.resetWhen(${str(name)}, { ${targets.map((target) => `${str(target.name)}: ${target.value}`).join(', ')} });`);
     }
   },
+  /** options.set (DSL 0.3): lo elegido en un campo rellena otros, con la fila de su opción. */
+  fills(state, imports, fills) {
+    for (const { name, option, dataVar, loose, targets } of fills) {
+      outer(state).after.push(
+        `// options.set: the option chosen in ${name} also fills ${targets.map((target) => target.name).join(', ')}.\nform.fillFrom(\n  ${str(name)},\n  () => {\n    const ${dataVar} = ${dataVar}Query.data();\n    return chosenOption(${loose}, ${str(option)}, fieldValue(form.values(), ${str(name)}));\n  },\n  (chosen) => ({ ${targets.map((target) => `${str(target.name)}: valueOr(chosen, ${str(target.path)}, ${target.value})`).join(', ')} }),\n);`
+      );
+    }
+  },
   /** unsaved (D3): salir con cambios sin enviar pide confirmación (y el navegador avisa al cerrar la pestaña). */
   unsaved(ctx, state, body, imports, question = 'common.unsaved') {
     outer(state).after.push(

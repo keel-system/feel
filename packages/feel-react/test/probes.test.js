@@ -63,6 +63,8 @@ const EMITTED = {
     assert.match(view, /data\.getAll\('area'\)\.join\(','\)/);
     assert.match(accept, /await pickFilter\(page, "Área", "Diseño", "area", labels\.search\);/);
     assert.match(accept, /await pickFilter\(page, "Antigüedad", "Más de un año", "since", labels\.search\);/);
+    // F113: lo elegido en un campo rellena otro (options.set).
+    assert.match(read(project, 'src/modules/people/pages/sign-up/use-sign-up.gen.ts'), /form\.setValue\('planName', valueOr\(personalPlanChosen, 'name', ''\)\);/);
     // F77: un dato suelto de la tarjeta con su formato.
     assert.match(read(project, 'src/modules/people/pages/directory/use-directory.gen.ts'), /field: 'joinedAt',\s*format: 'date'/);
   },

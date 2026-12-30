@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { sectionActions, walkSections } from '../lib/app.js';
 import { evaluateCondition, parseCondition } from './conditions.js';
 import { storedLists } from './stored.js';
-import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
+import { allFields, breadcrumbOf, breadcrumbTrail, childRoutes, collectionKeys, collectionOf, collectionQuery, downloadName, encodeSort, formFields, liveDataOf, optimisticOf, optionDefaultOf, optionSetOf, pageRecord, paginationOf, parseExpression, parseParam, parseSort, pathParams, rowLinkOf, templateParts } from './model.js';
 import { layoutTests, responseRows } from './layout-acceptance.js';
 import { fidelityFiles, frameImageOf, nodeOf } from './fidelity.js';
 import { motionJourney } from './motion.js';
@@ -375,16 +375,17 @@ function fixedOptions(model, state, field) {
  * Las filas que los mocks dan como opciones de un campo que las lee con parámetros fijos (o sin ninguno), o null si
  * dependen de algo que solo se sabe al usar la app. `answered`: el contrato da un ejemplo para esos parámetros.
  */
-function optionRows(model, state, field) {
+function optionRows(model, state, field, at = () => undefined) {
   const source = field.options;
   const op = source?.operation ? model.operations.get(source.operation) : null;
   if (!op || op.kind !== 'query') return null;
   const fixed = Object.entries(source.params ?? {}).map(([name, value]) => [name, parseParam(value)]);
-  if (fixed.some(([, p]) => p.source !== 'literal')) return null;
-  const at = Object.fromEntries(fixed.map(([name, p]) => [name, String(p.value)]));
-  const answered = fixed.length > 0 && (op.success.variants ?? []).some((v) => Object.entries(v.params).every(([name, value]) => at[name] === value));
-  const params = Object.fromEntries(op.pathParams.map((name) => [name, at[name] ?? '1']));
-  const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params), query: at });
+  const known = fixed.map(([name, p]) => [name, p.source === 'literal' ? p.value : at(p)]);
+  if (known.some(([, value]) => value === undefined || value === null || value === '')) return null;
+  const sent = Object.fromEntries(known.map(([name, value]) => [name, String(value)]));
+  const answered = fixed.length > 0 && (op.success.variants ?? []).some((v) => Object.entries(v.params).every(([name, value]) => sent[name] === value));
+  const params = Object.fromEntries(op.pathParams.map((name) => [name, sent[name] ?? '1']));
+  const response = mockRespond(state, { method: op.method, pathname: fill(op.path, params), query: sent });
   if (response.status >= 400) return null;
   const collection = collectionOf(response.body);
   const rows = collection.found ? (collection.path ? get(response.body, collection.path) : response.body) : [];
@@ -398,6 +399,34 @@ function markedOption(model, state, field, prefilled) {
   const row = optionRows(model, state, field)?.rows.find((option) => get(option, flag) === true);
   const value = row ? get(row, field.options.value) : undefined;
   return value === undefined || value === null ? null : { value: String(value), label: plain(get(row, field.options.label)) };
+}
+
+/**
+ * Los textos que deja en una lista lo elegido en un formulario que añade (color y talla, al carrito): los de las columnas
+ * sin formato de la sección que la enseña. Sale de los pasos con los que se rellenó: un select o un radio, su primera
+ * opción; uno sin tocar, la que los datos marcan; y con ella, los campos que rellena (options.set). Lo que no se puede
+ * saber de antemano no se comprueba.
+ */
+function addedTexts(model, state, form, steps, action, shown, { values, prefill }) {
+  const now = Object.fromEntries(Object.entries(formDefaults(form, prefill)).map(([name, { value }]) => [name, value]));
+  const at = (p) => (p.source === 'route' ? values[p.name] : p.source === 'form' ? now[p.name] : undefined);
+  for (const field of formFields(form.fields)) {
+    const step = steps.find((s) => s.fill === (field.label ?? field.name));
+    if (step?.kind === 'text') now[field.name] = step.value;
+    if (!field.options || (step && step.kind !== 'select')) continue;
+    const fixed = Array.isArray(field.options);
+    const rows = fixed ? field.options : (optionRows(model, state, field, at)?.rows ?? []);
+    const [value, flag] = fixed ? ['value', null] : [field.options.value, now[field.name] ? null : optionDefaultOf(field)];
+    const row = step ? rows.find((r) => plain(get(r, value))) : flag ? rows.find((r) => get(r, flag) === true) : rows.find((r) => now[field.name] && String(get(r, value)) === String(now[field.name]));
+    if (step || row) now[field.name] = row ? get(row, value) : undefined;
+    for (const [target, path] of optionSetOf(field)) now[target] = row ? get(row, path) : undefined;
+  }
+  const columns = shown.type === 'table' ? (shown.columns ?? []).filter((c) => !c.hidden && c.visible === undefined && (!c.format || c.format === 'text')).map((c) => c.field) : [];
+  const texts = columns.map((name) => {
+    const p = parseExpression(action.value?.[name]);
+    return p.source === 'form' ? plain(now[p.name]) : null;
+  });
+  return [...new Set(texts.filter(Boolean))].map((text) => ({ text, scope: 'page' }));
 }
 
 /** Lo que una sección muestra al cargar. */
@@ -814,10 +843,10 @@ function outcomeSteps(model, outcome, { scope, values, rowGone, created }) {
 }
 
 /**
- * Dirección de un modal con `route` abierto por una acción: sus parámetros salen de los `params` de la acción, de la
+ * Los parámetros de la dirección de un modal con `route` abierto por una acción, con los de su página: salen de los `params` de la acción, de la
  * ruta de la página o del campo de la fila que se llama igual. Null si falta alguno.
  */
-function modalPath(child, action, row, values) {
+function modalValues(child, action, row, values) {
   const params = { ...values };
   for (const name of child.params) {
     const raw = action?.params?.[name];
@@ -827,8 +856,13 @@ function modalPath(child, action, row, values) {
     else if (p?.source === 'literal') params[name] = String(p.value);
     else if (values[name] === undefined && row?.[name] != null) params[name] = String(row[name]);
   }
-  if (pathParams(child.path).some((name) => params[name] === undefined)) return null;
-  return fill(child.path, params);
+  return pathParams(child.path).some((name) => params[name] === undefined) ? null : params;
+}
+
+/** La dirección de ese modal, o null si falta algún parámetro. */
+function modalPath(child, action, row, values) {
+  const params = modalValues(child, action, row, values);
+  return params && fill(child.path, params);
 }
 
 /** Dirección a la que lleva una acción `navigate`, con sus parámetros resueltos. */
@@ -1202,7 +1236,7 @@ export function acceptancePlan(model) {
       ], { web: true });
     };
 
-    const formCases = (section, scope, prefix) => {
+    const formCases = (section, scope, prefix, values) => {
       const op = section.operation ? model.operations.get(section.operation) : null;
       const submit = (section.actions ?? []).find((a) => a.kind === 'submit');
       // Un formulario que no envía nada: elegir en él y añadir a una lista del estado de cliente (color y talla, al carrito).
@@ -1213,7 +1247,7 @@ export function acceptancePlan(model) {
         const shown = chosen ? listPage(model, change.target, page) : null;
         const steps = [...prefix, ...(chosen?.steps ?? []), { press: adds.label, scope }, ...outcomeSteps(model, adds.on?.success, { scope, values })];
         if (chosen && (shown || adds.on?.success)) {
-          add(`«${adds.label}» añade lo elegido${shown ? ` y se ve en «${shown.section.id}»` : ''}`, [...steps, ...(shown ? [{ goto: shown.url }, { gone: shown.section.empty }] : [])], { web: true });
+          add(`«${adds.label}» añade lo elegido${shown ? ` y se ve en «${shown.section.id}»` : ''}`, [...steps, ...(shown ? [{ goto: shown.url }, { gone: shown.section.empty }, ...addedTexts(model, state, section, chosen.steps, adds, shown.section, { values, prefill: prefillOf(model, state, section, values) })] : [])], { web: true });
           return;
         }
       }
@@ -1362,7 +1396,9 @@ export function acceptancePlan(model) {
         add(`atrás cierra el modal «${modal.title ?? modal.id}»`, [...open, { back: true }, { dialogClosed: true }, { path: url.split('?')[0] }]);
         cases.push({ title: `el modal «${modal.title ?? modal.id}» se abre desde su dirección`, signIn, mocks: [], steps: [{ goto: address }, { dialog: modal.title ?? null }] });
       }
-      for (const inner of modal.sections ?? []) if (inner.type === 'form') formCases(inner, 'dialog', open);
+      // Lo que hay dentro lee también los parámetros de su dirección (route.productId).
+      const within = (child && modalValues(child, action, row, values)) ?? values;
+      for (const inner of modal.sections ?? []) if (inner.type === 'form') formCases(inner, 'dialog', open, within);
     };
 
     walkTop(page.spec, (section, tab) => {
@@ -1430,7 +1466,7 @@ export function acceptancePlan(model) {
           add(`«${action.label}» cierra la sesión`, [press, { path: signedOut }], { signIn: signIn ?? { roles: [], permissions: [] } });
         }
       }
-      if (section.type === 'form') formCases(section, 'page', []);
+      if (section.type === 'form') formCases(section, 'page', [], values);
     }, { tabs: 'first' });
 
     // Lo que queda fuera por dónde está: en una pestaña que no es la primera, o dentro de un modal.

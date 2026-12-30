@@ -290,6 +290,33 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
   };
 
   // CHK-SORT-PARAM y CHK-SEARCH-PARAM (D4): el orden y la búsqueda de una colección llegan a su lectura.
+  /** options.set (DSL 0.3): rellena campos sencillos del mismo formulario con campos que la opción tiene. */
+  const checkOptionSet = (field, section, file, where) => {
+    if (['0.1', '0.2'].includes(app.feel)) {
+      add('warnings', 'CHK-DSL-VERSION', file, `${where}: usa options.set, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+    }
+    const leaves = section.type === 'form' ? formFields(section.fields) : [];
+    const own = leaves.find((f) => f === field || (f.options && f.options === field.options));
+    if (!own) return add('warnings', 'CHK-OPTIONS-SET', file, `${where}.options.set: solo vale en un campo de un formulario (no en un filtro ni en la fila de un repeater)`);
+    if (field.widget === 'multiselect') return add('warnings', 'CHK-OPTIONS-SET', file, `${where}.options.set: un multiselect elige varias opciones; no hay una de la que tomar el valor`);
+    // Si la operación no existe, ya lo dice options.
+    const [service, operationId] = String(field.options.operation ?? field.options.search).split('.');
+    const contract = contracts.get(service);
+    const known = contract?.error ? null : contract?.operations.get(operationId);
+    const found = known ? { ...known, doc: contract.doc } : null;
+    const schema = found ? responseSchema(found.doc, found.operation) : null;
+    const collection = found ? collectionOf(successResponse(found.doc, found.operation).body) : null;
+    for (const [name, path] of Object.entries(field.options.set)) {
+      const target = leaves.find((f) => f.name === name);
+      if (!target || name === own.name) add('errors', 'CHK-OPTIONS-SET', file, `${where}.options.set: «${name}» no es otro campo del formulario`);
+      else if (['repeater', 'multiselect', 'daterange', 'file'].includes(target.widget)) add('errors', 'CHK-OPTIONS-SET', file, `${where}.options.set: «${name}» es un ${target.widget}: solo se rellena un campo de un valor`);
+      const segments = [...(collection?.path ? [collection.path] : []), ...String(path).split('.')];
+      if (schema && collection?.found && schemaHasPath(found.doc, schema, segments) === false) {
+        add('errors', 'CHK-OPTIONS-SET', file, `${where}.options.set.${name}: «${path}» no está en las opciones que devuelve ${field.options.operation ?? field.options.search}`);
+      }
+    }
+  };
+
   const checkCollectionQuery = (section, resolved, file, where) => {
     const query = [...(resolved.doc.paths?.[resolved.path]?.parameters ?? []), ...(resolved.operation.parameters ?? [])]
       .map((p) => deref(resolved.doc, p))
@@ -948,6 +975,7 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
         } else if (field.options?.default && field.widget === 'multiselect') {
           add('warnings', 'CHK-OPTIONS-DEFAULT', file, `${where}.fields.${field.name}.options.default: marca una sola opción; un multiselect no la toma`);
         }
+        if (field.options?.set) checkOptionSet(field, section, file, `${where}.fields.${field.name}`);
       }
       if (resolved) checkResponseFields(section, resolved, file, where);
       if (resolved && ['table', 'list', 'cards'].includes(section.type)) checkCollectionQuery(section, resolved, file, where);

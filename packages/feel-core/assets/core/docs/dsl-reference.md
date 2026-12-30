@@ -695,6 +695,19 @@ El campo empieza con esa opción y ese es su valor inicial: no cuenta como un ca
 el formulario (`defaults`), manda lo prellenado. Solo vale con opciones de una operación cuyos parámetros no
 dependen de otro campo (`CHK-OPTIONS-DEFAULT`): las que esperan a otro campo llegan después que el formulario.
 
+**Lo que se guarda de la opción elegida (DSL 0.3).** Un campo guarda el `value` de su opción. Si hace falta algo más de
+ella (la talla que enseña el carrito, además del id de la variante), `options.set` rellena otros campos del formulario,
+normalmente `hidden`: a la izquierda el campo, a la derecha el campo de la opción.
+
+```yaml
+- { name: variantId, label: Talla, widget: radio, options: { operation: shop.listSizes, params: { color: form.color }, value: variantId, label: size, set: { size: size } } }
+- { name: size, widget: hidden }
+```
+
+Se rellenan al elegir, también con la opción que llega elegida, y se vacían si no hay nada elegido. No lo dejes en
+`notes`: declarado, sale hecho, y la aceptación comprueba que lo elegido se ve en la lista a la que se añade
+(`CHK-OPTIONS-SET`).
+
 ### Formularios avanzados
 
 DSL 0.2: campos compuestos, búsqueda y el prellenado de una edición.
@@ -1106,6 +1119,7 @@ Es un derivado: se regenera y no se edita.
 | `CHK-OPTIMISTIC` | aviso | DSL 0.2: `optimistic` fuera de las `rowActions` de una colección que lee filas, en una acción que no es `operation`, o con `true` en una operación que ni borra ni envía campos de la fila (declara `remove` o `set`). |
 | `CHK-SEARCH-PARAM` | aviso | DSL 0.2: la operación de una colección con `search` no es una lectura o no tiene su parámetro de query, o ese nombre ya es un filtro de la sección. |
 | `CHK-OPTIONS-DEFAULT` | aviso | `options.default` donde no puede dar el valor inicial: opciones fijas o de una búsqueda, con parámetros que dependen de otro campo (`form.*`), o en un `multiselect`. |
+| `CHK-OPTIONS-SET` | error o aviso | DSL 0.3: `options.set` nombra algo que no es otro campo del formulario, un campo que no guarda un solo valor o un dato que la opción no tiene (error); en un filtro, en la fila de un repeater o en un `multiselect` no vale (aviso). |
 | `CHK-OPTIONS-SEARCH` | aviso | `options.search` en un widget que no es `combobox`, o su operación no es una lectura con el parámetro de query `q`. |
 | `CHK-COLUMN-FIELD` | aviso | Una columna de una tabla no está en las filas de la respuesta de su operación. |
 | `CHK-ITEM-FIELD` | aviso | Un hueco de `item` (list, cards) no está en las filas de la respuesta de su operación. |

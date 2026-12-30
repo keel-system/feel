@@ -24,6 +24,8 @@ export interface FormHandle<Values extends object = object, Output = unknown> {
   reset: () => void;
   /** Sets other fields when the user changes this one (reset). */
   resetWhen: (name: string, targets: Readonly<Record<string, unknown>>) => void;
+  /** Fills other fields with the option chosen in this one (options.set); undefined leaves them as they are. */
+  fillFrom: (name: string, chosen: () => object | undefined, values: (chosen: object) => Readonly<Record<string, unknown>>) => void;
   /** Where the form reads which fields are disabled or read-only now: the configuration its section shows. */
   describe: (fields: () => readonly FieldConfig[] | undefined) => void;
 }
@@ -58,6 +60,12 @@ function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameValue(item, b[index]));
   if (!isPlain(a) || !isPlain(b)) return false;
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => sameValue(a[key], b[key]));
+}
+
+/** A copy of the values with the field of this full name changed. */
+function withValue(values: Model, [key = '', ...rest]: readonly string[], value: unknown): Model {
+  const inner = values[key];
+  return { ...values, [key]: rest.length ? withValue(isPlain(inner) ? inner : {}, rest, value) : value };
 }
 
 const withFiles = (values: object, files: readonly string[]): Model => {
@@ -182,6 +190,20 @@ export function injectForm<Values extends object, Schema extends z.ZodType>({
         if (!untracked(state.dirty)) return;
         untracked(() => {
           for (const [target, empty] of Object.entries(targets)) field(target)().value.set(empty);
+        });
+      });
+    },
+    fillFrom: (name, chosen, values) => {
+      effect(() => {
+        const option = chosen();
+        if (!option || !ready()) return;
+        untracked(() => {
+          // What the form started with is not a change of the user, and neither is what follows from it.
+          const started = !field(name)().dirty();
+          for (const [target, value] of Object.entries(values(option))) {
+            field(target)().value.set(value);
+            if (started) settled.update((before) => withValue(before, target.split('.'), value));
+          }
         });
       });
     },

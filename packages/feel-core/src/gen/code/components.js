@@ -376,6 +376,18 @@ export function defaultOption(rows: readonly unknown[], value: string, flag: str
   return row === undefined || row === null ? undefined : textOf(fieldValue(row, value));
 }
 
+const NOTHING: object = {};
+
+/**
+ * The option chosen in a field, to fill others with it: its row; an empty record while nothing is chosen, so they are
+ * emptied; undefined while the options do not have the value (still loading, or no longer offered), so they stay.
+ */
+export function chosenOption(rows: readonly unknown[], value: string, chosen: unknown): object | undefined {
+  const wanted = textOf(chosen);
+  if (wanted === '') return NOTHING;
+  return rows.find((option): option is object => typeof option === 'object' && option !== null && textOf(fieldValue(option, value)) === wanted);
+}
+
 /**
  * The value at a field path of a record, to prefill a form field whose empty value is \`fallback\`: a list for a
  * list, text for text (an input holds numbers as text), the same type otherwise; if not, the fallback.

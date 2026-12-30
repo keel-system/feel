@@ -73,6 +73,16 @@ export function optionDefaultOf(field) {
   return Object.values(source.params ?? {}).some((value) => parseExpression(value).source === 'form') ? null : source.default;
 }
 
+/**
+ * Los campos del formulario que se rellenan con la opción elegida (`options.set`, DSL 0.3): `[campo, campo de la opción]`.
+ * Solo con opciones de una operación (o de una búsqueda) y una elegida: un multiselect elige varias.
+ */
+export function optionSetOf(field) {
+  const source = field?.options;
+  if (!source || Array.isArray(source) || !source.set || field.widget === 'multiselect') return [];
+  return Object.entries(source.set);
+}
+
 /** Lo que `session.*` puede leer: los campos del usuario de la sesión (auth.user). */
 export const SESSION_FIELDS = Object.freeze(['id', 'name', 'roles', 'permissions']);
 

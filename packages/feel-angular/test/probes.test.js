@@ -3,6 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { appDir, feelAngularAsync, fixtureWorkspace } from './helpers.js';
 import { todoInventory } from '../src/lib/todos.js';
 
@@ -52,3 +53,8 @@ for (const [app, expected] of Object.entries(EXPECTED).filter(([, e]) => e)) {
     assert.deepEqual(byKind, expected, items.map((i) => `${i.kind} ${i.file}:${i.line} ${i.text}`).join('\n'));
   });
 }
+
+test('options.set (F113): lo elegido en un campo rellena otro, con la fila de su opción', () => {
+  const logic = fs.readFileSync(path.join(appDir(ws, 'forms-edge'), 'src/modules/people/pages/sign-up/sign-up.logic.gen.ts'), 'utf8');
+  assert.match(logic, /form\.fillFrom\(\s*'personalPlan',[\s\S]*?\(chosen\) => \(\{ 'planName': valueOr\(chosen, 'name', ''\) \}\)/);
+});
