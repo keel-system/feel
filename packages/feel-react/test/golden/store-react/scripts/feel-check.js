@@ -459,7 +459,7 @@ const unlinked = (exists('accept/structure.gen.json') ? JSON.parse(read('accept/
   const code = sources.filter((file) => (moduleOf(file) === module || layerOf(file) === 'common') && !/\.gen\.[a-z]+$/.test(file)).map((file) => ({ raw: read(file), text: stripComments(read(file)) }));
   return links
     .filter(({ id, path: address }) => {
-      const route = new RegExp(`['"\`]${address.split('/').map((part) => (/^[:$]/.test(part) ? "[^/'\"\`]+" : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}(?:[?#][^'"\`]*)?['"\`]`);
+      const route = new RegExp(`['"\`]${address.split('/').map((part) => (/^[:$]/.test(part) ? "[^/'\"`]+" : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/')}(?:[?#][^'"\`]*)?['"\`]`);
       return !code.some(({ raw, text }) => route.test(text) || raw.includes(`feel-unlinked: ${id}`));
     })
     .map((link) => ({ ...link, dir, module }));
