@@ -24,6 +24,14 @@ test.describe("catalog/product-detail", () => {
     await expect(page).toHaveTitle("Producto · Store");
   });
 
+  test("las flechas recorren las pestañas de «details»", async ({ page }) => {
+    await page.goto("/catalog/p-1");
+    await ready(page);
+    await page.getByRole('tab', { name: "General", exact: true }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: "Opiniones", exact: true })).toHaveAttribute('aria-selected', 'true');
+  });
+
   test("la pestaña «Opiniones» muestra lo suyo", async ({ page }) => {
     await page.goto("/catalog/p-1");
     await ready(page);

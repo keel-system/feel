@@ -1001,6 +1001,12 @@ export function acceptancePlan(model) {
     walkTop(page.spec, (section, tab) => {
       if (tab || section.type !== 'tabs') return;
       const children = childRoutes({ path: page.path, spec: page.spec });
+      // F148: con el teclado, cada flecha pasa a la siguiente (y no se queda en la segunda).
+      const seen = (section.tabs ?? []).filter((t) => shows(t.visible, reader({ ...ctx, route: values })));
+      if (seen.length > 1) {
+        const routed = children.some((c) => c.kind === 'tab' && c.section === section);
+        add(`las flechas recorren las pestañas de «${section.id}»`, [{ arrowTabs: seen.map((t) => t.label ?? t.id) }], { web: routed ? 'client' : true });
+      }
       for (const t of (section.tabs ?? []).slice(1)) {
         if (!shows(t.visible, reader({ ...ctx, route: values }))) continue;
         const inside = [];
@@ -1807,6 +1813,11 @@ function stepCode(step, dialect = null, served = null) {
     return `const refetched = page.waitForRequest((request) => request.method() === 'GET' && new RegExp(${q(pattern)}).test(new URL(request.url()).pathname));
     ${trigger}
     await refetched;`;
+  }
+  if (step.arrowTabs) {
+    const tab = (name) => `page.getByRole('tab', { name: ${q(name)}, exact: true })`;
+    const [first, ...rest] = step.arrowTabs;
+    return [`await ${tab(first)}.focus();`, ...rest.flatMap((name) => ["await page.keyboard.press('ArrowRight');", `await expect(${tab(name)}).toHaveAttribute('aria-selected', 'true');`])].join('\n    ');
   }
   if (step.tabSelected) return `await expect(page.getByRole('tab', { name: ${q(step.tabSelected)}, exact: true })).toHaveAttribute('aria-selected', 'true');`;
   if (step.title !== undefined) return `await expect(page).toHaveTitle(${q(step.title)});`;

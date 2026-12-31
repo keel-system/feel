@@ -1069,10 +1069,14 @@ export function Tabs({ tabs, active, onChange, label, appearance, size }: TabsPr
   const current = tabs.find((tab) => tab.id === active) ?? tabs[0];
   const [kept, setKept] = useState<readonly string[]>([]);
   if (current?.keep && !kept.includes(current.id)) setKept([...kept, current.id]);
-  const move = (event: KeyboardEvent, index: number) => {
+  // The focus goes with the choice: the next arrow starts from the new tab.
+  const move = (event: KeyboardEvent<HTMLElement>, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    const next = tabs[(index + step + tabs.length) % tabs.length];
-    if (step && next) onChange(next.id);
+    const to = (index + step + tabs.length) % tabs.length;
+    const next = tabs[to];
+    if (!step || !next) return;
+    event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+    onChange(next.id);
   };
   return (
     <div>
