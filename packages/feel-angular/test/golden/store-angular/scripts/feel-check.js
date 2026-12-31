@@ -236,7 +236,13 @@ function cvaExports(text) {
     const variantsAt = objectKeys(text, config).get('variants');
     const axes = {};
     if (variantsAt !== undefined && text[variantsAt] === '{') {
-      for (const [axis, at] of objectKeys(text, variantsAt)) axes[axis] = text[at] === '{' ? [...objectKeys(text, at).keys()] : [];
+      for (const [axis, at] of objectKeys(text, variantsAt)) {
+        // Its values, here or in a constant of the same file (`look: looks`).
+        const constant = /^[A-Za-z_$][\w$]*/.exec(text.slice(at))?.[0];
+        const declared = constant && new RegExp(`const ${constant.replaceAll('$', '\\$')}\\b[^=]*=\\s*(?=\\{)`).exec(text);
+        const open = text[at] === '{' ? at : declared ? declared.index + declared[0].length : -1;
+        axes[axis] = open < 0 ? [] : [...objectKeys(text, open).keys()];
+      }
     }
     out[match[1]] = axes;
   }

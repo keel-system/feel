@@ -238,7 +238,7 @@ test('feel:check: el catálogo sigue a las variantes reales y feel:catalog lo si
   const files = [variants, extra, 'src/common/components/catalog.json'];
   const result = violating(files, () => {
     write(variants, read(ws, variants).replace("      ghost: 'badge-ghost',\n", "      ghost: 'badge-ghost',\n      subtle: 'badge-ghost opacity-70',\n"));
-    write(extra, "import { cva } from 'class-variance-authority';\n\nexport const chipVariants = cva('badge', { variants: { size: { sm: 'badge-sm', lg: 'badge-lg' } } });\n");
+    write(extra, "import { cva } from 'class-variance-authority';\n\nexport const chipVariants = cva('badge', { variants: { size: { sm: 'badge-sm', lg: 'badge-lg' }, look: looks } });\n\nconst looks = { flat: '', raised: 'shadow' };\n");
     const drift = feelCheck();
     assert.match(drift.out, /\[catalog\] .*variants of "badge" differ from badge\.variants\.ts: run npm run feel:catalog/);
     assert.match(drift.out, /\[catalog\] .*"chip" is not listed/);
@@ -247,7 +247,7 @@ test('feel:check: el catálogo sigue a las variantes reales y feel:catalog lo si
     assert.equal(synced.status, 0, synced.out);
     const catalog = JSON.parse(read(ws, 'src/common/components/catalog.json'));
     assert.ok(catalog.components.find((c) => c.name === 'badge').variants.tone.includes('subtle'));
-    assert.deepEqual(catalog.components.find((c) => c.name === 'chip').variants, { size: ['sm', 'lg'] });
+    assert.deepEqual(catalog.components.find((c) => c.name === 'chip').variants, { size: ['sm', 'lg'], look: ['flat', 'raised'] }, 'también los de una constante (F164)');
     assert.ok(catalog.components.find((c) => c.name === 'form-controls').variants.input, 'los componentes con varios cva se listan por control');
   });
   assert.equal(result.status, 0, result.out);
