@@ -141,6 +141,12 @@ pliega en móvil y el primer color se ve marcado.
 | F152 | Un enlace sin destino escrito como `span aria-disabled` parece activo, y el revisor de diseño pidió ese color | ídem | cuenta cualquier `aria-disabled`, comparado con la letra más fuerte de su pieza; el revisor ya no puede pedir el color del frame. Señala los quince |
 | F153 | El nodo de la cabecera incluye el menú, que es otra región sin nodo: la puerta compara el nodo entero con una sola y obliga a una excepción (0,352) | ídem | `holdsRegions` también en regiones, si el nodo dibuja todas las etiquetas de la otra; y el relleno no cuenta. Pasa con 0,768 |
 | F154 | La aceptación no reconoce un filtro dibujado como pestañas (`role="tab"`) | ídem | `pickFilter` lo admite |
+| F155 | El nodo del formulario dibuja también «Volver», otra sección sin nodo: la puerta compara recortes distintos y obliga a dos excepciones (0,58) | [`data-client` en React](docs/corridas/2026-12-31-data-client-react.md) | `drawnInside`: si un texto del nodo que nadie empareja lo muestra una sección sin nodo, se comparan juntas. Pasa con 0,947 y sobran las dos |
+| F156 | Las `notes` piden el envío desactivado hasta completar lo obligatorio, y la aceptación lo pulsa con el formulario vacío: el agente lo deja solo en gris | ídem | «no se envía sin…» da por bueno un envío desactivado; el constructor sabe que lo que parece desactivado tiene que estarlo. **Abierto:** ninguna puerta detecta un botón activo que parece desactivado |
+| F157 | `reset` se genera con `form.watch`, que el lint avisa que React Compiler no optimiza | ídem | `form.subscribe` |
+| F158 | Un diseño en español que no declara `i18n` saca en inglés los textos de la herramienta («Required», «Close»), y nadie avisa | ídem, navegador | aviso `CHK-I18N-DEFAULT` |
+| F159 | Un modal de `content` pone sus acciones encima del texto | ídem, navegador | sin título ni descripción, van debajo (React, Astro, Angular y Expo) |
+| F160 | La posición de un texto con un icono delante se mide desde el icono: falsa alarma al arreglar F155 | ídem | cuentan solo las letras |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
