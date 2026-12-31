@@ -103,6 +103,8 @@ abstract class CustomControl {
   readonly disabled = input(false);
   /** The id of the text that describes it (its help or its error). */
   readonly describedBy = input<string | null>(null);
+  /** Said to a screen reader (aria-required): the asterisk of the label is not read out. */
+  readonly mandatory = input(false, { transform: booleanAttribute });
 
   private readonly control = viewChild<ElementRef<HTMLElement>>('control');
 
@@ -126,6 +128,7 @@ abstract class CustomControl {
       [disabled]="disabled()"
       [attr.aria-invalid]="hasError() || null"
       [attr.aria-describedby]="describedBy()"
+      [attr.aria-required]="mandatory() || null"
       (change)="pick(control)"
     >
       @for (option of options(); track option.value) {
@@ -168,6 +171,7 @@ export class MultiSelect extends CustomControl implements FormValueControl<strin
         [attr.aria-activedescendant]="open() && shown()[active()] ? listId() + '-' + active() : null"
         [attr.aria-invalid]="hasError() || null"
         [attr.aria-describedby]="describedBy()"
+        [attr.aria-required]="mandatory() || null"
         (input)="type(control.value)"
         (focus)="open.set(true)"
         (blur)="leave()"
@@ -273,6 +277,7 @@ export class Combobox extends CustomControl implements FormValueControl<string> 
         [attr.aria-invalid]="hasError() || problem() !== null || null"
         [attr.aria-busy]="progress() !== null || null"
         [attr.aria-describedby]="describedBy()"
+        [attr.aria-required]="mandatory() || null"
         (change)="pick(control.files)"
       />
       @if (progress() !== null) {
@@ -341,7 +346,7 @@ export class FileUpload extends CustomControl implements FormValueControl<unknow
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
-    <div class="flex flex-wrap gap-4" role="radiogroup" [attr.aria-label]="label()">
+    <div class="flex flex-wrap gap-4" role="radiogroup" [attr.aria-required]="mandatory() || null" [attr.aria-label]="label()">
       @for (option of options(); track option.value) {
         <label class="flex items-center gap-2">
           <input
@@ -374,7 +379,7 @@ export class RadioGroup extends CustomControl implements FormValueControl<string
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'contents' },
   template: `
-    <div role="radiogroup" [class]="classes()" [attr.aria-label]="label()">
+    <div role="radiogroup" [attr.aria-required]="mandatory() || null" [class]="classes()" [attr.aria-label]="label()">
       @for (star of values(); track star) {
         <input
           #control

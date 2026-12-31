@@ -101,7 +101,7 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
       control = <Select {...state} {...required} {...form.register(name)} options={field.options ?? []} placeholder={field.placeholder ?? ''} />;
       break;
     case 'multiselect':
-      control = <MultiSelect {...state} {...form.register(name)} options={field.options ?? []} />;
+      control = <MultiSelect {...state} {...required} {...form.register(name)} options={field.options ?? []} />;
       break;
     case 'combobox':
       control = <ComboboxField form={form} field={field} name={name} formId={formId} id={id} invalid={invalid} described={described} />;
@@ -109,8 +109,8 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
     case 'daterange':
       control = (
         <div className="flex flex-wrap items-center gap-2">
-          <Input {...state} {...form.register(`${name}.from`)} type="date" />
-          <Input {...state} {...form.register(`${name}.to`)} id={`${id}-to`} type="date" aria-label={`${field.label} ${messages.until}`} />
+          <Input {...state} {...required} {...form.register(`${name}.from`)} type="date" />
+          <Input {...state} {...required} {...form.register(`${name}.to`)} id={`${id}-to`} type="date" aria-label={`${field.label} ${messages.until}`} />
         </div>
       );
       break;
@@ -121,10 +121,10 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
       control = <Toggle {...state} {...required} {...form.register(name)} />;
       break;
     case 'radio':
-      control = <RadioGroup {...form.register(name)} invalid={invalid} options={field.options ?? []} label={field.label} />;
+      control = <RadioGroup {...required} {...form.register(name)} invalid={invalid} options={field.options ?? []} label={field.label} />;
       break;
     case 'rating':
-      control = <Rating {...form.register(name)} label={field.label} />;
+      control = <Rating {...required} {...form.register(name)} label={field.label} />;
       break;
     case 'range':
       control = <Range {...state} {...form.register(name)} />;
@@ -160,6 +160,7 @@ function ComboboxField({ form, field, name, id, invalid, described }: FieldContr
       disabled={field.disabled}
       placeholder={field.placeholder}
       aria-describedby={described}
+      aria-required={field.required || undefined}
     />
   );
 }
@@ -180,6 +181,7 @@ function FileField({ form, field, name, id, invalid, described }: FieldControlPr
       invalid={invalid}
       disabled={field.disabled}
       aria-describedby={described}
+      aria-required={field.required || undefined}
     />
   );
 }

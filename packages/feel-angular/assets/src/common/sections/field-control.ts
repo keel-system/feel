@@ -54,13 +54,14 @@ import type { FieldConfig } from './section-types';
               <select appSelect [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [options]="config.options ?? []" [placeholder]="config.placeholder ?? ''" [formField]="text()"></select>
             }
             @case ('multiselect') {
-              <app-multi-select [controlId]="id()" [hasError]="wrong()" [describedBy]="hint()" [options]="config.options ?? []" [formField]="list()" />
+              <app-multi-select [controlId]="id()" [mandatory]="config.required ?? false" [hasError]="wrong()" [describedBy]="hint()" [options]="config.options ?? []" [formField]="list()" />
             }
             @case ('combobox') {
               <app-combobox
                 [controlId]="id()"
                 [hasError]="wrong()"
                 [describedBy]="hint()"
+                [mandatory]="config.required ?? false"
                 [options]="config.options ?? []"
                 [search]="config.onSearch"
                 [placeholder]="config.placeholder"
@@ -69,8 +70,8 @@ import type { FieldConfig } from './section-types';
             }
             @case ('daterange') {
               <div class="flex flex-wrap items-center gap-2">
-                <input appInput type="date" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="part('from')" />
-                <input appInput type="date" [id]="id() + '-to'" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.aria-label]="config.label + ' ' + messages.until" [formField]="part('to')" />
+                <input appInput type="date" [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="part('from')" />
+                <input appInput type="date" [id]="id() + '-to'" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.aria-label]="config.label + ' ' + messages.until" [formField]="part('to')" />
               </div>
             }
             @case ('checkbox') {
@@ -80,10 +81,10 @@ import type { FieldConfig } from './section-types';
               <input appToggle type="checkbox" [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="flag()" />
             }
             @case ('radio') {
-              <app-radio-group [controlId]="id()" [hasError]="wrong()" [options]="config.options ?? []" [label]="config.label" [formField]="text()" />
+              <app-radio-group [controlId]="id()" [mandatory]="config.required ?? false" [hasError]="wrong()" [options]="config.options ?? []" [label]="config.label" [formField]="text()" />
             }
             @case ('rating') {
-              <app-rating [controlId]="id()" [label]="config.label" [formField]="text()" />
+              <app-rating [controlId]="id()" [mandatory]="config.required ?? false" [label]="config.label" [formField]="text()" />
             }
             @case ('range') {
               <input appRange type="range" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="text()" />
@@ -93,6 +94,7 @@ import type { FieldConfig } from './section-types';
                 [controlId]="id()"
                 [hasError]="wrong()"
                 [describedBy]="hint()"
+                [mandatory]="config.required ?? false"
                 [accept]="config.accept"
                 [maxSize]="config.maxSize"
                 [multiple]="config.multiple ?? false"

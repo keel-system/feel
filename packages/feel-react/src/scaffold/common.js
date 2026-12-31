@@ -288,10 +288,11 @@ export interface ComboboxProps extends ControlState {
   placeholder?: string | undefined;
   className?: string;
   'aria-describedby'?: string | undefined;
+  'aria-required'?: boolean | undefined;
 }
 
 /** A select you type into (combobox): an input with role=combobox and a listbox of role=option. */
-export function Combobox({ id, value, onChange, onBlur, options, onSearch, size, invalid, disabled, placeholder, className, 'aria-describedby': describedBy }: ComboboxProps) {
+export function Combobox({ id, value, onChange, onBlur, options, onSearch, size, invalid, disabled, placeholder, className, 'aria-describedby': describedBy, 'aria-required': required }: ComboboxProps) {
   // What is being typed (null: show the label of the value) and the last option picked (searches replace the options).
   const [text, setText] = useState<string | null>(null);
   const [picked, setPicked] = useState<Option | null>(null);
@@ -330,6 +331,7 @@ export function Combobox({ id, value, onChange, onBlur, options, onSearch, size,
         aria-activedescendant={open && shown[active] ? \`\${listId}-\${active}\` : undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
+        aria-required={required}
         className={cn(comboboxVariants({ size, invalid }), className)}
         value={text ?? label}
         placeholder={placeholder}
@@ -390,10 +392,11 @@ export interface FileUploadProps extends ControlState {
   upload?: ((file: File, onProgress: (fraction: number) => void) => Promise<string>) | undefined;
   disabled?: boolean | undefined;
   'aria-describedby'?: string | undefined;
+  'aria-required'?: boolean | undefined;
 }
 
 /** A file input: checks the size, uploads with a progress bar when the design uploads on its own, then shows the name. */
-export function FileUpload({ id, value, onChange, onBlur, accept, maxSize, multiple, upload, size, invalid, disabled, 'aria-describedby': describedBy }: FileUploadProps) {
+export function FileUpload({ id, value, onChange, onBlur, accept, maxSize, multiple, upload, size, invalid, disabled, 'aria-describedby': describedBy, 'aria-required': required }: FileUploadProps) {
   const [progress, setProgress] = useState<number | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -434,6 +437,7 @@ export function FileUpload({ id, value, onChange, onBlur, accept, maxSize, multi
         aria-invalid={invalid || problem !== null || undefined}
         aria-busy={progress !== null || undefined}
         aria-describedby={describedBy}
+        aria-required={required}
         onBlur={onBlur}
         onChange={(event) => void pick([...(event.target.files ?? [])])}
       />
@@ -461,9 +465,9 @@ export function FileInput({ size, invalid, className, ...props }: InputProps) {
 }
 
 /** Radios of one field, named by its label (role radiogroup, like Rating); \`props\` (register(name) of React Hook Form) go to every radio. */
-export function RadioGroup({ size, invalid, options, label, ...props }: InputProps & { options: readonly Option[]; label: string }) {
+export function RadioGroup({ size, invalid, options, label, 'aria-required': required, ...props }: InputProps & { options: readonly Option[]; label: string }) {
   return (
-    <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={label}>
+    <div className="flex flex-wrap gap-4" role="radiogroup" aria-label={label} aria-required={required}>
       {options.map((option) => (
         <label key={option.value} className="flex items-center gap-2">
           <input type="radio" value={option.value} className={radioVariants({ size, invalid })} {...props} />
@@ -475,9 +479,9 @@ export function RadioGroup({ size, invalid, options, label, ...props }: InputPro
 }
 
 /** 1..stars as radios. */
-export function Rating({ size, stars = 5, label, ...props }: InputProps & { stars?: number; label: string }) {
+export function Rating({ size, stars = 5, label, 'aria-required': required, ...props }: InputProps & { stars?: number; label: string }) {
   return (
-    <div className={ratingVariants({ size })} role="radiogroup" aria-label={label}>
+    <div className={ratingVariants({ size })} role="radiogroup" aria-label={label} aria-required={required}>
       {Array.from({ length: stars }, (_, index) => (
         <input key={index} type="radio" value={index + 1} className="mask mask-star-2 bg-warning" aria-label={\`\${index + 1}\`} {...props} />
       ))}
