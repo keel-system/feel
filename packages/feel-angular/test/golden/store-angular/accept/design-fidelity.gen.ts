@@ -410,6 +410,127 @@ async function clipped(page: Page): Promise<{ anchor: string; name: string; px: 
 }
 
 /**
+ * The entries of a row that scrolls sideways (a menu, some tabs) that are out of sight with nothing that says there are more: no entry cut
+ * by the edge, no fade and no arrows. The scrollbar is not a hint: phones and many computers only draw it while it moves.
+ */
+async function outOfSight(page: Page): Promise<{ anchor: string; name: string; more: number }[]> {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll('[data-feel-section] *, [data-feel-region] *')).flatMap((row) => {
+      const cs = getComputedStyle(row);
+      if (!/auto|scroll/.test(cs.overflowX) || row.scrollWidth <= row.clientWidth + 8 || row.clientWidth < 40) return [];
+      if (!row.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || row.closest('table, dialog, [role="dialog"], [popover]') || row.querySelector('table')) return [];
+      const box = row.getBoundingClientRect();
+      const [from, to] = [Math.max(box.left, 0), Math.min(box.right, window.innerWidth)];
+      const rects = (selector: string) => Array.from(row.querySelectorAll(selector)).map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.width > 4 && r.height > 4);
+      const gone = rects('a[href], button, [role="tab"]').filter(({ r }) => r.left >= to - 4 || r.right <= from + 4);
+      const cut = rects('a, button, [role="tab"], img').some(({ r }) => (r.left < to - 12 && r.right > to + 4) || (r.right > from + 12 && r.left < from - 4));
+      const fades = [row, row.parentElement!].some((el) => getComputedStyle(el).maskImage !== 'none' || ['::before', '::after'].some((pseudo) => getComputedStyle(el, pseudo).backgroundImage.includes('gradient')));
+      const arrows = Array.from(row.parentElement!.querySelectorAll('button')).some((el) => !row.contains(el) && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().width <= 72);
+      if (!gone.length || cut || fades || arrows) return [];
+      const at = row.closest('[data-feel-section], [data-feel-region]')!;
+      const { el } = gone[0]!;
+      const name = el.getAttribute('aria-label') || (el.textContent ?? '').replace(/\s+/g, ' ').trim() || 'a control';
+      return [{ anchor: at.getAttribute('data-feel-section') ?? at.getAttribute('data-feel-region') ?? 'page', name: name.slice(0, 40), more: gone.length - 1 }];
+    })
+  );
+}
+
+/** The pairs of arrows beside a row (a carousel) that are enabled and move nothing: everything fits already. Each one is pressed. */
+async function idleArrows(page: Page): Promise<{ anchor: string; name: string }[]> {
+  const count = await page.evaluate(() => {
+    let found = 0;
+    for (const row of Array.from(document.querySelectorAll('[data-feel-section] *, [data-feel-region] *'))) {
+      if (getComputedStyle(row).overflowX === 'visible' || row.clientWidth < 200 || row.closest('dialog, [role="dialog"], [popover], table') || !row.checkVisibility()) continue;
+      const [first, second] = Array.from(row.children, (el) => el.getBoundingClientRect());
+      if (!first || !second || first.width < 24 || second.width < 24 || Math.abs(first.top - second.top) > 8 || second.left < first.right - 2) continue;
+      let pair: HTMLButtonElement[] = [];
+      let holder = row.parentElement;
+      for (let up = 0; holder && up < 3 && !pair.length; up += 1, holder = holder.parentElement) {
+        const small = Array.from(holder.querySelectorAll('button')).filter((el) => {
+          const r = el.getBoundingClientRect();
+          return !row.contains(el) && el.checkVisibility({ visibilityProperty: true }) && r.width >= 16 && r.width <= 72 && r.height <= 72;
+        });
+        const [a, b] = small.map((el) => el.getBoundingClientRect());
+        if (small.length > 2) break;
+        if (a && b && Math.abs(a.width - b.width) <= 2 && Math.abs(a.top - b.top) <= 4 && Math.abs(a.left - b.left) > a.width / 2) pair = small;
+      }
+      if (pair.length !== 2 || pair.some((el) => el.disabled || el.getAttribute('aria-disabled') === 'true' || el.hasAttribute('data-feel-arrow'))) continue;
+      row.setAttribute('data-feel-row', String(found));
+      for (const el of pair) el.setAttribute('data-feel-arrow', String(found));
+      found += 1;
+    }
+    return found;
+  });
+  const idle: { anchor: string; name: string }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const row = page.locator(`[data-feel-row="${i}"]`);
+    const state = () =>
+      row
+        .evaluate((el) => JSON.stringify([el.scrollLeft, Array.from(el.children, (child) => Math.round(child.getBoundingClientRect().left)), Array.from(el.children, (child) => getComputedStyle(child).opacity), el.innerHTML]))
+        .catch(() => 'gone');
+    const before = await state();
+    const arrows = page.locator(`[data-feel-arrow="${i}"]`);
+    let moved = false;
+    for (let side = 0; side < 2 && !moved; side += 1) {
+      await arrows.nth(side).evaluate((el) => (el as HTMLElement).click()).catch(() => undefined);
+      for (let wait = 0; wait < 5 && !moved; wait += 1) {
+        await page.waitForTimeout(150);
+        moved = (await state()) !== before;
+      }
+    }
+    if (moved) continue;
+    const at = await arrows.first().evaluate((el) => {
+      const anchor = el.closest('[data-feel-section], [data-feel-region]');
+      return { anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', name: (el.getAttribute('aria-label') || (el.textContent ?? '').trim() || 'an arrow').slice(0, 40) };
+    }).catch(() => null);
+    if (at) idle.push(at);
+  }
+  return idle;
+}
+
+/** The lists of tabs that the arrow keys do not walk: from the chosen one, each press goes to the next, and the one after it. */
+async function stuckTabs(page: Page): Promise<{ anchor: string; name: string }[]> {
+  const lists = page.locator('[role="tablist"]:visible');
+  const stuck: { anchor: string; name: string }[] = [];
+  for (let i = 0, count = await lists.count(); i < count; i += 1) {
+    const list = lists.nth(i);
+    const read = () =>
+      list
+        .evaluate((el) => {
+          const tabs = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]')).filter((tab) => tab.checkVisibility() && !(tab as HTMLButtonElement).disabled && tab.getAttribute('aria-disabled') !== 'true');
+          return { size: tabs.length, native: tabs.some((tab) => tab instanceof HTMLInputElement), focused: tabs.indexOf(document.activeElement as HTMLElement), chosen: tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true'), vertical: el.getAttribute('aria-orientation') === 'vertical' };
+        })
+        .catch(() => null);
+    const start = await read();
+    if (!start || start.size < 2 || start.native) continue;
+    const from = Math.max(start.chosen, 0);
+    const onwards = from + 1 < start.size;
+    const presses = Math.min(2, onwards ? start.size - 1 - from : from);
+    const target = from + (onwards ? presses : -presses);
+    await list.evaluate((el, index) => {
+      const tabs = Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]')).filter((tab) => tab.checkVisibility() && !(tab as HTMLButtonElement).disabled && tab.getAttribute('aria-disabled') !== 'true');
+      tabs[index]?.focus();
+    }, from);
+    for (let press = 0; press < presses; press += 1) {
+      await page.keyboard.press(start.vertical ? (onwards ? 'ArrowDown' : 'ArrowUp') : onwards ? 'ArrowRight' : 'ArrowLeft');
+      await page.waitForTimeout(150);
+    }
+    let there = false;
+    for (let wait = 0; wait < 8 && !there; wait += 1) {
+      const now = await read();
+      there = !now || now.focused === target || now.chosen === target;
+      if (!there) await page.waitForTimeout(150);
+    }
+    if (there) continue;
+    stuck.push(await list.evaluate((el) => {
+      const anchor = el.closest('[data-feel-section], [data-feel-region]');
+      return { anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', name: (el.getAttribute('aria-label') || (el.textContent ?? '').replace(/\s+/g, ' ').trim()).slice(0, 40) };
+    }));
+  }
+  return stuck;
+}
+
+/**
  * The controls out of the flow (the X of a modal, a button in a corner) that are drawn over a photo or a text: on a wide window they have
  * their own place, and when the columns stack the content goes under them.
  */
@@ -1828,6 +1949,11 @@ test.describe('design-fidelity', () => {
             if (width === t.widths[0]) drawnOver.add(key);
             else if (!drawnOver.has(key)) findings.push({ anchor, metric: 'overflow', expected: `the control «${name}» beside the content at ${width}px, as in the wide window: leave room for it`, actual: `it is drawn over ${what}` });
           }
+          for (const { anchor, name, more } of await outOfSight(page)) {
+            const key = `away>${anchor}>${name}`;
+            if (width === t.widths[0]) drawnOver.add(key);
+            else if (!drawnOver.has(key)) findings.push({ anchor, metric: 'overflow', expected: `every entry in sight at ${width}px, or a hint that there are more: wrap the row, fold it, or leave the next one cut by the edge`, actual: `«${name}»${more ? ` and ${more} more` : ''} out of sight in a row that scrolls` });
+          }
           for (const { anchor, actual } of await edgeTexts(page)) {
             // The frame may draw it so.
             const drawn = entry.anchors.find((a) => a.id === anchor);
@@ -1886,6 +2012,11 @@ test.describe('design-fidelity', () => {
             else if (!said && !findings.some((f) => f.metric === 'closing' && f.expected === expected)) findings.push({ anchor, metric: 'closing', expected, actual });
           }
           if (width === t.widths[0]) for (const { anchor, text, actual } of await unmarked(page)) findings.push({ anchor, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
+          // Last, because they press: what they change goes with the next address.
+          for (const { anchor, name } of await idleArrows(page)) {
+            if (!findings.some((f) => f.metric === 'disabled' && f.anchor === anchor && f.actual.startsWith(`«${name}» `))) findings.push({ anchor, metric: 'disabled', expected: `arrows that move the row at ${width}px, or disabled (or hidden) when everything fits`, actual: `«${name}» and its pair are enabled and move nothing` });
+          }
+          if (width === t.widths[0]) for (const { anchor, name } of await stuckTabs(page)) findings.push({ anchor, metric: 'keyboard', expected: `the arrow keys go through the tabs «${name}», one by one`, actual: 'they do not: move the focus and the choice with each press' });
           // Its modals too: the page is measured with each one open.
           for (const state of entry.states) {
             if (state.kind !== 'modal') continue;

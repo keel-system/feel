@@ -131,9 +131,10 @@ pliega en móvil y el primer color se ve marcado.
 | F142 | La puerta toma por icono el elemento que lo contiene y da por habilitado un icono deshabilitado | ídem | cuenta el de más adentro |
 | F143 | El nodo de un hero que empieza arriba de la página incluye la cabecera y la puerta le exige esa altura | ídem | `holdsRegions`: se compara con los dos juntos. Sin el margen negativo del agente, el hero pasa |
 | F144 | El contenido pegado al borde de la ventana (1280 px, columna de 1320) pasa en verde | ídem, navegador | la puerta rechaza el texto a menos de 4 px del borde si el frame no lo dibuja así. Señala las seis piezas de esta app; ninguna falsa alarma en dos de `offering` y dos de `tienda` |
-| F145 | Una entrada del menú queda escondida en un contenedor con scroll, sin ninguna señal (1024 px) | ídem | **abierto** |
-| F146 | Nadie mide las flechas de un carrusel sin nada que mover ni las del teclado en unas pestañas hechas a mano | ídem, navegador | **abierto** |
-| F147 | El orquestador espera a los constructores con `sleep` fijos: unos 7 minutos perdidos | ídem | **abierto** |
+| F145 | Una entrada del menú queda escondida en un contenedor con scroll, sin ninguna señal (1024 px) | ídem | la puerta (`outOfSight`) pide que se vea todo o una señal de que hay más (una entrada cortada, un degradado o flechas). En esta app señala también 390 px. Queda sin medir un logo suelto en una fila |
+| F146 | Nadie mide las flechas de un carrusel sin nada que mover ni las del teclado en unas pestañas hechas a mano | ídem, navegador | la puerta pulsa las flechas (`idleArrows`) y recorre las pestañas con el teclado (`stuckTabs`, métrica `keyboard`). Las tres medidas, sin falsas alarmas en dos apps de `offering` y dos de `tienda` |
+| F147 | El orquestador espera a los constructores con `sleep` fijos: unos 7 minutos perdidos | ídem | `Waiting` en las instrucciones de React, Angular, Astro y Expo: cierra el turno y el aviso lo despierta. Eran seis `sleep`, 1.850 s; las otras diez corridas locales casi no los usan. Falta medirlo en una corrida |
+| F148 | Las pestañas que siembra React (y Astro) se quedan en la segunda al recorrerlas con las flechas: el foco no se mueve | al preparar F146 | el foco va con la elección, y la aceptación recorre las pestañas con el teclado. Angular ya lo hacía bien |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

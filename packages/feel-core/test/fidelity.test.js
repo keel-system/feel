@@ -1043,3 +1043,13 @@ test('F142, F144: el icono es el elemento de más adentro y un texto pegado al b
   assert.match(runner, /children\)\.some\(\(child\) => child\.textContent\?\.trim\(\) === text\)\) return \[\]/);
   assert.match(runner, /of await edgeTexts\(page\)/);
 });
+
+test('F145, F146: la puerta mira lo escondido en una fila, las flechas que no mueven nada y las pestañas sin teclado', () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  model.designFrames = { nodes: new Map([[`${parseFigmaUrl(url('1-2')).fileKey}/1-2`, { box: { x: 0, y: 0, w: 1440, h: 900 }, png: Buffer.from('x'), images: 0, texts: [] }]]) };
+  const runner = fidelityFiles(model, { screens: screensPlan(model) }).find((file) => file.path === 'accept/design-fidelity.gen.ts').content;
+  for (const call of ['outOfSight(page)', 'idleArrows(page)', 'stuckTabs(page)']) assert.ok(runner.includes(`of await ${call}`), call);
+  // Pulsan botones y teclas: después de todo lo que solo mira.
+  assert.ok(runner.indexOf('of await idleArrows(page)') > runner.indexOf('of await unmarked(page)'));
+});

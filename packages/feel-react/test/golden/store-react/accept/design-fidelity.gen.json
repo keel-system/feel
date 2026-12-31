@@ -42,7 +42,8 @@
     "font",
     "disabled",
     "chosen",
-    "closing"
+    "closing",
+    "keyboard"
   ],
   "pages": [
     {
