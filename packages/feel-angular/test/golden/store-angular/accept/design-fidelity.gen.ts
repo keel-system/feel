@@ -1411,7 +1411,7 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
  * little wider moves nothing), the pitch of its lines and the gap with the text above it. A gap, not a position: what is
  * taller at the top does not move everything below. And the lines of the frame: drawn, with their color and thickness.
  */
-function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: number }, m: Measured, area: Box, findings: Finding[]) {
+function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: number; h?: number }, m: Measured, area: Box, findings: Finding[]) {
   const texts = frame.texts;
   const off: string[] = [];
   const all: Record<string, unknown>[] = [];
@@ -1449,6 +1449,14 @@ function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: numb
     // The text just above it in the frame, both on screen and with nothing else between them there.
     const above = texts.map((_, j) => j).filter((j) => j !== i && texts[j].box && texts[j].box!.y + texts[j].box!.h <= box.y + 2 && texts[j].box!.x < box.x + box.w && texts[j].box!.x + texts[j].box!.w > box.x)
       .sort((a, b) => texts[b].box!.y + texts[b].box!.h - texts[a].box!.y - texts[a].box!.h)[0];
+    // The first one of its column has none: from the nearest of the top, the bottom and the middle of the section, as the edges.
+    if (above === undefined && frame.h && wraps(i)) {
+      const inFrame = box.y + box.h / 2;
+      const onScreen = (at.t + at.b) / 2 - area.y;
+      const moved = [onScreen - inFrame, onScreen - area.h - (inFrame - frame.h), onScreen - area.h / 2 - (inFrame - frame.h / 2)].sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+      all.push({ text: text.text.slice(0, 40), top: Math.round(moved) });
+      if (Math.abs(moved) > t.spacing.gap * 2) off.push(`${name(text)} ${px(Math.abs(moved))} too far ${moved > 0 ? 'down' : 'up'} in its section`);
+    }
     const up = above === undefined ? null : own(above);
     if (!up || !wraps(i) || !wraps(above)) return;
     const [cy, upper] = [(at.t + at.b) / 2, (up.at.t + up.at.b) / 2];
@@ -1906,7 +1914,7 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     const score = similarity(frameCrop, appCrop);
     if (score < t.similarity) ctx.findings.push({ anchor: anchor.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
     const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings, m.reads);
-    const placed = placing(anchor.id, { texts: anchor.texts, lines: anchor.lines, w: anchor.box.w }, m, m.box, ctx.findings);
+    const placed = placing(anchor.id, { texts: anchor.texts, lines: anchor.lines, w: anchor.box.w, h: anchor.box.h }, m, m.box, ctx.findings);
     const icons = await iconsOff(page, anchor.id, everywhere, anchor.icons, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
     const photos = await photosOff(page, anchor.id, everywhere, anchor.photos, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
     sideBySide(frameCrop, appCrop, path.join(ctx.dir, `${ctx.prefix}${anchor.kind}-${anchor.id}.png`));

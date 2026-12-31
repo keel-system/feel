@@ -1169,3 +1169,9 @@ test('F165–F167: ningún icono del frame falla, lo dibujado en otra sección c
   assert.match(runner, /selector, m, also\.length > 0\)/);
   assert.match(runner, /node instanceof HTMLOptionElement && !node\.selected/);
 });
+
+test('F134: el primer texto de una columna se mide dentro de su sección', () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  assert.match(runner, /above === undefined && frame\.h && wraps\(i\)/);
+  assert.match(runner, /w: anchor\.box\.w, h: anchor\.box\.h \}/);
+});
