@@ -1187,3 +1187,16 @@ test('F169–F172: la fuente de cada texto, el ejemplo de un campo vacío, el mo
   assert.match(runner, /behind\(img, alone\(img, r\)\)/);
   assert.match(runner, /starts where it ends/);
 });
+
+test('F174, F175: el paso entre líneas con espacio entre párrafos, y el color que llena una sección', () => {
+  const text = (characters, height, paragraphSpacing) => ({ type: 'TEXT', characters, style: { fontSize: 30, fontWeight: 400, lineHeightPx: 55, paragraphSpacing }, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], absoluteBoundingBox: { x: 0, y: 0, width: 682, height } });
+  assert.equal(visibleTexts(text('Una línea\nOtra', 119, 9))[0].pitch, 64);
+  // Sin saltos, sin espacio o con un párrafo que parte en dos líneas, no hay un solo paso.
+  assert.equal('pitch' in visibleTexts(text('Una línea', 55, 9))[0], false);
+  assert.equal('pitch' in visibleTexts(text('Una línea\nOtra', 110, 0))[0], false);
+  assert.equal('pitch' in visibleTexts(text('Una línea que parte\nOtra', 174, 9))[0], false);
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  assert.match(runner, /const pitch = text\.pitch \?\? box\.h \/ s\.lines;/);
+  assert.match(runner, /\[ground\(frameCrop\), ground\(appCrop\)\]/);
+  assert.match(runner, /metric: 'background'/);
+});

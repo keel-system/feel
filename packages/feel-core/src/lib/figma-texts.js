@@ -55,7 +55,18 @@ function runsOf(node, alpha) {
 }
 
 /**
- * Los textos visibles de un nodo: { text, size, weight, family?, lineHeight, color, box, runs? }. `text`, como se ve (con su
+ * De línea a línea, si cada una es un párrafo con espacio entre ellos ({ pitch }): lineHeight no lo cuenta y lo dibujado
+ * va más suelto. Con un párrafo que parte en varias líneas no hay un solo paso, y no se dice.
+ */
+function pitchOf(node, style) {
+  const [space, line, height] = [style.paragraphSpacing ?? 0, style.lineHeightPx ?? 0, node.absoluteBoundingBox?.height ?? 0];
+  const breaks = node.characters.trim().split('\n').length - 1;
+  if (!space || !line || !breaks || Math.abs(height - line * (breaks + 1) - space * breaks) > 2) return {};
+  return { pitch: Math.round((line + space) * 10) / 10 };
+}
+
+/**
+ * Los textos visibles de un nodo: { text, size, weight, family?, lineHeight, pitch?, color, box, runs? }. `text`, como se ve (con su
  * caja de letra); el color, en #rrggbb, mezclado sobre blanco con su opacidad (la del relleno y la de las capas
  * que lo contienen): la puerta mezcla igual el color calculado del navegador. `box`, la absoluta del texto. Con
  * estilos por tramos, size, weight y color son los del tramo más largo y `runs` los da todos ({ size, weight,
@@ -75,6 +86,7 @@ export function visibleTexts(node, out = [], opacity = 1, trail = null) {
       weight: main.weight,
       ...(style.fontFamily ? { family: style.fontFamily } : {}),
       lineHeight: style.lineHeightPx ? Math.round(style.lineHeightPx * 10) / 10 : null,
+      ...pitchOf(node, style),
       color: main.color,
       // A qué lado se pega el texto en su caja, que puede ser más ancha que él: ese borde es el que se compara.
       align: { CENTER: 'center', RIGHT: 'right' }[style.textAlignHorizontal] ?? 'left',
