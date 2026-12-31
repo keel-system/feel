@@ -24,6 +24,9 @@ Build con Node en lugar de Bun:
 Añadidos propios:
 - `src/themes/feel-light.css`, `src/themes/feel-dark.css` (registrados en `functions/themeOrder.js`).
 
+Cambios de estilo:
+- `src/components/button.css`: la letra de un botón deshabilitado, al 50 % en vez de al 20 % (se leía con un contraste de 1,4).
+
 Las ediciones dentro de archivos de upstream se marcan con el comentario `feel:` cuando es posible.
 
 ## Cómo sincronizar una nueva versión de upstream

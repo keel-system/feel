@@ -338,7 +338,8 @@
 .btn:is(.btn-disabled, :disabled, [disabled], [aria-disabled="true"]) {
   @layer daisyui {
     @apply pointer-events-none;
-    color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+    /* feel: 50 % (upstream: 20 %), so that a disabled label can still be read. */
+    color: color-mix(in oklch, var(--color-base-content) 50%, #0000);
     --btn-bg: #0000;
     --btn-border: #0000;
     background-image: none;

@@ -159,7 +159,7 @@ pliega en móvil y el primer color se ve marcado.
 | F170 | Restos de F162: la pasada oscura no espera a las imágenes `lazy`, ni juzga un adorno colocado encima o de tinta traslúcida | ídem | las carga antes; un adorno sin otra imagen debajo tiene la sección detrás. Señala las flores del hero en las tres apps |
 | F171 | El texto de ejemplo de un campo vacío no se mide | ídem | se mide como un texto más: fuente, tamaño, color y sitio. Señala «Email Address…» en las tres apps |
 | F172 | Un párrafo que acaba donde empieza la columna de al lado pasa: no se pisan | ídem, a 1280 px | `overflow` pide hueco entre un párrafo y el texto de al lado |
-| F173 | Un botón deshabilitado de la librería deja su letra al 20 %: contraste 1,4, casi ilegible, y la regla (F109) pide la mitad | ídem | **Abierto:** cambia `@feel-system/ui`; lo decide el usuario |
+| F173 | Un botón deshabilitado de la librería deja su letra al 20 %: contraste 1,4, casi ilegible, y la regla (F109) pide la mitad | ídem | decidido por el usuario: la mitad, también en `@feel-system/ui` (`.btn`) |
 | F174 | Con espacio entre párrafos, Figma da un interlineado menor que el dibujado: la puerta cuenta mal las líneas y no mide ese texto | ídem | **Abierto** |
 | F175 | Un adorno cruza un botón en estrecho; el icono de un botón deshabilitado sigue a plena tinta en oscuro; el color de fondo de una región no se compara | ídem | el revisor abre también las capturas a 1280 px y en oscuro, y dice cuáles abrió. **Abierto** en la puerta |
 
