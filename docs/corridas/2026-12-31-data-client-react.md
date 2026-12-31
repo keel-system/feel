@@ -20,7 +20,8 @@ la más corta hasta ahora.
 | `Sandbox` | `local, 23 min` |
 
 La clasificación es la del agente `feel-run-classifier`. No incluye F158 ni F159, que salieron después en el navegador, ni F160, que salió al
-arreglar F155. Las cinco de puerta son tres causas: F155 (tres hallazgos), F156 y lo que queda de F134.
+arreglar F155. Las cinco de puerta son tres causas: F155 (tres hallazgos), F156 y F134 (las filas a 24 px en vez de 16 pasaron en
+verde a mitad de corrida; las vio el revisor de diseño y la app final coincide a 1 px).
 
 ## Lo que se probó en el navegador
 

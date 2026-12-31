@@ -1113,3 +1113,32 @@ test('F155: la sección cuyo nodo puede dibujar otra sin nodo lleva cuáles; la 
   assert.deepEqual(fidelityAnchors(model, page).find((a) => a.id === 'products').bare, ['intro', 'more']);
   assert.match(fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8'), /const also = await drawnInside\(page, anchor, m\);/);
 });
+
+test('F134: los huecos que van bien uno a uno pero se acumulan se dicen; los que se compensan, no', { skip: !nodeModule.stripTypeScriptTypes && 'pide Node 22.13' }, () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  const start = runner.indexOf('function placing(');
+  const code = nodeModule.stripTypeScriptTypes(runner.slice(start, runner.indexOf('\n}\n', start) + 3));
+  const placing = new Function('t', 'px', `${code}; return placing`)(FIDELITY_LEVELS.default, (v) => `${Math.round(v)}px`);
+  // Filas de 20 px con 16 de hueco en el frame; en la app, el hueco que se diga entre cada dos.
+  const off = (gaps) => {
+    const texts = [0, ...gaps].map((_, i) => ({ text: `Fila ${i}`, box: { x: 0, y: i * 36, w: 80, h: 20 } }));
+    let y = 0;
+    const styles = [0, ...gaps].map((gap, i) => {
+      y += i ? 20 + gap : 0;
+      return { id: i, lines: 1, pitch: 20, size: 14, at: { l: 0, r: 80, t: y, b: y + 20 } };
+    });
+    const findings = [];
+    placing('filas', { texts, lines: [], w: 200 }, { styles, spots: [] }, { x: 0, y: 0, w: 200, h: 400 }, findings);
+    return findings.map((f) => f.actual).join();
+  };
+  assert.equal(off([16, 16, 16, 16, 16]), '');
+  assert.equal(off([20, 12, 21, 11, 16]), '', 'lo que sube y baja no se acumula');
+  assert.equal(off([18, 18, 18, 18, 18]), '', 'dos píxeles por fila no se ven');
+  assert.match(off([24, 24, 24, 24, 24]), /«Fila 3» 24px too far down from «Fila 0»: the gaps between them add up/);
+});
+
+test('F156: un botón activo que parece desactivado se mide a cada ancho', () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  assert.match(runner, /await deadLooking\(page\)/);
+  assert.match(runner, /looks disabled and can be pressed/);
+});

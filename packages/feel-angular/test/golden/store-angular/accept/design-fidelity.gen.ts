@@ -871,6 +871,43 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
 }
 
 /**
+ * The buttons that look disabled and can be pressed: letters that hardly stand out from a gray fill, or half faded. What waits for
+ * something (the required fields of a form) is disabled until it has it, not only drawn gray.
+ */
+async function deadLooking(page: Page): Promise<{ anchor: string; text: string }[]> {
+  return page.evaluate(() => {
+    const brush = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    /** A color of the page over what is behind it. */
+    const over = (color: string, under: number[]) => {
+      brush.putImageData(new ImageData(new Uint8ClampedArray([...under, 255]), 1, 1), 0, 0);
+      brush.fillStyle = color;
+      brush.fillRect(0, 0, 1, 1);
+      return Array.from(brush.getImageData(0, 0, 1, 1).data).slice(0, 3);
+    };
+    const behind = (from: Element | null): number[] => (from ? over(getComputedStyle(from).backgroundColor, behind(from.parentElement)) : [255, 255, 255]);
+    const light = (color: number[]) => color.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i]! * (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), 0);
+    return Array.from(document.querySelectorAll<HTMLElement>('button:enabled:not([aria-disabled="true"], [role="tab"], [role="option"])')).flatMap((button) => {
+      const r = button.getBoundingClientRect();
+      const text = button.innerText.replace(/\s+/g, ' ').trim();
+      if (!text || r.width < 40 || r.height < 20 || !button.checkVisibility({ visibilityProperty: true }) || button.closest('[aria-hidden="true"], [inert]')) return [];
+      const cs = getComputedStyle(button);
+      const page = behind(button.parentElement);
+      const fill = over(cs.backgroundColor, page);
+      // A texture of the theme (a data: file) is not a fill; a gradient or a photo is one this cannot read.
+      if (/gradient|url/.test(cs.backgroundImage.replace(/url\("data:[^"]*"\)/g, '')) || Math.max(...fill.map((v, i) => Math.abs(v - page[i]!))) < 12) return []; // no fill of its own
+      const holder = document.createTreeWalker(button, NodeFilter.SHOW_TEXT, (node) => (node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP)).nextNode()?.parentElement ?? button;
+      const [a, b] = [light(over(getComputedStyle(holder).color, fill)), light(fill)].sort((x, y) => y - x);
+      let opacity = 1;
+      for (let up: Element | null = button; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity);
+      const gray = Math.max(...fill) - Math.min(...fill) < 24;
+      if (opacity > 0.55 && !(gray && (a! + 0.05) / (b! + 0.05) < 2)) return [];
+      const anchor = button.closest('[data-feel-section], [data-feel-region]');
+      return [{ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', text: `«${text.slice(0, 40)}»` }];
+    });
+  });
+}
+
+/**
  * The disabled controls dimmed twice, by themselves and by what holds them (a card at half its strength around a checkbox that
  * the library already dims): both multiply, and the control can hardly be seen. One layer alone is the look of the theme.
  */
@@ -1271,7 +1308,11 @@ function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: numb
     const rows = Math.max(1, Math.round(texts[i].box!.h / (texts[i].lineHeight || pitch || size * 1.3)));
     return lines === rows;
   };
-  texts.forEach((text, i) => {
+  /** How far each text has moved from the one its column starts with, through gaps that are all right one by one. */
+  const drift = new Map<number, { px: number; from: number }>();
+  // From the top: the one above has its own by then.
+  const down = texts.map((text, i) => ({ text, i })).sort((a, b) => (a.text.box?.y ?? 0) - (b.text.box?.y ?? 0));
+  down.forEach(({ text, i }) => {
     const one = own(i);
     if (!one) return;
     const { s, at, box } = one;
@@ -1298,6 +1339,15 @@ function placing(anchor: string, frame: { texts: Text[]; lines?: Line[]; w: numb
     const now = cy - heightOf(i) / 2 - (upper + heightOf(above) / 2);
     all.push({ text: text.text.slice(0, 40), above: texts[above].text.slice(0, 40), gap: Math.round(gap), app: Math.round(now) });
     if (Math.abs(now - gap) > t.spacing.gap) off.push(`${name(text)} ${px(gap)} below ${name(texts[above])} → ${px(now)}`);
+    else {
+      const before = drift.get(above) ?? { px: 0, from: above };
+      const sum = before.px + now - gap;
+      all.push({ text: text.text.slice(0, 40), drift: Math.round(sum) });
+      // Said once, and counted again from here.
+      const far = Math.abs(sum) > t.spacing.gap * 2;
+      if (far) off.push(`${name(text)} ${px(Math.abs(sum))} too far ${sum > 0 ? 'down' : 'up'} from ${name(texts[before.from])}: the gaps between them add up`);
+      drift.set(i, far ? { px: 0, from: i } : { px: sum, from: before.from });
+    }
   });
   if (off.length) findings.push({ anchor, metric: 'spacing', expected: 'each text where the frame puts it, and as far from the one above', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
   const wrong: string[] = [];
@@ -2196,6 +2246,9 @@ test.describe('design-fidelity', () => {
             }
           };
           await lookLive();
+          for (const { anchor, text } of await deadLooking(page)) {
+            if (!findings.some((f) => f.metric === 'disabled' && f.actual.startsWith(`${text} `))) findings.push({ anchor, metric: 'disabled', expected: 'a button that looks disabled is disabled (the native `disabled` until it can be pressed)', actual: `${text} looks disabled and can be pressed` });
+          }
           for (const found of await faded(page)) if (!findings.some((f) => f.metric === 'disabled' && f.actual === found.actual)) findings.push(found);
           if (width === t.widths[0]) {
             const missing = await page.evaluate((families) => {

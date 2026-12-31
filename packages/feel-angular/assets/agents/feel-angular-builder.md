@@ -163,7 +163,7 @@ variant over changing an existing one; when you must change one, check the other
   (`object-top`, `object-[50%_20%]`). The gate compares the place, the size and the cut of each image (`images`).
 - **The room between sections is part of the frame:** measure it from the end of one node to the start of the next, not only inside each.
 - **What looks disabled is disabled:** a submit that waits for the required fields takes the native `disabled` until they have a value (the
-  acceptance accepts it), never only the gray.
+  acceptance accepts it), never only the gray: the gate rejects a gray button that can be pressed.
 - **What is disabled is dimmed whole:** its icon too (an `<img>` does not take the color of the letters: `opacity-50` on it), and a link without
   a destination written as text with `aria-disabled`.
 - **Nothing is hidden in silence:** a row that scrolls sideways (a menu, tabs) wraps, folds, or leaves its next entry cut by the edge, so it is
