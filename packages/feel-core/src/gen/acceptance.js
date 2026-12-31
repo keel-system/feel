@@ -1375,8 +1375,14 @@ export function acceptancePlan(model) {
       );
       if (required) {
         const label = required.label ?? required.name;
+        // Con lo demás relleno (F168): si no, un envío que espera a los obligatorios está desactivado por cualquiera de
+        // ellos y la prueba no dice nada de este. Si otro campo depende de él, no se puede rellenar.
+        const tied = formFields(section.fields).some((f) => f !== required && (dependsOn(f).includes(required.name) || JSON.stringify([f.visible, f.disabled, f.readonly, f.options?.params] ?? null).includes(required.name)));
+        const alone = !stepOf && !tied && !filledAt(initial, required) ? filled.steps.filter((step) => step.fill !== label) : null;
+        const rest = alone && alone.length === filled.steps.length - 1 ? alone : [];
         add(stepOf ? `«${section.id}» no pasa de «${section.steps[0].title}» sin «${label}»` : `«${section.id}» no se envía sin «${label}»`, [
           ...prefix,
+          ...rest,
           ...(filledAt(initial, required) ? [{ clear: label, scope }] : []),
           // Un envío que se desactiva mientras falta algo también lo impide (F156): entonces no hay nada que pulsar.
           ...(stepOf ? [{ nextStep: true, scope }, { invalid: label, scope }] : [{ press: submit.label, scope, ifEnabled: true }, { invalid: label, scope, ifSent: true }]),

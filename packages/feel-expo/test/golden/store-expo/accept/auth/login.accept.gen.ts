@@ -51,6 +51,7 @@ test.describe("auth/login", () => {
   test("«sign-in» no se envía sin «Email»", async ({ page }) => {
     await page.goto("/auth/login");
     await ready(page);
+    await field(page, "Contraseña").fill("Prueba password");
     const sends = !(await isOff(action(page, "Entrar")));
     if (sends) await action(page, "Entrar").click();
     if (sends) await expect(field(page, "Email")).toHaveAttribute('aria-invalid', 'true');

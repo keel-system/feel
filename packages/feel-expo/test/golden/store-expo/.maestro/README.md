@@ -38,7 +38,7 @@ maestro test .maestro
 - `catalog/product-list` — un evento de /events/products vuelve a pedir «products»: el reloj o los eventos del servidor
 - `catalog/product-list` — «quick-form» se envía: elegir en «Categoría» depende de las opciones que haya
 - `catalog/product-list` — «quick-form» con error del servidor lo avisa: elegir en «Categoría» depende de las opciones que haya
-- `catalog/product-list` — «quick-form» no se envía sin «Nombre»: un campo inválido no se ve en su etiqueta
+- `catalog/product-list` — «quick-form» no se envía sin «Nombre»: elegir en «Categoría» depende de las opciones que haya
 - `catalog/product-list` — «Exportar» descarga el archivo: una descarga
 - `catalog/product-list` — atrás cierra el modal «Vista rápida»: atrás: solo Android tiene botón
 - `catalog/product-list` — «Añadir al carrito» suma uno en «Carrito» y lo recuerda al recargar: recargar la app

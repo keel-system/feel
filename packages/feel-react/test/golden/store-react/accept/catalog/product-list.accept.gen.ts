@@ -268,6 +268,11 @@ test.describe("catalog/product-list", () => {
     await ready(page);
     await action(page, "Alta rápida").click();
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
+    await field(dialog(page), "Precio").fill("1");
+    await pickOption(field(dialog(page), "Categoría"));
+    await field(dialog(page), "Disponibilidad").fill("2026-01-15");
+    await field(dialog(page), `${"Disponibilidad"} ${labels.until}`).fill("2026-01-20");
+    await pickOption(field(dialog(page), "Producto relacionado"));
     const sends = !(await isOff(action(dialog(page), "Crear")));
     if (sends) await action(dialog(page), "Crear").click();
     if (sends) await expect(field(dialog(page), "Nombre")).toHaveAttribute('aria-invalid', 'true');
