@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as nodeModule from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { parseFigmaUrl } from '../src/lib/figma.js';
@@ -952,8 +953,10 @@ test('F126: lo guardado sin fuentes ni marca de lectura vale, y avisa de lo que 
   assert.equal(old.nodes.size, 1);
   assert.ok(old.warnings.some((w) => /versión anterior: no trae las fuentes/.test(w)), old.warnings.join('\n'));
   save({ reads: 3 }, { family: 'Ubuntu' });
-  assert.ok((await loadDesignFrames(model, { online: false })).warnings.some((w) => /no trae los iconos, que no se medirán/.test(w)));
+  assert.ok((await loadDesignFrames(model, { online: false })).warnings.some((w) => /no trae los iconos ni las fotos, que no se medirán/.test(w)));
   save({ reads: 4 }, { family: 'Ubuntu' });
+  assert.ok((await loadDesignFrames(model, { online: false })).warnings.some((w) => /no trae dónde va cada foto, que no se medirán/.test(w)));
+  save({ reads: 5 }, { family: 'Ubuntu' });
   assert.ok(!(await loadDesignFrames(model, { online: false })).warnings.some((w) => /versión anterior/.test(w)));
 });
 
@@ -978,6 +981,8 @@ test('F125, F128, F133: un nodo guarda a qué lado se alinea cada texto y sus se
       { id: 'h', type: 'GROUP', ...at(110, 1010, 200, 40), children: [{ id: 'h1', type: 'VECTOR', ...at(110, 1010, 10, 11) }, { id: 'h2', type: 'VECTOR', ...at(122, 1010, 10, 11) }] },
       { id: 'i', type: 'FRAME', visible: false, ...at(500, 1300, 24, 24), children: [{ id: 'i1', type: 'VECTOR', ...at(500, 1300, 24, 24) }] },
       { id: 'd', type: 'LINE', visible: false, strokes: solid, ...at(300, 1200, 400, 0) },
+      { id: 'k', type: 'FRAME', clipsContent: true, ...at(100, 1500, 300, 200), children: [{ id: 'k1', type: 'RECTANGLE', fills: [{ type: 'IMAGE' }], ...at(60, 1480, 200, 300) }] },
+      { id: 'l', type: 'GROUP', ...at(600, 1500, 500, 90), children: [{ id: 'l1', type: 'VECTOR', ...at(600, 1500, 80, 90), absoluteRenderBounds: { x: 602, y: 1505, width: 74, height: 80 } }, { id: 'l2', type: 'VECTOR', ...at(1000, 1500, 100, 60) }] },
       { id: 'e', type: 'TEXT', characters: '$0', style: { fontSize: 16, fontWeight: 400, textAlignHorizontal: 'RIGHT' }, fills: solid, ...at(900, 1100, 80, 20) }
     ]
   };
@@ -995,6 +1000,8 @@ test('F125, F128, F133: un nodo guarda a qué lado se alinea cada texto y sus se
     const node = nodes.get(`${fileKey}/${nodeId}`);
     assert.deepEqual(node.lines, [{ x: 100, y: 16, w: 1.1, h: 47, color: '#000000' }, { x: 0, y: 79, w: 1440, h: 1, color: '#000000' }]);
     assert.deepEqual(node.icons, [{ x: 300, y: 300, w: 24, h: 24 }, { x: 600, y: 300, w: 20, h: 19 }]);
+    // F98: de una foto, lo que se ve; los dibujos sueltos de un grupo, por separado y por donde se ven.
+    assert.deepEqual(node.photos, [{ x: 0, y: 500, w: 160, h: 200 }, { x: 502, y: 505, w: 74, h: 80, drawn: true }, { x: 900, y: 500, w: 100, h: 60, drawn: true }]);
     // F138: el icono de una fuente de iconos es un icono, y no un texto ni una fuente que cargar.
     assert.deepEqual(node.texts.map((text) => text.text), ['$0']);
     assert.equal(node.texts[0].align, 'right');
@@ -1071,4 +1078,27 @@ test('F153: la cabecera cuyo nodo dibuja también el menú, otra región sin nod
   };
   assert.deepEqual(held(['Tienda', 'ROPA', 'Hogar']), ['menu']);
   assert.equal(held(['Tienda', 'Ropa']), undefined, 'si falta una etiqueta, el nodo no la lleva dentro');
+});
+
+test('F98: la foto girada o recortada de otro modo se distingue de la misma, algo movida, y de otra foto', { skip: !nodeModule.stripTypeScriptTypes && 'pide Node 22.13' }, () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  const pick = (name) => new RegExp('^(?:function |const )' + name + '(?:\\(| = )(?:[^\\n]*(?:\\}|;)\\n|[\\s\\S]*?\\n\\}\\n)', 'm').exec(runner)[0];
+  const cut = new Function(nodeModule.stripTypeScriptTypes(['shrink', 'gray', 'grays', 'alikeAt', 'cutOtherwise'].map(pick).join('\n')) + '; return cutOtherwise')();
+  // Una «foto»: manchas suaves en sitios fijos, vista desde (dx, dy).
+  const photo = (seed, { dx = 0, dy = 0, flip = false, w = 200, h = 200 } = {}) => {
+    const spots = Array.from({ length: 9 }, (_, i) => [((seed * (i + 3) * 37) % 260) - 30, ((seed * (i + 5) * 53) % 260) - 30, 18 + ((seed * i) % 20)]);
+    const data = Buffer.alloc(w * h * 4, 255);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const [px, py] = [(flip ? w - 1 - x : x) + dx, y + dy];
+      const v = 255 - Math.min(230, spots.reduce((sum, [a, b, r]) => sum + 230 * Math.exp(-((px - a) ** 2 + (py - b) ** 2) / (2 * r * r)), 0));
+      data.fill(v, (y * w + x) * 4, (y * w + x) * 4 + 3);
+    }
+    return { width: w, height: h, data };
+  };
+  assert.equal(cut(photo(9), photo(9)), null);
+  assert.equal(cut(photo(9), photo(9, { dy: 3 })), null, 'unos píxeles no son otro recorte');
+  assert.match(cut(photo(9), photo(9, { dy: 40 })).how, /^moved 0,-?4\dpx|^moved 0,-?3\dpx/);
+  assert.equal(cut(photo(9), photo(9, { flip: true })).how, 'mirrored');
+  assert.equal(cut(photo(9), photo(13)), null, 'otra foto (los datos de los mocks) no dice nada');
+  assert.match(cut(photo(9), photo(13), true).how, /^drawn otherwise/, 'pero un dibujo no es un dato');
 });

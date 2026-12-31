@@ -159,6 +159,8 @@ variant over changing an existing one; when you must change one, check the other
   side padding (`px-4 2xl:px-0`, not `xl:px-0`); the gate rejects a text that touches the window. A hero whose node starts at the top of
   the page includes the header: place it below the header and size what is left, with no negative margin.
 - **A transform of Figma goes whole on one element, in its order:** a flip and a rotation split into two nested boxes turn the other way.
+- **A photo keeps the cut of the frame:** `object-cover` centres it, and may behead who is in it. Take which part is seen from the fill of the node
+  (`object-top`, `object-[50%_20%]`). The gate compares the place, the size and the cut of each image (`images`).
 - **The room between sections is part of the frame:** measure it from the end of one node to the start of the next, not only inside each.
 - **What is disabled is dimmed whole:** its icon too (an `<img>` does not take the color of the letters: `opacity-50` on it), and a link without
   a destination written as text with `aria-disabled`.

@@ -22,9 +22,9 @@ import { parseFigmaUrl } from './figma.js';
 const CACHE_DIR = path.join('.preview', 'fidelity');
 const CACHE_FILE = 'fidelity.json';
 const CACHE_VERSION = 4;
-// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos; 3: líneas y alineación; 4: iconos). Lo guardado con menos sigue
+// Qué se lee de cada nodo: sube al añadir un dato (2: fuentes, letras por tramo y hasta 300 textos; 3: líneas y alineación; 4: iconos; 5: fotos). Lo guardado con menos sigue
 // valiendo, porque sin token no se puede volver a leer, pero se avisa de lo que no se mide (F126).
-const CACHE_READS = 4;
+const CACHE_READS = 5;
 const PREVIEW_CACHE = path.join('.preview', 'figma');
 
 const boxOf = (node) => {
@@ -101,6 +101,63 @@ function iconsOf(root) {
   return out;
 }
 
+const overlap = (a, b) => {
+  const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)];
+  const [w, h] = [Math.min(a.x + a.w, b.x + b.w) - x, Math.min(a.y + a.h, b.y + b.h) - y];
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+};
+const around = (boxes) => {
+  const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))];
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+};
+
+/**
+ * Las fotos y los dibujos grandes (un logo, un adorno) que se ven en un nodo (F98), de más de 64 px: solo la parte que se ve, sin lo que
+ * recorta lo que los contiene. Los dibujos sueltos de un mismo grupo van por separado. Como en los iconos, lo dibujado se mira en el render.
+ */
+function photosOf(root) {
+  const out = [];
+  const isImage = (node) => (node.fills ?? []).some((f) => f?.type === 'IMAGE' && f.visible !== false);
+  const drawing = (node) => !visible(node) || (node.type !== 'TEXT' && !isImage(node) && (node.children ?? []).every(drawing));
+  const strokes = (node) => visible(node) && (['VECTOR', 'BOOLEAN_OPERATION', 'STAR'].includes(node.type) || (node.children ?? []).some(strokes));
+  // La caja de un trazo girado no es donde se ve: `absoluteRenderBounds`, sí.
+  const seenOf = (node) => {
+    const b = node.absoluteRenderBounds;
+    return b ? { x: b.x, y: b.y, w: b.width, h: b.height } : boxOf(node);
+  };
+  const add = (box, clip, drawn = false) => {
+    const seen = box && overlap(box, clip);
+    if (!seen || Math.max(seen.w, seen.h) <= 64 || Math.min(seen.w, seen.h) < 16 || out.length >= 120) return;
+    // Lo que tapa casi entera a otra es lo que se ve.
+    const under = out.findIndex((other) => (overlap(other, seen)?.w ?? 0) * (overlap(other, seen)?.h ?? 0) > other.w * other.h * 0.9);
+    if (under >= 0) out.splice(under, 1);
+    out.push({ ...seen, ...(drawn ? { drawn } : {}) });
+  };
+  const split = (node, clip) => {
+    const parts = (node.children ?? []).filter((child) => strokes(child) && boxOf(child));
+    if (parts.length === 1) return split(parts[0], clip);
+    const groups = [];
+    for (const part of parts) {
+      const box = seenOf(part);
+      const near = groups.filter((g) => g.some((p) => overlap({ x: box.x - 16, y: box.y - 16, w: box.w + 32, h: box.h + 32 }, seenOf(p))));
+      for (const g of near) groups.splice(groups.indexOf(g), 1);
+      groups.push([...near.flat(), part]);
+    }
+    if (groups.length < 2) return add(parts.length ? around(parts.map(seenOf)) : seenOf(node), clip, true);
+    for (const g of groups) if (g.length === 1) split(g[0], clip); else add(around(g.map(seenOf)), clip, true);
+  };
+  const walk = (node, clip) => {
+    if (!visible(node) || !clip) return;
+    const box = boxOf(node);
+    if (box && isImage(node)) add(box, clip);
+    else if (box && drawing(node) && strokes(node)) return split(node, clip);
+    const inner = node.clipsContent && box ? overlap(clip, box) : clip;
+    for (const child of node.children ?? []) walk(child, inner);
+  };
+  walk(root, boxOf(root));
+  return out;
+}
+
 /** Busca un nodo por id dentro de un árbol. */
 function findNode(tree, id) {
   if (!tree) return null;
@@ -125,7 +182,8 @@ function describe(node) {
   const tenth = (n) => Math.round(n * 10) / 10;
   const lines = box ? linesOf(node).map((l) => ({ x: Math.round(l.x - box.x), y: Math.round(l.y - box.y), w: tenth(l.w), h: tenth(l.h), color: l.color })) : [];
   const icons = box ? iconsOf(node).map((i) => ({ x: Math.round(i.x - box.x), y: Math.round(i.y - box.y), w: Math.round(i.w), h: Math.round(i.h) })) : [];
-  return { box, images: imagesIn(node), texts, ...(lines.length ? { lines } : {}), ...(icons.length ? { icons } : {}) };
+  const photos = box ? photosOf(node).map((p) => ({ x: Math.round(p.x - box.x), y: Math.round(p.y - box.y), w: Math.round(p.w), h: Math.round(p.h), ...(p.drawn ? { drawn: true } : {}) })) : [];
+  return { box, images: imagesIn(node), texts, ...(lines.length ? { lines } : {}), ...(icons.length ? { icons } : {}), ...(photos.length ? { photos } : {}) };
 }
 
 /**
@@ -285,7 +343,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   for (const [key, entry] of Object.entries(stored.nodes ?? {})) {
     const png = entry.png ? path.join(dir, entry.png) : null;
     if (png && !fs.existsSync(png)) continue;
-    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: (entry.texts ?? []).filter((text) => !GLYPH.test(text.text.trim())), ...(entry.lines ? { lines: entry.lines } : {}), ...(entry.icons ? { icons: entry.icons } : {}) });
+    nodes.set(key, { box: entry.box, png: png ? fs.readFileSync(png) : null, images: entry.images ?? null, texts: (entry.texts ?? []).filter((text) => !GLYPH.test(text.text.trim())), ...(entry.lines ? { lines: entry.lines } : {}), ...(entry.icons ? { icons: entry.icons } : {}), ...(entry.photos ? { photos: entry.photos } : {}) });
   }
   for (const target of targets) {
     if (nodes.get(`${target.fileKey}/${target.frame}`)?.png) continue;
@@ -296,7 +354,7 @@ export async function loadDesignFrames(model, { online = true, fetch: fetchFn } 
   }
   if (source === 'cache' && nodes.size && (stored.reads ?? 1) < CACHE_READS) {
     const noFonts = ![...nodes.values()].some((node) => node.texts.some((text) => text.family));
-    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}no trae ${(stored.reads ?? 1) < 3 ? 'la alineación de los textos, las líneas ni los iconos' : 'los iconos'}, que no se medirán. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
+    warnings.push(`Lo guardado de Figma es de una versión anterior: ${noFonts ? 'no trae las fuentes (la puerta no exigirá que se carguen) y ' : ''}no trae ${(stored.reads ?? 1) < 3 ? 'la alineación de los textos, las líneas, los iconos ni las fotos' : (stored.reads ?? 1) < 4 ? 'los iconos ni las fotos' : 'dónde va cada foto'}, que no se medirán. Vuelve a leerlo con FIGMA_TOKEN en el .env.`);
   }
   const missing = targets.filter((t) => !nodes.get(`${t.fileKey}/${t.frame}`)?.png).map((t) => t.page);
   if (missing.length) {

@@ -9,7 +9,8 @@
 //   order       the anchors come in the frame's vertical order
 //   geometry    x, width and height match the node's box (tolerance: max(px, ratio × the node's size))
 //   images      no broken image, none stretched out of its proportions (also what only shows on hover), and at least as many
-//               images as the node has image fills
+//               images as the node has image fills; each photo or big drawing of the frame in its place, with its size, and the
+//               same photo cut, turned and scaled the same
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
 //   typography  each text of the frame found on the screen keeps its size, weight and color, in a section with a node or not;
 //               with a font declared as replaced (a `font` exception), its width instead of its size
@@ -43,17 +44,19 @@ interface Run { size: number | null; weight: number | null; color: string | null
 interface Text extends Run { text: string; align?: 'left' | 'center' | 'right'; family?: string; lineHeight: number | null; box: Box | null; runs?: Run[] }
 /** A line of the frame (a separator, the border of one side): its thickness is its short side. */
 interface Line extends Box { color: string }
+/** A photo or a big drawing; `drawn`: of vectors (a logo, an ornament), never the data of a contract. */
+interface Photo extends Box { drawn?: boolean }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
 /** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. `holdsRegions`: those of the layout (a hero drawn from the top of the page, with the header on it). */
-interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; holdsRegions?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[] }
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; holdsRegions?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; photos?: Photo[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
-interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; anchors: Anchor[] }
+interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; photos?: Photo[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
 /** One step towards a state the design draws: open a control, press an action, check a box or fill a field. */
 interface Step { open?: string; press?: string; check?: string; fill?: string; value?: string | number }
 /** A state of a section with a frame of its own (reference.states): reached with its steps; `part: popup`, what they open. */
 interface Drawn { kind: 'state'; id: string; tab?: string; modal?: { press?: string; goto?: string; dialog: string | null }; steps: Step[]; part?: 'popup'; frame: string; anchors: Anchor[] }
-interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; lines?: Line[]; icons?: Box[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
+interface Entry { id: string; url: string; stored?: { area: 'localStorage' | 'sessionStorage'; key: string; value: unknown }[]; signIn: { roles: string[]; permissions: string[] } | null; features: { key: string; ids: string[] } | null; frame: string | null; fonts?: string[]; fontWeights?: Record<string, number[]>; texts?: Text[]; lines?: Line[]; icons?: Box[]; photos?: Photo[]; layout?: string; headers?: string[]; folds?: number[]; variant?: number; variants?: Variant[]; width: number | null; height: number | null; anchors: Anchor[]; states: (Modal | Tab | Drawn)[] }
 interface Thresholds {
   geometry: { ratio: number; px: number };
   similarity: number;
@@ -1339,6 +1342,157 @@ function inkOf(png: PNG, box: Box): string | null {
   return `#${[0, 1, 2].map((c) => Math.round(ink.reduce((sum, { rgb }) => sum + rgb[c]!, 0) / ink.length).toString(16).padStart(2, '0')).join('')}`;
 }
 
+/** The part of a box with something drawn on its plain background: the file of a drawing may bring room around it. The same box, without one. */
+function inked(png: PNG, box: Box): Box {
+  const cut = crop(png, box);
+  const at = (x: number, y: number) => [0, 1, 2].map((c) => cut.data[(y * cut.width + x) * 4 + c]!);
+  const edge = new Map<string, { n: number; rgb: number[] }>();
+  let total = 0;
+  for (let y = 0; y < cut.height; y += 1) for (let x = 0; x < cut.width; x += y === 0 || y === cut.height - 1 ? 1 : Math.max(1, cut.width - 1)) {
+    const rgb = at(x, y);
+    const key = rgb.map((v) => Math.round(v / 6)).join();
+    edge.set(key, { n: (edge.get(key)?.n ?? 0) + 1, rgb });
+    total += 1;
+  }
+  const back = [...edge.values()].sort((a, b) => b.n - a.n)[0];
+  if (!back || back.n < total / 2) return box;
+  let [l, r, u, d] = [Infinity, -1, Infinity, -1];
+  for (let y = 0; y < cut.height; y += 1) for (let x = 0; x < cut.width; x += 1) {
+    if (Math.hypot(...at(x, y).map((v, c) => v - back.rgb[c]!)) < 12) continue;
+    [l, r, u, d] = [Math.min(l, x), Math.max(r, x), Math.min(u, y), Math.max(d, y)];
+  }
+  return r - l < 12 || d - u < 8 ? box : { x: Math.round(box.x) + l, y: Math.round(box.y) + u, w: r - l + 1, h: d - u + 1 };
+}
+
+/** The picture in grays, `side` cells in its long side. */
+function grays(png: PNG, side: number) {
+  const k = side / Math.max(png.width, png.height);
+  const [w, h] = [Math.max(4, Math.round(png.width * k)), Math.max(4, Math.round(png.height * k))];
+  return { w, h, g: gray(shrink(png, w, h)) };
+}
+
+/** How alike two pictures are (1, the same) with the second one moved, in cells, and scaled around its middle; null, too little in common. */
+function alikeAt(a: ReturnType<typeof grays>, b: ReturnType<typeof grays>, dx: number, dy: number, scale = 1, flip = [1, 1]): number | null {
+  let [n, sa, sb, aa, bb, ab] = [0, 0, 0, 0, 0, 0];
+  for (let y = 0; y < a.h; y += 1) for (let x = 0; x < a.w; x += 1) {
+    const bx = Math.round((x - (a.w - 1) / 2) * scale * flip[0]! + (b.w - 1) / 2 + dx), by = Math.round((y - (a.h - 1) / 2) * scale * flip[1]! + (b.h - 1) / 2 + dy);
+    if (bx < 0 || by < 0 || bx >= b.w || by >= b.h) continue;
+    const [p, q] = [a.g[y * a.w + x]!, b.g[by * b.w + bx]!];
+    n += 1; sa += p; sb += q; aa += p * p; bb += q * q; ab += p * q;
+  }
+  if (n < a.w * a.h * 0.6) return null;
+  const [va, vb] = [aa / n - (sa / n) ** 2, bb / n - (sb / n) ** 2];
+  return va < 20 || vb < 20 ? null : (ab / n - (sa / n) * (sb / n)) / Math.sqrt(va * vb);
+}
+
+/**
+ * Whether it is the same photo drawn otherwise: it matches clearly better moved, scaled or turned than as it is. Another photo (the data of
+ * the mocks) matches in no way and says nothing.
+ */
+function cutOtherwise(frame: PNG, app: PNG, drawn = false): { as: number; best: number; how: string } | null {
+  // A strip (a logo) needs more cells to have some in its short side.
+  const side = Math.min(120, Math.round(40 * Math.max(1, (0.4 * Math.max(frame.width, frame.height)) / Math.min(frame.width, frame.height))));
+  const [a, b] = [grays(frame, side), grays(app, side)];
+  const as = alikeAt(a, b, 0, 0) ?? 0;
+  if (as > 0.9) return null;
+  let best = { score: as, how: '' };
+  const cell = Math.max(frame.width, frame.height) / side;
+  const tell = (score: number | null, how: () => string) => {
+    if (score !== null && score > best.score) best = { score, how: how() };
+  };
+  for (const [flip, name] of [[[-1, 1], 'mirrored'], [[1, -1], 'upside down'], [[-1, -1], 'turned half round']] as const) {
+    for (let dy = -3; dy <= 3; dy += 1) for (let dx = -3; dx <= 3; dx += 1) {
+      const turned = alikeAt(a, b, dx, dy, 1, [...flip]);
+      if (as < 0.6 && turned !== null && turned > 0.92) tell(turned, () => name);
+    }
+  }
+  for (const scale of [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4]) {
+    for (let dy = -12; dy <= 12; dy += 1) for (let dx = -12; dx <= 12; dx += 1) {
+      if (scale === 1 && Math.hypot(dx, dy) < 2) continue; // a nudge is not another cut
+      tell(alikeAt(a, b, dx, dy, scale), () => [Math.hypot(dx, dy) * cell >= 1 ? `moved ${Math.round(dx * cell)},${Math.round(dy * cell)}px` : '', scale === 1 ? '' : `at ${Math.round(scale * 100)}% of its size`].filter(Boolean).join(' and '));
+    }
+  }
+  const rounded = (n: number) => Number(n.toFixed(3));
+  if (best.how && best.score >= 0.85 && 1 - best.score < (1 - as) / 2) return { as: rounded(as), best: rounded(best.score), how: best.how };
+  // A drawing turned any other way: its lines meet nowhere, and it is no data that could be another one.
+  let near = as;
+  for (let dy = -3; dy <= 3; dy += 1) for (let dx = -3; dx <= 3; dx += 1) near = Math.max(near, alikeAt(a, b, dx, dy) ?? 1);
+  return drawn && near < 0.35 ? { as: rounded(as), best: rounded(near), how: 'drawn otherwise: look at how it is turned, or whether it is another one' } : null;
+}
+
+/**
+ * The photos and big drawings of the frame (a logo, an ornament) against those of the screen (F98): each with the one of its size that is
+ * nearest, by its place, its size and how it is cut. One that is not there is only said in the report.
+ */
+async function photosOff(page: Page, anchor: string, selector: string, wanted: Photo[] | undefined, frame: PNG, from: Box, shot: PNG, area: Box, findings: Finding[]) {
+  if (!wanted?.length) return {};
+  const drawn = await page.evaluate((sel) => {
+    const root = document.querySelector(sel);
+    return [...(root ? [root] : []), ...Array.from(root?.querySelectorAll('*') ?? [])].flatMap((el) => {
+      const cs = getComputedStyle(el);
+      const media = el.matches('img, svg, video, picture > img');
+      if (!(media || /url\(/.test(`${cs.backgroundImage} ${cs.maskImage}`)) || el.parentElement?.closest('svg')) return [];
+      if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
+      const r = el.getBoundingClientRect();
+      let box = { l: r.left, t: r.top, r: r.right, b: r.bottom };
+      const upright = cs.transform === 'none' && cs.rotate === 'none';
+      if (media && upright) box = { l: r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), t: r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop), r: r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight), b: r.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom) };
+      // What a contained image leaves empty around it is not the image.
+      if (el instanceof HTMLImageElement && upright && el.naturalWidth && ['contain', 'scale-down'].includes(cs.objectFit)) {
+        const [w, h] = [box.r - box.l, box.b - box.t];
+        const k = Math.min(w / el.naturalWidth, h / el.naturalHeight, cs.objectFit === 'scale-down' ? 1 : Infinity);
+        const at = cs.objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : 0.5));
+        const [l, t] = [box.l + (w - el.naturalWidth * k) * at[0]!, box.t + (h - el.naturalHeight * k) * at[1]!];
+        box = { l, t, r: l + el.naturalWidth * k, b: t + el.naturalHeight * k };
+      }
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+        const style = getComputedStyle(up);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        const c = up.getBoundingClientRect();
+        box = { l: Math.max(box.l, c.left), t: Math.max(box.t, c.top), r: Math.min(box.r, c.right), b: Math.min(box.b, c.bottom) };
+      }
+      const [w, h] = [box.r - box.l, box.b - box.t];
+      if (Math.max(w, h) <= 48 || Math.min(w, h) < 12) return [];
+      const data = el instanceof HTMLImageElement && /^https?:/.test(el.currentSrc) && new URL(el.currentSrc).origin !== location.origin;
+      return [{ x: box.l + window.scrollX, y: box.t + window.scrollY, w, h, data }];
+    });
+  }, selector);
+  const away = (photo: Box, el: Box) => {
+    const x = el.x + el.w / 2 - area.x - photo.x - photo.w / 2;
+    return { x: [x, x - (area.w - from.w), x - (area.w - from.w) / 2].sort((p, q) => Math.abs(p) - Math.abs(q))[0]!, y: el.y + el.h / 2 - area.y - photo.y - photo.h / 2 };
+  };
+  const ratio = (a: number, b: number) => Math.max(a, b) / Math.min(a, b);
+  // A drawing is compared by what is seen of it, in both pictures.
+  const trimmed = wanted.some((photo) => photo.drawn) ? drawn.map((el) => ({ ...el, ...inked(shot, el) })) : drawn;
+  const places = wanted.map((photo) => {
+    if (!photo.drawn) return photo;
+    const seen = inked(frame, { ...photo, x: from.x + photo.x, y: from.y + photo.y });
+    return { ...photo, x: Math.round(seen.x - from.x), y: Math.round(seen.y - from.y), w: Math.round(seen.w), h: Math.round(seen.h) };
+  });
+  const pairs = places.flatMap((photo) => (photo.drawn ? trimmed : drawn).map((el, id) => ({ photo, el, id, d: away(photo, el) })).filter(({ el }) => ratio(el.w, photo.w) < 1.5 && ratio(el.h, photo.h) < 1.5))
+    // Far from its place, only one of its very size is the same one.
+    .filter(({ photo, el, d }) => Math.hypot(d.x, d.y) <= Math.max(t.geometry.px, Math.max(photo.w, photo.h) / 2) || (ratio(el.w, photo.w) < 1.12 && ratio(el.h, photo.h) < 1.12))
+    .sort((a, b) => Math.hypot(a.d.x, a.d.y) - Math.hypot(b.d.x, b.d.y));
+  const taken = new Set<Box | number>();
+  const all: Record<string, unknown>[] = [];
+  const off: string[] = [];
+  // What pushes down the end of a taller area is measured in its height.
+  const slack = t.geometry.px + Math.abs(area.h - from.h);
+  for (const { photo, el, id, d } of pairs) {
+    if (taken.has(photo) || taken.has(id)) continue;
+    taken.add(photo).add(id);
+    const what = `the image of ${photo.w}×${photo.h} at ${photo.x},${photo.y}`;
+    const cut = cutOtherwise(crop(frame, { ...photo, x: from.x + photo.x, y: from.y + photo.y }), crop(shot, el), photo.drawn && !el.data);
+    all.push({ image: what, app: { w: Math.round(el.w), h: Math.round(el.h), away: { x: Math.round(d.x), y: Math.round(d.y) } }, ...(cut ? { cut } : {}) });
+    const size = (key: 'w' | 'h') => Math.abs(el[key] - photo[key]) > Math.max(t.geometry.px, t.geometry.ratio * photo[key]);
+    if (size('w') || size('h')) off.push(`${what} is ${Math.round(el.w)}×${Math.round(el.h)}`);
+    else if (Math.abs(d.x) > t.geometry.px || Math.abs(d.y) > slack) off.push(`${what} is ${Math.round(d.x)},${Math.round(d.y)}px away from its place`);
+    else if (cut) off.push(`${what} is ${cut.how.startsWith('drawn') ? '' : 'the same one '}${cut.how}`);
+  }
+  if (off.length) findings.push({ anchor, metric: 'images', expected: 'each image where the frame draws it, with its size and cut', actual: `${off.slice(0, 4).join(' · ')}${off.length > 4 ? ` · and ${off.length - 4} more` : ''}` });
+  return { photos: { drawn: wanted.length, compared: all.length, all } };
+}
+
 /**
  * The icons of the frame (`from`, where its node is in the picture) against those the screen draws in their place, by the color
  * that is seen in both pictures: an <img> has no computed one. An icon that is not there is only said in the report, and one of a
@@ -1564,8 +1718,9 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings, m.reads);
     const placed = placing(anchor.id, { texts: anchor.texts, lines: anchor.lines, w: anchor.box.w }, m, m.box, ctx.findings);
     const icons = await iconsOff(page, anchor.id, selector, anchor.icons, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
+    const photos = await photosOff(page, anchor.id, selector, anchor.photos, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
     sideBySide(frameCrop, appCrop, path.join(ctx.dir, `${ctx.prefix}${anchor.kind}-${anchor.id}.png`));
-    ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons });
+    ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons, ...photos });
   }
 }
 
@@ -1717,7 +1872,8 @@ test.describe('design-fidelity', () => {
       const drawn = loose.length || entry.lines?.length ? await measure(page, 'body', loose) : null;
       const types = drawn ? { typography: typography('page', loose, drawn.styles, findings), placing: placing('page', { texts: loose, lines: entry.lines, w: entry.width! }, drawn, { x: 0, y: 0, w: shot.width, h: shot.height }, findings) } : {};
       const icons = await iconsOff(page, 'page', 'body', entry.icons, frame, { x: 0, y: 0, w: entry.width!, h: entry.height! }, shot, { x: 0, y: 0, w: shot.width, h: shot.height }, findings);
-      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)), ...types, ...icons });
+      const photos = await photosOff(page, 'page', 'body', entry.photos, frame, { x: 0, y: 0, w: entry.width!, h: entry.height! }, shot, { x: 0, y: 0, w: shot.width, h: shot.height }, findings);
+      report.push({ anchor: 'page', height: { frame: entry.height, app: shot.height }, similarity: Number(pageScore.toFixed(3)), ...types, ...icons, ...photos });
       await checkAnchors(page, entry.anchors, { entry, frame, shot, origin: { x: 0, y: 0 }, dir, prefix: at, findings, report });
       conclude(entry, at, dir, findings, report);
     });
@@ -1811,8 +1967,9 @@ test.describe('design-fidelity', () => {
             if (types.compared === 0) console.log(`${title} · modal ${state.id}: ${texts.length ? 'none of the texts of its node is on screen as the frame writes it' : 'its node brings no text of the panel'}, so its typography is not measured: compare its crop by eye`);
             sideBySide(frameCrop, appCrop, path.join(dir, `${prefix}dialog.png`));
             const icons = await iconsOff(page, state.id, 'dialog[open], [role="dialog"]', screen ? state.icons?.filter(inPanel) : state.icons, frame, { x: 0, y: 0, w: state.width, h: state.height }, shot, area, findings);
+            const photos = await photosOff(page, state.id, 'dialog[open], [role="dialog"]', screen ? state.photos?.filter(inPanel) : state.photos, frame, { x: 0, y: 0, w: state.width, h: state.height }, shot, area, findings);
             await fadedIn();
-            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons });
+            report.push({ anchor: state.id, kind: 'modal', frame: { w: state.width, h: state.height }, ...(screen ? { screen: true } : {}), app: at, scrolled: box.hidden, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons, ...photos });
             // Its sections, laid out inside the modal's node.
             await checkAnchors(page, state.anchors, { entry, frame, shot, origin: screen ? { x: 0, y: 0 } : { x: at.x, y: at.y }, dir, prefix, findings, report });
           }
