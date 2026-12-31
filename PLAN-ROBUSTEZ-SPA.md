@@ -147,6 +147,14 @@ pliega en móvil y el primer color se ve marcado.
 | F158 | Un diseño en español que no declara `i18n` saca en inglés los textos de la herramienta («Required», «Close»), y nadie avisa | ídem, navegador | aviso `CHK-I18N-DEFAULT` |
 | F159 | Un modal de `content` pone sus acciones encima del texto | ídem, navegador | sin título ni descripción, van debajo (React, Astro, Angular y Expo) |
 | F160 | La posición de un texto con un icono delante se mide desde el icono: falsa alarma al arreglar F155 | ídem | cuentan solo las letras |
+| F161 | Con el formulario relleno, una etiqueta flotante larga parte en dos líneas y cae sobre el valor: el frame lo dibuja vacío y nadie mira ese estado | [`data-client` en Angular](docs/corridas/2026-12-31-data-client-angular.md), navegador | métrica `filled`: rellena los campos y los mira a cada ancho. Señala «Cupo disponible» en las dos apps |
+| F162 | Un diseño que declara `theme.dark` sin dibujarlo: en modo oscuro los logos desaparecen, en verde | ídem | métrica `dark`: lo que se ve en claro se ve en oscuro. Señala los logos de las dos apps y las marcas de `ecomerce` en React. No juzga lo que sigue viéndose, pero feo |
+| F163 | Lo obligatorio no se dice a un lector de pantalla: el asterisco va con `aria-hidden` | ídem | `aria-required` en textos, desplegables y casillas (React, Astro y Angular). Quedan el combobox, los archivos, los grupos y Expo |
+| F164 | `feel:catalog` escribe `[]` si los valores de un eje están en una constante, y `feel:check` lo da por bueno | ídem | lee la constante del mismo archivo (React, Astro, Angular y Expo) |
+| F165 | La puerta pasa en verde sin ninguno de los diez iconos del frame | ídem | falla si el frame dibuja tres o más y no hay ninguno. Que falte uno sigue solo en el informe |
+| F166 | Restos de F155: la flecha de «Volver» no se compara, y con el formulario demasiado alto la puerta no une las dos secciones y culpa al sitio | ídem | iconos e imágenes se buscan en las dos; si un texto del nodo está en la otra, se miden siempre juntas |
+| F167 | Las opciones de un desplegable cerrado cuentan como textos a la vista | ídem | solo cuenta la elegida |
+| F168 | «No se envía sin X» se prueba con todo vacío: con el envío desactivado, no dice nada de X | ídem | rellena lo demás antes, salvo si otro campo depende de X |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
