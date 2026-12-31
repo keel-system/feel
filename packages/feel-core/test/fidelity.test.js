@@ -410,7 +410,7 @@ test('runner: el sustituto se mide por su ancho, las acciones de una tabla a la 
 test('runner: el ancho al que se despliega la cabecera, lo elegido a la vista y lo deshabilitado de menús y enlaces (F84-F86, F88)', () => {
   // Sexta corrida de tienda, en Angular: siete puertas en verde con el carrito encima del buscador a 1024 px y el color elegido sin marca visible.
   const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
-  for (const piece of ['...(entry.folds ?? [])', 'contrastOf', 'MARK_PIXELS', 'a[aria-disabled="true"]', 'region && said']) assert.ok(runner.includes(piece), piece);
+  for (const piece of ['...(entry.folds ?? [])', 'contrastOf', 'MARK_PIXELS', '[aria-disabled="true"]:not(', 'region && said']) assert.ok(runner.includes(piece), piece);
   const ws = withFrames();
   const model = buildAppModel({ root: ws, appDir: appDir(ws) });
   const page = model.page('catalog/product-list');
@@ -1052,4 +1052,23 @@ test('F145, F146: la puerta mira lo escondido en una fila, las flechas que no mu
   for (const call of ['outOfSight(page)', 'idleArrows(page)', 'stuckTabs(page)']) assert.ok(runner.includes(`of await ${call}`), call);
   // Pulsan botones y teclas: después de todo lo que solo mira.
   assert.ok(runner.indexOf('of await idleArrows(page)') > runner.indexOf('of await unmarked(page)'));
+});
+
+test('F153: la cabecera cuyo nodo dibuja también el menú, otra región sin nodo, se compara con las dos', () => {
+  const ws = withFrames();
+  const entry = (label) => ({ id: label.toLowerCase(), label, kind: 'navigate', to: 'catalog/product-list' });
+  editYaml(path.join(appDir(ws), 'layouts', 'main.layout.feel.yaml'), (l) => {
+    l.regions.splice(1, 0, { id: 'menu', type: 'nav', actions: [entry('Ropa'), entry('Hogar')] });
+  });
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const held = (labels) => {
+    const node = (x, y, w, h, texts = []) => ({ box: { x, y, w, h }, png: Buffer.from('x'), images: 0, texts });
+    const texts = labels.map((text, i) => ({ text, size: 16, weight: 400, color: '#000000', box: { x: i * 100, y: 0, w: 60, h: 20 } }));
+    const nodes = { '1-2': node(0, 0, 1440, 900), '1-3': node(60, 20, 1320, 120, texts) };
+    model.designFrames = { nodes: new Map(Object.entries(nodes).map(([id, n]) => [`${parseFigmaUrl(url('1-2')).fileKey}/${id}`, n])) };
+    const plan = JSON.parse(fidelityFiles(model, { screens: screensPlan(model) }).find((f) => f.path === 'accept/design-fidelity.gen.json').content);
+    return plan.pages.find((p) => p.id === 'catalog/product-list').anchors.find((a) => a.id === 'header').holdsRegions;
+  };
+  assert.deepEqual(held(['Tienda', 'ROPA', 'Hogar']), ['menu']);
+  assert.equal(held(['Tienda', 'Ropa']), undefined, 'si falta una etiqueta, el nodo no la lleva dentro');
 });

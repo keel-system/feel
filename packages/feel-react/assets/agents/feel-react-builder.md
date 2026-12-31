@@ -158,6 +158,9 @@ variant over changing an existing one; when you must change one, check the other
   side padding (`px-4 2xl:px-0`, not `xl:px-0`); the gate rejects a text that touches the window. A hero whose node starts at the top of
   the page includes the header: place it below the header and size what is left, with no negative margin.
 - **A transform of Figma goes whole on one element, in its order:** a flip and a rotation split into two nested boxes turn the other way.
+- **The room between sections is part of the frame:** measure it from the end of one node to the start of the next, not only inside each.
+- **What is disabled is dimmed whole:** its icon too (an `<img>` does not take the color of the letters: `opacity-50` on it), and a link without
+  a destination written as text with `aria-disabled`.
 - **Nothing is hidden in silence:** a row that scrolls sideways (a menu, tabs) wraps, folds, or leaves its next entry cut by the edge, so it is
   seen that there are more. The arrows of a carousel are disabled at each end, and both when everything fits.
 - **Tabs you write yourself answer to the arrow keys** (`role="tab"`: the focus and the choice move with each press, only the chosen one has

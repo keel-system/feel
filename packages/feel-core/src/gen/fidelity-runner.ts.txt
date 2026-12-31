@@ -799,11 +799,24 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
       const under = behind(control);
       return Math.max(...over(ink(control).color, under).map((v, i) => Math.abs(v - under[i]!)));
     };
+    // An icon that is a file does not take the color of the letters: its ink is in its pixels.
+    const fileInk = (img: HTMLImageElement): number | null => {
+      if (!img.complete || !img.naturalWidth || getComputedStyle(img).filter !== 'none') return null;
+      const size = 24;
+      const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }).getContext('2d', { willReadFrequently: true })!;
+      canvas.drawImage(img, 0, 0, size, size);
+      const sum = [0, 0, 0, 0];
+      const { data } = canvas.getImageData(0, 0, size, size);
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 200) for (let c = 0; c < 4; c += 1) sum[c]! += c === 3 ? 1 : data[i + c]!;
+      if (sum[3]! < 12 || sum[3]! > size * size * 0.9) return null; // nothing, or a photo
+      const under = behind(img);
+      return Math.max(...over([...sum.slice(0, 3).map((v) => v / sum[3]!), 255 * opacityOf(img)], under).map((v, i) => Math.abs(v - under[i]!)));
+    };
     const near = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!))) < 24;
     const shown = (node: Element) => node.checkVisibility({ visibilityProperty: true }) && node.getClientRects().length > 0;
     const holderOf = (node: Element) => node.closest('[data-feel-section], [data-feel-region]');
     const live = Array.from(document.querySelectorAll('a[href]:not([aria-disabled="true"]), button:enabled:not([aria-disabled="true"])')).filter(shown);
-    const found = Array.from(document.querySelectorAll<HTMLElement>('button:disabled, a[aria-disabled="true"], button[aria-disabled="true"]')).flatMap((control) => {
+    const found = Array.from(document.querySelectorAll<HTMLElement>('button:disabled, [aria-disabled="true"]:not([role="option"], [role="tab"], [role="gridcell"], input, select, textarea)')).flatMap((control) => {
       if (!shown(control)) return [];
       // Dimmed by a class and not by its state counts as well.
       if (opacityOf(control) <= FAINT) return [];
@@ -816,6 +829,25 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
         const full = strength(control);
         control.disabled = true;
         same ||= full > 40 && strength(control) / full > FAINT;
+        // Its letters are dimmed and its icon is not.
+        const icon = Array.from(control.querySelectorAll('img')).find((img) => {
+          if (!shown(img) || img.getBoundingClientRect().width > 48) return false;
+          try {
+            return full > 40 && (fileInk(img) ?? 0) / full > FAINT;
+          } catch {
+            return false; // a file of another origin cannot be read
+          }
+        });
+        if (icon && !same) {
+          const label = control.innerText.replace(/\s+/g, ' ').trim() || control.getAttribute('aria-label') || 'a button';
+          return [{ anchor: anchor?.getAttribute('data-feel-section') ?? anchor?.getAttribute('data-feel-region') ?? 'page', region: Boolean(anchor?.hasAttribute('data-feel-region')), text: `the icon of «${label.slice(0, 40)}»` }];
+        }
+      }
+      // A link without a destination has no enabled state to compare with: the strongest letters around it are the measure.
+      if (!same && anchor && !(control instanceof HTMLButtonElement) && ink(control).words) {
+        const texts = Array.from(anchor.querySelectorAll('a, span, p, h1, h2, h3, h4, li')).filter((node) => node !== control && !node.closest('[aria-disabled="true"], button') && shown(node) && Array.from(node.childNodes).some((child) => child.nodeType === 3 && child.textContent?.trim()));
+        const strongest = Math.max(0, ...texts.map(strength));
+        same = strongest > 40 && strength(control) / strongest > FAINT;
       }
       if (!same && anchor) {
         const own = ink(control);
@@ -1461,7 +1493,13 @@ async function around(page: Page, anchor: Anchor, selector: string, m: Measured)
       while (panel && !nodes.every((node) => panel!.contains(node))) panel = panel.parentElement;
       if (!panel) return null;
       panel.setAttribute('data-feel-around', '');
-      return [box(nodes.flatMap((node) => rects(node!))), box(rects(panel))];
+      // The frame draws what a region holds, not the room the app leaves around it.
+      const inner = (node: Element): DOMRect[] => {
+        const cs = getComputedStyle(node);
+        const [top, right, bottom, left] = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(parseFloat) as [number, number, number, number];
+        return rects(node).map((r) => new DOMRect(r.x + left, r.y + top, Math.max(1, r.width - left - right), Math.max(1, r.height - top - bottom)));
+      };
+      return [box(nodes.flatMap((node) => rects(node!))), box(rects(panel)), box(nodes.flatMap((node) => inner(node!)))];
     },
     { own: selector, others: [...(anchor.holds ?? []).map((id) => `[data-feel-section="${id}"]`), ...(anchor.holdsRegions ?? []).map((id) => `[data-feel-region="${id}"]`)] }
   );
@@ -1500,6 +1538,16 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     const at = { ...m.box, x: m.box.x - ctx.origin.x, y: m.box.y - ctx.origin.y };
     if (order && previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4 && at.y < previous.app.y + previous.app.h - 4) {
       ctx.findings.push({ anchor: anchor.id, metric: 'order', expected: 'below the previous anchor, as in the frame', actual: `${name} starts above its end` });
+    }
+    // The room between a piece and the one above it. A piece that takes the room as its own padding starts where the frame says: that is fine.
+    if (order && previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4) {
+      const room = (above: Box, below: Box) => below.y - above.y - above.h;
+      const [wanted, has] = [room(previous.frame, anchor.box), room(previous.app, at)];
+      const starts = at.y - previous.app.y - (anchor.box.y - previous.frame.y);
+      const off = Math.min(Math.abs(has - wanted), Math.abs(starts));
+      if (off > Math.max(t.geometry.px * 1.5, t.geometry.ratio * wanted)) {
+        ctx.findings.push({ anchor: anchor.id, metric: 'spacing', expected: `${px(wanted)} between it and what is above`, actual: px(has) });
+      }
     }
     if (!previous || anchor.box.y >= previous.frame.y + previous.frame.h - 4) previous = { frame: anchor.box, app: at };
     for (const [key, label] of [['x', 'x'], ['w', 'width'], ['h', 'height']] as const) {

@@ -134,6 +134,8 @@ function regionBox(box, frame, owners) {
   return below < at.y ? { ...at, y: height - below - at.h } : at;
 }
 
+const plain = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+
 /** Las anclas de una página que su vista debe marcar: secciones de primer nivel y regiones con nodo en el frame. */
 export function fidelityAnchors(model, page, urlOf = (reference) => reference?.figma) {
   const own = urlOf(page.spec.reference);
@@ -150,6 +152,15 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
     if (box) anchors.push({ ...anchor, box });
   };
   for (const region of layout?.regions ?? []) add('region', region.id, urlOf(region.reference));
+  // El nodo de una región que lleva dentro a otra sin nodo propio (la cabecera, con su menú): se compara con las dos (F153).
+  for (const anchor of anchors) {
+    const has = new Set(anchor.texts.map((text) => plain(text.text)));
+    const inside = (layout?.regions ?? []).filter((region) => {
+      const labels = (region.actions ?? []).map((action) => plain(action.label));
+      return region.id !== anchor.id && !nodeOf(model, urlOf(region.reference)) && labels.length > 1 && labels.every((label) => has.has(label));
+    });
+    if (inside.length) anchor.holdsRegions = inside.map((region) => region.id);
+  }
   for (const section of page.spec.sections ?? []) add('section', section.id, urlOf(section.reference));
   for (const anchor of anchors.filter((a) => a.kind === 'section')) {
     const section = page.spec.sections.find((s) => s.id === anchor.id);

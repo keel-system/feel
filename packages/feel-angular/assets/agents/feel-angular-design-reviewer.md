@@ -65,7 +65,7 @@ once (`npm run design:screens -- -g "<module>/"`) when its frames share a width.
 | `spacing` | the rhythm between and inside sections clearly differs (not a few pixels) |
 | `color` | a different role of color (primary vs neutral, error vs warning, surface vs base) |
 | `typography` | size or weight of a text role clearly differs |
-| `states` | an empty, error or selected state looks other than the frame shows, or the chosen option can hardly be told from the rest. What the spec marks `disabled` must look disabled and be readable: that difference with a frame that draws it live is right, never a finding |
+| `states` | an empty, error or selected state looks other than the frame shows, or the chosen option can hardly be told from the rest. What the spec marks `disabled` must look disabled and be readable: that difference with a frame that draws it live is right, never a finding (nor ask for the frame's color on it), icons and links without a destination included |
 
 **Ignore**: text that differs because the spec corrected it, antialiasing, a font substitution that keeps size
 and weight, and differences of a few pixels. The mocks carry the frame's own content when the contract has

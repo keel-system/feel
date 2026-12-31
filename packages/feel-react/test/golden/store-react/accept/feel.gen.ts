@@ -124,7 +124,7 @@ export async function pickFilter(page: Page, label: string, option: string, key:
   const native = scope.getByRole('combobox', { name: named(label) }).or(scope.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });
   if (await native.count()) await native.first().selectOption({ label: option });
   else {
-    const roles = ['checkbox', 'radio', 'option', 'menuitemradio', 'menuitemcheckbox', 'switch'] as const;
+    const roles = ['checkbox', 'radio', 'option', 'menuitemradio', 'menuitemcheckbox', 'switch', 'tab'] as const;
     const choice = roles.map((role) => scope.getByRole(role, { name: option, exact: true })).reduce((all, one) => all.or(one)).filter({ visible: true }).first();
     // Folded: what opens it is named like the filter or shows its current value.
     if (!(await choice.isVisible())) await field(scope, label).or(scope.locator(scope === page ? 'main summary, main button' : 'summary, button').filter({ hasText: label, visible: true })).first().click();
