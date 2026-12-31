@@ -155,6 +155,10 @@ ${unitsTable(model, kit)}
 
 1. **For each unit, in order, run this cycle** and finish it before starting the next unit:
 
+   **Waiting.** An agent you relaunch with a message works on its own, and the call returns at once. End your turn there, with one line
+   that says what you wait for: you are woken as soon as it reports. Never \`sleep\` nor check in a loop: a guessed wait wastes minutes, or
+   starts the review before the fix is done.
+
    a. **Build.** One \`${kit.generator}-builder\`. Prompt: «Unit \`<unit>\`. Pieces: <its rows of the table>. Your
       scope and your report are those of your agent file.» It composes every piece and passes its own gates.
    b. **Code review.** One \`${kit.generator}-code-reviewer\` with the unit and the files the builder reported (including what it
