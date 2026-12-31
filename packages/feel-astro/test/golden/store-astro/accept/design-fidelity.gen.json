@@ -29,6 +29,8 @@
   },
   "metrics": [
     "present",
+    "filled",
+    "dark",
     "order",
     "geometry",
     "images",
@@ -45,6 +47,7 @@
     "closing",
     "keyboard"
   ],
+  "dark": true,
   "pages": [
     {
       "id": "admin/dashboard",

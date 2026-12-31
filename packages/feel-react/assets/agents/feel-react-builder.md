@@ -161,6 +161,8 @@ variant over changing an existing one; when you must change one, check the other
 - **A photo keeps the cut of the frame:** `object-cover` centres it, and may behead who is in it. Take which part is seen from the fill of the node
   (`object-top`, `object-[50%_20%]`). The gate compares the place, the size and the cut of each image (`images`).
 - **The room between sections is part of the frame:** measure it from the end of one node to the start of the next, not only inside each.
+- **Both themes, and both states of a field:** with a dark theme in the design, a logo drawn in dark ink needs its light version (or a light
+  plate) and every surface its token (gate: `dark`). A floating label keeps to one line above the value, also the longest one (gate: `filled`).
 - **What looks disabled is disabled:** a submit that waits for the required fields takes the native `disabled` until they have a value (the
   acceptance accepts it), never only the gray: the gate rejects a gray button that can be pressed.
 - **What is disabled is dimmed whole:** its icon too (an `<img>` does not take the color of the letters: `opacity-50` on it), and a link without

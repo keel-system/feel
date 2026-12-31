@@ -1142,3 +1142,30 @@ test('F156: un botón activo que parece desactivado se mide a cada ancho', () =>
   assert.match(runner, /await deadLooking\(page\)/);
   assert.match(runner, /looks disabled and can be pressed/);
 });
+
+test('F161 y F162: la puerta rellena los campos y, solo si el diseño declara tema oscuro, mira la página en él', () => {
+  const ws = withFrames();
+  const planOf = (dark) => {
+    editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+      app.theme = { default: 'feel-light', ...(dark ? { dark: 'feel-dark' } : {}) };
+    });
+    const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+    return JSON.parse(fidelityFiles(model).find((f) => f.path === 'accept/design-fidelity.gen.json')?.content ?? 'null');
+  };
+  assert.equal(planOf(true).dark, true);
+  assert.equal('dark' in planOf(false), false);
+  assert.ok(planOf(false).metrics.includes('filled'));
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  assert.match(runner, /await fillFields\(page\);/);
+  assert.match(runner, /await labelsOver\(page\)/);
+  assert.match(runner, /if \(plan\.dark && wide\)/);
+});
+
+test('F165–F167: ningún icono del frame falla, lo dibujado en otra sección cuenta siempre y una opción cerrada no se ve', () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  assert.match(runner, /wanted\.length >= 3 && !taken\.size/);
+  assert.match(runner, /iconsOff\(page, anchor\.id, everywhere,/);
+  assert.match(runner, /photosOff\(page, anchor\.id, everywhere,/);
+  assert.match(runner, /selector, m, also\.length > 0\)/);
+  assert.match(runner, /node instanceof HTMLOptionElement && !node\.selected/);
+});

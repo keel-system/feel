@@ -25,6 +25,8 @@
 //   disabled    a disabled control does not look like an enabled one, nor is it dimmed twice until it can hardly be seen
 //   height      a header does not grow on a narrow window: it folds its entries (`collapse` in the layout)
 //   chosen      the chosen option of a group (a color, a size) looks chosen, also when it is chosen from the start
+//   filled      with a value in its field, a label is not drawn over it (the frame usually draws the fields empty)
+//   dark        with a dark theme in the design, what is seen in the light one is seen in it: its texts and its logos
 //   closing     what a button of the layout opens over the page (a search box, a menu) closes with Escape
 //
 // and the whole page: its height and its similarity. The thresholds are the designer's (`fidelity` in
@@ -69,7 +71,7 @@ interface Thresholds {
 }
 /** The page at another width the design draws: its own frame, and what has a node at that width. */
 interface Variant { variant: number; frame: string; width: number; height: number; anchors: Anchor[]; texts?: Text[]; states: Entry['states'] }
-interface Plan { thresholds: Thresholds; pages: Entry[] }
+interface Plan { dark?: boolean; thresholds: Thresholds; pages: Entry[] }
 interface Exception { page: string; width?: number; anchor?: string; metric: string; reason: string }
 interface Finding { anchor: string; metric: string; expected: string; actual: string }
 
@@ -870,6 +872,120 @@ async function liveLooking(page: Page): Promise<{ anchor: string; region: boolea
   });
 }
 
+/** Gives a value to every field that takes one: the frame usually draws them empty, and a floating label moves once they have it. */
+async function fillFields(page: Page) {
+  // Twice: the options of one may wait for another.
+  for (let pass = 0; pass < 2; pass += 1) {
+    await page.evaluate(async () => {
+      const set = (control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, value: string) => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control), 'value')?.set?.call(control, value);
+        for (const type of ['input', 'change', 'blur']) control.dispatchEvent(new Event(type, { bubbles: true }));
+      };
+      const samples: Record<string, string> = { text: 'Abc', search: '', email: 'a@b.co', tel: '300', url: 'https://a.co', number: '12', date: '2026-01-15', password: 'Abc12345' };
+      for (const control of Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-feel-section] :is(input, select, textarea):enabled:not([readonly])'))) {
+        if (control.value || !control.checkVisibility()) continue;
+        const value = control instanceof HTMLSelectElement ? Array.from(control.options).find((option) => option.value && !option.disabled)?.value : control instanceof HTMLTextAreaElement ? 'Abc' : samples[control.type];
+        if (!value) continue;
+        set(control, value);
+        // One by one, as a person does: a field may empty another.
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+    });
+    await page.waitForTimeout(150);
+  }
+}
+
+/** The labels drawn over the value of their own field. */
+async function labelsOver(page: Page): Promise<{ anchor: string; name: string }[]> {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-feel-section] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select)')).flatMap((control) => {
+      const label = control.labels?.[0];
+      if (!label || !control.value || !control.checkVisibility()) return [];
+      const [box, cs] = [control.getBoundingClientRect(), getComputedStyle(control)];
+      const [top, bottom] = [box.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop), box.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom)];
+      const size = parseFloat(cs.fontSize);
+      const middle = (top + bottom) / 2;
+      const brush = document.createElement('canvas').getContext('2d')!;
+      brush.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const shown = control instanceof HTMLSelectElement ? (control.selectedOptions[0]?.text ?? '') : control.value;
+      const left = box.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+      const right = Math.min(left + brush.measureText(shown).width, box.right);
+      // The letters of the value: about the height of its capitals, around the middle of its line.
+      const [high, low] = [middle - size * 0.36, middle + size * 0.36];
+      const letters = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, (node) => (node.textContent?.trim() && !node.parentElement?.closest('select, option, [role="alert"]') && node.parentElement?.checkVisibility({ opacityProperty: true }) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
+      let over = false;
+      while (letters.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(letters.currentNode);
+        const own = parseFloat(getComputedStyle(letters.currentNode.parentElement!).fontSize) * 0.36;
+        for (const r of Array.from(range.getClientRects())) {
+          const at = (r.top + r.bottom) / 2;
+          if (r.width > 2 && r.height > 2 && Math.min(at + own, low) - Math.max(at - own, high) > 2 && Math.min(r.right, right) - Math.max(r.left, left) > 2) over = true;
+        }
+      }
+      if (!over) return [];
+      return [{ anchor: control.closest('[data-feel-section]')?.getAttribute('data-feel-section') ?? 'page', name: (label.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) }];
+    })
+  );
+}
+
+/** What the page draws that can hardly be told from what is behind it: texts, and drawings with a good part of their ink lost. */
+async function vanished(page: Page): Promise<{ key: string; anchor: string; name: string }[]> {
+  return page.evaluate(() => {
+    const brush = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+    const over = (color: string, under: number[]) => {
+      brush.putImageData(new ImageData(new Uint8ClampedArray([...under, 255]), 1, 1), 0, 0);
+      brush.fillStyle = color;
+      brush.fillRect(0, 0, 1, 1);
+      return Array.from(brush.getImageData(0, 0, 1, 1).data).slice(0, 3);
+    };
+    // null: over a photo or a gradient, or out of what holds it. It is not known what is behind.
+    const behind = (from: Element | null): number[] | null => {
+      if (!from) return over('Canvas', [255, 255, 255]);
+      const cs = getComputedStyle(from);
+      if (/gradient|url/.test(cs.backgroundImage.replace(/url\("data:[^"]*"\)/g, '')) || (cs.position === 'absolute' || cs.position === 'fixed')) return null;
+      const under = behind(from.parentElement);
+      return under && over(cs.backgroundColor, under);
+    };
+    const light = (color: number[]) => color.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i]! * (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), 0);
+    const contrast = (a: number[], b: number[]) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+    const anchorOf = (node: Element) => node.closest('[data-feel-section]')?.getAttribute('data-feel-section') ?? node.closest('[data-feel-region]')?.getAttribute('data-feel-region') ?? 'page';
+    const out: { key: string; anchor: string; name: string }[] = [];
+    const letters = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (letters.nextNode()) {
+      const holder = letters.currentNode.parentElement!;
+      const text = (letters.currentNode.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (text.length < 2 || !holder.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || holder.closest('option, script, style, dialog:not([open]), :disabled, [aria-disabled="true"]') || holder.getBoundingClientRect().width < 2) continue;
+      const back = behind(holder);
+      if (back && contrast(over(getComputedStyle(holder).color, back), back) < 1.6) out.push({ key: `${anchorOf(holder)}>${text}`, anchor: anchorOf(holder), name: `«${text.slice(0, 40)}»` });
+    }
+    for (const img of Array.from(document.images)) {
+      const r = img.getBoundingClientRect();
+      const back = img.complete && img.naturalWidth && r.width >= 12 && img.checkVisibility() && getComputedStyle(img).filter === 'none' ? behind(img) : null;
+      if (!back) continue;
+      const [w, h] = [Math.min(160, Math.ceil(r.width)), Math.min(80, Math.ceil(r.height))];
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })!;
+      try {
+        canvas.drawImage(img, 0, 0, w, h);
+        const { data } = canvas.getImageData(0, 0, w, h);
+        let [ink, lost] = [0, 0];
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3]! < 200) continue;
+          ink += 1;
+          if (contrast([data[i]!, data[i + 1]!, data[i + 2]!], back) < 1.35) lost += 1;
+        }
+        // With its own background, it is seen on any.
+        if (ink < 12 || ink > w * h * 0.9 || lost / ink < 0.25) continue;
+      } catch {
+        continue; // a file of another origin cannot be read
+      }
+      const file = decodeURIComponent(img.currentSrc.startsWith('data:') ? 'a drawing' : (img.currentSrc.split(/[?#]/)[0]!.split('/').at(-1) ?? 'an image'));
+      out.push({ key: `${anchorOf(img)}>${file}`, anchor: anchorOf(img), name: `the image ${file.replace(/-[\w-]{8}(?=\.\w+$)/, '')}` });
+    }
+    return out;
+  });
+}
+
 /**
  * The buttons that look disabled and can be pressed: letters that hardly stand out from a gray fill, or half faded. What waits for
  * something (the required fields of a form) is disabled until it has it, not only drawn gray.
@@ -1097,7 +1213,9 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       };
       // Elements that hold text of their own, with what they show (innerText applies text-transform) and where.
       const holders = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))].filter((node) =>
-        Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())
+        Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) &&
+        // A closed select shows the option chosen, not the others.
+        !(node instanceof HTMLOptionElement && !node.selected && (node.closest('select')?.size ?? 0) <= 1 && !node.closest('select')?.multiple)
       );
       // What only a screen reader gets is not seen, and would change how a text reads: out while the texts are read.
       const unseen = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) => node.clientWidth <= 1 && node.clientHeight <= 1 && getComputedStyle(node).position === 'absolute' && getComputedStyle(node).overflow !== 'visible' && node.textContent?.trim());
@@ -1483,8 +1601,8 @@ function cutOtherwise(frame: PNG, app: PNG, drawn = false): { as: number; best: 
 async function photosOff(page: Page, anchor: string, selector: string, wanted: Photo[] | undefined, frame: PNG, from: Box, shot: PNG, area: Box, findings: Finding[]) {
   if (!wanted?.length) return {};
   const drawn = await page.evaluate((sel) => {
-    const root = document.querySelector(sel);
-    return [...(root ? [root] : []), ...Array.from(root?.querySelectorAll('*') ?? [])].flatMap((el) => {
+    const roots = Array.from(document.querySelectorAll(sel));
+    return [...new Set(roots.flatMap((root) => [root, ...Array.from(root.querySelectorAll('*'))]))].flatMap((el) => {
       const cs = getComputedStyle(el);
       const media = el.matches('img, svg, video, picture > img');
       if (!(media || /url\(/.test(`${cs.backgroundImage} ${cs.maskImage}`)) || el.parentElement?.closest('svg')) return [];
@@ -1557,8 +1675,8 @@ async function photosOff(page: Page, anchor: string, selector: string, wanted: P
 async function iconsOff(page: Page, anchor: string, selector: string, wanted: Box[] | undefined, frame: PNG, from: Box, shot: PNG, area: Box, findings: Finding[]) {
   if (!wanted?.length) return {};
   const drawn = await page.evaluate((sel) => {
-    const root = document.querySelector(sel);
-    return Array.from(root?.querySelectorAll('*') ?? []).flatMap((el) => {
+    const roots = Array.from(document.querySelectorAll(sel));
+    return [...new Set(roots.flatMap((root) => Array.from(root.querySelectorAll('*'))))].flatMap((el) => {
       const cs = getComputedStyle(el);
       const text = el.textContent?.trim() ?? '';
       // Also one of an icon font: a character for private use, in the element or in its ::before.
@@ -1592,6 +1710,8 @@ async function iconsOff(page: Page, anchor: string, selector: string, wanted: Bo
     all.push({ icon: `${icon.w}×${icon.h} at ${icon.x},${icon.y}`, ink, app, away: Math.round(d), color: Number(far.toFixed(3)), ...(el.disabled ? { disabled: true } : {}) });
     if (!el.disabled && far > ICON_COLOR) off.push(`the icon at ${icon.x},${icon.y} ${ink} → ${app}`);
   }
+  // One that is missing is only said in the report (the data may not have it); all of them, no.
+  if (wanted.length >= 3 && !taken.size) findings.push({ anchor, metric: 'icons', expected: `the ${wanted.length} icons of the frame, each in its place`, actual: 'none of them is there' });
   if (off.length) findings.push({ anchor, metric: 'icons', expected: 'each icon in the color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
   return { icons: { drawn: wanted.length, compared: all.length, all } };
 }
@@ -1685,7 +1805,7 @@ function edgeTexts(page: Page) {
  * A node that also holds other sections is the panel around them, not one section: of the section alone, all of them
  * together and the element that contains them, the one whose size is nearest to the node is compared with it.
  */
-async function around(page: Page, anchor: Anchor, selector: string, m: Measured): Promise<Measured> {
+async function around(page: Page, anchor: Anchor, selector: string, m: Measured, sure = false): Promise<Measured> {
   const found = await page.evaluate(
     ({ own, others }) => {
       const nodes = [own, ...others].map((s) => document.querySelector(s));
@@ -1715,7 +1835,9 @@ async function around(page: Page, anchor: Anchor, selector: string, m: Measured)
   );
   if (!found) return m;
   const off = (box: Box) => Math.abs(box.w - anchor.box.w) + Math.abs(box.h - anchor.box.h);
-  const best = [m.box!, ...found.filter((box) => box !== null)].reduce((a, b) => (off(b) < off(a) ? b : a));
+  // `sure`: a text of the node is in the other one, so it draws both, whatever the size says of either.
+  const boxes = found.filter((box) => box !== null);
+  const best = [...(sure && boxes.length ? [] : [m.box!]), ...boxes].reduce((a, b) => (off(b) < off(a) ? b : a));
   const all = best === m.box ? m : { ...(await measure(page, '[data-feel-around]', anchor.texts)), box: best };
   await page.evaluate(() => document.querySelector('[data-feel-around]')?.removeAttribute('data-feel-around'));
   return all;
@@ -1754,7 +1876,8 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
       continue;
     }
     const also = await drawnInside(page, anchor, m);
-    if (anchor.holds?.length || anchor.holdsRegions?.length || also.length) m = await around(page, { ...anchor, holds: [...(anchor.holds ?? []), ...also] }, selector, m);
+    const everywhere = [selector, ...also.map((id) => `[data-feel-section="${id}"]`)].join(', ');
+    if (anchor.holds?.length || anchor.holdsRegions?.length || also.length) m = await around(page, { ...anchor, holds: [...(anchor.holds ?? []), ...also] }, selector, m, also.length > 0);
     if (!m.box) continue;
     const at = { ...m.box, x: m.box.x - ctx.origin.x, y: m.box.y - ctx.origin.y };
     if (order && previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4 && at.y < previous.app.y + previous.app.h - 4) {
@@ -1784,8 +1907,8 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
     if (score < t.similarity) ctx.findings.push({ anchor: anchor.id, metric: 'similarity', expected: `≥ ${t.similarity}`, actual: score.toFixed(2) });
     const types = typography(anchor.id, anchor.texts, m.styles, ctx.findings, m.reads);
     const placed = placing(anchor.id, { texts: anchor.texts, lines: anchor.lines, w: anchor.box.w }, m, m.box, ctx.findings);
-    const icons = await iconsOff(page, anchor.id, selector, anchor.icons, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
-    const photos = await photosOff(page, anchor.id, selector, anchor.photos, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
+    const icons = await iconsOff(page, anchor.id, everywhere, anchor.icons, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
+    const photos = await photosOff(page, anchor.id, everywhere, anchor.photos, ctx.frame, anchor.box, ctx.shot, m.box, ctx.findings);
     sideBySide(frameCrop, appCrop, path.join(ctx.dir, `${ctx.prefix}${anchor.kind}-${anchor.id}.png`));
     ctx.report.push({ anchor: anchor.id, kind: anchor.kind, frame: anchor.box, app: at, images: { frame: anchor.images, app: m.images, broken: m.broken }, similarity: Number(score.toFixed(3)), typography: types, placing: placed, ...icons, ...photos });
   }
@@ -2315,6 +2438,38 @@ test.describe('design-fidelity', () => {
             if (width === t.widths[0]) for (const { text, actual } of await unmarked(page, dialog)) findings.push({ anchor: state.id, metric: 'chosen', expected: 'the chosen option looks chosen', actual: `${text} ${actual}` });
           }
           report.push({ width, scrollWidth: measured.scroll, outOfWindow: measured.out, culprits: measured.culprits });
+        }
+        // The dark theme, if the design declares one: what is seen in the light one has to be seen in it too.
+        const wide = Math.max(entry.width ?? 0, ...t.widths);
+        if (plan.dark && wide) {
+          await page.setViewportSize({ width: wide, height: 900 });
+          const seen = async (colorScheme: 'light' | 'dark') => {
+            await page.emulateMedia({ colorScheme });
+            await page.goto(entry.url);
+            await ready(page);
+            await still(page);
+            return vanished(page);
+          };
+          const before = new Set((await seen('light')).map(({ key }) => key));
+          const lost = new Map<string, string[]>();
+          for (const { key, anchor, name } of await seen('dark')) if (!before.has(key)) lost.set(anchor, [...new Set([...(lost.get(anchor) ?? []), name])]);
+          await page.screenshot({ path: path.join(dir, 'overflow-dark.png'), fullPage: true, animations: 'disabled' });
+          for (const [anchor, names] of lost) findings.push({ anchor, metric: 'dark', expected: 'everything seen in the light theme, seen in the dark one too', actual: `${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''} can hardly be told from the background` });
+          await page.emulateMedia({ colorScheme: 'light' });
+        }
+        // Last, because the page has changes from here: its fields with a value, at every width.
+        await page.goto(entry.url);
+        await ready(page);
+        await fillFields(page);
+        const covered = new Set<string>();
+        for (const width of t.widths) {
+          await page.setViewportSize({ width, height: 900 });
+          await still(page);
+          for (const { anchor, name } of await labelsOver(page)) {
+            if (covered.has(`${anchor}>${name}`)) continue;
+            covered.add(`${anchor}>${name}`);
+            findings.push({ anchor, metric: 'filled', expected: `the label «${name}» clear of the value of its field at ${width}px`, actual: 'with a value, one is drawn over the other' });
+          }
         }
         conclude(entry, 'overflow-', dir, findings, report);
       });
