@@ -486,3 +486,23 @@ test('pageAddresses (F118): los modales y pestañas con ruta son de la página; 
   assert.equal(at([home], home, '/'), at([home], home, '/cart'));
   assert.equal(pageAddresses({ pages: [] }, { path: '/a', spec: {} }), null);
 });
+
+test('on.success.reset (D24): solo en un formulario que se envía, y la aceptación espera el campo vacío', () => {
+  const page = structuredClone(EDIT);
+  const [form] = page.sections;
+  delete form.defaults;
+  form.fields = [{ name: 'name', label: 'Nombre', widget: 'input', required: true }];
+  form.on.success.reset = true;
+  const good = formsWorkspace(page);
+  assert.deepEqual(messages(run(good).errors, 'CHK-FORM-RESET'), []);
+  const plan = JSON.stringify(acceptancePlan(buildAppModel({ root: good, appDir: appDir(good) })));
+  assert.match(plan, /\{"toast":"Guardado"\},\{"emptyField":"Nombre","scope":"page"\}/);
+
+  const check = (change, level) => {
+    const bad = structuredClone(page);
+    change(bad.sections[0]);
+    return messages(run(formsWorkspace(bad))[level], 'CHK-FORM-RESET').join('\n');
+  };
+  assert.match(check((s) => { s.on.error.reset = true; }, 'errors'), /on\.error\.reset: solo vale en el on\.success/);
+  assert.match(check((s) => { s.on.success.navigate = 'catalog/product-list'; }, 'warnings'), /con navigate o close, reset no se ve/);
+});

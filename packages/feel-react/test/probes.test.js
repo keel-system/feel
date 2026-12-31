@@ -50,6 +50,8 @@ const EXPECTED = {
 const read = (project, file) => fs.readFileSync(path.join(project, file), 'utf8');
 const EMITTED = {
   'forms-edge': (project) => {
+    // D24: con on.success.reset y sin aviso, la aceptación comprueba que el envío llegó y que el campo queda vacío.
+    assert.match(read(project, 'accept/people/directory.accept.gen.ts'), /newsletter[\s\S]+toHaveValue\(''\)/);
     // F12: la aceptación escribe en un input de color un hex, no un texto.
     assert.ok(read(project, 'accept/people/sign-up.accept.gen.ts').includes('field(page, "Color favorito").fill("#336699")'));
     // F20: un éxito sin nada a la vista (on.success: {}) se comprueba en el servidor, no con un aviso que nadie emite.
@@ -112,6 +114,8 @@ const EMITTED = {
     const tickets = read(project, 'accept/desk/tickets.accept.gen.ts');
     // F63: la primera fila es la del orden por defecto (-priority), no la del ejemplo.
     assert.match(tickets, /toBe\("\/desk\/tickets\/t-3"\)/);
+    // D24: on.success.reset vacía la nota enviada y la aceptación lo comprueba.
+    assert.match(read(project, 'src/modules/desk/pages/ticket/use-ticket.gen.ts'), /form\.reset\(\);\n\s+(?:useToastStore|toast)[\s\S]{0,120}form\.reset\(form\.getValues\(\)\);/);
     // F32 y F33: la tarjeta entera abre el modal por su dirección, y los textos que el diseño no dibuja van solo para el lector.
     const activity = read(project, 'src/modules/desk/pages/activity/use-activity.gen.ts');
     assert.match(activity, /rowLink: \(row: .+\) => \(\{ to: '[^']*agents\/\$agentId'/);

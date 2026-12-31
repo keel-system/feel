@@ -1309,6 +1309,12 @@ export function acceptancePlan(model) {
       const listed = collectionSections.find((s) => model.operations.get(s.operation)?.path === op.path && op.method === 'POST');
       const shown = listed ? rowLabel(listed, filled.values) : null;
       const success = outcomeSteps(model, section.on?.success, { scope, values, created: shown });
+      // on.success.reset (D24): un campo que se escribió y empezaba vacío vuelve a estarlo.
+      const { reset, navigate, close } = section.on?.success ?? {};
+      if (reset && !navigate && !close && !section.steps?.length) {
+        const emptied = filled.steps.find((s) => s.fill && s.kind === 'text' && !s.within && formFields(section.fields).some((f) => (f.label ?? f.name) === s.fill && !filledAt(initial, f)));
+        if (emptied) success.push(...(success.length ? [] : unseenOutcome(op)), { emptyField: emptied.fill, scope });
+      }
       // El login (auth.signIn): entra con el usuario que pide su destino y, si llegó desde una página protegida,
       // vuelve a ella (?redirect); unas credenciales malas son un 401.
       const signsIn = Boolean(model.auth?.signIn) && section.operation === model.auth.signIn;

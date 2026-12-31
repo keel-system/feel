@@ -68,6 +68,7 @@ sections:
             on:
               success:
                 toast: Nota guardada
+                reset: true
               error:
                 alert: No se pudo guardar
 params:

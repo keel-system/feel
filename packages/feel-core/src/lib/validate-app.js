@@ -1173,6 +1173,18 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
           add('pending', 'OBL-FORM-OUTCOME', file, `${where}: declara on.success y on.error (qué ve el usuario)`);
         }
       }
+      // CHK-FORM-RESET (D24): solo se vacía un formulario que se envía y sigue en la página.
+      const resets = [
+        ...(section.on?.success?.reset && !(section.type === 'form' && section.operation) ? [`${where}.on.success`] : []),
+        ...(section.on?.error?.reset ? [`${where}.on.error`] : []),
+        ...sectionActions(section).flatMap(({ action, list }) => ['success', 'error'].filter((key) => action.on?.[key]?.reset).map((key) => `${where}.${list}.${action.id ?? action.label}.on.${key}`))
+      ];
+      for (const at of resets) add('errors', 'CHK-FORM-RESET', file, `${at}.reset: solo vale en el on.success de un formulario con operación`);
+      if (section.on?.success?.reset) {
+        if (section.on.success.navigate || section.on.success.close) add('warnings', 'CHK-FORM-RESET', file, `${where}.on.success: con navigate o close, reset no se ve`);
+        if (section.steps?.length) add('warnings', 'CHK-FORM-RESET', file, `${where}.on.success.reset: vacía los campos, pero el formulario se queda en su último paso`);
+        if (['0.1', '0.2'].includes(app.feel)) add('warnings', 'CHK-DSL-VERSION', file, `${where}: usa on.success.reset, del DSL 0.3, y la app declara feel ${app.feel}: feel migrate`);
+      }
       // CHK-SELECTION: seleccionar filas sirve a las acciones masivas, y estas necesitan filas seleccionadas.
       const selects = section.selection && section.selection !== 'none';
       if (section.bulkActions?.length && !selects) add('warnings', 'CHK-SELECTION', file, `${where}.bulkActions: la tabla no declara selection: no hay filas que elegir`);

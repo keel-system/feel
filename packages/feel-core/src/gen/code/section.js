@@ -7,7 +7,7 @@
 //   toast, store, track, download, upload  cómo se llama a cada servicio
 //   link(fields)                           el enlace de una acción
 //   match, chosenColumns, selection, optionsQuery, searchQuery, realtime
-//   schema, schemaRoots, outputType, form, watch, trigger, unsaved, sent, resetForm
+//   schema, schemaRoots, outputType, form, watch, trigger, unsaved, sent, resetForm, clearForm
 //   assemble(ctx, state, piezas)           el código final de la función de la sección
 //
 // El código emitido lee siempre las mismas constantes (`params`, `search`, `user`, `values`, `<estado>State`, `navigate`,
@@ -59,7 +59,7 @@ export const catchLines = (lines) => [lines.some((l) => /\breportError\(error\)/
 const sentOnce = (ctx, imports, name, lines) => [`await ${imports.add(ONCE_FILE, 'once')}(${str(`${ctx.page.module ?? 'layout'}/${ctx.page.name}/${name}`)}, async () => {`, ...lines.map((l) => (l ? `  ${l.replaceAll('\n', '\n  ')}` : l)), '});'];
 
 /** Código de un outcome (`on.success` / `on.error`) dentro de una función async. */
-export function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent }) {
+export function outcomeLines(ctx, state, outcome, { textRef, phase, scope, indent, clears = null }) {
   const lines = [];
   if (!outcome) {
     if (phase === 'error' && reportsErrors(ctx.model)) {
@@ -73,6 +73,8 @@ export function outcomeLines(ctx, state, outcome, { textRef, phase, scope, inden
     }
     return lines.map((l) => indent + l);
   }
+  // on.success.reset (D24): el formulario enviado vuelve a sus valores de partida.
+  if (outcome.reset && clears) lines.push(clears);
   if (outcome.reload) {
     state.reload = true;
     state.queryClient = true;
@@ -930,7 +932,7 @@ export function sectionLogic(ctx, entry, imports) {
         const fallback = to ? outcomeLines(ctx, state, { navigate: to, params }, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }) : [];
         submit.push(...(fallback.length ? fallback : ["await navigate({ to: '/' });"]));
       } else {
-        submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '' }));
+        submit.push(...outcomeLines(ctx, state, section.on?.success, { textRef: `${textBase}.on`, phase: 'success', scope, indent: '', clears: D.clearForm }));
       }
       if (unsaved) submit.push(...[D.resetForm, D.sent(false)].filter(Boolean));
       ret.push(`pending: ${D.pending('mutation')}`);

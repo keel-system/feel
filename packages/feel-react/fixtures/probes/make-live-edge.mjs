@@ -154,7 +154,7 @@ page('ticket', (p) => {
         { id: 'team', label: 'Equipo', detail: { operation: 'helpdesk.getSummary', field: 'team', format: 'text' }, sections: [{ id: 'team-note', type: 'content', content: 'Responde en una hora.' }] },
         { id: 'hours', label: 'Horario', sections: [{ id: 'hours-note', type: 'content', content: 'De 9 a 18.' }] },
         // Un formulario dentro de una pestaña: ni cambiar de pestaña ni abrir la guía pierde lo escrito.
-        { id: 'note', label: 'Nota', sections: [{ id: 'note-form', type: 'form', operation: 'helpdesk.createReply', params: { id: 'route.id' }, unsaved: 'confirm', fields: [{ name: 'message', label: 'Nota interna', widget: 'textarea', type: 'text', required: true }], actions: [{ label: 'Guardar nota', kind: 'submit' }], on: { success: { toast: 'Nota guardada' }, error: { alert: 'No se pudo guardar' } } }] }
+        { id: 'note', label: 'Nota', sections: [{ id: 'note-form', type: 'form', operation: 'helpdesk.createReply', params: { id: 'route.id' }, unsaved: 'confirm', fields: [{ name: 'message', label: 'Nota interna', widget: 'textarea', type: 'text', required: true }], actions: [{ label: 'Guardar nota', kind: 'submit' }], on: { success: { toast: 'Nota guardada', reset: true }, error: { alert: 'No se pudo guardar' } } }] }
       ]
     }
   ];

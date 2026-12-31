@@ -83,6 +83,7 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 | D20 — la cabecera se declara | hecho (2026-12-27) | En las acciones de una región de un layout: `menu` (submenú fijo o de una lectura), `kind: search` y `total` (suma de una lista del estado). En React, Angular y Astro, con `CHK-LAYOUT-*` y una aceptación propia por layout (`accept/layouts/`). La sonda `contract-edge` los usa |
 | D21 — lo que se pliega y lo que no se dibuja | hecho (2026-12-28) | `collapse` y `kind: open` hacia una región en un layout; `rowLink: { modal, params }`, `item.titleHidden` y `labelHidden` en una página. En React, Angular y Astro, con `CHK-LAYOUT-COLLAPSE`, `CHK-LAYOUT-NARROW` y `CHK-ITEM-NAME`. Sondas: `live-edge` y `contract-edge` |
 | D22 — lo que se guarda de la opción elegida | hecho (2026-12-30) | `options.set: { campo: campo de la opción }` en un campo de un formulario. En React, Angular, Astro y Expo, con `CHK-OPTIONS-SET` y la aceptación de lo que se añade a una lista. Sonda: `forms-edge` |
+| D24 — vaciar el formulario enviado | hecho (2026-12-30) | `on.success.reset: true` en un formulario con operación (F140). En los cuatro generadores, con `CHK-FORM-RESET` y la aceptación de que vuelve a estar vacío. Sondas: `forms-edge` (se prueba) y `live-edge` (con `unsaved`, solo se genera) |
 | D22 — un dato suelto con formato | hecho (2026-12-29) | `item.meta: [stock, { field: price, format: currency }]`, con los formatos de una columna (F77). En los cuatro generadores, con `CHK-DSL-VERSION`. Sonda: `forms-edge` |
 | D23 — los textos sueltos de una región | hecho (2026-12-29) | `texts` en una región de un layout, como en una sección: el copyright de un pie, el `alt` de una tira de logos. En React, Angular y Astro, con su traducción, `CHK-LAYOUT-TEXTS` y `spec-texts` de `feel:check`. En Expo no se dibujan, como el resto de la región. Sonda: `live-edge` |
 | Ajustes de `tienda` | hecho (2026-12-26) | `pagination.total` en la lógica generada (y en los mocks), la regla `spec-texts` de `feel:check`, y las regiones del layout medidas en el frame de cada página. En una copia de `tienda`: fidelidad 16 de 16 (4 páginas fallaban en falso), el pie de 0,57–0,74 a 0,98–0,99, y añadir una unidad a una línea de 3 deja 4 |
@@ -142,6 +143,12 @@ contar excepciones: el objetivo es pasar de 6 a las que sean del diseño (conten
 - **En Expo se respeta la transición de cada plataforma,** unida al gesto de volver: `fade` y `slide` de la app no la cambian;
   `none` la quita y una página puede pedir `fade` o `none`. `enter` y `shared` de una sección aún no se generan. Sin probar en
   un dispositivo.
+
+### D24
+
+- **Nace de la corrida de `ecomerce`:** «el formulario se vacía» solo cabía en `notes`, y dependía de cada agente.
+- **Es un resultado del envío, no un comportamiento del formulario:** va con `toast` y `alert`, y no se hace si falla.
+- **Vuelve a los valores de partida,** así que un formulario prellenado recupera lo prellenado. Lo enviado deja de contar como pendiente.
 
 ### D23
 

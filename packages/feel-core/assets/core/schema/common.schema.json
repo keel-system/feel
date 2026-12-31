@@ -444,6 +444,10 @@
         "close": {
           "type": "boolean",
           "description": "Cierra el modal que contiene la sección."
+        },
+        "reset": {
+          "type": "boolean",
+          "description": "DSL 0.3, en el on.success de un formulario: vuelve a sus valores de partida (se vacía) y sigue en la página."
         }
       }
     },

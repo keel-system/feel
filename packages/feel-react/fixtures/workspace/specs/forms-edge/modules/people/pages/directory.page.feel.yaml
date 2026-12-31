@@ -108,7 +108,8 @@ sections:
         kind: submit
         style: btn-primary
     on:
-      success: {}
+      success:
+        reset: true
       error:
         alert: No pudimos apuntarte
     operation: people.createNewsletter

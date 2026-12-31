@@ -42,8 +42,8 @@ the types under `node_modules/<package>` or the docs of exactly that version; ne
 ## Rules
 
 - Read errors with `useFormState`, not `form.formState` (the React Compiler memoizes it).
-- `submit` resolves to whether it was sent. When the design asks for something after a successful submit that no outcome
-  covers (the form empties), the view does it with that: `onSubmit={async (values) => { if (await section.submit(values)) section.form.reset(); }}`.
+- `on.success.reset` is generated: `submit` empties the form, so the view does nothing. When only the `notes` ask for it, the view
+  does it with what `submit` resolves to (whether it was sent): `onSubmit={async (values) => { if (await section.submit(values)) section.form.reset(); }}`.
 - The submit button shows `loading` while the mutation is pending; what you send yourself goes through `once()` (`common/lib/once.ts`).
 - An empty input is `undefined`, never `''` (helpers in `src/common/lib/form-schema.ts`).
 - Every field has its label and `aria-invalid="true"` when invalid: the acceptance relies on it.

@@ -245,6 +245,7 @@ export const ANGULAR_LOGIC = {
   // Lo enviado ya no está pendiente: el formulario parte de lo que tiene.
   sent: (value) => (value ? 'form.reset();' : null),
   resetForm: null,
+  clearForm: 'form.clear();',
 
   /** La función de la sección y, si es condicional, la que dice si se ve. */
   assemble(ctx, state, { section, modal, own, summary, schemaBlock, body, ret, actions, rowActions, bulkActions, indent: I }, imports) {

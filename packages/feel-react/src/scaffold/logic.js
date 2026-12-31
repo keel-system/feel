@@ -158,6 +158,7 @@ export const REACT_LOGIC = {
   },
   sent: (value) => `sent.current = ${value};`,
   resetForm: 'form.reset(form.getValues());',
+  clearForm: 'form.reset();',
 
   /** El hook de la sección y, si es condicional, el que dice si se ve. */
   assemble(ctx, state, { section, modal, own, summary, schemaBlock, body, ret, actions, rowActions, bulkActions, indent: I }, imports) {

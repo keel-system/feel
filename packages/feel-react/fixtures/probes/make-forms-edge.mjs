@@ -141,7 +141,7 @@ edit('modules/people/pages/directory.page.feel.yaml', (p) => {
       needs: { service: 'people', description: 'Apuntarse al boletín', input: ['email'], output: ['id'] },
       fields: [{ name: 'email', label: 'Email del boletín', widget: 'input', type: 'email', required: true }],
       actions: [{ label: 'Apuntarme', kind: 'submit', style: 'btn-primary' }],
-      on: { success: {}, error: { alert: 'No pudimos apuntarte' } }
+      on: { success: { reset: true }, error: { alert: 'No pudimos apuntarte' } }
     }
   ];
 });
