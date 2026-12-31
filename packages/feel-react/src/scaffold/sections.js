@@ -135,14 +135,16 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
   const described = message ? \`\${id}-error\` : field.help ? \`\${id}-help\` : undefined;
   // disabled/readOnly as attributes, not through register: the value is still sent.
   const state = { id, invalid, 'aria-describedby': described, disabled: field.disabled, readOnly: field.readOnly };
+  // The asterisk of the label is not read out: the control says it.
+  const required = { 'aria-required': field.required || undefined };
   const group = field.widget === 'radio' || field.widget === 'rating';
   let control: ReactNode;
   switch (field.widget) {
     case 'textarea':
-      control = <Textarea {...state} {...form.register(name)} placeholder={field.placeholder} />;
+      control = <Textarea {...state} {...required} {...form.register(name)} placeholder={field.placeholder} />;
       break;
     case 'select':
-      control = <Select {...state} {...form.register(name)} options={field.options ?? []} placeholder={field.placeholder ?? ''} />;
+      control = <Select {...state} {...required} {...form.register(name)} options={field.options ?? []} placeholder={field.placeholder ?? ''} />;
       break;
     case 'multiselect':
       control = <MultiSelect {...state} {...form.register(name)} options={field.options ?? []} />;
@@ -159,10 +161,10 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
       );
       break;
     case 'checkbox':
-      control = <Checkbox {...state} {...form.register(name)} />;
+      control = <Checkbox {...state} {...required} {...form.register(name)} />;
       break;
     case 'toggle':
-      control = <Toggle {...state} {...form.register(name)} />;
+      control = <Toggle {...state} {...required} {...form.register(name)} />;
       break;
     case 'radio':
       control = <RadioGroup {...form.register(name)} invalid={invalid} options={field.options ?? []} label={field.label} />;
@@ -180,7 +182,7 @@ function FieldControl({ form, field, name, formId }: FieldControlProps) {
       control = <Input {...state} {...form.register(name)} readOnly />;
       break;
     default:
-      control = <Input {...state} {...form.register(name)} type={inputType(field)} placeholder={field.placeholder} />;
+      control = <Input {...state} {...required} {...form.register(name)} type={inputType(field)} placeholder={field.placeholder} />;
   }
   return (
     <FormField id={id} label={field.label} help={field.help} error={message} required={field.required} group={group}>

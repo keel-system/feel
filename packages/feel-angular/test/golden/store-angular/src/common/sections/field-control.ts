@@ -48,10 +48,10 @@ import type { FieldConfig } from './section-types';
         <app-form-field [controlId]="id()" [label]="config.label" [help]="config.help" [error]="error()" [required]="config.required ?? false" [group]="grouped()">
           @switch (config.widget) {
             @case ('textarea') {
-              <textarea appTextarea [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.placeholder]="config.placeholder || null" [formField]="text()"></textarea>
+              <textarea appTextarea [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.placeholder]="config.placeholder || null" [formField]="text()"></textarea>
             }
             @case ('select') {
-              <select appSelect [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [options]="config.options ?? []" [placeholder]="config.placeholder ?? ''" [formField]="text()"></select>
+              <select appSelect [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [options]="config.options ?? []" [placeholder]="config.placeholder ?? ''" [formField]="text()"></select>
             }
             @case ('multiselect') {
               <app-multi-select [controlId]="id()" [hasError]="wrong()" [describedBy]="hint()" [options]="config.options ?? []" [formField]="list()" />
@@ -74,10 +74,10 @@ import type { FieldConfig } from './section-types';
               </div>
             }
             @case ('checkbox') {
-              <input appCheckbox type="checkbox" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="flag()" />
+              <input appCheckbox type="checkbox" [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="flag()" />
             }
             @case ('toggle') {
-              <input appToggle type="checkbox" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="flag()" />
+              <input appToggle type="checkbox" [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [formField]="flag()" />
             }
             @case ('radio') {
               <app-radio-group [controlId]="id()" [hasError]="wrong()" [options]="config.options ?? []" [label]="config.label" [formField]="text()" />
@@ -101,7 +101,7 @@ import type { FieldConfig } from './section-types';
               />
             }
             @default {
-              <input appInput [type]="type()" [id]="id()" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.placeholder]="config.placeholder || null" [formField]="text()" />
+              <input appInput [type]="type()" [id]="id()" [attr.aria-required]="config.required || null" [hasError]="wrong()" [attr.aria-describedby]="hint()" [attr.placeholder]="config.placeholder || null" [formField]="text()" />
             }
           }
         </app-form-field>
