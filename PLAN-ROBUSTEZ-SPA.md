@@ -155,6 +155,13 @@ pliega en móvil y el primer color se ve marcado.
 | F166 | Restos de F155: la flecha de «Volver» no se compara, y con el formulario demasiado alto la puerta no une las dos secciones y culpa al sitio | ídem | iconos e imágenes se buscan en las dos; si un texto del nodo está en la otra, se miden siempre juntas |
 | F167 | Las opciones de un desplegable cerrado cuentan como textos a la vista | ídem | solo cuenta la elegida |
 | F168 | «No se envía sin X» se prueba con todo vacío: con el envío desactivado, no dice nada de X | ídem | rellena lo demás antes, salvo si otro campo depende de X |
+| F169 | La puerta exige que la fuente esté cargada, no que cada texto use la suya: un texto en Open Sans donde el frame pide Roboto pasa en verde | [segunda de `ecomerce` en React](docs/corridas/2026-12-31-ecomerce-react.md), navegador | `typography` compara la familia de cada texto. Señala el banner de Zara y, en la de Angular, «See Collection» |
+| F170 | Restos de F162: la pasada oscura no espera a las imágenes `lazy`, ni juzga un adorno colocado encima o de tinta traslúcida | ídem | las carga antes; un adorno sin otra imagen debajo tiene la sección detrás. Señala las flores del hero en las tres apps |
+| F171 | El texto de ejemplo de un campo vacío no se mide | ídem | se mide como un texto más: fuente, tamaño, color y sitio. Señala «Email Address…» en las tres apps |
+| F172 | Un párrafo que acaba donde empieza la columna de al lado pasa: no se pisan | ídem, a 1280 px | `overflow` pide hueco entre un párrafo y el texto de al lado |
+| F173 | Un botón deshabilitado de la librería deja su letra al 20 %: contraste 1,4, casi ilegible, y la regla (F109) pide la mitad | ídem | **Abierto:** cambia `@feel-system/ui`; lo decide el usuario |
+| F174 | Con espacio entre párrafos, Figma da un interlineado menor que el dibujado: la puerta cuenta mal las líneas y no mide ese texto | ídem | **Abierto** |
+| F175 | Un adorno cruza un botón en estrecho; el icono de un botón deshabilitado sigue a plena tinta en oscuro; el color de fondo de una región no se compara | ídem | el revisor abre también las capturas a 1280 px y en oscuro, y dice cuáles abrió. **Abierto** en la puerta |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.
