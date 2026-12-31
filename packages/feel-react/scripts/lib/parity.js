@@ -19,8 +19,9 @@ import { fileURLToPath } from 'node:url';
 import { feelReact, fixtureWorkspace } from '../../test/helpers.js';
 import { runShards } from './shards.js';
 
-/** El caso que no existe en una app que espera a los datos para servir la página (acceptance.js, `web: 'client'`). */
+/** Los casos que no existen en una app servida página a página (acceptance.js, `web: 'client'`): el de la carga y el de las pestañas con ruta. */
 export const CLIENT_CASE = 'mientras el servidor tarda dice que está cargando';
+export const isClientCase = (title) => title.endsWith(CLIENT_CASE) || /(^| › )las flechas recorren las pestañas de «[^»]+»$/.test(title);
 
 /** Los casos escritos de la aceptación de un proyecto: `archivo › título`. */
 function casesIn(project) {
@@ -34,17 +35,20 @@ function casesIn(project) {
 
 /**
  * En qué difiere la aceptación de las dos apps, o null. Las dos tienen los mismos casos y dan lo mismo; a una servida página a página
- * (`served`) le falta CLIENT_CASE, y solo ese, que se descuenta también del resultado de React.
+ * (`served`) le pueden faltar los de isClientCase, y solo esos, que se descuentan también del resultado de React.
  */
 export function acceptanceGap({ cases, results, served }) {
   const [react, other] = [new Set(cases.react), new Set(cases.other)];
-  const skipped = served ? cases.react.filter((c) => c.endsWith(` › ${CLIENT_CASE}`) && !other.has(c)) : [];
+  const skipped = served ? cases.react.filter((c) => isClientCase(c) && !other.has(c)) : [];
   const uneven = [...cases.react.filter((c) => !other.has(c) && !skipped.includes(c)), ...cases.other.filter((c) => !react.has(c))];
   if (uneven.length) return `casos que solo están en una: ${uneven.join(' · ')}`;
-  const failedSkipped = skipped.length ? results.react.failed.filter((title) => title.endsWith(CLIENT_CASE)).length : 0;
+  // Los fallidos vienen con el título del grupo delante: cuenta el nombre del caso.
+  const names = new Set(skipped.map((c) => c.slice(c.indexOf(' › ') + 3)));
+  const without = results.react.failed.filter((title) => ![...names].some((name) => title.endsWith(name)));
+  const failedSkipped = results.react.failed.length - without.length;
   const expected = {
     passed: results.react.passed - (skipped.length - failedSkipped),
-    failed: skipped.length ? results.react.failed.filter((title) => !title.endsWith(CLIENT_CASE)) : results.react.failed
+    failed: without
   };
   return JSON.stringify(expected) === JSON.stringify(results.other) ? null : `la aceptación no da lo mismo: ${JSON.stringify({ ...results, skipped: skipped.length })}`;
 }

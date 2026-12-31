@@ -135,6 +135,7 @@ pliega en móvil y el primer color se ve marcado.
 | F146 | Nadie mide las flechas de un carrusel sin nada que mover ni las del teclado en unas pestañas hechas a mano | ídem, navegador | la puerta pulsa las flechas (`idleArrows`) y recorre las pestañas con el teclado (`stuckTabs`, métrica `keyboard`). Las tres medidas, sin falsas alarmas en dos apps de `offering` y dos de `tienda` |
 | F147 | El orquestador espera a los constructores con `sleep` fijos: unos 7 minutos perdidos | ídem | `Waiting` en las instrucciones de React, Angular, Astro y Expo: cierra el turno y el aviso lo despierta. Eran seis `sleep`, 1.850 s; las otras diez corridas locales casi no los usan. Falta medirlo en una corrida |
 | F148 | Las pestañas que siembra React (y Astro) se quedan en la segunda al recorrerlas con las flechas: el foco no se mueve | al preparar F146 | el foco va con la elección, y la aceptación recorre las pestañas con el teclado. Angular ya lo hacía bien |
+| F149 | En Astro, una pestaña con dirección propia abre otro documento: la flecha cambia de pestaña, pero el foco se pierde y hay que volver a él con el tabulador | red de paridad de `store` | **abierto**: es de servir página a página; las pestañas sin ruta van bien |
 
 **Avisos nuevos de `feel validate`:** `CHK-PATH-PARAM` (una ruta pide un parámetro que nadie da) y `CHK-DATA-SOURCE` (una sección de datos sin
 lectura). Antes pasaban `--ready` en silencio y le llegaban al agente como `TODO(feel)`.

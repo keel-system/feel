@@ -27,6 +27,9 @@ test('acceptanceGap: a una app servida solo le puede faltar el caso de la carga;
   assert.match(acceptanceGap({ cases, results: { react: run(3), other: run(2) } }), /solo están en una: a\.ts › mientras/, 'en una SPA no falta');
   assert.match(acceptanceGap({ cases: { react: all, other: [all[0]] }, results: { react: run(3), other: run(1) }, served: true }), /solo están en una: b\.ts › guarda/);
   assert.match(acceptanceGap({ cases, results: { react: run(3), other: run(1, 'guarda') }, served: true }), /no da lo mismo/);
+  const tabs = [...all, 'c.ts › las flechas recorren las pestañas de «ficha»'];
+  assert.equal(acceptanceGap({ cases: { react: tabs, other: cases.other }, results: { react: run(4), other: run(2) }, served: true }), null, 'pestañas con ruta');
+  assert.match(acceptanceGap({ cases: { react: tabs, other: all }, results: { react: run(4), other: run(3) } }), /solo están en una: c\.ts/);
   assert.equal(acceptanceGap({ cases: { react: all, other: all }, results: { react: run(3), other: run(3) } }), null);
 });
 
