@@ -1175,3 +1175,15 @@ test('F134: el primer texto de una columna se mide dentro de su sección', () =>
   assert.match(runner, /above === undefined && frame\.h && wraps\(i\)/);
   assert.match(runner, /w: anchor\.box\.w, h: anchor\.box\.h \}/);
 });
+
+test('F169–F172: la fuente de cada texto, el ejemplo de un campo vacío, el modo oscuro con sus imágenes y dos columnas pegadas', () => {
+  const runner = fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8');
+  // La familia solo se pide si la app la tiene: la que falta ya es un hallazgo `font`.
+  assert.match(runner, /family && faces\.has\(bare\(family\)\) && bare\(first\) !== bare\(family\)/);
+  assert.match(runner, /family: text\.family \?\? null/);
+  assert.match(runner, /getComputedStyle\(field, '::placeholder'\)/);
+  const dark = runner.slice(runner.indexOf('const seen = async (colorScheme'), runner.indexOf("'overflow-dark.png'"));
+  assert.match(dark, /await settle\(page\);/);
+  assert.match(runner, /behind\(img, alone\(img, r\)\)/);
+  assert.match(runner, /starts where it ends/);
+});

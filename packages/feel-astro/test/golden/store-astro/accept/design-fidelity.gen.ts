@@ -13,10 +13,10 @@
 //               images as the node has image fills; each photo or big drawing of the frame in its place, with its size, and the
 //               same photo cut, turned and scaled the same
 //   similarity  structural similarity of both crops, downscaled and in grays, plus their mean color
-//   typography  each text of the frame found on the screen keeps its size, weight and color, in a section with a node or not;
+//   typography  each text of the frame found on the screen keeps its font, size, weight and color, in a section with a node or not;
 //               with a font declared as replaced (a `font` exception), its width instead of its size
 //   overflow    at narrower widths (`fidelity.widths`), no horizontal scroll, no anchor out of the window, nothing
-//               drawn out of its own region, section, cell or control, no text over another text or stuck to the edge
+//               drawn out of its own region, section, cell or control, no text over another text, stuck to the next column or to the edge
 //               of its button, no action of a table out of view; also with each menu of the layout and each modal open, and
 //               an opened field has room to type in; a section out of the flow covers no other one than in the widest window
 //   font        the families of the frame are loaded by the app (an @font-face with its own files, not another family's),
@@ -362,6 +362,19 @@ async function collisions(page: Page, within: string | null = null): Promise<{ a
         if (pairs.size <= 5) found.push({ anchor: nameOf(b.node), expected: 'no text over another', actual: `${key} are drawn over each other` });
       }
     });
+    // A paragraph that ends where the next column starts reads as one line with it.
+    const blockOf = (node: Element | null): Element | null => (node && /^(inline|contents)$/.test(getComputedStyle(node).display) ? blockOf(node.parentElement) : node);
+    const paragraphs = texts.filter(({ node }) => texts.filter((one) => one.node === node).length > 1);
+    const stuck = new Set<Element>();
+    for (const a of paragraphs) {
+      const next = texts.find((b) => {
+        const gap = Math.max(a.rect.left, b.rect.left) - Math.min(a.rect.right, b.rect.right);
+        return gap > -TOLERANCE && gap < 5 && Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top) > TOLERANCE && blockOf(a.node) !== blockOf(b.node);
+      });
+      if (!next || stuck.has(a.node)) continue;
+      stuck.add(a.node);
+      found.push({ anchor: nameOf(a.node), expected: `room between the paragraph ${read(a.node)} and the text beside it (a gap between the columns)`, actual: `${read(next.node)} starts where it ends` });
+    }
     return found;
   }, within);
 }
@@ -939,12 +952,12 @@ async function vanished(page: Page): Promise<{ key: string; anchor: string; name
       brush.fillRect(0, 0, 1, 1);
       return Array.from(brush.getImageData(0, 0, 1, 1).data).slice(0, 3);
     };
-    // null: over a photo or a gradient, or out of what holds it. It is not known what is behind.
-    const behind = (from: Element | null): number[] | null => {
+    // null: over a photo or a gradient, or out of what holds it (unless `loose`). It is not known what is behind.
+    const behind = (from: Element | null, loose = false): number[] | null => {
       if (!from) return over('Canvas', [255, 255, 255]);
       const cs = getComputedStyle(from);
-      if (/gradient|url/.test(cs.backgroundImage.replace(/url\("data:[^"]*"\)/g, '')) || (cs.position === 'absolute' || cs.position === 'fixed')) return null;
-      const under = behind(from.parentElement);
+      if (/gradient|url/.test(cs.backgroundImage.replace(/url\("data:[^"]*"\)/g, '')) || (!loose && (cs.position === 'absolute' || cs.position === 'fixed'))) return null;
+      const under = behind(from.parentElement, loose);
       return under && over(cs.backgroundColor, under);
     };
     const light = (color: number[]) => color.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i]! * (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), 0);
@@ -959,20 +972,28 @@ async function vanished(page: Page): Promise<{ key: string; anchor: string; name
       const back = behind(holder);
       if (back && contrast(over(getComputedStyle(holder).color, back), back) < 1.6) out.push({ key: `${anchorOf(holder)}>${text}`, anchor: anchorOf(holder), name: `«${text.slice(0, 40)}»` });
     }
+    // An ornament placed over its section (absolute) with no picture under it has the section behind.
+    const pictures = Array.from(document.querySelectorAll('*')).filter((node) => node.matches('img, video, canvas') || /url\((?!"data:)/.test(getComputedStyle(node).backgroundImage)).map((node) => ({ node, r: node.getBoundingClientRect() }));
+    const alone = (img: Element, r: DOMRect) => pictures.every(({ node, r: o }) => node === img || Math.min(r.right, o.right) - Math.max(r.left, o.left) <= 1 || Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) <= 1);
     for (const img of Array.from(document.images)) {
       const r = img.getBoundingClientRect();
-      const back = img.complete && img.naturalWidth && r.width >= 12 && img.checkVisibility() && getComputedStyle(img).filter === 'none' ? behind(img) : null;
+      const back = img.complete && img.naturalWidth && r.width >= 12 && img.checkVisibility() && getComputedStyle(img).filter === 'none' ? behind(img, alone(img, r)) : null;
       if (!back) continue;
       const [w, h] = [Math.min(160, Math.ceil(r.width)), Math.min(80, Math.ceil(r.height))];
       const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })!;
       try {
         canvas.drawImage(img, 0, 0, w, h);
         const { data } = canvas.getImageData(0, 0, w, h);
-        let [ink, lost] = [0, 0];
+        let [ink, lost, most] = [0, 0, 0];
+        for (let i = 3; i < data.length; i += 4) most = Math.max(most, data[i]!);
+        // An ornament in translucent ink is faint already: it is lost when nothing of it is left.
+        const [solid, least] = most >= 200 ? [200, 1.35] : [most * 0.6, 1.12];
+        if (most < 16) continue;
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3]! < 200) continue;
+          const alpha = data[i + 3]! / 255;
+          if (data[i + 3]! < solid) continue;
           ink += 1;
-          if (contrast([data[i]!, data[i + 1]!, data[i + 2]!], back) < 1.35) lost += 1;
+          if (contrast([0, 1, 2].map((c) => (most >= 200 ? data[i + c]! : data[i + c]! * alpha + back[c]! * (1 - alpha))), back) < least) lost += 1;
         }
         // With its own background, it is seen on any.
         if (ink < 12 || ink > w * h * 0.9 || lost / ink < 0.25) continue;
@@ -1140,7 +1161,7 @@ async function unmarked(page: Page, scope = 'body'): Promise<{ anchor: string; t
 }
 
 /** `disabled`: its control is disabled, and shows its own color and not the one of the frame. */
-interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean; width: number; lines: number; pitch: number; id: number; at: Spot | null; parts?: Styled[] }
+interface Styled { size: number; weight: number; lineHeight: number | null; color: string; disabled: boolean; width: number; lines: number; pitch: number; id: number; at: Spot | null; parts?: Styled[]; otherFamily?: string }
 /** Where the letters of an element are on the page. */
 interface Spot { l: number; r: number; t: number; b: number }
 interface Measured { box: Box | null; images: number; broken: number; styles: (Styled | null)[]; reads: string; spots: (Spot & { id: number })[]; rules: Line[] }
@@ -1264,11 +1285,36 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         const pitch = lines > 1 ? (rows.at(-1)! - rows[0]) / (lines - 1) : 0;
         return { size, weight: Number(cs.fontWeight), lineHeight: Number.isFinite(lh) ? lh : null, color: hexOf(cs.color, opacity), disabled: node.closest(':disabled, [aria-disabled="true"]') !== null, width, lines, pitch, id: every.indexOf(node), at: spotOf(node) };
       };
+      const bare = (name: string) => name.replace(/["']/g, '').trim().toLowerCase();
+      const faces = new Set(Array.from(document.fonts).map((face) => bare(face.family)));
+      // Drawn in another family than the frame's, which the app has (one it does not have is a `font` finding).
+      const familyOff = (node: HTMLElement, family: string | null) => {
+        const [first = ''] = getComputedStyle(node).fontFamily.split(',');
+        return family && faces.has(bare(family)) && bare(first) !== bare(family) ? { otherFamily: first.replace(/["']/g, '').trim() } : {};
+      };
+      // The hint of an empty field is not text of the page: its own style, where the field starts to write.
+      const fields = Array.from(el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[placeholder], textarea[placeholder]')).filter((field) => !field.value && field.checkVisibility());
+      const hintOf = (field: HTMLInputElement | HTMLTextAreaElement): Styled => {
+        const [own, cs] = [getComputedStyle(field), getComputedStyle(field, '::placeholder')];
+        const base = styleOf(field);
+        const pen = document.createElement('canvas').getContext('2d')!;
+        pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const width = pen.measureText(field.placeholder).width;
+        const r = field.getBoundingClientRect();
+        const [start, end] = [r.left + parseFloat(own.borderLeftWidth) + parseFloat(own.paddingLeft), r.right - parseFloat(own.borderRightWidth) - parseFloat(own.paddingRight)];
+        const l = (own.textAlign === 'center' ? (start + end - width) / 2 : /right|end/.test(own.textAlign) ? end - width : start) + window.scrollX;
+        const [t, b] = [r.top + parseFloat(own.borderTopWidth) + parseFloat(own.paddingTop) + window.scrollY, r.bottom - parseFloat(own.borderBottomWidth) - parseFloat(own.paddingBottom) + window.scrollY];
+        let opacity = Number(cs.opacity) || 1;
+        for (let up: Element | null = field; up; up = up.parentElement) opacity *= Number(getComputedStyle(up).opacity) || 1;
+        return { ...base, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight), color: hexOf(cs.color, opacity), width, lines: 1, pitch: 0, at: { l, r: l + width, t, b } };
+      };
       // Each text of the node: the element that shows it as it reads (case included), else ignoring case; among
       // several (a column title «ABOUT US» and a link «About Us»), the nearest to where the frame puts it.
       const styles = wanted.map((want): Styled | null => {
         const exact = shown.filter((s) => s.text === collapse(want.text));
         const candidates = exact.length ? exact : shown.filter((s) => normalize(s.text) === normalize(want.text));
+        const hint = candidates.length ? undefined : fields.find((field) => normalize(field.placeholder) === normalize(want.text));
+        if (hint) return { ...hintOf(hint), ...familyOff(hint, want.family) };
         if (!candidates.length) {
           // Drawn in several elements (a breadcrumb, a bold word): the smallest one that reads the whole text, and its parts.
           const whole = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))].filter((node) => normalize(node.innerText ?? '') === normalize(want.text)).at(-1);
@@ -1277,7 +1323,8 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
         }
         const distance = (s: (typeof shown)[number]) =>
           want.x === null || want.y === null ? 0 : Math.hypot(s.rect.left - x - want.x, s.rect.top - y - want.y);
-        return styleOf(candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best)).node);
+        const { node } = candidates.reduce((best, s) => (distance(s) < distance(best) ? s : best));
+        return { ...styleOf(node), ...familyOff(node, want.family) };
       });
       const reads = (el as HTMLElement).innerText ?? '';
       unseen.forEach((node, i) => node.style.setProperty('display', ...displays[i]));
@@ -1307,7 +1354,7 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       if (!box) return { box: null, images: 0, broken: 0, styles, reads, spots, rules };
       return { box, images: images.length + backgrounds.length, broken: images.filter((image) => image.complete && image.naturalWidth === 0).length, styles, reads, spots, rules };
     },
-    { sel: selector, wanted: texts.map((text) => ({ text: text.text, x: text.box?.x ?? null, y: text.box?.y ?? null })) }
+    { sel: selector, wanted: texts.map((text) => ({ text: text.text, family: text.family ?? null, x: text.box?.x ?? null, y: text.box?.y ?? null })) }
   );
 }
 
@@ -1399,10 +1446,10 @@ function typography(anchor: string, texts: Text[], styles: (Styled | null)[], fi
     }
     // A text in several styles: the element that holds it shows one of them (the rest are its inline children).
     if (text.runs?.some((run) => differences(run, s, replaced).length === 0)) return;
-    const wrong = [...differences(text, s, replaced), ...(replaced ? widthOff(text, s) : [])];
+    const wrong = [...(s.otherFamily && !replaced && !text.runs && /[\p{L}\p{N}]{2}/u.test(text.text) ? [`font ${text.family} → ${s.otherFamily}`] : []), ...differences(text, s, replaced), ...(replaced ? widthOff(text, s) : [])];
     if (wrong.length) off.push(`«${text.text.slice(0, 40)}» ${wrong.join(', ')}`);
   });
-  if (off.length) findings.push({ anchor, metric: 'typography', expected: 'the size, weight and color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
+  if (off.length) findings.push({ anchor, metric: 'typography', expected: 'the font, size, weight and color of the frame', actual: `${off.slice(0, 5).join(' · ')}${off.length > 5 ? ` · and ${off.length - 5} more` : ''}` });
   return { compared: styles.filter(Boolean).length, off: off.length, ...(unmatched.length ? { unmatched } : {}) };
 }
 
@@ -2455,6 +2502,8 @@ test.describe('design-fidelity', () => {
             await page.emulateMedia({ colorScheme });
             await page.goto(entry.url);
             await ready(page);
+            // Its images too: a lazy one that has not loaded has nothing to lose, and leaves a hole in the capture.
+            await settle(page);
             await still(page);
             return vanished(page);
           };
