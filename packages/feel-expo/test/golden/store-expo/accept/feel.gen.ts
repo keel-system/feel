@@ -119,6 +119,11 @@ export async function chooseFirst(select: Locator) {
   if (first !== undefined) await select.selectOption(first);
 }
 
+/** Whether a button cannot be pressed now. */
+export async function isOff(button: Locator) {
+  return (await button.isDisabled()) || (await button.getAttribute('aria-disabled')) === 'true';
+}
+
 /** Picks an option of a filter, however it is drawn (a select, boxes, a menu) and applied (on the spot or with its button). */
 export async function pickFilter(page: Page, label: string, option: string, key: string, apply: string, scope: Page | Locator = page) {
   const native = scope.getByRole('combobox', { name: named(label) }).or(scope.getByRole('listbox', { name: named(label) })).and(page.locator('select')).filter({ visible: true });

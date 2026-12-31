@@ -165,6 +165,9 @@ export function fidelityAnchors(model, page, urlOf = (reference) => reference?.f
   for (const anchor of anchors.filter((a) => a.kind === 'section')) {
     const section = page.spec.sections.find((s) => s.id === anchor.id);
     Object.assign(anchor, heldSections(model, page.spec.sections, section, urlOf(section.reference), urlOf));
+    // Una hermana sin nodo puede estar dibujada dentro del de esta (F155): en la app se sabe por sus textos.
+    const bare = page.spec.sections.filter((other) => other !== section && !nodeOf(model, urlOf(other.reference))).map((other) => other.id);
+    if (bare.length) anchor.bare = bare;
     // Un hero dibujado desde el borde de la página lleva la cabecera dentro (F143): se compara con los dos juntos.
     const regions = anchors.filter((a) => a.kind === 'region' && a.box.w * a.box.h < anchor.box.w * anchor.box.h && holds(anchor.box, a.box) && holds(anchor.box, { x: a.box.x + a.box.w, y: a.box.y + a.box.h, w: 0, h: 0 }));
     if (regions.length) anchor.holdsRegions = regions.map((a) => a.id);

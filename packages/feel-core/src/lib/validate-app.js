@@ -1597,6 +1597,10 @@ export function validateApp(model, { root, wip = false, ready = false } = {}) {
     const translations = model.translations ?? [];
     if (!i18n) {
       for (const t of translations) add('warnings', 'CHK-I18N', t.file, 'la app no declara i18n: nadie usa esta traducción');
+      // Los textos que pone la herramienta («Required», «Close») salen en inglés: si los del diseño no lo están, se mezclan (F158).
+      const leaves = (node) => (node && typeof node === 'object' ? Object.values(node).flatMap(leaves) : [node]);
+      const foreign = leaves(appTexts(model)).filter((text) => /[áéíóúñ¿¡ãõçàèêôûäöüß]/i.test(String(text)));
+      if (foreign.length > 1) add('warnings', 'CHK-I18N-DEFAULT', file, `la app no declara su idioma y sus textos no están en inglés («${String(foreign[0]).slice(0, 40)}»): los que pone la herramienta («Required», «Close») saldrán en inglés. Declara i18n.default (es, pt-BR…)`);
       return;
     }
     const locales = i18n.locales ?? [i18n.default];

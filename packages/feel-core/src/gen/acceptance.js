@@ -1378,10 +1378,10 @@ export function acceptancePlan(model) {
         add(stepOf ? `«${section.id}» no pasa de «${section.steps[0].title}» sin «${label}»` : `«${section.id}» no se envía sin «${label}»`, [
           ...prefix,
           ...(filledAt(initial, required) ? [{ clear: label, scope }] : []),
-          stepOf ? { nextStep: true, scope } : { press: submit.label, scope },
-          { invalid: label, scope },
+          // Un envío que se desactiva mientras falta algo también lo impide (F156): entonces no hay nada que pulsar.
+          ...(stepOf ? [{ nextStep: true, scope }, { invalid: label, scope }] : [{ press: submit.label, scope, ifEnabled: true }, { invalid: label, scope, ifSent: true }]),
           // El foco va al primer error, si es este.
-          ...(TEXT_WIDGETS.has(required.widget ?? 'input') && !formFields(section.fields).slice(0, formFields(section.fields).indexOf(required)).some((f) => rulesFor(section)(f.name).required) ? [{ focusedField: label, scope, web: true }] : [])
+          ...(TEXT_WIDGETS.has(required.widget ?? 'input') && !formFields(section.fields).slice(0, formFields(section.fields).indexOf(required)).some((f) => rulesFor(section)(f.name).required) ? [{ focusedField: label, scope, web: true, ...(stepOf ? {} : { ifSent: true }) }] : [])
         ]);
       }
 
@@ -1750,6 +1750,7 @@ function stepCode(step, dialect = null, served = null) {
     await expect(page.getByRole('tab', { name: ${q(step.selectTab)}, exact: true })).toHaveAttribute('aria-selected', 'true');`;
   }
   if (step.action) return `await expect(action(${scopeOf(step)}, ${q(step.action)})).toBeVisible();`;
+  if (step.press && step.ifEnabled) return `const sends = !(await isOff(action(${scopeOf(step)}, ${q(step.press)})));\n    if (sends) await action(${scopeOf(step)}, ${q(step.press)}).click();`;
   if (step.press) {
     const button = `${step.badged ? 'badged' : 'action'}(${scopeOf(step)}, ${q(step.press)})`;
     return step.key ? `await ${button}.press('Enter');` : `await ${button}.${step.twice ? 'dblclick' : 'click'}();`;
@@ -1769,7 +1770,7 @@ function stepCode(step, dialect = null, served = null) {
   if (step.enterIn) return `await field(${scopeOf(step)}, ${q(step.enterIn)}).press('Enter');`;
   if (step.focusInside) return "await expect(dialog(page).locator(':focus')).toHaveCount(1);";
   if (step.focusedAction) return `await expect(action(page, ${q(step.focusedAction)})).toBeFocused();`;
-  if (step.focusedField) return `await expect(field(${scopeOf(step)}, ${q(step.focusedField)})).toBeFocused();`;
+  if (step.focusedField) return `${step.ifSent ? 'if (sends) ' : ''}await expect(field(${scopeOf(step)}, ${q(step.focusedField)})).toBeFocused();`;
   if (step.badge) return `await expect(badged(${scopeOf(step)}, ${q(step.badge)}, ${step.count})).toBeVisible();`;
   if (step.fill) {
     const field = `field(${scopeOf(step)}, ${q(step.fill)})`;
@@ -1867,6 +1868,7 @@ function stepCode(step, dialect = null, served = null) {
   if (step.enabledField) return `await expect(field(${scopeOf(step)}, ${q(step.enabledField)})).toBeEnabled();`;
   if (step.kept) return `await expect(field(${scopeOf(step)}, ${q(step.kept)})).toHaveValue(${q(step.value)});`;
   if (step.emptyField) return `await expect(field(${scopeOf(step)}, ${q(step.emptyField)})).toHaveValue('');`;
+  if (step.invalid && step.ifSent) return `if (sends) await expect(field(${scopeOf(step)}, ${q(step.invalid)})).toHaveAttribute('aria-invalid', 'true');`;
   if (step.invalid) return `await expect(field(${scopeOf(step)}, ${q(step.invalid)})).toHaveAttribute('aria-invalid', 'true');`;
   if ('confirm' in step) {
     const asked = step.dialogTitle ? `page.getByRole('dialog', { name: ${q(step.dialogTitle)} })` : 'dialog(page)';
@@ -1940,7 +1942,7 @@ function pageTest(plan, header, dialect = null, structure = [], served = null) {
   // Solo lo que se usa: el lint del proyecto no admite imports muertos. El dialecto suma lo que exporta su adaptador.
   const used = (names) => names.filter((name) => new RegExp(`\\b${name}[.(]`).test(cases));
   const adapter = used(['chooseLocale', 'labels', 'ready', 'signIn', ...(dialect?.adapter ?? [])]).sort();
-  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'offers', 'pageAsPlanned', 'pickFilter', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
+  const helpers = ['mocks', ...used(['action', 'badged', 'chooseFirst', 'chooseNext', 'dialog', 'features', 'field', 'group', 'isOff', 'offers', 'pageAsPlanned', 'pickFilter', 'pickOption', 'recordTracking', 'sectionsAsPlanned', 'toast', 'tracked'])].sort();
   return `${header}// Acceptance of page "${plan.page}", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 ${adapter.length ? `import { ${adapter.join(', ')} } from '../adapter';\n` : ''}import { ${helpers.join(', ')} } from '../feel.gen';
@@ -2104,6 +2106,11 @@ export async function chooseFirst(select: Locator) {
   if (await isRadioGroup(select)) return tick(select.getByRole('radio').first());
   const [first] = await realOptions(select, 1);
   if (first !== undefined) await select.selectOption(first);
+}
+
+/** Whether a button cannot be pressed now. */
+export async function isOff(button: Locator) {
+  return (await button.isDisabled()) || (await button.getAttribute('aria-disabled')) === 'true';
 }
 
 /** Picks an option of a filter, however it is drawn (a select, boxes, a menu) and applied (on the spot or with its button). */

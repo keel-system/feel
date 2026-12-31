@@ -2,7 +2,7 @@
 // Acceptance of page "catalog/product-list", derived from its spec: the views must satisfy it as they are.
 import { expect, test } from '@playwright/test';
 import { labels, ready } from '../adapter';
-import { action, badged, dialog, field, mocks, pageAsPlanned, pickOption, recordTracking, sectionsAsPlanned, toast, tracked } from '../feel.gen';
+import { action, badged, dialog, field, isOff, mocks, pageAsPlanned, pickOption, recordTracking, sectionsAsPlanned, toast, tracked } from '../feel.gen';
 
 test.describe("catalog/product-list", () => {
   test.beforeEach(async () => {
@@ -268,9 +268,10 @@ test.describe("catalog/product-list", () => {
     await ready(page);
     await action(page, "Alta rápida").click();
     await expect(page.getByRole('dialog', { name: "Alta rápida" })).toBeVisible();
-    await action(dialog(page), "Crear").click();
-    await expect(field(dialog(page), "Nombre")).toHaveAttribute('aria-invalid', 'true');
-    await expect(field(dialog(page), "Nombre")).toBeFocused();
+    const sends = !(await isOff(action(dialog(page), "Crear")));
+    if (sends) await action(dialog(page), "Crear").click();
+    if (sends) await expect(field(dialog(page), "Nombre")).toHaveAttribute('aria-invalid', 'true');
+    if (sends) await expect(field(dialog(page), "Nombre")).toBeFocused();
   });
 
   test("«Exportar» descarga el archivo", async ({ page }) => {

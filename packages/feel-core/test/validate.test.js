@@ -74,6 +74,10 @@ function makeReady(ws) {
 test('un diseño completo pasa --ready', () => {
   const ws = workspace();
   makeReady(ws);
+  // El idioma de sus textos (F158).
+  editYaml(path.join(appDir(ws), 'app.feel.yaml'), (app) => {
+    app.i18n = { default: 'es', currency: 'EUR' };
+  });
   newPage(ws, productForm());
   const report = run(ws, { ready: true });
   assert.deepEqual(report.errors, []);

@@ -122,7 +122,7 @@ export const REACT_LOGIC = {
     const cases = resets.map(
       ({ name, targets }) => `      if (name === ${str(name)}) {\n${targets.map((target) => `        form.setValue(${str(target.name)}, ${target.value});`).join('\n')}\n      }`
     );
-    body.push(`  // reset: changing a field empties the ones that depend on it.\n  useEffect(() => {\n    const { unsubscribe } = form.watch((_, { name }) => {\n${cases.join('\n')}\n    });\n    return unsubscribe;\n  }, [form]);`);
+    body.push(`  // reset: changing a field empties the ones that depend on it.\n  useEffect(() => {\n    return form.subscribe({\n      formState: { values: true },\n      callback: ({ name }) => {\n${cases.join('\n').replace(/^/gm, '  ')}\n      },\n    });\n  }, [form]);`);
   },
   /** options.set (DSL 0.3): lo elegido en un campo rellena otros. Va con las queries: lee las filas de sus opciones. */
   fills(state, imports, fills) {

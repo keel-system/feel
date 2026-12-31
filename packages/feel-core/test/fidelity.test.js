@@ -1102,3 +1102,14 @@ test('F98: la foto girada o recortada de otro modo se distingue de la misma, alg
   assert.equal(cut(photo(9), photo(13)), null, 'otra foto (los datos de los mocks) no dice nada');
   assert.match(cut(photo(9), photo(13), true).how, /^drawn otherwise/, 'pero un dibujo no es un dato');
 });
+
+test('F155: la sección cuyo nodo puede dibujar otra sin nodo lleva cuáles; la puerta lo sabe por sus textos', () => {
+  const ws = withFrames();
+  const model = buildAppModel({ root: ws, appDir: appDir(ws) });
+  const node = (x, y, w, h) => ({ box: { x, y, w, h }, png: Buffer.from('x'), images: 0, texts: [] });
+  const { fileKey } = parseFigmaUrl(url('1-2'));
+  model.designFrames = { nodes: new Map(Object.entries({ '1-2': node(0, 0, 1440, 900), '1-4': node(100, 100, 1200, 600) }).map(([id, n]) => [`${fileKey}/${id}`, n])) };
+  const page = model.pages.find((p) => p.id === 'catalog/product-list');
+  assert.deepEqual(fidelityAnchors(model, page).find((a) => a.id === 'products').bare, ['intro', 'more']);
+  assert.match(fs.readFileSync(new URL('../src/gen/fidelity-runner.ts.txt', import.meta.url), 'utf8'), /const also = await drawnInside\(page, anchor, m\);/);
+});

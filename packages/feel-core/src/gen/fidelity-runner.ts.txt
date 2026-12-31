@@ -47,8 +47,8 @@ interface Line extends Box { color: string }
 /** A photo or a big drawing; `drawn`: of vectors (a logo, an ornament), never the data of a contract. */
 interface Photo extends Box { drawn?: boolean }
 /** `selector`: where it is on screen when that is not its own anchor (a state of a section, the popup a step opened). */
-/** `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. `holdsRegions`: those of the layout (a hero drawn from the top of the page, with the header on it). */
-interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; holdsRegions?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; photos?: Photo[] }
+/** `bare`: sections without a node, that this one's may also draw (a link over its title). `holds`: sections of their own whose node is inside this one's: the frame draws a panel with all of them. `holdsRegions`: those of the layout (a hero drawn from the top of the page, with the header on it). */
+interface Anchor { kind: 'section' | 'region'; id: string; selector?: string; holds?: string[]; holdsRegions?: string[]; bare?: string[]; box: Box; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; photos?: Photo[] }
 /** `press`: the action that opens it; `goto`: its address, when no action opens it (a link of the view). */
 interface Modal { kind: 'modal'; id: string; press?: string; goto?: string; dialog: string | null; frame: string; width: number; height: number; images: number | null; texts: Text[]; lines?: Line[]; icons?: Box[]; photos?: Photo[]; anchors: Anchor[] }
 interface Tab { kind: 'tab'; id: string; tab: string; frame: string; anchors: Anchor[] }
@@ -1068,10 +1068,15 @@ async function measure(page: Page, selector: string, texts: Text[]): Promise<Mea
       const shown = holders.map((node) => ({ node, text: collapse(node.innerText ?? ''), rect: node.getBoundingClientRect() }));
       // How an element draws its text: what is seen, not only what is declared.
       const every = [el as HTMLElement, ...Array.from(el.querySelectorAll<HTMLElement>('*'))];
+      // Only its letters: the icon before a text is not where the text starts.
       const spotOf = (node: HTMLElement) => {
         const range = document.createRange();
-        range.selectNodeContents(node);
-        const drawn = Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+        const letters = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, (text) => (text.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
+        const drawn: DOMRect[] = [];
+        while (letters.nextNode()) {
+          range.selectNodeContents(letters.currentNode);
+          drawn.push(...Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1));
+        }
         if (!drawn.length) return null;
         return { l: Math.min(...drawn.map((r) => r.left)) + window.scrollX, r: Math.max(...drawn.map((r) => r.right)) + window.scrollX, t: Math.min(...drawn.map((r) => r.top)) + window.scrollY, b: Math.max(...drawn.map((r) => r.bottom)) + window.scrollY };
       };
@@ -1668,6 +1673,16 @@ async function around(page: Page, anchor: Anchor, selector: string, m: Measured)
 interface Context { entry: Entry; frame: PNG; shot: PNG; origin: { x: number; y: number }; dir: string; prefix: string; findings: Finding[]; report: Record<string, unknown>[] }
 
 /** Measures anchors laid out inside a frame (their boxes relative to it) against the screen, from `origin`. */
+/** The sections without a node whose text is in this one's, and that its own part of the screen does not show (F155). */
+async function drawnInside(page: Page, anchor: Anchor, m: Measured): Promise<string[]> {
+  if (!anchor.bare?.length) return [];
+  const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  const wanted = anchor.texts.filter((text, i) => !m.styles[i] && plain(text.text).length > 2).map((text) => plain(text.text));
+  if (!wanted.length) return [];
+  const shown = await page.evaluate((ids) => ids.map((id) => ({ id, text: document.querySelector<HTMLElement>(`[data-feel-section="${id}"]`)?.innerText ?? '' })), anchor.bare);
+  return shown.filter(({ text }) => text.split('\n').some((line) => wanted.includes(plain(line)))).map(({ id }) => id);
+}
+
 async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geometryX = true, order = true } = {}) {
   const tolerance = (size: number) => Math.max(t.geometry.px, t.geometry.ratio * size);
   // The order is checked only against the previous anchor that ends above this one in the frame: a hero
@@ -1687,7 +1702,8 @@ async function checkAnchors(page: Page, anchors: Anchor[], ctx: Context, { geome
       ctx.report.push({ anchor: anchor.id, kind: anchor.kind, present: false });
       continue;
     }
-    if (anchor.holds?.length || anchor.holdsRegions?.length) m = await around(page, anchor, selector, m);
+    const also = await drawnInside(page, anchor, m);
+    if (anchor.holds?.length || anchor.holdsRegions?.length || also.length) m = await around(page, { ...anchor, holds: [...(anchor.holds ?? []), ...also] }, selector, m);
     if (!m.box) continue;
     const at = { ...m.box, x: m.box.x - ctx.origin.x, y: m.box.y - ctx.origin.y };
     if (order && previous && previous.frame.y + previous.frame.h <= anchor.box.y + 4 && at.y < previous.app.y + previous.app.h - 4) {

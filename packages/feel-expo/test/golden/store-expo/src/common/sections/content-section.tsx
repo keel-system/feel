@@ -13,8 +13,10 @@ const paragraphsOf = (text: string): string[] =>
     .filter(Boolean);
 
 export function ContentSection({ content = '', ...section }: ContentSectionProps) {
+  // Without a heading to sit under, the actions follow the text they answer.
+  const below = section.title || section.description ? null : section.actions;
   return (
-    <Section {...section}>
+    <Section {...section} actions={below ? undefined : section.actions}>
       <View className="gap-3">
         {paragraphsOf(content).map((paragraph) => (
           <Text key={paragraph} className="text-base leading-6 text-base-content">
@@ -22,6 +24,7 @@ export function ContentSection({ content = '', ...section }: ContentSectionProps
           </Text>
         ))}
       </View>
+      {below ? <View className="flex-row flex-wrap gap-2">{below}</View> : null}
     </Section>
   );
 }

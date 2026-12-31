@@ -166,3 +166,18 @@ test('CHK-I18N-REGION (F120): un idioma sin país escribe los importes de otra f
   assert.match(warned({ default: 'es', currency: 'COP' })[0], /«35\.400 COP»; en su país se escriben «\$ 35\.400».*declara es-CO/);
   for (const i18n of [{ default: 'es-CO', currency: 'COP' }, { default: 'es', currency: 'EUR' }, { default: 'es', currency: 'USD' }, { default: 'pt', currency: 'BRL' }]) assert.deepEqual(warned(i18n), [], JSON.stringify(i18n));
 });
+
+test('CHK-I18N-DEFAULT (F158): un diseño con textos en otro idioma que no declara cuál avisa: los de la herramienta saldrán en inglés', () => {
+  assert.equal(messages(run(shop({ i18n: { default: 'es' } })).warnings, 'CHK-I18N-DEFAULT').length, 0);
+  const undeclared = shop({ i18n: null });
+  editYaml(pageFile(undeclared, 'catalog', 'product-list'), (data) => {
+    data.title = 'Catálogo';
+    data.sections[0].empty = 'Aún no hay productos';
+  });
+  assert.match(messages(run(undeclared).warnings, 'CHK-I18N-DEFAULT').join(), /Declara i18n\.default/);
+  const english = shop({ i18n: null });
+  editYaml(pageFile(english, 'catalog', 'product-list'), (data) => {
+    data.sections[0].rowActions[0].confirm = 'Delete?';
+  });
+  assert.deepEqual(messages(run(english).warnings, 'CHK-I18N-DEFAULT'), []);
+});

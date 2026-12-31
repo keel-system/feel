@@ -65,12 +65,14 @@ export function useProductFormSection() {
   const values = useWatch({ control: form.control });
   // reset: changing a field empties the ones that depend on it.
   useEffect(() => {
-    const { unsubscribe } = form.watch((_, { name }) => {
-      if (name === 'categoryId') {
-        form.setValue('subcategoryId', '');
-      }
+    return form.subscribe({
+      formState: { values: true },
+      callback: ({ name }) => {
+        if (name === 'categoryId') {
+          form.setValue('subcategoryId', '');
+        }
+      },
     });
-    return unsubscribe;
   }, [form]);
   // unsaved: leaving with changes that were not sent asks first (not after a successful submit).
   const { isDirty } = useFormState({ control: form.control });

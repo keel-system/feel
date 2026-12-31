@@ -13,7 +13,7 @@ For each `form` section the hook `use<Section>Section` in `use-<page>.gen.ts` de
 - the conditions of the design (DSL 0.2): `useWatch` for the values they read; a field hidden by its `visible`
   left out of `fields`; a conditional `required` (or a required field that may be hidden) as a `refine` that
   only fires when the condition holds; `disabled`/`readOnly` on the field config; options that depend on another
-  field as a `useQuery` keyed by its value and `enabled` once it has one; `reset` as a `form.watch` subscription.
+  field as a `useQuery` keyed by its value and `enabled` once it has one; `reset` as a `form.subscribe` subscription.
 - composite fields (DSL 0.2): a `group` is a nested `z.object` (its field configs carry full names); a
   `repeater` is `z.array(z.object(…))` with `min`/`max` rows, rendered with `useFieldArray`; a `multiselect` is
   `z.array(…)` (the contract's enum, if any); a `daterange` is `dateRange()` (`{ from, to }`, `to` not before
