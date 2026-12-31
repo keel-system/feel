@@ -67,13 +67,14 @@
     &:is(:disabled, [disabled]) {
       @apply border-base-200 bg-base-200 placeholder-base-content placeholder-base-content/20 cursor-not-allowed;
       box-shadow: none;
-      color: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+      /* feel: 50 % (upstream: 20 %). */
+      color: color-mix(in oklch, var(--color-base-content) 50%, #0000);
 
       &::file-selector-button {
         @apply border-base-200 bg-base-200 cursor-not-allowed;
         --btn-border: #0000;
         background-image: none;
-        --btn-fg: color-mix(in oklch, var(--color-base-content) 20%, #0000);
+        --btn-fg: color-mix(in oklch, var(--color-base-content) 50%, #0000);
       }
     }
   }

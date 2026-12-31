@@ -19,7 +19,8 @@
       &[disabled] {
         &,
         &:hover {
-          @apply text-base-content/10 pointer-events-none opacity-100;
+          /* feel: 50 % (upstream: 10 %). */
+          @apply text-base-content/50 pointer-events-none opacity-100;
         }
         @media (forced-colors: active) {
           color: GrayText;

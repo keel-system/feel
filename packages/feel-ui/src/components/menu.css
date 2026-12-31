@@ -158,7 +158,8 @@
 
       &.menu-disabled,
       [disabled] {
-        @apply text-base-content/20 pointer-events-none;
+        /* feel: 50 % (upstream: 20 %). */
+        @apply text-base-content/50 pointer-events-none;
         @media (forced-colors: active) {
           color: GrayText;
         }

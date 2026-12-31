@@ -146,7 +146,8 @@
 
 .checkbox:disabled {
   @layer daisyui.l1.l2 {
-    @apply cursor-not-allowed opacity-20;
+    /* feel: 50 % (upstream: 20 %). */
+    @apply cursor-not-allowed opacity-50;
   }
 }
 

@@ -167,7 +167,8 @@
     &:has(> input:disabled) {
       @apply cursor-not-allowed;
       > input {
-        @apply text-base-content/40;
+        /* feel: 50 % (upstream: 40 %). */
+        @apply text-base-content/50;
       }
       > span {
         @apply border-base-200 bg-base-200;

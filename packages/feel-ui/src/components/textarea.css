@@ -50,7 +50,7 @@
   @layer daisyui.l1.l2 {
     &:has(> textarea[disabled]),
     &:is(:disabled, [disabled]) {
-      @apply border-base-200 bg-base-200 text-base-content/40 cursor-not-allowed;
+      @apply border-base-200 bg-base-200 text-base-content/50 cursor-not-allowed; /* feel: 50 % (upstream: 40 %). */
       box-shadow: none;
 
       &::placeholder,
